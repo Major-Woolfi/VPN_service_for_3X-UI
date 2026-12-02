@@ -4,13 +4,14 @@ import Header from "@/components/Header";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useFeatures } from "@/contexts/FeaturesContext";
 import { getPublicLinksFromFeatures } from "@/lib/api";
+import { safeHref } from "@/lib/safe-next";
 
 export default function BannedPage() {
   const { t } = useLanguage();
   const { features } = useFeatures();
   const publiclinks = getPublicLinksFromFeatures(features);
 
-  const supportHref = publiclinks.support_url || null;
+  const supportHref = safeHref(publiclinks.support_url, "");
 
   return (
     <>

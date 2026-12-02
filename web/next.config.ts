@@ -1,8 +1,21 @@
+import { loadEnvConfig } from "@next/env";
 import type { NextConfig } from "next";
+
+// HSTS не зависит от NEXT_PUBLIC_SITE_URL: канонический origin нужен только для ссылок.
+const isHstsEnabled = process.env.NODE_ENV === "production";
+
+// Флаг PlaVER читается из .env на этапе сборки и инлайнится в клиентский бандл.
+loadEnvConfig(process.cwd());
+const isPlaverChecking = ["1", "true", "yes", "on"].includes(
+  (process.env.PLAVER_CHECKING ?? "").trim().toLowerCase(),
+);
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  env: {
+    NEXT_PUBLIC_PLAVER_CHECKING: isPlaverChecking ? "true" : "false",
+  },
   async headers() {
     return [
       {
@@ -28,16 +41,14 @@ const nextConfig: NextConfig = {
             key: "Permissions-Policy",
             value: "camera=(), microphone=(), geolocation=()",
           },
-          {
-            key: "Strict-Transport-Security",
-            value: "max-age=31536000; includeSubDomains; preload",
-          },
-          {
-            // Все обращения к боту идут через same-origin /api/bot/*,
-            // поэтому внешние origins в connect-src не нужны - CORS не возникает.
-            key: "Content-Security-Policy",
-            value: `default-src 'self'; script-src 'self' 'unsafe-eval' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'`,
-          },
+          ...(isHstsEnabled
+            ? [
+                {
+                  key: "Strict-Transport-Security",
+                  value: "max-age=31536000; includeSubDomains; preload",
+                },
+              ]
+            : []),
         ],
       },
     ];

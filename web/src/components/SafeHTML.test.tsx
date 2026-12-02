@@ -43,10 +43,18 @@ test("disallowed tags are escaped to text", () => {
   assert.equal(render("<img src=x onError=alert(1)>"), "&lt;img src=x onError=alert(1)&gt;");
 });
 
-test("unsafe hrefs are dropped but their text is kept", () => {
-  assert.equal(render('<a href="javascript:alert(1)">x</a>'), "x");
-  assert.equal(render('<a href="data:text/html,x">y</a>'), "y");
-  assert.equal(render('<a href="vbscript:msgbox(1)">y</a>'), "y");
+test("unsafe hrefs are dropped in quoted and unquoted forms", () => {
+  const cases = [
+    ["<a href=javascript:alert(1)>x</a>", "x"],
+    ['<a href="javascript:alert(1)">x</a>', "x"],
+    ["<a href='java\tscript:alert(1)'>x</a>", "x"],
+    ["<a href=//evil.com/path>x</a>", "x"],
+    ['<a href="data:text/html,x">y</a>', "y"],
+    ["<a href=vbscript:msgbox(1)>y</a>", "y"],
+  ] as const;
+  for (const [html, expected] of cases) {
+    assert.equal(render(html), expected, `unsafe href kept for ${html}`);
+  }
 });
 
 test("safe hrefs become anchors with rel protection", () => {
@@ -64,10 +72,28 @@ test("safe hrefs become anchors with rel protection", () => {
   }
 });
 
-test("anchor attributes never leak event handlers or self-closing slash", () => {
-  const out = render("<a href=__STR_59__ onclick=__STR_60__>x</a>");
-  assert.doesNotMatch(out, /onclick/);
-  assert.doesNotMatch(out, /<a[^>]*\/>/);
+test("event handlers never leak in quoted and unquoted forms", () => {
+  const cases = [
+    "<a href=https://example.com onclick=alert(1)>x</a>",
+    '<a href="https://example.com" onclick="alert(1)">x</a>',
+    "<a href='https://example.com' onmouseover='alert(1)'>x</a>",
+    '<a HREF="https://example.com" ONCLICK="alert(1)">x</a>',
+    "<a onclick=alert(1) href=https://example.com>x</a>",
+  ];
+  for (const html of cases) {
+    const out = render(html);
+    assert.match(out, /href="https:\/\/example\.com"/, `href missing for ${html}`);
+    assert.doesNotMatch(out, /onclick|onmouseover|alert\(1\)/i, `handler leaked for ${html}`);
+    assert.doesNotMatch(out, /<a[^>]*\/>/, `self-closing anchor for ${html}`);
+  }
+});
+
+test("untrusted anchor attributes are replaced with safe ones", () => {
+  const out = render('<a href="/profile" class="x" style="color:red" target="_self">x</a>');
+  assert.match(out, /href="\/profile"/);
+  assert.match(out, /target="_blank"/);
+  assert.match(out, /rel="noopener noreferrer"/);
+  assert.doesNotMatch(out, /class=|color:red|target="_self"/);
 });
 
 test("unterminated and stray markup does not hang or lose text", () => {

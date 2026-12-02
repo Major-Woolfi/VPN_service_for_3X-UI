@@ -1,5 +1,7 @@
 "use client";
 
+export const dynamic = "force-dynamic";
+
 import Header from "@/components/Header";
 import Link from "next/link";
 import { useState, useEffect, useRef, useCallback } from "react";
@@ -13,17 +15,11 @@ import {
   TELEGRAM_POLL_TIMEOUT_MS,
 } from "@/lib/api";
 import { getErrorMessage } from "@/lib/error";
+import { safeNextPath } from "@/lib/safe-next";
 import { useLanguage } from "@/contexts/LanguageContext";
 
 const POLL_INTERVAL = TELEGRAM_POLL_INTERVAL_MS;
 const POLL_TIMEOUT = TELEGRAM_POLL_TIMEOUT_MS;
-
-function safeNextPath(): string {
-  if (typeof window === "undefined") return "/profile";
-  const next = new URLSearchParams(window.location.search).get("next");
-  if (!next || !next.startsWith("/") || next.startsWith("//")) return "/profile";
-  return next;
-}
 
 export default function LoginPage() {
   const searchParams = useSearchParams();
@@ -36,16 +32,17 @@ export default function LoginPage() {
   const [tgWaiting, setTgWaiting] = useState(false);
   const pollIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const pollTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pollInFlightRef = useRef(false);
 
   const reason = searchParams?.get("reason") || "";
-  const nextPath = safeNextPath();
+  const nextPath = safeNextPath(searchParams?.get("next") ?? null, "/profile");
 
   const reasonError =
     reason === "session_expired"
       ? t("texts.session_expired")
       : reason === "banned"
         ? t("texts.account_banned")
-        : reason === "auth_expired"
+        : reason === "auth_expired" || reason === "auth_error"
           ? t("texts.auth_error")
           : reason === "auth_timeout"
             ? t("texts.login_timeout")
@@ -86,24 +83,38 @@ export default function LoginPage() {
       setTgWaiting(true);
       let elapsed = 0;
       pollIntervalRef.current = setInterval(async () => {
+        if (pollInFlightRef.current) return;
+        pollInFlightRef.current = true;
+        elapsed += POLL_INTERVAL;
         try {
           const res = await pollTelegramAuth(state);
           if (res.status === "completed") {
             stopPolling();
             finish();
-          } else if (res.status === "timeout" || res.status === "expired") {
+            return;
+          }
+          if (res.status === "timeout" || res.status === "expired") {
             stopPolling();
             setError(t("texts.login_timeout"));
+            return;
           }
-        } catch {}
-        elapsed += POLL_INTERVAL;
+        } catch (err) {
+          stopPolling();
+          setError(getErrorMessage(err));
+          return;
+        } finally {
+          pollInFlightRef.current = false;
+        }
         if (elapsed >= POLL_TIMEOUT) {
           stopPolling();
           setError(t("texts.login_timeout"));
         }
       }, POLL_INTERVAL);
 
-      pollTimeoutRef.current = setTimeout(() => stopPolling(), POLL_TIMEOUT);
+      pollTimeoutRef.current = setTimeout(() => {
+        stopPolling();
+        setError(t("texts.login_timeout"));
+      }, POLL_TIMEOUT);
     },
     [stopPolling, finish, t],
   );
@@ -123,7 +134,12 @@ export default function LoginPage() {
           sessionStorage.setItem(`vpn_auth_next_${res.state}`, nextPath);
         } catch {}
       }
-      window.open(res.url, "_blank", "noopener,noreferrer");
+      const authWindow = window.open(res.url, "_blank");
+      if (!authWindow) {
+        setError(t("texts.popup_blocked"));
+        return;
+      }
+      authWindow.opener = null;
       startPolling(res.state);
     } catch (err) {
       setError(getErrorMessage(err));
@@ -135,9 +151,18 @@ export default function LoginPage() {
   const handlePasswordLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
+    const login = web_login.trim();
+    if (!login || !password) {
+      setError(t("texts.api_web_login_and_password_required"));
+      return;
+    }
+    if (/[<>"'&]/.test(login)) {
+      setError(t("texts.web_login_invalid_chars"));
+      return;
+    }
     setLoading(true);
     try {
-      await loginUser({ web_login: web_login.trim(), password });
+      await loginUser({ web_login: login, password });
       finish();
     } catch (err) {
       setError(getErrorMessage(err));
@@ -175,7 +200,11 @@ export default function LoginPage() {
                   </button>
                 </div>
 
-                {shownError && <div className="error-message">{shownError}</div>}
+                {shownError && (
+                  <div className="error-message" role="alert" aria-live="assertive">
+                    {shownError}
+                  </div>
+                )}
 
                 {method === "password" ? (
                   <form onSubmit={handlePasswordLogin} className="flex flex-col gap-3" noValidate>
@@ -185,7 +214,7 @@ export default function LoginPage() {
                       placeholder={t("texts.web_login")}
                       className="faq-search-input"
                       value={web_login}
-                      onChange={(e) => setWebLogin(e.target.value.replace(/[<>"'&]/g, ""))}
+                      onChange={(e) => setWebLogin(e.target.value)}
                       autoComplete="username"
                       required
                     />
@@ -200,7 +229,7 @@ export default function LoginPage() {
                       required
                     />
                     <button type="submit" className="button w-full" disabled={loading}>
-                      {loading ? t("texts.waiting") : t("buttons.login")}
+                      {loading ? t("buttons.waiting") : t("buttons.login")}
                     </button>
                   </form>
                 ) : (

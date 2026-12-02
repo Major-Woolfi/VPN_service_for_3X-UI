@@ -7,6 +7,8 @@ import {
   getServerPageSeo,
   getServerSiteCopy,
   normalizeServerlanguage,
+  resolvelanguage,
+  tServer,
   LEGAL_DOCUMENT_keyS,
 } from "./i18n-server";
 import { getServerLanguages } from "./i18n-server";
@@ -120,4 +122,19 @@ test("getServerLegalDocument uses the fallback language when a document is missi
   const fallback = detectlanguage();
   const unsupported = getServerLegalDocument("fr", "tos");
   assert.deepEqual(unsupported, getServerLegalDocument(fallback, "tos"));
+});
+
+test("server placeholder replacement keeps replacement patterns literal", () => {
+  assert.ok(tServer("ru", "texts.api_csv_import_failed", { count: "$&" }).includes("$&"));
+});
+
+test("getServerLanguages keeps all seven project languages", () => {
+  assert.deepEqual(getServerLanguages().sort(), ["be", "de", "en", "ja", "pl", "ru", "zh"]);
+});
+
+test("resolvelanguage prefers a supported cookie over Accept-Language", () => {
+  assert.equal(resolvelanguage("de", "en;q=0.9,ru"), "de");
+  assert.equal(resolvelanguage("fr", "en;q=0.9,ru"), "ru");
+  assert.equal(resolvelanguage(undefined, "de;q=0.4,en;q=0.8"), "en");
+  assert.equal(resolvelanguage(), detectlanguage());
 });

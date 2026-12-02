@@ -29,7 +29,13 @@ async function main() {
       !data.buttons ||
       typeof data.buttons !== "object" ||
       !data.texts ||
-      typeof data.texts !== "object"
+      typeof data.texts !== "object" ||
+      !data.legal ||
+      typeof data.legal !== "object" ||
+      !data.qa ||
+      typeof data.qa !== "object" ||
+      !data.seo ||
+      typeof data.seo !== "object"
     ) {
       throw new Error(`Invalid translation structure in ${filePath}`);
     }

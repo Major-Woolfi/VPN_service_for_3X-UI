@@ -22,9 +22,25 @@ const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
 
 const THEME_KEY = "vpn_theme";
 
+function readThemeCookie(): Theme | null {
+  try {
+    const entry = document.cookie
+      .split(";")
+      .map((item) => item.trim())
+      .find((item) => item.startsWith(`${THEME_KEY}=`));
+    const value = entry?.slice(THEME_KEY.length + 1);
+    return value === "dark" || value === "light" ? value : null;
+  } catch {
+    return null;
+  }
+}
+
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const [theme, setTheme] = useState<Theme>(() => {
     if (typeof window !== "undefined") {
+      // Стартовый скрипт и ThemeInit считают cookie приоритетным источником.
+      const fromCookie = readThemeCookie();
+      if (fromCookie) return fromCookie;
       try {
         const stored = localStorage.getItem(THEME_KEY) as Theme | null;
         if (stored === "light" || stored === "dark") return stored;

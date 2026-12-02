@@ -23,7 +23,7 @@ export interface WebPasswordChangeRequest {
 export interface UserSession {
   user_id: number;
   web_id: number;
-  ttoken: string;
+  token: string;
 }
 
 export interface SanitizedUser {
@@ -35,6 +35,7 @@ export interface SanitizedUser {
   trust_score: number;
   discount_percent: number;
   subscription: SubscriptionData;
+  has_subscription: boolean;
   referral: ReferralData;
   partner: Partial<PartnerData>;
   is_partner: boolean;
@@ -76,7 +77,7 @@ export interface SanitizedUser {
     traffic_gb?: number;
   } | null;
   has_password: boolean;
-  bbanned?: boolean;
+  banned?: boolean;
   ban_reason?: string;
 }
 
@@ -134,6 +135,12 @@ export interface ExtendSubscriptionRequest {
   days: number;
 }
 
+export interface TrialSubscriptionResponse {
+  code: string;
+  vpn_url: string;
+  plan_id: string;
+}
+
 export interface SubscriptionlinkResponse {
   subscription_id: string;
   vpn_url: string;
@@ -142,17 +149,6 @@ export interface SubscriptionlinkResponse {
   traffic_gb: number;
   ip_limit: number;
   plan_servers: string[];
-}
-
-export interface SubscriptionPaymentRequest {
-  message: string;
-  payment_id: string;
-  plan_id: string;
-  plan_name: string;
-  amount: number;
-  original_amount_rub: number;
-  discount_percent: number;
-  wait_admin: true;
 }
 
 export interface Tariff {
@@ -171,6 +167,7 @@ export interface Tariff {
 export interface TariffsResponse {
   tariffs: Tariff[];
   tariff_mode?: "old" | "new";
+  load_error?: boolean;
 }
 
 export interface ReferralStatsResponse {
@@ -251,6 +248,64 @@ export interface CoOwnerUsersResponse {
   total: number;
 }
 
+export interface ManagedUserDetail {
+  user: Record<string, unknown>;
+  user_id: number;
+  telegram_id: number;
+  username: string;
+  language: string;
+  join_date: string;
+  plan_text: string;
+  has_subscription: boolean;
+  subscription_id: string;
+  vpn_url: string;
+  expiry: string;
+  ip_limit: number;
+  trust_score: number;
+  is_banned: boolean;
+  ban_reason: string;
+  is_coowner: boolean;
+  co_owner_ref_by: number;
+  ref_by: number;
+  ref_code: string;
+}
+
+export interface ManagedUserActionResponse {
+  code: string;
+  params?: Record<string, string | number>;
+  user_id?: number;
+  gb?: number;
+  ip_limit?: number;
+  sent?: boolean;
+  panel_synced?: boolean;
+  reason?: string;
+  [key: string]: unknown;
+}
+
+export interface CoOwnerCsvImportError {
+  code: string;
+  row?: number;
+  params?: Record<string, string | number>;
+}
+
+export interface CoOwnerCsvImportItem {
+  uid: number;
+  url: string;
+}
+
+export interface CoOwnerCsvImportResponse {
+  code: string;
+  params?: Record<string, string | number>;
+  uid: number;
+  telegram_link: string;
+  web_link: string;
+  updated: number;
+  created: number;
+  items: CoOwnerCsvImportItem[];
+  errors: CoOwnerCsvImportError[];
+  error_count: number;
+}
+
 export interface CoOwnerPayment {
   payment_id: string;
   uid: number;
@@ -280,7 +335,7 @@ export interface CoOwnerStatsResponse {
 }
 
 export interface PartnerApplyResponse {
-  message: string;
+  message?: string;
   app_id: number;
   operation_id: number | null;
 }
@@ -290,7 +345,7 @@ export interface PartnerRenewRequest {
 }
 
 export interface PartnerRenewResponse {
-  message: string;
+  message?: string;
   operation_id: number;
   months: number;
   amount: number;
@@ -358,7 +413,7 @@ export interface AdminHealthResponse {
   status: string;
   users: {
     total: number;
-    bbanned: number;
+    banned: number;
     active_subscriptions: number;
     partners: number;
   };
@@ -393,11 +448,12 @@ export interface BulkActionResult {
   results: unknown[];
 }
 
-export type PaymentMethod = "card" | "yoomoney" | "manual";
+export type CheckoutMethod = "platega_sbp" | "p2p" | "yoomoney";
 
 export interface CreateCheckoutRequest {
   plan_id: string;
-  method?: PaymentMethod;
+  method?: CheckoutMethod;
+  email?: string;
   custom_plan?: {
     name?: string;
     price_rub?: number;
@@ -408,27 +464,48 @@ export interface CreateCheckoutRequest {
   };
 }
 
-export interface CheckoutPaymentDetails {
-  card_number?: string;
+export interface TestSubscriptionRequest {
+  plan_id: string;
+  email?: string;
+  custom_plan?: CreateCheckoutRequest["custom_plan"];
 }
 
 export interface TestSubscriptionResponse {
-  message: string;
-  plan_name: string;
+  code: string;
+  params?: Record<string, string | number>;
+  plan_id: string;
   payment_id: string;
-  wait_admin: boolean;
   url?: string;
   json_url?: string;
 }
 
 export interface CheckoutResponse {
+  code?: string;
+  params?: Record<string, string | number>;
   checkout_url: string;
   payment_id: string;
-  payment_method: PaymentMethod;
+  payment_method: CheckoutMethod;
   amount_rub: number;
   original_amount_rub: number;
   discount_percent: number;
-  payment_details?: CheckoutPaymentDetails | null;
+  payment_details?: string | null;
+  qr_data_url?: string;
+  payment_url?: string;
+  provider_transaction_id?: string;
+  provider_status?: string;
+  expires_at?: string | null;
+}
+
+export interface PaymentStatusResponse {
+  payment_id: string;
+  payment_method?: CheckoutMethod | string;
+  payment_details?: string | null;
+  status: string;
+  provider_status: string;
+  paid_at: string | null;
+  qr_data_url: string;
+  payment_url: string;
+  expires_at: string | null;
 }
 
 export interface PendingPayment {
@@ -522,7 +599,7 @@ export interface PartnerPublicInfoResponse {
 }
 
 export interface FeaturesResponse {
-  payment_methods: PaymentMethod[];
+  payment_methods: CheckoutMethod[];
   panel_types: {
     main: boolean;
     json: boolean;
@@ -538,6 +615,7 @@ export interface FeaturesResponse {
     json_panel: boolean;
     card_payment: boolean;
     yoomoney_payment: boolean;
+    platega_sbp_payment?: boolean;
   };
   public_links: Record<string, string>;
 }
@@ -594,9 +672,4 @@ export interface AbuseUser {
 
 export interface AbuseUsersResponse {
   users: AbuseUser[];
-}
-
-export interface ClearAbuseRequest {
-  user_id: number;
-  reason?: string;
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { useLanguage } from "@/contexts/LanguageContext";
 
 export interface NodeData {
@@ -50,6 +51,7 @@ function nodePanelUrl(node: NodeData): string | undefined {
 
 export function NodeGrid({ nodes, mainNode, admin = false }: NodeGridProps) {
   const { t } = useLanguage();
+  const [popupError, setPopupError] = useState("");
 
   const formatUptimeLabel = (seconds: number | undefined): string | undefined => {
     if (!seconds) return undefined;
@@ -105,9 +107,17 @@ export function NodeGrid({ nodes, mainNode, admin = false }: NodeGridProps) {
           key={node.name}
           type="button"
           className={className}
-          onClick={() => window.open(href, "_blank", "noopener,noreferrer")}
-          title={t("texts.open_node_panel")}
-          aria-label={`${node.name} - ${t("texts.open_node_panel")}`}
+          onClick={() => {
+            const panelWindow = window.open(href, "_blank");
+            if (!panelWindow) {
+              setPopupError(t("texts.popup_blocked"));
+              return;
+            }
+            panelWindow.opener = null;
+            setPopupError("");
+          }}
+          title={`${t("texts.open_node_panel")} - ${t("texts.opens_in_new_tab")}`}
+          aria-label={`${node.name} - ${t("texts.open_node_panel")} - ${t("texts.opens_in_new_tab")}`}
         >
           {content}
         </button>
@@ -123,6 +133,11 @@ export function NodeGrid({ nodes, mainNode, admin = false }: NodeGridProps) {
 
   return (
     <div className="node-stack">
+      {popupError && (
+        <div className="error-message" role="alert" aria-live="assertive">
+          {popupError}
+        </div>
+      )}
       {mainNode ? renderNodeCard(mainNode, true) : null}
       {nodes.length > 0 ? (
         <div className="node-list">{nodes.map((node) => renderNodeCard(node))}</div>

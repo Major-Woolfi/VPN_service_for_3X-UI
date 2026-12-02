@@ -2,7 +2,8 @@
 
 import Header from "@/components/Header";
 import { StatGrid } from "@/components/StatGrid";
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect } from "react";
+import { useCopyToClipboard } from "@/app/hooks/useCopyToClipboard";
 import { useAuth } from "@/contexts/AuthContext";
 import { getReferralStats } from "@/lib/api";
 import { getErrorMessage } from "@/lib/error";
@@ -16,18 +17,11 @@ export default function ReferralPage() {
   const { t } = useLanguage();
   const [stats, setstats] = useState<ReferralStatsResponse | null>(null);
   const [loading, setLoading] = useState(true);
-  const [copied, setCopied] = useState(false);
   const [Error, setError] = useState("");
-  const copiedTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  useEffect(
-    () => () => {
-      if (copiedTimeoutRef.current) clearTimeout(copiedTimeoutRef.current);
-    },
-    [],
-  );
+  const { copy: copyToClipboard, copied } = useCopyToClipboard();
 
   useEffect(() => {
+    let cancelled = false;
     if (authLoading) return;
     if (!user) {
       router.replace("/login?next=/referral");
@@ -40,25 +34,21 @@ export default function ReferralPage() {
     (async () => {
       try {
         const data = await getReferralStats();
-        setstats(data);
+        if (!cancelled) setstats(data);
       } catch (err) {
-        setError(getErrorMessage(err));
+        if (!cancelled) setError(getErrorMessage(err));
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
     })();
+    return () => {
+      cancelled = true;
+    };
   }, [authLoading, router, user, user?.is_admin]);
 
   const handleCopy = async () => {
     if (!stats?.ref_link) return;
-    try {
-      await navigator.clipboard.writeText(stats.ref_link);
-      setCopied(true);
-      if (copiedTimeoutRef.current) clearTimeout(copiedTimeoutRef.current);
-      copiedTimeoutRef.current = setTimeout(() => setCopied(false), 2000);
-    } catch {
-      setError(t("texts.error"));
-    }
+    await copyToClipboard(stats.ref_link);
   };
 
   const tgBotUsername = process.env.NEXT_PUBLIC_TELEGRAM_BOT_USERNAME;

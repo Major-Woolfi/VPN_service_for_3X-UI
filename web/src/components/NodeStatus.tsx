@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useLanguage } from "@/contexts/LanguageContext";
 import {
   fetchJson,
@@ -30,16 +30,19 @@ export default function NodeStatus({ admin }: { admin?: boolean } = {}) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
   const { t } = useLanguage();
+  const requestIdRef = useRef(0);
+  const inFlightRef = useRef(false);
 
+  // t нужен только для отрисовки: его смена не должна пересоздавать запрос статуса.
   useEffect(() => {
     let mounted = true;
     const abortController = new AbortController();
 
     const fetchData = async () => {
-      if (typeof document !== "undefined" && document.hidden) {
-        if (mounted) setLoading(false);
-        return;
-      }
+      if (typeof document !== "undefined" && document.hidden) return;
+      if (inFlightRef.current) return;
+      inFlightRef.current = true;
+      const requestId = ++requestIdRef.current;
 
       try {
         let json: NodeStatusData;
@@ -50,16 +53,18 @@ export default function NodeStatus({ admin }: { admin?: boolean } = {}) {
             signal: abortController.signal,
           });
         }
-        if (mounted) {
+        if (mounted && requestId === requestIdRef.current) {
           setData(json);
           setError(false);
           setLoading(false);
         }
       } catch {
-        if (mounted) {
+        if (mounted && requestId === requestIdRef.current) {
           setError(true);
           setLoading(false);
         }
+      } finally {
+        inFlightRef.current = false;
       }
     };
 
@@ -75,11 +80,12 @@ export default function NodeStatus({ admin }: { admin?: boolean } = {}) {
 
     return () => {
       mounted = false;
+      requestIdRef.current += 1;
       abortController.abort();
       clearInterval(interval);
       document.removeEventListener("visibilitychange", onVisibilityChange);
     };
-  }, [admin, t]);
+  }, [admin]);
 
   if (loading) {
     return (

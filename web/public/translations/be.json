@@ -4,10 +4,14 @@
     "name": "Беларуская"
   },
   "buttons": {
+    "account": "Профіль",
+    "admin_panel": "Адмін-панэль",
+    "all_users": "Усяго карыстальнікаў",
     "back": "Назад",
-    "back_to_top": "Уверх",
+    "back_to_top": "Наверх",
     "buy": "Купіць падпіску",
-    "cancel": "Адмена",
+    "calculate_price": "Разлічыць цану",
+    "cancel": "Скасаваць",
     "change_password": "Змяніць пароль",
     "client": "Кліент",
     "co_owners": "Суўладальнікі",
@@ -15,196 +19,344 @@
     "continue": "Працягнуць",
     "copied": "Скапіявана",
     "copy": "Капіяваць",
+    "csv_clear_all": "Зняць усе",
+    "csv_import_busy": "Імпарт...",
+    "csv_import_choose": "Выбраць CSV-файл",
+    "csv_select_all": "Выбраць усе",
+    "custom_tariff_collect": "Сабраць кастамізаваны тарыф",
     "dark_theme": "Цёмная тэма",
-    "download_app": "Спампаваць INCY",
     "download_csv": "Спампаваць CSV",
     "forward": "Наперад",
+    "incy_download": "Што і як спампаваць",
     "light_theme": "Светлая тэма",
     "link_telegram": "Прывязаць Telegram",
+    "loading": "Загрузка...",
     "login": "Увайсці",
     "logout": "Выйсці",
     "main": "Галоўнае меню",
     "offer": "Публічная аферта",
     "open_bot": "Адкрыць бота",
     "partner": "Партнёрам",
-    "password_login": "Па логіне",
+    "partner_apply_submit": "Адправіць заяўку",
+    "password_login": "Па лагіне",
+    "pay_now": "Аплаціць",
+    "platega_pay": "Аплаціць",
+    "platega_sbp": "Platega (СБП)",
     "privacy": "Палітыка прыватнасці",
     "qa": "Q&A",
     "referral": "Рэфералы",
     "referral_copy": "Скапіяваць спасылку",
     "register": "Рэгістрацыя",
-    "renew_partner": "Прадоўжыць партнёрства",
-    "renew_subscription": "Прадоўжыць падпіску",
+    "renew_partner": "Падоўжыць партнёрства",
+    "renew_subscription": "Падоўжыць падпіску",
     "retry": "Паўтарыць",
     "rotate_link": "Абнавіць спасылку",
+    "rotating_link": "Абнаўленне...",
+    "select_custom_tariff": "Выбраць",
     "settings": "Налады",
+    "stats": "Статыстыка",
     "telegram_chat": "Telegram-чат",
     "telegram_login": "Праз Telegram",
     "tiktok": "TikTok",
     "tos": "ToS",
+    "waiting": "Чаканне...",
+    "withdraw": "Вывесці",
     "youtube": "YouTube"
   },
   "texts": {
     "3x_ui": "3X-UI",
     "about": "Пра {vpnName}",
-    "about_text": "{vpnName} - VPN-сэрвіс на базе ядра XRay 26.11.9+ з транспартам XHTTP і плагінам REALITY. Пратаколы VLESS і Shadowsocks, постквантавае шыфраванне ML-KEM-768, абефускацыя xPadding, мультыплексаванне xmux. Хуткасць да 1 Гбіт/с. Логі не вядуцца. Цэнтральны сервер у Швейцарыі, выхадныя ноды ў Швейцарыі, Нідэрландах і Італіі.",
+    "about_text": "{vpnName} — VPN-сэрвіс на базе ядра XRay 26.11.9 (панэль 3X-UI 3.11.0) з транспартам XHTTP. Пратакол VLESS з постквантавым шыфраваннем ML-KEM-768 (random). Два варыянты падключэння: POST + REALITY на порце 8443 і PUT + TLS праз CDN Video на порце 443. Абфускацыя xPadding, session ID і мультыплексаванне xMUX. Уваходны IP сервера адрозніваецца ад выходнага, але абодва знаходзяцца на адным серверы. Хуткасць да 1 Гбіт/с. Палітыка No-Logs выконваецца цалкам: логі не вядуцца, карыстальніцкія даныя не лагіруюцца абсалютна. Цэнтральны сервер у Швейцарыі, выходныя ноды ў Швейцарыі, Ісландыі, Фінляндыі, Нідэрландах і Польшчы.",
     "about_text_2": "Праект заснаваны і падтрымліваецца адным энтузіястам. Мы адкрытыя да зваротнай сувязі і пастаянна паляпшаем сэрвіс.",
     "abuse": "ABUSE",
+    "abuse_status_blocked": "Блакіроўка",
+    "abuse_status_unknown": "Невядомы статус",
+    "abuse_status_warning_daily": "Перавышэнне дзённага трафіку",
     "account": "Акаўнт",
-    "account_banned": "Ваш акаўнт заблакаваны.",
-    "account_banned_message": "Ваш акаўнт заблакаваны.",
-    "account_banned_title": "Акаўнт заблакаваны",
+    "account_banned": "Акаўнт заблакіраваны.",
+    "account_banned_message": "Ваш акаўнт заблакіраваны. Калі лічыце, што гэта памылка, напішыце ў падтрымку.",
+    "account_banned_title": "Акаўнт заблакіраваны",
     "actions": "Дзеянні",
-    "active_partner_subscription_guard": "У вас ужо ёсць партнёрская падпіска. Новая пакупка немагчымая.",
+    "active_partner_subscription_guard": "У вас ужо ёсць партнёрская падпіска. Новы заказ немагчымы.",
     "active_subs": "Актыўных падпісак",
     "admin_panel": "Адмін-панэль",
     "admin_plan": "Адмін",
     "admin_section": "Адмінскія",
-    "admin_test_mode_hint": "Для адміністратараў - тэставае афармленне без аплаты.",
+    "admin_test_mode_hint": "Для адміністратараў — тэставае афармленне без аплаты.",
     "all_users": "Усяго карыстальнікаў",
     "alt_client": "v2RayTun (састарэлы)",
-    "alt_client_text": "Састарэлы кліент з магчымымі праблемамі. Спампуйце, аднавіце налады з бэкапа, наладзьце маршрутызацыю, устаўце падпіску.",
+    "alt_client_text": "Састарэлы кліент з магчымымі праблемамі. Спампуйце, аднавіце налады з рэзервовай копіі, настройце маршрутызацыю, устаўце падпіску.",
     "amount": "Сума",
+    "api_abuse_admin_cleared": "ABUSE зняты з карыстальніка {user}. Падпіска зноў актыўная.",
+    "api_account_already_linked_to_different_telegram": "Гэты вэб-акаўнт ужо прывязаны да іншага Telegram.",
+    "api_account_banned": "Акаўнт заблакіраваны.",
+    "api_active_subscription_exists": "У вас ужо ёсць актыўная падпіска.",
+    "api_added_gb": "Дададзена {gb} ГБ трафіку.",
+    "api_admin_only_feature": "Толькі для адміністратараў.",
+    "api_admin_required": "Патрабуюцца правы адміністратара.",
+    "api_admins_cannot_apply": "Адміністратары не могуць падаваць заяўку.",
+    "api_admins_cannot_purchase": "Адміністратары не могуць афармляць падпіску.",
+    "api_amount_must_be_positive": "Сума павінна быць большай за нуль.",
+    "api_application_submitted": "Заяўка пададзена.",
+    "api_bad_request": "Няправільны запыт.",
+    "api_bank_required": "Пазначце назву банка.",
+    "api_bot_api_timeout": "Сервер занадта доўга не адказвае. Паспрабуйце яшчэ раз.",
+    "api_bot_api_unavailable": "Сэрвіс часова недаступны. Паспрабуйце праз некалькі секунд.",
+    "api_bot_response_invalid": "Атрыманы некарэктны адказ сервера.",
+    "api_bot_response_too_large": "Адказ сервера занадта вялікі.",
+    "api_cannot_message_admin_user": "Нельга напісаць адміністратару.",
+    "api_cannot_modify_admin": "Нельга змяніць адміністратара.",
+    "api_cannot_renew_with_trial_plan": "Пробны тарыф нельга падоўжыць. Выберыце іншы план.",
+    "api_channel_id_required": "Пазначце карэктны ID канала.",
+    "api_channel_not_found": "Канал не знойдзены.",
+    "api_co_owners_config_invalid": "Канфігурацыя суўладальнікаў некарэктная. Звярніцеся да адміністратара.",
+    "api_csv_error_admin": "нельга рэдагаваць адміністратара.",
+    "api_csv_error_ban_reason": "banned=1, але прычына блакіроўкі (ban_reason) пустая.",
+    "api_csv_error_co_owner_ref_by": "поле co_owner_ref_by можна пазначыць толькі роўным вашаму UID суўладальніка.",
+    "api_csv_error_columns_count": "чакалася калонак: {expected}, атрымана: {got}.",
+    "api_csv_error_coowner_code": "is_coowner=1, але coowner_code пусты.",
+    "api_csv_error_create_failed": "не ўдалося стварыць карыстальніка.",
+    "api_csv_error_db_conflict": "канфлікт з БД: поле {field} ужо занятае.",
+    "api_csv_error_duplicate_sub": "дублікат sub_id (ужо ў запісу {user}).",
+    "api_csv_error_duplicate_telegram": "дублікат telegram_id (ужо ў запісу {user}).",
+    "api_csv_error_duplicate_uid": "дублікат UID у файле.",
+    "api_csv_error_duplicate_web_login": "дублікат web_login (ужо ў запісу {user}).",
+    "api_csv_error_empty": "Файл пусты або не змяшчае загалоўка.",
+    "api_csv_error_encoding": "Не ўдалося прачытаць файл. Выкарыстоўвайце UTF-8.",
+    "api_csv_error_expiry_sync_failed": "не ўдалося сінхранізаваць тэрмін падпіскі ў панэлі: {email}.",
+    "api_csv_error_field_invalid": "некарэктнае значэнне поля {field}: {value}.",
+    "api_csv_error_file_type": "Патрэбен файл з пашырэннем .csv.",
+    "api_csv_error_forbidden_field": "поле {field} недаступнае для рэдагавання суўладальнікам.",
+    "api_csv_error_normalize": "не ўдалося нармалізаваць поле {field}: {value}.",
+    "api_csv_error_not_owner": "карыстальнік не з'яўляецца вашым кліентам.",
+    "api_csv_error_regen_failed": "не ўдалося стварыць SUB_ID у панэлі.",
+    "api_csv_error_rows_limit": "Занадта шмат радкоў (максімум {limit}).",
+    "api_csv_error_subscription_extra": "has_subscription=0, але запоўнены subscription_id, vpn_url або expiry_sub_datatime.",
+    "api_csv_error_subscription_missing": "has_subscription=1, але адсутнічае subscription_id, vpn_url або expiry_sub_datatime.",
+    "api_csv_error_uid_deleted": "{user} не знойдзены. Выдаленыя UID рэдагаваць нельга; для новага карыстальніка пакіньце UID пустым або пазначце new.",
+    "api_csv_error_uid_invalid": "некарэктны UID: {value}.",
+    "api_csv_error_web_file_size": "Файл павінен быць непустым і не большым за 1 МіБ.",
+    "api_csv_error_web_header_uid": "У загалоўку патрэбен user_id без дубляў.",
+    "api_csv_error_web_no_update_columns": "Няма калонак для абнаўлення.",
+    "api_csv_error_web_unknown_columns": "Непадтрымліваемыя калонкі: {columns}.",
+    "api_csv_error_write_failed": "не ўдалося запісаць змены ў БД.",
+    "api_csv_import_completed": "Імпарт завершаны.",
+    "api_csv_import_failed": "Памылак імпарту: {count}.",
+    "api_csv_import_item": "{user}: {url}",
+    "api_custom_tariffs_disabled": "Кастамізаваныя тарыфы часова адключаныя.",
+    "api_disabled": "API адключаны.",
+    "api_empty_message": "Паведамленне не можа быць пустым.",
+    "api_failed_to_add_channel": "Не ўдалося дадаць канал.",
+    "api_failed_to_create_account": "Не ўдалося стварыць акаўнт.",
+    "api_failed_to_create_trial_subscription": "Не ўдалося стварыць пробную падпіску.",
+    "api_failed_to_create_withdrawal": "Не ўдалося стварыць заяўку на вывад.",
+    "api_failed_to_remove_channel": "Не ўдалося выдаліць канал.",
+    "api_failed_to_submit_application": "Не ўдалося адправіць заяўку.",
+    "api_failed_to_update_language": "Не ўдалося абнавіць мову.",
+    "api_fio_required": "Пазначце ПІБ атрымальніка.",
+    "api_forbidden": "Доступ забаронены.",
+    "api_gb_must_be_positive": "Аб'ём трафіку павінен быць большым за нуль.",
+    "api_internal_server_error": "Унутраная памылка сервера.",
+    "api_invalid_credentials": "Няправільныя ўліковыя даныя.",
+    "api_invalid_custom_tariff_limits": "Некарэктныя ліміты кастамізаванага тарыфу.",
+    "api_invalid_json": "Некарэктны JSON.",
+    "api_invalid_server_locations": "Некарэктны спіс лакацый.",
+    "api_invalid_session": "Несапраўдная сесія.",
+    "api_invalid_tariff_price": "Некарэктны кошт тарыфу.",
+    "api_invalid_user_identifier": "Некарэктны UID або TID.",
+    "api_language_not_supported": "Гэтая мова недаступная.",
+    "api_language_updated": "Мова абноўлена.",
+    "api_link_telegram_for_partner_channels": "Для кіравання каналамі прывяжыце Telegram-акаўнт.",
+    "api_link_telegram_for_renewal": "Спачатку прывяжыце Telegram для падаўжэння падпіскі.",
+    "api_link_telegram_for_trial": "Спачатку прывяжыце Telegram для пробнага тарыфу.",
+    "api_logged_out": "Сесія завершана.",
+    "api_message_failed": "Не ўдалося адправіць паведамленне.",
+    "api_message_sent": "Паведамленне адпраўлена.",
+    "api_method_not_allowed": "Метад не падтрымліваецца.",
+    "api_nickname_english_letters_digits": "Нікнэйм павінен змяшчаць толькі лацінскія літары, лічбы і _.",
+    "api_no_active_subscription": "Актыўнай падпіскі няма.",
+    "api_no_payment_methods": "Аплата праз Platega (СБП) часова недаступная.",
+    "api_not_a_co_owner": "Вы не суўладальнік.",
+    "api_not_a_partner": "Вы не партнёр.",
+    "api_not_found": "Не знойдзена.",
     "api_offline": "API недаступны",
-    "api_online": "API онлайн",
+    "api_ok": "OK",
+    "api_old_password_incorrect": "Стары пароль няправільны.",
+    "api_online": "API анлайн",
+    "api_panel_unavailable": "Панэль кіравання недаступная.",
+    "api_panel_update_failed": "Не ўдалося прымяніць змяненне ў панэлі кіравання.",
+    "api_partner_already": "Вы ўжо з'яўляецеся партнёрам.",
+    "api_partner_auto_mode_disabled": "Новы рэжым партнёрскай праграмы праз Telegram-каналы адключаны.",
+    "api_partner_channel_added": "Канал {channel} прывязаны да партнёрскай праграмы.",
+    "api_partner_channel_removed": "Канал {channel} адвязаны.",
+    "api_partner_disabled": "Партнёрская праграма часова недаступная.",
+    "api_partner_insufficient_balance": "Недастаткова сродкаў на балансе.",
+    "api_partner_period_out_of_range": "Тэрмін партнёрства: {min_months}-{max_months} месяцаў.",
+    "api_partner_renew_already_requested": "Заяўка на падаўжэнне ўжо адпраўлена і чакае разгляду.",
+    "api_partner_renew_request_submitted": "Заяўка на бясплатнае падаўжэнне на {months} мес. адпраўлена і чакае разгляду.",
+    "api_partner_requires_telegram": "Для ўдзелу ў партнёрскай праграме прывяжыце Telegram-акаўнт.",
+    "api_password_changed": "Пароль зменены.",
+    "api_password_incorrect": "Пароль няправільны.",
+    "api_payment_amount_exceeds_limit": "Сума аплаты не павінна перавышаць {max_amount} ₽.",
+    "api_payment_not_found": "Плацёж не знойдзены.",
+    "api_payment_pending_block": "У вас ужо ёсць актыўны плацёж. Дачакайцеся пацвярджэння аплаты.",
+    "api_phone_required": "Пазначце нумар тэлефона для выплаты.",
+    "api_platega_payment_failed": "Не ўдалося стварыць плацёж Platega. Паспрабуйце яшчэ раз.",
+    "api_rate_limited": "Перавышаны ліміт запытаў. Пачакайце крыху.",
+    "api_renew_plan_not_supported": "Падаўжэнне гэтага тыпу падпіскі недаступнае.",
+    "api_request_body_read_failed": "Не ўдалося прачытаць файл.",
+    "api_request_body_too_large": "Файл занадта вялікі.",
+    "api_social_links_and_nickname_required": "Патрабуюцца спасылкі на сацсеткі і нікнэйм.",
+    "api_state_error": "Памылка стану. Пачніце нанова.",
+    "api_tariff_not_found": "Тарыф не знойдзены.",
+    "api_tariff_not_found_or_inactive": "Тарыф не знойдзены або недаступны.",
+    "api_tech_work": "Вядуцца тэхнічныя работы. Паспрабуйце пазней.",
+    "api_telegram_already_linked": "Гэты Telegram-акаўнт ужо прывязаны да іншага карыстальніка.",
+    "api_telegram_auth_not_configured": "Telegram-аўтарызацыя не настроена.",
+    "api_telegram_linked": "Telegram прывязаны.",
+    "api_test_subscription_created_short": "Тэставая падпіска «{plan_name}» створана.",
+    "api_text_required": "Увядзіце тэкст рассылкі.",
     "api_timeout": "Сервер занадта доўга не адказвае. Паспрабуйце яшчэ раз.",
+    "api_too_many_attempts": "Занадта шмат спроб. Паўтарыце праз {lockout} сек.",
+    "api_too_many_registrations_from_ip": "Занадта шмат рэгістрацый з гэтага IP.",
+    "api_traffic_suspended_guard": "Падпіска адключана за перавышэнне трафіку. Доступ адновіцца пасля скіду трафіку.",
+    "api_trial_already_used_or_has_subscription": "Пробны тарыф ужо выкарыстаны або ў вас ёсць падпіска.",
+    "api_trial_for_admins_via_telegram_bot": "Пробны тарыф для адміністратараў афармляецца праз бота.",
+    "api_trial_note": "Пробны тарыф афармляецца асобна.",
+    "api_trial_plan_not_found": "Пробны тарыф не знойдзены або недаступны.",
+    "api_trial_subscription_created": "Пробная падпіска створана. Тарыф: {plan_name}. IP-адрасы: да {ip_limit}. Трафік: {traffic}. Лакацыі: {servers}. Тэрмін: {duration}.",
+    "api_unauthorized": "Не аўтарызаваны.",
     "api_unavailable": "Сэрвіс часова недаступны. Паспрабуйце праз некалькі секунд.",
+    "api_unexpected_error": "Памылка сервера (HTTP {status}).",
+    "api_update_failed": "Не ўдалося абнавіць.",
+    "api_use_checkout_endpoint": "Гэты endpoint састарэў. Аплата даступная толькі праз Platega (СБП).",
+    "api_use_trial_endpoint_for_trial_plans": "Выкарыстоўвайце спецыяльную спасылку для пробных тарыфаў.",
+    "api_user_id_required": "Пазначце карэктны UID карыстальніка.",
+    "api_user_not_found": "Карыстальнік не знойдзены.",
+    "api_validation_error": "Некарэктны запыт. Памылак: {count}.",
+    "api_web_login_already_registered": "Лагін карыстальніка ўжо заняты.",
+    "api_web_login_and_password_required": "Патрабуюцца лагін карыстальніка і пароль.",
+    "api_withdrawal_request_submitted": "Заяўка на вывад адпраўлена!",
     "auth_error": "Памылка аўтарызацыі",
     "authenticating": "Аўтарызацыя...",
     "authorized_section": "Аўтарызаваныя",
     "available_locations": "Даступныя лакацыі: {locations}",
-    "banned": "Заблакавана",
+    "banned": "Заблакіравана",
     "bonus_days": "Бонусных дзён",
-    "calculate_price": "Разлічыць цану",
-    "client_setup": "Налада кліента",
-    "client_setup_text": "Выконвайце крокі дакладна па інструкцыі для вашага кліента",
-    "co_owner_active_subs": "Актыўных падпісак",
-    "co_owner_amount": "Сума",
+    "buy_title": "Купіць падпіску",
+    "change_password_title": "Змяніць пароль",
     "co_owner_commission": "Камісія",
     "co_owner_commission_percent": "Працэнт камісіі",
     "co_owner_date": "Дата",
-    "co_owner_empty": "Няма даных",
-    "co_owner_expiry": "Актыўна да",
-    "co_owner_has_subscription": "Падпіска",
+    "co_owner_expiry": "Падпіска актыўная да",
     "co_owner_invited": "Запрошана",
     "co_owner_join_date": "Дата рэгістрацыі",
-    "co_owner_link_rotated": "Спасылка абноўлена",
+    "co_owner_link_rotate_confirm": "Старая спасылка перастане працаваць. Абнавіць спасылку?",
+    "co_owner_link_rotated": "Спасылка суўладальніка абноўлена.",
     "co_owner_max_depth": "Глыбіня дрэва",
     "co_owner_method": "Метад",
     "co_owner_newest_join": "Апошняя рэгістрацыя",
     "co_owner_nickname": "Нік",
-    "co_owner_paid_users": "Якія заплацілі",
+    "co_owner_paid_users": "Якія аплацілі",
     "co_owner_parent": "Бацька",
-    "co_owner_payment_id": "ID плацяжу",
-    "co_owner_payments": "Плацяжы",
-    "co_owner_profile": "Прафіль",
+    "co_owner_profile": "Профіль",
     "co_owner_ref_by": "Прывёў (ID)",
-    "co_owner_ref_code": "Код запрошання",
-    "co_owner_revenue": "Даход",
-    "co_owner_stats": "Статыстыка",
+    "co_owner_ref_code": "Код запрашэння",
+    "co_owner_revenue": "Выручка",
     "co_owner_stats_activity": "Актыўнасць і трафік",
-    "co_owner_stats_explanation": "Паказчыкі разлічваюцца па ўсіх карыстальніках у вашым дрэве. Камісія паказана для інфармацыі і не залічваецца на баланс.",
+    "co_owner_stats_explanation": "Паказчыкі лічацца па ўсіх карыстальніках у вашым дрэве. Камісія пазначана для інфармацыі і не залічваецца на баланс.",
     "co_owner_stats_money": "Даходы і камісія",
-    "co_owner_stats_subtitle": "Поўная карціна па дрэве запросаў, падпісках і плацяжах",
-    "co_owner_stats_tree": "Дрэва запросаў",
-    "co_owner_subscription": "Падпіска",
+    "co_owner_stats_subtitle": "Поўная карціна па дрэве запрашэнняў, падпісках і плацяжах",
+    "co_owner_stats_tree": "Дрэва запрашэнняў",
     "co_owner_subscription_id": "ID падпіскі",
     "co_owner_subtitle": "Табліца карыстальнікаў і экспарт CSV",
     "co_owner_telegram_id": "Telegram ID",
     "co_owner_telegram_link": "Telegram-спасылка",
-    "co_owner_title": "Суўладальнікі",
-    "co_owner_traffic": "Трафік",
     "co_owner_users": "Запрошаныя карыстальнікі",
-    "co_owner_vpn_url": "VPN-спасылка",
+    "co_owner_vpn_url": "Спасылка VPN",
     "co_owner_web_link": "Вэб-спасылка",
+    "co_owners_title": "Суўладальнікі",
     "confirm_new_password": "Пацвердзіце новы пароль",
     "confirm_password": "Паўтарыце пароль",
     "contact_section": "Кантакты",
     "conversion_rate": "Канверсія",
-    "csv_clear_all": "Зняць усе",
+    "copy_failed": "Не ўдалося скапіяваць спасылку. Вылучыце і скапіруйце яе ўручную.",
     "csv_export_hint": "Адзначце патрэбныя палі і спампуйце CSV толькі з імі.",
-    "csv_fields": "Палі для экспарту",
-    "csv_select_all": "Выбраць усе",
+    "csv_export_title": "Экспарт",
+    "csv_import_active": "Адпусціце файл для імпарту",
+    "csv_import_hint": "Перацягніце CSV-файл сюды або выберыце яго ўручную. Максімум 1 МіБ, 500 радкоў.",
+    "csv_import_invalid_type": "Патрэбен файл з пашырэннем .csv.",
+    "csv_import_panel_title": "Імпарт CSV у базу",
+    "csv_import_rows": "запісаў",
+    "csv_import_selected": "Файл:",
+    "csv_import_success": "Імпарт завершаны: абноўлена {updated}, створана {created}.",
+    "csv_import_title": "Экспарт і імпарт CSV",
+    "csv_import_too_large": "Файл павінен быць непустым і не большым за 1 МіБ.",
     "currency_rub": "₽",
-    "custom_tariff": "Кастомны тарыф",
-    "custom_tariff_collect": "Сабраць кастомны тарыф",
-    "custom_tariff_description": "Наладзьце свой план: {min_gb}–{max_gb} ГБ трафіку, {min_ip}–{max_ip} прылад, {min_days}–{max_days} дзён. Цана разлічваецца аўтаматычна.",
+    "custom_tariff": "Кастамізаваны тарыф",
+    "custom_tariff_description": "Настройце свой план: {min_gb}-{max_gb} ГБ трафіку, {min_ip}-{max_ip} прылад, {min_days}-{max_days} дзён. Цана разлічваецца аўтаматычна.",
     "custom_tariff_error": "Памылка разліку цаны",
-    "custom_tariff_formula": "Формула разліку: <strong>total = base + GB × gb_coef + IP × D × ip_day_coef + ΣLOC × D</strong>",
+    "custom_tariff_formula": "Формула: <strong>total = base + GB × gb_coef + IP × D × ip_day_coef + ΣLOC × D</strong>",
     "custom_tariff_formula_params": "Параметры формулы:",
     "custom_tariff_location_price_line": "• {label}: +{price} ₽/дзень",
     "custom_tariff_no_locations": "Не выбрана ніводнай лакацыі.",
-    "custom_tariff_param_days": "• <strong>D</strong> - тэрмін падпіскі ў днях (1–365)",
-    "custom_tariff_param_gb": "• <strong>GB</strong> - аб'ём трафіку (1–36500)",
-    "custom_tariff_param_ip": "• <strong>IP</strong> - ліміт прылад (1–30)",
-    "custom_tariff_param_locations": "• <strong>LOC</strong> - выбраныя лакацыі:",
+    "custom_tariff_param_days": "• <strong>D</strong> — тэрмін падпіскі ў днях (1-365)",
+    "custom_tariff_param_gb": "• <strong>GB</strong> — аб'ём трафіку (1-36500)",
+    "custom_tariff_param_ip": "• <strong>IP</strong> — ліміт прылад (1-30)",
+    "custom_tariff_param_locations": "• <strong>LOC</strong> — выбраныя лакацыі:",
     "days": "Дзён",
     "discount": "Зніжка",
-    "duration_days": "{days} дзён",
+    "duration_days": "{days} дн.",
     "duration_year_few": "{years} гады",
     "duration_year_many": "{years} гадоў",
     "duration_year_one": "{years} год",
-    "effective_date": "Дата набыцця моцы: {date}",
+    "effective_date": "Дата ўступлення ў сілу: {date}",
     "error": "Памылка",
-    "expires": "Сканчаецца",
+    "expires": "Заканчваецца",
     "failed_to_load_features": "Не ўдалося загрузіць функцыі",
     "feature_1": "Высокая хуткасць да 1 Гбіт/с",
-    "feature_10": "Выхідныя ноды ў Швейцарыі, Нідэрландах і Італіі",
-    "feature_11": "Абыход праверкі прыкладанняў (антыфрод 2.0)",
-    "feature_12": "Падтрымка кліентаў INCY, Happ, v2RayTun",
+    "feature_10": "Выхадныя ноды ў Швейцарыі, Ісландыі, Фінляндыі, Нідэрландах і Польшчы",
+    "feature_11": "Абыход па праграмах (Антыфрод 2.0)",
+    "feature_12": "Спампоўванне INCY для ўсіх платформ",
     "feature_13": "Рэферальная праграма з бонуснымі днямі",
     "feature_14": "Сістэма ачкоў даверу са зніжкамі",
-    "feature_15": "Пробны перыод для новых карыстальнікаў",
-    "feature_16": "Кастомныя тарыфы з гнуткімі параметрамі",
-    "feature_17": "Аплаты P2P і ЮMoney",
+    "feature_15": "Пробны перыяд для новых карыстальнікаў",
+    "feature_16": "Кастамізаваныя тарыфы з гнуткімі параметрамі",
+    "feature_17": "Аплата праз Platega (СБП)",
     "feature_18": "Падтрымка праз Telegram",
     "feature_19": "Адкрыты зыходны код (ліцэнзія MIT)",
-    "feature_20": "Падтрымка 24/7 праз Telegram",
-    "feature_3": "Пратокалы VLESS і Shadowsocks",
-    "feature_4": "Транспарт XHTTP з плагінам REALITY",
-    "feature_5": "Постквантавае шыфраванне ML-KEM-768",
-    "feature_6": "Маскіроўка xPadding",
-    "feature_7": "Мультиплексаванне xmux",
-    "feature_8": "Падыход No-Logs - мы не ведзім лагі",
-    "feature_9": "Галоўны сервер у Швейцарыі",
+    "feature_20": "Кругласутачная падтрымка праз Telegram",
+    "feature_3": "Пратакол VLESS з шыфраваннем ML-KEM-768",
+    "feature_4": "Транспарт XHTTP: POST + REALITY і PUT + TLS праз CDN",
+    "feature_5": "Постквантавае шыфраванне ML-KEM-768 (random)",
+    "feature_6": "Параметры xPadding і session ID у Cookie",
+    "feature_7": "Мультыплексаванне xMUX",
+    "feature_8": "Палітыка No-Logs — логі карыстальніцкіх даных не вядуцца абсалютна",
+    "feature_9": "Цэнтральны сервер у Швейцарыі",
     "features": "Што {vpnName} можа вам прапанаваць?",
-    "guide_happ": "Happ",
-    "guide_happ_step_1": "Спампуйце Happ для вашай аперацыйнай сістэмы.",
-    "guide_happ_step_2": "Адкрыйце Happ.",
-    "guide_happ_step_4": "Наладзьце маршрутызацыю і проксіраванне праграм.",
-    "guide_incy": "INCY (рэкамендуецца)",
-    "guide_incy_step_1": "Спампуйце INCY для вашай аперацыйнай сістэмы.",
-    "guide_incy_step_2": "Адкрыйце INCY.",
-    "guide_incy_step_3": "Устаўце спасылку на падпіску ў кліент.",
-    "guide_incy_step_4": "Няцісніце «Прымяніць» для актывацыі.",
-    "guide_incy_step_5": "По жадэньні наладзьце проксі па праграмах.",
-    "guide_incy_step_6": "Гатова - VPN працуе.",
-    "guide_intro": "Кароткі шлях: устаўце спасылку на падпіску ў кліент, і VPN запрацуе. Падрабязныя гайды ніжэй патрэбныя толькі калі хочаце наладзіць дадатковую маршрутызацыю і праксіраванне праграм.",
-    "guide_support_hint": "Для дапамогі з іншым кліентам або дадатковай дапамогі па INCY, Happ і v2RayTun звяртайцеся ў падтрымку.",
-    "guide_v2raytun": "v2RayTun (састарэлае ядро, магчымыя праблемы)",
-    "guide_v2raytun_step_1": "Спампуйце файл v2RayTun.",
-    "guide_v2raytun_step_2": "Адкрыйце v2RayTun.",
-    "guide_v2raytun_step_4": "По жадэньні: «Налады» → «Налады праграмы» → «Аднаўленне налад».",
-    "guide_v2raytun_step_5": "По жадэньні: «Налады» → «Маршрутызацыя» і аберыце праарасійскія праграмы,якія ня працуюць з VPN.",
+    "guide": "Спампуйце INCY або Happ з афіцыйнай крыніцы — спасылкі для вашай платформы ніжэй.\n\nАдкрыйце праграму, устаўце спасылку на падпіску і націсніце «Прымяніць» — VPN запрацуе. Пры жаданні імпартуйце канфіг і настройце праксіраванне праграм у раздзеле «Налады».\n\nСпасылкі з latest заўсёды вядуць на апошнюю стабільную версію.\n\niOS — INCY у App Store: https://apps.apple.com/ru/app/incy/id6756943388\niOS — Happ у App Store (ЗША): https://apps.apple.com/us/app/happ-proxy-utility/id6504287215\niOS — Happ у App Store (Расія): https://apps.apple.com/ru/app/happ-lite/id6799917773\n\nКалі праграмы не бачныя, змяніце краіну акаўнта Apple. Перад пачаткам пераканайцеся, што ведаеце пароль акаўнта Apple.\n\n1. Налады — Акаўнт Apple — Змесціва і пакупкі — Прагледзець.\n2. Краіна — ЗША — Працягнуць — Прыняць.\n3. Спосаб аплаты — Няма — націсніце сінюю птушку ў правым верхнім куце.\n4. Калі сістэма не прапускае, выберыце штат Аляска.\n\nАдрас: 2242 Abbot Rd\nГорад: Anchorage\nШтат: Аляска\nІндэкс: 99507\nНумар тэлефона: 907336-XXX\n\nПасля гэтага з'явіцца запыт на пацвярджэнне акаўнта. Увядзіце пароль акаўнта Apple.\n\nAndroid — INCY у Google Play: https://play.google.com/store/apps/details?id=llc.itdev.incy\nINCY — APK: https://github.com/INCY-DEV/incy-platforms/releases/download/latest/Incy.apk\nHapp у Google Play: https://play.google.com/store/apps/details?id=com.happproxy\nHapp — універсальны APK (апошняя версія): https://github.com/Happ-proxy/happ-android/releases/latest/download/Happ.apk\n\nКалі крама недаступная або не дазваляе ўсталяваць праграму, стаўце APK з GitHub.\n\nWindows — INCY, усталявальнік: https://github.com/INCY-DEV/incy-platforms/releases/download/latest/incy-windows-setup.exe\nINCY, Portable ZIP: https://github.com/INCY-DEV/incy-platforms/releases/download/latest/incy-windows-portable.zip\nHapp, x64 (апошняя версія): https://github.com/Happ-proxy/happ-desktop/releases/latest/download/setup-Happ.x64.exe\nHapp, ARM64 (апошняя версія): https://github.com/Happ-proxy/happ-desktop/releases/latest/download/setup-Happ.arm64.exe\n\nLinux (x64) — INCY, DEB: https://github.com/INCY-DEV/incy-platforms/releases/download/latest/incy-linux-x64.deb\nINCY, RPM: https://github.com/INCY-DEV/incy-platforms/releases/download/latest/incy-linux-x64.rpm\nINCY, Portable ZIP: https://github.com/INCY-DEV/incy-platforms/releases/download/latest/incy-linux-x64-portable.zip\nHapp, DEB x64 (апошняя версія): https://github.com/Happ-proxy/happ-desktop/releases/latest/download/Happ.linux.x64.deb\nHapp, DEB ARM64 (апошняя версія): https://github.com/Happ-proxy/happ-desktop/releases/latest/download/Happ.linux.arm64.deb\nHapp, RPM x64 (апошняя версія): https://github.com/Happ-proxy/happ-desktop/releases/latest/download/Happ.linux.x64.rpm\nHapp, RPM ARM64 (апошняя версія): https://github.com/Happ-proxy/happ-desktop/releases/latest/download/Happ.linux.arm64.rpm\n\nПатрэбна дадатковая дапамога — звяртайцеся ў падтрымку.\n\nВажна: мы выкарыстоўваем XRay 26.11.9 (3X-UI 3.11.0) з транспартам XHTTP і плагінам REALITY.",
+    "guide_title": "Што і як спампаваць",
     "have_account": "Ужо ёсць акаўнт?",
     "how_it_works": "Як гэта працуе",
     "how_it_works_text": "Запрасіце сяброў па сваёй рэферальнай спасылцы і атрымайце +{days} дзён да падпіскі за кожнае аплачанае запрашэнне.",
     "important": "Важна",
-    "important_text": "Мы выкарыстоўваем XRay 26.11.9+ (3X-UI 3.11.0) з транспартам XHTTP і плагінам REALITY. Для стабільнай працы сервісу патрэбны кліент з постойнымі абнаўленнямі, у тым ліку і ядро XRay.",
+    "important_text": "Мы выкарыстоўваем XRay 26.11.9 (3X-UI 3.11.0) з транспартам XHTTP: POST + REALITY на порце 8443 і PUT + TLS праз CDN Video на порце 443. Уваходны IP адрозніваецца ад выходнага, але знаходзіцца на тым жа серверы. Для стабільнай працы сэрвісу патрабуецца кліент з пастаяннымі абнаўленнямі, у тым ліку і ядра XRay.",
     "ip_label": "IP",
     "ips": "IP-адрасы",
     "language": "Мова інтэрфейсу",
     "language_changed": "Мова зменена на {name}",
+    "legal_contacts_fallback": "раздзел «Кантакты» на сайце",
+    "link_telegram_title": "Прывязаць Telegram",
     "loading": "Загрузка...",
     "loading_nodes": "Загрузка вузлоў...",
     "locations": "Лакацыі",
     "login_error": "Памылка ўваходу",
     "login_required_partner": "Увайдзіце або зарэгіструйцеся, каб падаць заяўку на партнёрства",
-    "login_subtitle": "Увайдзіце праз Telegram або па логіне",
+    "login_subtitle": "Увайдзіце праз Telegram або па лагіне",
     "login_timeout": "Таймаўт уваходу. Паспрабуйце яшчэ раз.",
     "login_title": "Уваход у акаўнт",
     "main_client": "INCY",
-    "main_client_text": "Рэкамендаваны кліент для ўсіх прылад. Спампуйце і ўстаўце спасылку на падпіску - гатова. Па жаданні імпартуйце канфіг з поста і наладзьце праксі па праграмах.",
+    "main_client_text": "Рэкамендаваны кліент для ўсіх прылад. Спампуйце і ўстаўце спасылку на падпіску — гатова. Пры жаданні імпартуйце канфіг з паста і настройце проксі па праграмах.",
     "main_server": "Асноўны сервер",
     "menu_login_label": "Увайсці або адкрыць меню",
     "menu_profile_label": "Профіль {username}",
@@ -217,9 +369,9 @@
     "no": "Не",
     "no_account": "Няма акаўнта?",
     "no_data": "Няма даных",
-    "no_payment_methods": "У дадзены момант няма даступных спосабаў аплаты. Звярніцеся да адміністратара.",
+    "no_payment_methods": "Аплата праз Platega (СБП) часова недаступная.",
     "no_subscription": "У вас няма актыўнай падпіскі",
-    "no_subscription_text": "Аформіце падпіску проста на сайце - гэта зойме некалькі хвілін.",
+    "no_subscription_text": "Аформіце падпіску прама на сайце — гэта зойме пару хвілін.",
     "no_tariffs_available": "Тарыфы пакуль недаступныя.",
     "node_fallback": "Вузел",
     "node_status_failed": "Не ўдалося загрузіць статус ноды",
@@ -227,15 +379,18 @@
     "nodes_empty": "Няма даступных нод",
     "not_found": "Старонка не знойдзена",
     "not_found_text": "Запытаная старонка не існуе або была перамешчана.",
-    "not_specified": "Не ўказана",
+    "not_specified": "Не пазначана",
     "offer_section_2": "2. Парадак аплаты",
-    "offer_text_1": "Гэта аферта з'яўляецца афіцыйнай прапановай {vpnName} заключыць дагавор аб аказанні паслуг.",
-    "offer_text_2": "Аплата праводзіцца адным з даступных спосабаў, указаных у раздзеле аплаты.",
+    "offer_text_1": "Гэтая аферта з'яўляецца афіцыйнай прапановай {vpnName} заключыць дагавор аказання паслуг.",
+    "offer_text_2": "Аплата вырабляецца адным з даступных спосабаў, пазначаных у раздзеле аплаты.",
     "offer_text_3": "Вяртанне сродкаў ажыццяўляецца па рашэнні адміністратара, калі паслуга не была аказана або не выкарыстоўвалася.",
+    "offer_title": "Публічная аферта",
     "old_password": "Стары пароль",
-    "open_node_panel": "Адкрыць панэль ноды",
-    "p2p": "Перавод на карту (P2P)",
-    "p2p_text": "Перавод на банкаўскую карту. Пацверджанне ўручную - звычайна некалькі хвілін.",
+    "open_node_panel": "Адкрыць панэль вузла",
+    "opens_in_new_tab": "Адкрыецца ў новай укладцы",
+    "p2p": "Раней: перавод на карту (P2P)",
+    "page_error_text": "Не ўдалося загрузіць старонку. Паспрабуйце яшчэ раз.",
+    "page_error_title": "Памылка загрузкі",
     "page_of": "Старонка {page} з {total}",
     "paid_refs": "Аплацілі",
     "partner_application_pending_block": "У вас ужо ёсць заяўка на партнёрства.\n\nДачакайцеся разгляду адміністратарам.",
@@ -244,39 +399,50 @@
     "partner_apply_success": "Заяўка адпраўлена! Чакайце разгляду.",
     "partner_apply_text": "Запоўніце форму ніжэй, і мы разгледзім вашу заяўку.",
     "partner_bonus_days": "Бонусныя дні: ад {min} да {max} за кожнага прыцягнутага карыстальніка",
-    "partner_commission": "Камісія: {commission_percent}% ад сумы аплаты кожнага прыцягнутага карыстальніка. Камісія налічваецца адразу пасля пацверджання аплаты і выплачваецца па запыце.",
+    "partner_commission": "Камісія: {commission_percent}% ад сумы аплаты кожнага прыцягнутага карыстальніка. Камісія налічваецца адразу пасля пацвярджэння аплаты і выплачваецца па запыце.",
     "partner_dashboard": "Ваш дашборд",
     "partner_dashboard_subtitle": "Партнёрская панэль",
     "partner_followers": "Падпісчыкі",
-    "partner_nickname": "Нікнейм",
+    "partner_nickname": "Нікнэйм",
     "partner_ops": "Партнёрскія аперацыі",
-    "partner_period_label": "Перыяд ({min}–{max} мес.)",
+    "partner_period_label": "Перыяд ({min}-{max} мес.)",
     "partner_program": "Партнёрская праграма",
     "partner_program_text": "Зарабляйце з {vpnName}",
-    "partner_renew_free_info": "Прадаўжэнне партнёрства бясплатнае. Адміністратар прадоўжыць партнёрства і VPN-падпіску пасля разгляду запыту.",
-    "partner_renew_success": "Запыт на прадаўжэнне партнёрства на {months} мес. створаны. Будзе ўжыты пасля пацверджання адміністратарам.",
+    "partner_renew_free_info": "Падаўжэнне партнёрства бясплатнае. Адміністратар падоўжыць партнёрства і VPN-падпіску пасля разгляду запыту.",
+    "partner_renew_success": "Запыт на падаўжэнне партнёрства на {months} мес. створаны. Будзе прыменены пасля пацвярджэння адміністратарам.",
     "partner_req_followers": "Мінімум {count} падпісчыкаў у сацсетках",
     "partner_requirements": "Патрабаванні для партнёраў",
-    "partner_requires_telegram": "Для ўдзелу ў партнёрскай праграме патрабуецца ўваход праз Telegram",
+    "partner_requires_telegram": "Для ўдзелу ў партнёрскай праграме прывяжыце Telegram-акаўнт.",
     "partner_subscription": "Партнёрская падпіска",
-    "partner_trust_placeholder": "Значэнне ({min}–{max})",
+    "partner_trust_placeholder": "Значэнне ({min}-{max})",
     "partner_trust_points": "Ачкі даверу: ад {min} да {max}. Зніжка разлічваецца аўтаматычна на аснове вашых ачкоў даверу.",
+    "partner_withdraw_bank": "Банк",
+    "partner_withdraw_fio": "ПІБ атрымальніка",
+    "partner_withdraw_phone": "Тэлефон для выплаты",
+    "partner_withdraw_title": "Вывад сродкаў",
     "partners": "Партнёраў",
     "password": "Пароль",
     "password_changed_success": "Пароль паспяхова зменены",
-    "password_too_short": "Пароль павінен утрымліваць мінімум 10 сімвалаў",
+    "password_too_short": "Пароль павінен змяшчаць мінімум 10 сімвалаў",
     "passwords_mismatch": "Паролі не супадаюць",
-    "pay_now": "Аплаціць",
     "payment_id_label": "ID плацяжу",
-    "payment_methods": "Спосабы аплаты",
-    "payment_order": "Парадак аплаты",
-    "payment_request_received": "Запыт на аплату створаны. Пасля праверкі адміністратарам вы атрымаеце падпіску.",
-    "payment_subtitle": "Даступныя спосабы аплаты падпіскі",
+    "payment_methods": "Спосаб аплаты",
+    "payment_request_received": "Плацёж створаны. Падпіска з'явіцца пасля пацвярджэння аплаты Platega.",
+    "payment_subtitle": "Аплата падпіскі праз Platega (СБП)",
     "payment_title": "Аплата",
     "payments": "Плацяжы",
     "pending": "Чакаюць",
-    "per_day_short": "/дзень",
+    "per_day_short": "/д",
     "plan": "Тарыф",
+    "platega_auto_confirm_note": "Падпіска з'явіцца аўтаматычна пасля аплаты, пацвярджаць плацёж не трэба.",
+    "platega_email_invalid": "Пазначце карэктны email. Ён перадаецца толькі Platega і не захоўваецца ў профілі.",
+    "platega_email_label": "Email для аплаты",
+    "platega_email_placeholder": "name@mail.ru",
+    "platega_email_required": "Увядзіце email для аплаты",
+    "platega_payment_canceled": "Аплата скасавана",
+    "platega_payment_confirmed": "Аплата пацверджана",
+    "platega_qr_caption": "Адсканіруйце QR або націсніце кнопку аплаты",
+    "platega_waiting_provider": "Чакаем пацвярджэння аплаты",
     "platform_android": "INCY або Happ або v2RayTun",
     "platform_android_tv": "INCY або v2RayTun",
     "platform_ios": "INCY",
@@ -292,71 +458,61 @@
     "platform_router_name": "Роўтар",
     "platform_windows": "INCY або Happ",
     "platforms": "Платформы",
+    "popup_blocked": "Акно заблакіравана браўзерам. Дазвольце ўсплывальныя вокны і паспрабуйце зноў.",
     "processing": "Апрацоўка",
-    "public_offer": "Публічная аферта",
     "public_section": "Публічныя",
-    "purchase_blocked_wait_admin": "Вы ўжо набылі падпіску. Дачакайцеся пацверджання адміністратарам - паўторная пакупка пакуль недаступная.",
+    "purchase_blocked_wait_admin": "У вас ужо ёсць плацёж, які чакае пацвярджэння Platega. Паўторная купля пакуль недаступная.",
     "qa": "Пытанні і адказы",
-    "qa_faq_title": "Часта задаваныя пытанні",
+    "qa_faq_title": "Частыя пытанні",
     "qa_no_results": "Па вашым запыце нічога не знойдзена. Паспрабуйце іншы запыт або звярніцеся ў падтрымку.",
     "qa_search_placeholder": "Пошук па пытаннях...",
     "qa_show_count": "Паказана: {count} з {total}",
-    "qa_subtitle": "Адказы на часта задаваныя пытанні",
-    "quote": "Чым бліжэй імперыя да краху, тым бязглуздзейшыя яе законы.",
-    "rate_limited": "Перавышаны ліміт запытаў. Пачакайце трохі.",
+    "qa_subtitle": "Адказы на частыя пытанні",
+    "quote": "Чым бліжэй імперыя да краху, тым больш вар'яцкія яе законы.",
+    "rate_limited": "Перавышаны ліміт запытаў. Пачакайце крыху.",
     "recommended_apps": "Рэкамендаваныя праграмы",
     "redirecting_to_profile": "Перанакіраванне на профіль...",
     "referral_link": "Рэферальная спасылка",
     "referral_link_unavailable": "Рэферальная спасылка недаступная",
     "referral_program": "Рэферальная праграма",
     "referral_program_text": "Запрашайце сяброў і атрымлівайце бонусныя дні",
-    "referral_share_hint": "Адпраўце спасылку сябрам - бонус налічыцца аўтаматычна, як толькі запрошаны аплаціць тарыф.",
+    "referral_share_hint": "Адпраўце спасылку сябрам — бонус налічыцца аўтаматычна, як толькі запрошаны аплаціць тарыф.",
     "refund": "Вяртанне сродкаў",
     "refund_text": "Вяртанне сродкаў ажыццяўляецца па рашэнні адміністратара ў выпадку, калі паслуга не была аказана або Сэрвіс не выкарыстоўваўся.",
     "register_subtitle": "Стварыце акаўнт для доступу да сэрвісу",
     "register_title": "Рэгістрацыя",
-    "renew_check_status": "Праверыць статус",
-    "renew_request_sent": "Запыт на прадаўжэнне створаны.",
-    "renew_unavailable_for_plan": "Падаўжэнне гэтага тарыфу недаступна ў вэбе. Скарыстайцеся ботам або выберыце іншы тарыф.",
-    "renew_wait_admin": "Падпіска будзе прадоўжана пасля пацверджання аплаты адміністратарам. Ачкі даверу налічваюцца толькі пасля пацверджання.",
+    "renew_subscription_title": "Падоўжыць падпіску",
     "search_no_results": "Нічога не знойдзена",
-    "search_placeholder": "Пошук па TID або UID",
-    "select_custom_tariff": "Выбраць",
-    "session_expired": "Сесія скончылася. Увайдзіце зноў.",
+    "search_placeholder": "Увядзіце UID, TID, імя карыстальніка, лагін, рэф-код або VPN-спасылку",
+    "session_expired": "Сесія скончылася. Увайдзіце нанова.",
     "settings_subtitle": "Мова, тэма, прывязка Telegram",
     "settings_title": "Налады",
-    "setup_client": "Наладзіць кліента",
-    "siteDescription": "{vpnName} - VPN-сэрвіс на базе XRay з VLESS, Shadowsocks, REALITY, XHTTP і постквантавай абаронай. Абыход блакаванняў, no-logs.",
-    "siteTitle": "{vpnName} - VPN-сэрвіс на XRay",
+    "siteDescription": "{vpnName} — VPN-сэрвіс на базе XRay з VLESS, REALITY, XHTTP і постквантавай абаронай ML-KEM-768. Поўная палітыка No-Logs — карыстальніцкія даныя не лагіруюцца абсалютна.",
+    "siteTitle": "{vpnName} — VPN-сэрвіс на XRay",
     "stats": "Статыстыка",
     "status": "Статус",
     "status_active": "Актыўная",
-    "step_1": "Выберыце тарыф на старонцы падпіскі.",
-    "step_2": "Аплаціце праз P2P або ЮMoney.",
-    "step_3": "Падпіска актывізуецца аўтаматычна пасля аплаты.",
-    "step_4": "Адкрыйце раздзел «Кліент», каб наладзіць падключэнне.",
-    "steps": "Інструкцыя па наладзе",
+    "subscription": "Падпіска",
     "subscription_link": "Спасылка на падпіску",
     "subscription_link_error": "Не ўдалося загрузіць спасылку на падпіску. Абнавіце старонку або паспрабуйце пазней.",
     "subscription_status": "Статус падпіскі",
-    "support_not_configured": "Падтрымка не наладжана",
-    "support_unavailable": "Спасылка на падтрымку не наладжана",
+    "support_not_configured": "Падтрымка не настроена",
+    "support_unavailable": "Спасылка на падтрымку не настроена",
     "system_health": "Здароўе сістэмы і статыстыка",
     "tariffs": "Тарыфы",
     "tech_mode": "Тэхнічны рэжым",
     "tech_work": "ТЭХНІЧНЫЯ РАБОТЫ",
     "telegram_id_label": "TID",
     "telegram_link_failed": "Не ўдалося прывязаць Telegram. Паспрабуйце пазней.",
-    "telegram_link_hint": "Адкрыйце Telegram-бота і пацвердзіце прывязку акаўнта. Пасля пацверджання абнавіце старонку.",
+    "telegram_link_hint": "Адкрыйце Telegram-бота і пацвердзіце прывязку акаўнта. Пасля пацвярджэння абнавіце старонку.",
     "telegram_linked_note": "Telegram прывязаны да вашага акаўнта.",
     "telegram_linked_permanent": "Telegram прывязаны (TID: {id})",
     "telegram_linked_success": "Telegram паспяхова прывязаны!",
     "telegram_login_hint": "Націсніце кнопку, адкрыецца Telegram-бот. Пасля ўваходу вы аўтаматычна ўвойдзеце ў акаўнт.",
     "telegram_unlinked": "Telegram не прывязаны",
-    "telegram_username_label": "Telegram імя карыстальніка",
-    "telegram_waiting": "Чаканне пацверджання з Telegram...",
+    "telegram_username_label": "Юзернэйм",
+    "telegram_waiting": "Чаканне пацвярджэння з Telegram...",
     "test_subscription": "Тэставая падпіска",
-    "test_subscription_awaiting_admin": "Падпіска будзе выдадзена пасля пацверджання адміністратара. Спасылка з'явіцца ў раздзеле «Акаўнт».",
     "test_subscription_created_short": "Тэставая падпіска «{plan_name}» створана.",
     "theme": "Тэма афармлення",
     "total_earned": "Усяго зароблена",
@@ -373,8 +529,8 @@
     "trial_requires_telegram": "Прывяжыце Telegram у наладах, каб актываваць бясплатны пробны перыяд.",
     "trust_score": "Ачкі даверу",
     "twitterDescription": "Хуткі і прыватны VPN на XRay: REALITY, XHTTP, ML-KEM-768.",
-    "unexpected_error": "Адбылася нечаканая памылка. Паўтарыце спробу.",
-    "unlimited": "Безліміт",
+    "unexpected_error": "Адбылася непрадбачаная памылка. Паспрабуйце пазней.",
+    "unlimited": "Бязліміт",
     "unpaid_refs": "Яшчэ не аплацілі",
     "uptime": "Час працы",
     "uptime_hours": "{hours} гадз.",
@@ -382,22 +538,21 @@
     "users_count": "Спіс усіх карыстальнікаў",
     "users_list": "Карыстальнікі",
     "vpn_service": "VPN-сэрвіс",
-    "waiting": "Час чакання скончыўся",
-    "web_login": "Логін",
-    "web_login_too_short": "Логін павінен утрымоўваць мінімум 3 сімвалы",
+    "web_login": "Лагін",
+    "web_login_invalid_chars": "Лагін змяшчае недапушчальныя сімвалы: вуглавыя дужкі, двукоссі і амперсанд. Выкарыстоўвайце літары, лічбы, злучок і падкрэсліванне.",
+    "web_login_too_short": "Лагін павінен змяшчаць мінімум 3 сімвалы",
     "working_normally": "Працуе штатна",
     "xray_label": "Версія XRay",
     "yes": "Так",
-    "yoomoney": "ЮMoney",
-    "yoomoney_text": "Бяспечная аплата праз ЮMoney. Пацверджанне ўручную - звычайна некалькі хвілін.",
+    "yoomoney": "Раней: ЮMoney",
     "your_ref_link": "Ваша рэферальная спасылка"
   },
   "legal": {
     "offer": {
-      "effectiveDate": "02.11.2026",
+      "effectiveDate": "02.12.2026",
       "sections": [
         {
-          "content": "Гэта публічная аферта вызначае ўмовы прадастаўлення VPN-паслуг {vpnName}. Выкарыстоўваючы сэрвіс, вы згаджаецеся з умовамі выкарыстання і прымаеце гэтую аферту.",
+          "content": "Гэтая публічная аферта вызначае ўмовы прадастаўлення VPN-паслуг {vpnName}. Выкарыстоўваючы сэрвіс, вы згаджаецеся з умовамі выкарыстання і прымаеце гэтую аферту.",
           "title": "Публічная аферта на аказанне VPN-паслуг"
         },
         {
@@ -405,43 +560,43 @@
           "title": "1. Прадмет аферты"
         },
         {
-          "content": "2.1. Дагавор заключаецца шляхам акцэпту аферты:\n- Выбар тарыфу ў Telegram-боце або на сайце\n- Аплата паслугі\n- Пацверджанне плацяжу\n\n2.2. Акцэптам аферты лічыцца здзяйсненне карыстальнікам дзеянняў па аплаце паслугі.\n2.3. Дагавор лічыцца заключаным з моманту пацверджання аплаты.",
+          "content": "2.1. Дагавор заключаецца шляхам акцэпту аферты:\n- Выбар тарыфу ў Telegram-боце або на сайце\n- Увод email для аплаты праз Platega (СБП)\n- Аплата паслугі па QR-кодзе або спасылцы\n\n2.2. Акцэптам аферты лічыцца здзяйсненне карыстальнікам дзеянняў па аплаце паслугі.\n2.3. Дагавор лічыцца заключаным з моманту пацвярджэння аплаты Platega.",
           "title": "2. Парадак заключэння дагавора"
         },
         {
-          "content": "3.1. Кошт і тэрмін паслугі ўказваюцца ў Telegram-боце і на сайце пры выбары тарыфу.\n3.2. Аплата праводзіцца даступнымі спосабамі:\n- ЮMoney (Хуткі плацёж)\n- P2P перавод на карту\n- Іншыя спосабы, указаныя ў боце або на сайце\n\n3.3. У цяперашні час плацяжы апрацоўваюцца ўручную.\n3.4. Пасля пераводу для паскарэння апрацоўкі рэкамендуецца напісаць у падтрымку праз 5–10 хвілін з далучэннем чэка.",
+          "content": "3.1. Кошт і тэрмін паслугі пазначаюцца ў Telegram-боце і на сайце пры выбары тарыфу.\n3.2. Аплата вырабляецца праз Platega (СБП) па QR-кодзе або спасылцы. Email пакупніка выкарыстоўваецца толькі для стварэння плацяжу ў Platega і не захоўваецца на серверы.\n3.3. Падпіска прадастаўляецца аўтаматычна пасля пацвярджэння аплаты Platega.",
           "title": "3. Кошт і аплата"
         },
         {
-          "content": "4.1. Дагавор дзейнічае да заканчэння аплачанага перыяду.\n4.2. Карыстальнік можа прадоўжыць дагавор, аформіўшы новы тарыф або прадоўжыўшы стары.\n4.3. Дагавор можа быць скасаваны:\n- Па ініцыятыве карыстальніка\n- Па ініцыятыве выканаўцы пры парушэнні ўмоў (без вяртання сродкаў)\n- Па пагадненні бакоў",
+          "content": "4.1. Дагавор дзейнічае да заканчэння аплачанага перыяду.\n4.2. Карыстальнік можа падоўжыць дагавор, аформіўшы новы тарыф або падоўжыўшы стары.\n4.3. Дагавор можа быць скасаваны:\n- Па ініцыятыве карыстальніка\n- Па ініцыятыве выканаўцы пры парушэнні ўмоў (без вяртання сродкаў)\n- Па пагадненні бакоў",
           "title": "4. Тэрмін дзеяння дагавора"
         },
         {
-          "content": "5.1. Выканаўца мае права:\n- Прыпыніць доступ пры парушэнні ўмоў\n- Змяняць тэхнічныя параметры сэрвісу\n- Праводзіць тэхнічныя работы\n- Адмовіць у абслугоўванні пры злоўжываннях\n\n5.2. Выканаўца абавязваецца:\n- Забяспечваць даступнасць сэрвісу\n- Аказваць тэхнічную падтрымку\n- Захоўваць канфідэнцыйнасць даных\n- Своечасова рэагаваць на звароты",
+          "content": "5.1. Выканаўца мае права:\n- Прыпыніць доступ пры парушэнні ўмоў\n- Змяняць тэхнічныя параметры сэрвісу\n- Праводзіць тэхнічныя работы\n- Адмовіць у абслугоўванні пры злоўжываннях\n\n5.2. Выканаўца абавязваецца:\n- Забяспечваць даступнасць сэрвісу на ўзроўні 98% у каляндарным месяцы і кампенсаваць час прастою падаўжэннем падпіскі\n- Аказваць тэхнічную падтрымку\n- Апрацоўваць даныя ў адпаведнасці з палітыкай прыватнасці\n- Разглядаць звароты праз падтрымку\n- Прымаць выніковыя рашэнні праз каманду праекта, дзе голас уладальніка заўсёды закон",
           "title": "5. Правы і абавязкі выканаўцы"
         },
         {
-          "content": "6.1. Карыстальнік мае права:\n- Выкарыстоўваць сэрвіс у адпаведнасці з тарыфам\n- Атрымліваць тэхнічную падтрымку\n- Прадоўжваць падпіску\n- Запытваць інфармацыю пра свае даныя\n\n6.2. Карыстальнік абавязваецца:\n- Не перадаваць доступ трэцім асобам\n- Не парушаць умовы выкарыстання\n- Своечасова аплачваць паслугу",
+          "content": "6.1. Карыстальнік мае права:\n- Выкарыстоўваць сэрвіс у адпаведнасці з тарыфам\n- Атрымліваць тэхнічную падтрымку\n- Падаўжаць падпіску\n- Запытваць інфармацыю пра свае даныя\n\n6.2. Карыстальнік абавязваецца:\n- Не перадаваць доступ трэцім асобам\n- Не парушаць умовы выкарыстання\n- Своечасова аплачваць паслугу",
           "title": "6. Правы і абавязкі карыстальніка"
         },
         {
-          "content": "7.1. Выканаўца не нясе адказнасці за:\n- Часовую недаступнасць сэрвісу па тэхнічных прычынах\n- Дзеянні трэціх асоб (правайдэраў, рэгулятараў)\n- Ускосныя страты карыстальнікаў\n\n7.2. Выканаўца мае права прыпыніць доступ пры:\n- Парушэнні ўмоў выкарыстання\n- Злоўжыванні тарыфам\n- Спробы несанкцыянаванага доступу\n- Парушэнні раздзела аб ахове каманды праекта",
+          "content": "7.1. Выканаўца не нясе адказнасці за:\n- Часовую недаступнасць сэрвісу па тэхнічных прычынах звыш гарантаваных 98% даступнасці\n- Дзеянні трэціх асоб (правайдэраў, рэгулятараў)\n- Ускосныя страты карыстальнікаў\n\n7.2. Выканаўца мае права прыпыніць доступ пры:\n- Парушэнні ўмоў выкарыстання\n- Злоўжыванні тарыфам\n- Спробе несанкцыянаванага доступу\n- Парушэнні ўмоў выкарыстання сэрвісу",
           "title": "7. Абмежаванні і адказнасць"
         },
         {
-          "content": "8.1. Вяртанне сродкаў ажыццяўляецца ў выключных выпадках па рашэнні адміністрацыі або падтрымкі.\n8.2. Вяртанне не праводзіцца пры:\n- Парушэнні карыстальнікам умоў сэрвісу\n- Сканчэнні тэрміну падпіскі\n- Добраахвотнай адмове ад паслугі\n\n8.3. Пытанні вяртання накіроўваюцца ў Telegram-падтрымку.\n8.4. Рашэнне прымаецца з улікам фактычнага аказання паслугі.",
+          "content": "8.1. Вяртанне сродкаў разглядаецца ў індывідуальным парадку з улікам факту аказання паслугі, умоў аферты і патрабаванняў прымяняльнага заканадаўства.\n8.2. Вяртанне не вырабляецца пры:\n- Парушэнні карыстальнікам умоў сэрвісу\n- Заканчэнні тэрміну падпіскі\n- Добраахвотнай адмове ад паслугі\n\n8.3. Пытанні вяртання накіроўваюцца ў [Telegram-падтрымку]({support_url}).\n8.4. Рашэнне прымаецца з улікам фактычнага аказання паслугі.",
           "title": "8. Вяртанне сродкаў"
         },
         {
-          "content": "9.1. Бакі вызваляюцца ад адказнасці пры наступленні абставін неадольнай сілы:\n- Стыхійных бедстваў\n- Ваенных дзеянняў\n- Рашэнняў дзяржаўных органаў\n- Маштабных тэхнічных збояў\n- Дзеянняў трэціх асоб (атакі, блакіроўкі)\n\n9.2. Тэрмін выканання абавязкаў падаўжаецца на перыяд дзеяння форс-мажору.",
+          "content": "9.1. Бакі вызваляюцца ад адказнасці пры наступленні абставін непераадольнай сілы:\n- Стыхійных бедстваў\n- Ваенных дзеянняў\n- Рашэнняў дзяржаўных органаў\n- Маштабных тэхнічных збояў\n- Дзеянняў трэціх асоб (атакі)\n\n9.2. Тэрмін выканання абавязацельстваў падаўжаецца на перыяд дзеяння форс-мажору.",
           "title": "9. Форс-мажор"
         },
         {
-          "content": "10.1. {vpnName} пакідае за сабой права змяняць гэтую аферту ў аднабаковым парадку.\n10.2. Новая рэдакцыя набывае моц з моманту публікацыі на сайце або ў Telegram-боце.\n10.3. Працяг выкарыстання сэрвісу пасля змен азначае згоду з новай рэдакцыяй.",
+          "content": "10.1. {vpnName} пакідае за сабой права змяняць гэтую аферту ў аднабаковым парадку.\n10.2. Новая рэдакцыя ўступае ў сілу з моманту публікацыі на сайце або ў Telegram-боце.\n10.3. Працяг выкарыстання сэрвісу пасля змяненняў азначае згоду з новай рэдакцыяй.",
           "title": "10. Змяненне аферты"
         },
         {
-          "content": "11.1. Усе спрэчкі і разыходжанні вырашаюцца шляхам перамоваў праз Telegram-падтрымку.\n11.2. Пры недасягненні пагаднення спрэчка перадаецца на разгляд адміністрацыі.\n11.3. Карыстальнік згаджаецца на вырашэнне спрэчак у дасудовым парадку.",
+          "content": "11.1. Бакі абавязаны ўрэгуляваць рознагалоссі шляхам перамоў праз [Telegram-падтрымку]({support_url}) да звароту ў суд.\n11.2. Калі згода не дасягнута, зварот разглядаецца адміністрацыяй сэрвісу. Дасудовы парадак разгляду зваротаў з'яўляецца абавязковым.\n11.3. Зварот у суд дапускаецца толькі пасля выканання абавязковага дасудовага парадку і атрымання адказу адміністрацыі сэрвісу.",
           "title": "11. Вырашэнне спрэчак"
         },
         {
@@ -449,50 +604,50 @@
           "title": "12. Заключныя палажэнні"
         },
         {
-          "content": "13.1. Па ўсіх пытаннях звяртайцеся ў Telegram-падтрымку праз бота.\n13.2. Час адказу: звычайна на працягу 2 гадзін.\n13.3. Каманда праекта заўсёды гатовая дапамагчы з тэхнічнымі і арганізацыйнымі пытаннямі.",
-          "title": "13. Рэквізіты і кантакты"
+          "content": "13.1. Па ўсіх пытаннях звяртайцеся ў [Telegram-падтрымку]({support_url}) праз [бота]({bot_url}) або сайт сэрвісу.\n13.2. Кантакты для зваротаў: {contact_links}.\n13.3. Канкрэтныя тэрміны адказу не гарантуюцца і залежаць ад загружанасці [падтрымкі]({support_url}).",
+          "title": "13. Кантакты"
         }
       ],
-      "subtitle": "{vpnName} - умовы прадастаўлення паслуг",
+      "subtitle": "{vpnName} — умовы прадастаўлення паслуг",
       "title": "Публічная аферта"
     },
     "privacy": {
-      "effectiveDate": "02.11.2026",
+      "effectiveDate": "02.12.2026",
       "sections": [
         {
-          "content": "Гэта палітыка апісвае, якія тэхнічныя даныя апрацоўвае {vpnName} пры працы сайта, бота і VPN-сэрвісу. Выкарыстоўваючы сэрвіс, вы згаджаецеся з гэтай палітыкай.",
+          "content": "Гэтая палітыка апісвае, якія тэхнічныя даныя апрацоўвае {vpnName} пры працы сайта, бота і VPN-сэрвісу. Выкарыстоўваючы сэрвіс, вы згаджаецеся з гэтай палітыкай.",
           "title": "Палітыка прыватнасці VPN-сэрвісу {vpnName}"
         },
         {
-          "content": "1.1. {vpnName} паважае прыватнасць карыстальнікаў і забяспечвае ахову персанальных даных.\n1.2. Гэта палітыка распрацавана ў адпаведнасці з прынцыпамі мінімізацыі даных.\n1.3. Мы збіраем толькі тыя даныя, якія неабходныя для функцыянавання сэрвісу.",
+          "content": "1.1. {vpnName} паважае прыватнасць карыстальнікаў і забяспечвае абарону персанальных даных.\n1.2. Гэтая палітыка распрацавана ў адпаведнасці з прынцыпамі мінімізацыі даных.\n1.3. Мы збіраем толькі тыя даныя, якія неабходныя для функцыянавання сэрвісу.",
           "title": "1. Агульныя палажэнні"
         },
         {
-          "content": "2.1. Для працы сэрвісу могуць апрацоўвацца:\n- Telegram ID і username карыстальніка\n- Звесткі пра выбраны тарыф і тэхнічны статус падпіскі\n- Плацежныя даныя (толькі для пацверджання аплаты, не захоўваюцца)\n- Тэхнічная інфармацыя пра падключэнне\n\n2.2. Мы НЕ збіраем:\n- Пашпартныя даныя\n- Нумары тэлефонаў (акрамя выпадкаў, указаных у раздзеле партнёрскай праграмы)\n- Email-адрасы (акрамя выпадкаў, указаных у раздзеле пра плацяжы)\n- Іншую інфармацыю, не ўказаную ў пункце 2.1",
+          "content": "2.1. Для працы сэрвісу могуць апрацоўвацца:\n- Telegram ID і username карыстальніка\n- Звесткі пра выбраны тарыф і тэхнічны статус падпіскі\n- Даныя пра плацёж і яго статус, неабходныя для ўліку аплаты; даныя банкаўскай карты апрацоўваюцца плацежным правайдэрам\n- Тэхнічная інфармацыя пра падключэнне\n\n2.2. Мы НЕ збіраем:\n- Пашпартныя даныя\n- Нумары тэлефона, банкаўскія рэквізіты і ПІБ — толькі пры афармленні выплат па партнёрскай праграме\n- Email-адрас — толькі пры стварэнні плацяжу і перадаецца плацежнаму правайдэру\n- Іншую інфармацыю, не пазначаную ў пункце 2.1",
           "title": "2. Якія даныя апрацоўваюцца"
         },
         {
-          "content": "3.1. {vpnName} прытрымліваецца строгай палітыкі No-Logs:\n- Не вядзецца гісторыя наведаных сайтаў\n- Не аналізуецца змест інтэрнэт-трафіку\n- Не захоўваюцца логі злучэнняў\n- Не адсочваецца актыўнасць карыстальнікаў у сетцы\n\n3.2. Для працы падпіскі могуць апрацоўвацца толькі агрэгаваныя паказчыкі:\n- Агульны аб'ём выкарыстанага трафіку\n- Тэрмін дзеяння падпіскі\n- Статус падключэння (актыўна/неактыўна)",
-          "title": "3. Палітыка No-Logs"
+          "content": "3.1. {vpnName} цалкам выконвае палітыку No-Logs: карыстальніцкія даныя не лагіруюцца абсалютна. Змесціва інтэрнэт-трафіку не збіраецца і не аналізуецца, падрабязная гісторыя наведваных сайтаў не вядзецца:\n- Не аналізуецца змесціва інтэрнэт-трафіку\n- Не захоўваюцца дэталёвыя логі злучэнняў\n- Не вядзецца адсочванне актыўнасці карыстальнікаў у сетцы\n- Лагіраванне карыстальніцкіх даных не вырабляецца ні пры якіх абставінах\n\n3.2. Для працы падпіскі апрацоўваюцца толькі агрэгаваныя паказчыкі:\n- Агульны аб'ём выкарыстанага трафіку\n- Тэрмін дзеяння падпіскі\n- Статус падключэння (актыўна/неактыўна)",
+          "title": "3. No-Logs палітыка"
         },
         {
-          "content": "4.1. Сабраныя даныя выкарыстоўваюцца выключна для:\n- Рэгістрацыі і аўтарызацыі карыстальнікаў\n- Выдачы і кіравання VPN-падпіскамі\n- Тэхнічнай падтрымкі карыстальнікаў\n- Прадухілення злоўжыванняў і махлярства\n- Выканання плацежных аперацый\n- Апавяшчэння пра тэхнічныя работы і змены сэрвісу",
+          "content": "4.1. Сабраныя даныя выкарыстоўваюцца выключна для:\n- Рэгістрацыі і аўтарызацыі карыстальнікаў\n- Выдачы і кіравання VPN-падпіскамі\n- Тэхнічнай падтрымкі карыстальнікаў\n- Прадухілення злоўжыванняў і махлярства\n- Выканання плацежных аперацый\n- Апавяшчэння пра тэхнічныя работы і змяненні сэрвісу",
           "title": "4. Мэты апрацоўкі даных"
         },
         {
-          "content": "5.1. Даныя захоўваюцца абмежаваны час, неабходны для працы сэрвісу:\n- Актыўныя падпіскі: на ўвесь тэрмін дзеяння\n- Неактыўныя падпіскі: да 3 дзён пасля сканчэння\n- Плацежныя даныя: не захоўваюцца, выкарыстоўваюцца толькі для пацверджання\n\n5.2. Пасля сканчэння тэрміну захоўвання даныя аўтаматычна выдаляюцца.",
+          "content": "5.1. Даныя захоўваюцца абмежаваны час, неабходны для працы сэрвісу:\n- Актыўныя падпіскі: на ўвесь тэрмін дзеяння\n- Неактыўныя падпіскі: да 3 дзён пасля заканчэння\n- Плацежныя даныя: захоўваюцца ў аб'ёме, неабходным для ўліку аплаты; даныя карты апрацоўваюцца правайдэрам\n\n5.2. Па заканчэнні тэрміну захоўвання даныя выдаляюцца падчас планавай ачысткі або абязлічваюцца.",
           "title": "5. Захоўванне даных"
         },
         {
-          "content": "6.1. {vpnName} ужывае тэхнічныя і арганізацыйныя меры аховы:\n- Шыфраванне даных пры перадачы (TLS/SSL)\n- Абароненае захоўванне ў базах даных\n- Абмежаванне доступу да даных\n- Рэгулярнае рэзервовае капіраванне\n\n6.2. Доступ да даных маюць толькі ўпаўнаважаныя члены каманды праекта.",
-          "title": "6. Ахова даных"
+          "content": "6.1. {vpnName} прымяняе тэхнічныя і арганізацыйныя меры абароны:\n- Шыфраванне даных пры перадачы (TLS/SSL)\n- Абароненае захоўванне ў базах даных\n- Абмежаванне доступу да даных\n- Рэгулярнае рэзервовае капіраванне\n\n6.2. Доступ да даных маюць толькі ўпаўнаважаныя члены каманды праекта.",
+          "title": "6. Абарона даных"
         },
         {
-          "content": "7.1. Мы не перадаём персанальныя даныя трэцім асобам, за выключэннем:\n- Плацежных сістэм (толькі даныя, неабходныя для апрацоўкі плацяжу)\n\n7.2. Мы не прадаём і не перадаём даныя ў маркетынгавых і іншых мэтах.",
+          "content": "7.1. Мы не перадаём персанальныя даныя трэцім асобам, за выключэннем:\n- Плацежных сістэм (толькі даныя, неабходныя для апрацоўкі плацяжу)\n- Выпадкаў, прама прадугледжаных прымяняльным заканадаўствам\n\n7.2. Мы не прадаём і не перадаём даныя ў маркетынгавых і іншых мэтах.",
           "title": "7. Перадача даных трэцім асобам"
         },
         {
-          "content": "8.1. Карыстальнік мае права:\n- Атрымаць інфармацыю пра апрацоўку сваіх даных\n- Выправіць недакладныя даныя\n- Запытаць выдаленне сваіх даных\n- Адклікаць згоду на апрацоўку даных\n- Атрымаць копію сваіх даных у машыначытальным фармаце\n\n8.2. Для рэалізацыі правоў звярніцеся ў Telegram-падтрымку.",
+          "content": "8.1. Карыстальнік мае права:\n- Атрымаць інфармацыю пра апрацоўку сваіх даных\n- Выправіць недакладныя даныя\n- Запытаць выдаленне сваіх даных\n- Адклікаць згоду на апрацоўку даных\n- Атрымаць копію сваіх даных у машыначытальным фармаце\n\n8.2. Для рэалізацыі правоў звярніцеся ў [Telegram-падтрымку]({support_url}).",
           "title": "8. Правы карыстальніка"
         },
         {
@@ -500,90 +655,82 @@
           "title": "9. Cookies і аналагічныя тэхналогіі"
         },
         {
-          "content": "10.1. {vpnName} пакідае за сабой права змяняць палітыку прыватнасці.\n10.2. Новая рэдакцыя набывае моц з моманту публікацыі на сайце.\n10.3. Пры істотных зменах карыстальнікі могуць быць апавешчаны персанальна.",
-          "title": "10. Змены палітыкі"
+          "content": "10.1. {vpnName} пакідае за сабой права змяняць палітыку прыватнасці.\n10.2. Новая рэдакцыя ўступае ў сілу з моманту публікацыі на сайце.\n10.3. Пры істотных змяненнях карыстальнікі могуць быць апавешчаны персанальна.",
+          "title": "10. Змяненні палітыкі"
         },
         {
-          "content": "11.1. Па пытаннях апрацоўкі персанальных даных звяртайцеся ў Telegram-падтрымку праз бота.\n11.2. Мы адказваем на запыты на працягу 2 дзён.",
+          "content": "11.1. Па пытаннях апрацоўкі персанальных даных звяртайцеся ў [Telegram-падтрымку]({support_url}) праз [бота]({bot_url}).\n11.2. Адказы накіроўваюцца праз [Telegram-падтрымку]({support_url}) ў парадку чаргі; канкрэтныя тэрміны не гарантуюцца.\n11.3. Іншыя афіцыйныя кантакты сэрвісу: {contact_links}.",
           "title": "11. Кантакты"
         }
       ],
-      "subtitle": "{vpnName} - апрацоўка даных карыстальнікаў",
+      "subtitle": "{vpnName} — апрацоўка даных карыстальнікаў",
       "title": "Палітыка прыватнасці"
     },
     "tos": {
-      "effectiveDate": "02.11.2026",
+      "effectiveDate": "02.12.2026",
       "sections": [
         {
-          "content": "Гэтыя ўмовы рэгулююць доступ і выкарыстанне VPN-сэрвісу {vpnName}. Выкарыстоўваючы сэрвіс, вы прымаеце гэтыя ўмовы і публічную аферту ў поўным аб'ёме.",
-          "title": "Умовы выкарыстання VPN-сэрвісу {vpnName}"
+          "title": "Умовы выкарыстання VPN-сэрвісу {vpnName}",
+          "content": "Гэтыя Умовы выкарыстання (далей — Умовы, Terms of Service) устанаўліваюць правілы доступу і выкарыстання сэрвісу {vpnName}. Умовы не замяняюць публічную аферту і палітыку прыватнасці, якія публікуюцца асобна. Выкарыстоўваючы сэрвіс, вы пацвярджаеце, што азнаёміліся з Умовамі і прымаеце іх. Калі вы не згодныя з Умовамі, спыніце выкарыстанне сэрвісу."
         },
         {
-          "content": "1.1. Сэрвіс прадастаўляецца камандай праекта праз Telegram-бота і вэб-інтэрфейс.\n1.2. Выкарыстанне сэрвісу азначае поўную і безумоўную згоду з актуальнай рэдакцыяй умоў.\n1.3. {vpnName} прадастаўляе паслугі доступу да VPN-сеткі на аснове падпіскі.\n1.4. Сэрвіс з'яўляецца open-source праектам, што не адмяняе дзеяння гэтых умоў.\n1.5. Сэрвіс выкарыстоўвае перадавыя тэхналогіі: пратаколы VLESS і Shadowsocks, транспарт XHTTP, плагін REALITY, ядро XRay.",
-          "title": "1. Агульныя палажэнні"
+          "title": "1. Агульныя палажэнні",
+          "content": "1.1. Доступ да сэрвісу прадастаўляецца праз [Telegram-бота]({bot_url}), вэб-сайт і кліенцкія праграмы.\n1.2. Зыходны код праекта (бот, сайт, канфігі, скрыпты і іншыя матэрыялы) распаўсюджваецца пад ліцэнзіяй MIT. Гэтыя Умовы рэгулююць выкарыстанне гатовага сэрвісу і не абмяжоўваюць правы, прама прадастаўленыя ліцэнзіяй MIT. Поўны камплект зыходнікаў можа быць прадастаўлены па запыце праз [падтрымку]({support_url}).\n1.3. Склад пратаколаў, шыфравання, маршрутызацыі і абсталявання вызначаецца адміністрацыяй і можа змяняцца без асобнага апавяшчэння. Канкрэтныя тэхнічныя параметры не з'яўляюцца абяцаннем або гарантыяй, за выключэннем гарантыі даступнасці, пазначанай у раздзеле 10.\n1.4. Умовы распаўсюджваюцца на ўсе спосабы доступу да сэрвісу, уключаючы API і кліенцкія праграмы.\n1.5. Сэрвіс прадастаўляе тэхнічны доступ да VPN-інфраструктуры праз выбраны пратакол і не гарантуе ананімнасць, бяспеку прылады карыстальніка або доступ да ўсіх інтэрнэт-рэсурсаў.\n1.6. Праца сэрвісу залежыць ад абсталявання, каналаў сувязі, інтэрнэт-правайдэраў і рашэнняў рэгулятараў. Асобныя сайты, праграмы і рэсурсы могуць быць недаступныя з прычын, якія не залежаць ад адміністрацыі.\n1.7. Сэрвіс не з'яўляецца аператарам сувязі і не замяняе інтэрнэт-правайдэра. Паслуга носіць тэхнічны характар і прадастаўляецца ў аб'ёме выбранага тарыфу.\n1.8. Адміністрацыя не гарантуе, што выкарыстанне сэрвісу дазволена ва ўсіх краінах і абставінах, і не схіляе карыстальніка да парушэння прымяняльнага заканадаўства."
         },
         {
-          "content": "2.1. Для выкарыстання сэрвісу неабходная рэгістрацыя праз Telegram.\n2.2. Карыстальнік абавязваецца прадастаўляць дакладную інфармацыю.\n2.3. Карыстальнік нясе адказнасць за захаванне доступу да свайго акаўнта.\n2.4. Забаронена рэгістрацыя мноства акаўнтаў з мэтай абыходу абмежаванняў або атрымання неабгрунтаваных пераваг.\n2.5. Адміністрацыя мае права заблакаваць акаўнт пры падазрэнні на махлярскую дзейнасць.",
-          "title": "2. Рэгістрацыя і акаўнт"
+          "title": "2. Акаўнт і доступ",
+          "content": "2.1. Акаўнт прывязваецца да вашага Telegram ID. Прадастаўляйце дакладныя даныя і сачыце за захаванасцю доступу.\n2.2. Не перадавайце доступы, спасылкі падпіскі і канфігурацыйныя файлы трэцім асобам і не публікуйце іх у адкрытым доступе.\n2.3. Забаронена ствараць некалькі акаўнтаў і злоўжываць тэставымі перыядамі, рэферальнай і партнёрскай праграмамі.\n2.4. Адміністрацыя мае права заблакіраваць акаўнт пры прыкметах махлярства або парушэння Умоў."
         },
         {
-          "content": "3.1. Карыстальнік абавязваецца:\n- Не перадаваць канфігурацыйныя файлы і доступы трэцім асобам\n- Не спрабаваць узламаць, мадыфікаваць або абыходзіць ахову сэрвісу\n- Не злоўжываць рэсурсамі сэрвісу\n- Не парушаць правы іншых карыстальнікаў\n- Выконваць умовы выбранага тарыфнага плана\n- Не выкарыстоўваць сэрвіс для аўтаматызаванага збору даных",
-          "title": "3. Абавязкі карыстальніка"
+          "title": "3. Дазволенае выкарыстанне",
+          "content": "3.1. Сэрвіс прызначаны для законнага асабістага выкарыстання. Вы нясеце адказнасць за свае дзеянні і іх наступствы.\n3.2. Забаронена выкарыстоўваць сэрвіс для супрацьпраўных дзеянняў, атак, сканавання, рассыланні спаму, распаўсюджвання шкоднаснага ПЗ.\n3.3. Забаронена атрымліваць несанкцыянаваны доступ да інфраструктуры, акаўнтаў і даных іншых карыстальнікаў, а таксама парушаць тэхнічныя або адміністрацыйныя правілы сэрвісу.\n3.4. Забаронена ўзаемадзейнічаць з ботам, сайтам і API праз батоў і скрыпты без дазволу адміністрацыі, а таксама праводзіць нагрузачнае тэсціраванне без пісьмовай згоды.\n3.5. Ліцэнзія MIT распаўсюджваецца на зыходны код праекта і не распаўсюджваецца на гатовы сэрвіс, яго інфраструктуру, акаўнты і выдадзены доступ. Карыстанне сэрвісам рэгулюецца гэтымі Умовамі, публічнай афертай і палітыкай прыватнасці. Зыходнікі прадастаўляюцца па запыце ў [падтрымку]({support_url}).\n3.6. Законнасць выкарыстання: карыстальнік самастойна забяспечвае выкананне заканадаўства, якое да яго прымяняецца, і адказвае за мэты і спосабы выкарыстання сэрвісу. Сэрвіс не прызначаны для здзяйснення правапарушэнняў, атак або іншых супрацьпраўных дзеянняў."
         },
         {
-          "content": "4.1. Катэгарычна забараняецца:\n- Распаўсюджваць платныя канфігурацыі бясплатна або ў абыход аплаты\n- Ажыццяўляць reverse engineering, дэкампіляцыю або аналіз кода сэрвісу\n- Выкарыстоўваць ботаў, скрыпты або аўтаматызаваныя сістэмы для ўзаемадзеяння з сэрвісам\n- Спрабаваць атрымаць несанкцыянаваны доступ да інфраструктуры праекта\n- Праводзіць нагрузкавае тэставанне без пісьмовай згоды адміністрацыі\n- Злоўжываць сістэмай пробных перыядаў і рэферальнай праграмай",
-          "title": "4. Забароненыя дзеянні"
+          "title": "4. Fair use і спажыванне трафіку",
+          "content": "4.1. Тарыфы з вялікім або неабмежаваным аб'ёмам трафіку прызначаны для звычайнага асабістага выкарыстання.\n4.2. Пры анамальным, аўтаматызаваным або відавочна несувымерным спажыванні рэсурсаў, якое стварае нагрузку на інфраструктуру або ўплывае на якасць сэрвісу для іншых карыстальнікаў, адміністрацыя мае права часова абмежаваць хуткасць, прыпыніць падпіску альбо запытаць удакладненне абставін праз [падтрымку]({support_url}). Канчатковае рашэнне прымаецца ў парадку раздзела 12.\n4.3. Канкрэтныя парогі загадзя не фіксуюцца. Ацэнка ўлічвае тарыф, характар нагрузкі і тэхнічны стан сеткі.\n4.4. Прыпыненне па гэтым пункце не з'яўляецца абвінавачаннем у парушэнні. Доступ аднаўляецца пасля праверкі альбо па заканчэнні разліковага перыяду або скіду трафіку ў адпаведнасці з тарыфам.\n4.5. Улік аб'ёму трафіку вядзецца ў агрэгаваным выглядзе. Карыстальніцкія даныя не лагіруюцца абсалютна, парадак апрацоўкі даных апісаны ў палітыцы прыватнасці."
         },
         {
-          "content": "5.1. Катэгарычна забараняецца:\n- Збіраць, шукаць, распаўсюджваць любую асабістую інфармацыю пра членаў каманды праекта (рэальныя імёны, месцы пражывання, кантакты, сацыяльныя сеткі, фатаграфіі)\n- Ажыццяўляць doxing (раскрыццё асабістай інфармацыі) удзельнікаў праекта\n- Прадпрымаць спробы дэананімізацыі каманды праекта\n- Аказваць любы псіхалагічны, фізічны або юрыдычны ўплыў на членаў каманды\n- Пагражаць, шантажаваць або запалохваць удзельнікаў праекта\n- Публікаваць заклікі да ўздзеяння на каманду праекта\n- Ажыццяўляць пераслед (stalking) членаў каманды ў любой форме\n\n5.2. Парушэнне гэтага раздзела цягне:\n- Неадкладную і бестэрміновую блакіроўку акаўнта без вяртання сродкаў\n- Перадачу інфармацыі праваахоўным органам\n- Права каманды праекта на зварот у суд для абароны сваіх правоў\n\n5.3. Каманда праекта захоўвае за сабой права на ананімнасць і прыватнасць.",
-          "title": "5. Ахова інфармацыі пра каманду праекта"
+          "title": "5. Абарона каманды праекта",
+          "content": "5.1. Забаронены збор і распаўсюджванне асабістых даных удзельнікаў каманды праекта (уключаючы мадэратараў, падтрымку і ўладальніка), дэананімізацыя, публікацыя адрасоў, кантактаў і фатаграфій, а таксама пагрозы, шантаж, цкаванне, пераслед і любое іншае ўздзеянне на каманду.\n5.2. Забаронены абразы, прыніжэнне, грубыя і негатыўныя выказванні ў адрас каманды праекта, падтрымкі, мадэратараў і ўладальніка, а таксама распаўсюджванне загадзя ілжывых звестак пра іх. Не дапускаецца ні слова дрэннага ў наш адрас.\n5.3. Любое дзеянне або бяздзеянне, накіраванае на каманду праекта і прызнанае ёю ўздзеяннем, дае камандзе права неадкладна прымаць меры ў адказ, аж да блакіроўкі акаўнта, доступу да чата і сэрвісу, без вяртання сродкаў у межах, дапушчальных прымяняльным заканадаўствам.\n5.4. Усе дзеянні ў наш адрас ацэньваюцца выключна самой камандай праекта. Рашэнні таксама прымаюцца камандай, пры гэтым голас уладальніка праекта заўсёды закон і з'яўляецца канчатковым.\n5.5. Каманда праекта захоўвае за сабой права на ананімнасць і прыватнасць і не абавязана раскрываць свой склад."
         },
         {
-          "content": "6.1. Нягледзячы на open-source MIT ліцэнзію, забараняецца:\n- Выкарыстоўваць назву {vpnName}, лагатыпы і гандлёвыя маркі без дазволу\n- Ствараць вытворныя праекты з мэтай прамой канкурэнцыі\n- Выкарыстоўваць інфраструктуру і напрацоўкі праекта ў камерцыйных мэтах без згоды\n\n6.2. Усе канфігурацыйныя файлы, якія генеруюцца сэрвісам, з'яўляюцца інтэлектуальнай уласнасцю праекта і прадастаўляюцца карыстальнікам толькі для асабістага выкарыстання.",
-          "title": "6. Інтэлектуальная ўласнасць"
+          "title": "6. Абарона карыстальнікаў праекта",
+          "content": "6.1. Праект абараняе сваіх карыстальнікаў. Любыя неадэкватныя дзеянні ў адносінах да карыстальнікаў — абразы, пагрозы, цкаванне, дыскрымінацыя, публікацыя іх асабістых даных, махлярства і правакацыі — строга спыняюцца камандай.\n6.2. Міжкарыстальніцкія канфлікты вырашаюцца камандай праекта. Калі бакі не прыходзяць да згоды альбо працягваюць канфліктаваць пасля папярэджання, заблакіраваны будуць усе ўдзельнікі канфлікту, незалежна ад таго, хто яго пачаў.\n6.3. Абарона карыстальнікаў ажыццяўляецца ў тым жа парадку, што і абарона каманды: рашэнне прымаецца камандай праекта, голас уладальніка заўсёды закон (раздзел 12).\n6.4. Карыстальнік мае права звярнуцца ў [падтрымку]({support_url}) са скаргай на іншага карыстальніка. Разгляд і меры вызначаюцца камандай праекта."
         },
         {
-          "content": "7.1. {vpnName} прытрымліваецца палітыкі No-Logs:\n- Не вядзецца гісторыя наведаных сайтаў\n- Не аналізуецца змест інтэрнэт-трафіку\n- Не захоўваюцца логі злучэнняў\n\n7.2. Для працы сэрвісу апрацоўваюцца:\n- Telegram ID карыстальніка\n- Даныя пра тарыф і тэрмін дзеяння падпіскі\n- Агрэгаваныя паказчыкі аб'ёму трафіку\n- Плацежныя даныя (толькі для пацверджання аплаты)\n\n7.3. Падрабязная інфармацыя ў Палітыцы прыватнасці.",
-          "title": "7. Канфідэнцыйнасць і апрацоўка даных"
+          "title": "7. Абазначэнні і матэрыялы сэрвісу",
+          "content": "7.1. Назва {vpnName}, лагатып, дамены і фірменны стыль з'яўляюцца абазначэннямі сэрвісу. Выкарыстоўваць іх так, каб ствараць уражанне афіцыйнага прадстаўніцтва, можна толькі з пісьмовай згоды адміністрацыі.\n7.2. Спасылкі падпіскі і канфігурацыйныя файлы, якія выдаюцца сэрвісам, прадастаўляюцца для асабістага карыстання і не падлягаюць публікацыі або перапродажу.\n7.3. Зыходны код адкрыты пад ліцэнзіяй MIT; капіраванне і выкарыстанне дапускаюцца ў межах гэтай ліцэнзіі. Гэтыя Умовы не ўстанаўліваюць дадатковых абмежаванняў на адкрыты код і не распаўсюджваюцца на гатовы сэрвіс."
         },
         {
-          "content": "8.1. Сэрвіс выкарыстоўвае:\n- Пратаколы: VLESS і Shadowsocks\n- Транспарт: XHTTP\n- Плагін шыфравання: REALITY\n- Ядро: XRay (актуальнай версіі)\n\n8.2. {vpnName} пакідае за сабой права:\n- Мадыфікаваць выкарыстоўваныя пратаколы і тэхналогіі\n- Пераходзіць на альтэрнатыўныя рашэнні пры неабходнасці\n- Праводзіць тэхнічныя работы з папярэднім апавяшчэннем у Telegram-канале і/або ў боце",
-          "title": "8. Тэхнічныя характарыстыкі сэрвісу"
+          "title": "8. Правілы зносін у чаце і супольнасцях",
+          "content": "8.1. У чаце падтрымкі, канале і іншых супольнасцях сэрвісу забаронены:\n- спам, флуд, масавыя рассылкі, рэклама і любыя спробы навязаць свае паслугі без узгаднення;\n- сваркі, правакацыі, хамства, абразы, пагрозы, цкаванне, дыскрымінацыя і публікацыя чужых асабістых даных;\n- неадэкватныя паводзіны і выказванні, якія перашкаджаюць нармальным зносінам, а таксама дыялогі, якія немагчыма весці;\n- незаконны кантэнт, шкоднасныя файлы і інструкцыі па злоўжываннях або атаках;\n- выдача сябе за адміністрацыю або іншых карыстальнікаў;\n- публікацыя чужых спасылак падпіскі, токенаў, QR-кодаў і плацежных даных.\n\n8.2. Удзельнікі, якія парушаюць правілы чата, у тым ліку тыя, хто правакуе сваркі, спаміць, паводзіць сябе неадэкватна або з кім дыялог весці немагчыма, блакуюцца ў чаце. Папярэджанне не патрабуецца: рашэнне прымаецца камандай праекта (раздзел 12), голас уладальніка заўсёды закон.\n8.3. Мадэрацыя мае права выдаляць паведамленні, выносіць папярэджанні, прымяняць часовае або пастаяннае абмежаванне доступу да чата, а таксама абмяжоўваць падтрымку пры злоўжыванні зваротамі. Выніковае рашэнне па пытаннях мадэрацыі прымаецца камандай праекта, а не асобным мадэратарам.\n8.4. Падтрымка сэрвісу не з'яўляецца экстранай службай. Істотныя парушэнні ў чаце цягнуць меры, прадугледжаныя гэтымі Умовамі, уключаючы блакіроўку акаўнта і доступу да сэрвісу."
         },
         {
-          "content": "9.1. Аплата праводзіцца ў адпаведнасці з выбраным тарыфам і спосабам аплаты.\n9.2. У цяперашні час плацяжы апрацоўваюцца ўручную.\n9.3. Вяртанне сродкаў ажыццяўляецца ў выключных выпадках па рашэнні адміністрацыі або падтрымкі.\n9.4. Пры парушэнні карыстальнікам умоў сэрвісу вяртанне не праводзіцца.\n9.5. Пытанні вяртання накіроўваюцца ў Telegram-падтрымку.",
-          "title": "9. Аплата і вяртанне сродкаў"
+          "title": "9. Прыватнасць",
+          "content": "9.1. Палітыка No-Logs выконваецца цалкам: карыстальніцкія даныя не лагіруюцца абсалютна. Змесціва інтэрнэт-трафіку не збіраецца, падрабязная гісторыя наведваных сайтаў не вядзецца, дэталёвыя логі злучэнняў не захоўваюцца.\n9.2. Для працы сэрвісу апрацоўваюцца толькі агрэгаваныя ўліковыя і тэхнічныя даныя. Іх пералік, мэты, тэрміны захоўвання і вашы правы апісаны ў палітыцы прыватнасці {vpnName}."
         },
         {
-          "content": "10.1. {vpnName} не нясе адказнасці за:\n- Часовую недаступнасць сэрвісу па тэхнічных прычынах\n- Дзеянні трэціх асоб (правайдэраў, рэгулятараў)\n- Ускосныя страты карыстальнікаў\n- Выкарыстанне сэрвісу ў незаконных мэтах карыстальнікам\n\n10.2. Карыстальнік нясе поўную адказнасць за:\n- Свае дзеянні пры выкарыстанні сэрвісу\n- Наступствы выкарыстання VPN-злучэння\n\n10.3. Сэрвіс прадастаўляецца «як ёсць» (as is) без гарантый uptime вышэй за 98%.",
-          "title": "10. Адказнасць бакоў"
+          "title": "10. Даступнасць і адказнасць",
+          "content": "10.1. Мы гарантуем даступнасць сэрвісу на ўзроўні 98% у каляндарным месяцы. Калі фактычная даступнасць ніжэйшая за 98%, мы кампенсуем час прастою прапарцыянальным падаўжэннем падпіскі. Парадак кампенсацыі і разлік часу прастою ўдакладняюцца ў падтрымцы.\n10.2. За выключэннем гарантыі з пункта 10.1, сэрвіс прадастаўляецца па прынцыпе \"як ёсць\". Хуткасць, бесперапыннасць працы і даступнасць асобных лакацый або рэсурсаў не гарантуюцца, калі іншае прама не пазначана ва ўмовах тарыфу.\n10.3. Адміністрацыя не адказвае за збоі сетак, абсталявання і правайдэраў, дзеянні рэгулятараў і трэціх асоб, а таксама за ўскосныя страты.\n10.4. Адказнасць адміністрацыі абмежавана межамі, дапушчальнымі прымяняльным заканадаўствам, за выключэннем гарантыі даступнасці з пункта 10.1.\n10.5. Вы нясеце поўную адказнасць за законнасць выкарыстання сэрвісу і за наступствы сваіх дзеянняў."
         },
         {
-          "content": "11.1. Адміністрацыя мае права прыпыніць або спыніць доступ карыстальніка да сэрвісу без папярэдняга апавяшчэння ў выпадках:\n- Парушэння гэтых умоў\n- Падазрэння на махлярскую дзейнасць\n- Парушэння раздзела 5 (Ахова інфармацыі пра каманду)\n- Злоўжывання рэсурсамі сэрвісу\n- Тэхнічнай неабходнасці\n\n11.2. Пры блакіроўцы за парушэнне ўмоў сродкі не вяртаюцца.\n11.3. Карыстальнік мае права абскардзіць блакіроўку праз падтрымку.",
-          "title": "11. Прыпыненне і спыненне доступу"
+          "title": "11. Прыпыненне і спыненне доступу",
+          "content": "11.1. Адміністрацыя мае права прыпыніць або спыніць доступ без папярэдняга апавяшчэння пры парушэнні Умоў, прыкметах махлярства, злоўжыванні рэсурсамі, а таксама па тэхнічных прычынах або пры пагрозе бяспецы.\n11.2. Пытанні вяртання сродкаў пры спыненні доступу рэгулююцца публічнай афертай. У межах, дапушчальных заканадаўствам, сродкі могуць не вяртацца пры парушэнні Умоў.\n11.3. Абскардзіць рашэнне можна праз [падтрымку]({support_url}), пазначаную ў інтэрфейсе сэрвісу. Рашэнне прымаецца камандай праекта ў парадку раздзела 12; голас уладальніка праекта заўсёды закон."
         },
         {
-          "content": "12.1. {vpnName} пакідае за сабой права змяняць гэтыя ўмовы ў аднабаковым парадку.\n12.2. Новая рэдакцыя набывае моц з моманту публікацыі на сайце.\n12.3. Працяг выкарыстання сэрвісу пасля змен азначае згоду з новай рэдакцыяй.\n12.4. Пры істотных зменах карыстальнікі могуць быць апавешчаны персанальна.",
-          "title": "12. Змяненне ўмоў"
+          "title": "12. Парадак прыняцця рашэнняў",
+          "content": "12.1. Выніковыя рашэнні па сэрвісе, яго правілах, тарыфах, мадэрацыі, блакіроўках і спрэчках на 70% абапіраюцца на рашэнні ўладальніка праекта і толькі на 10% залежаць ад падтрымкі і мадэратараў. Астатнія 20% вызначаюцца тэхнічнымі і эканамічнымі абставінамі.\n12.2. Голас уладальніка праекта заўсёды закон і з'яўляецца канчатковым. Рашэнні, падрыхтаваныя падтрымкай або мадэратарамі, уступаюць у сілу пасля пацвярджэння ўладальнікам альбо ў парадку, ім устаноўленым.\n12.3. Падтрымка і мадэратары рэалізуюць рашэнні каманды і не маюць права змяняць правілы сэрвісу па сваім меркаванні.\n12.4. Любыя звароты, скаргі і спрэчкі разглядаюцца камандай праекта. Рашэнні каманды з'яўляюцца канчатковымі і не падлягаюць перагляду трэцімі асобамі."
         },
         {
-          "content": "13.1. Бакі вызваляюцца ад адказнасці пры наступленні абставін неадольнай сілы:\n- Стыхійных бедстваў\n- Ваенных дзеянняў\n- Рашэнняў дзяржаўных органаў\n- Маштабных тэхнічных збояў\n- Дзеянняў трэціх асоб (атакі, блакіроўкі)\n\n13.2. Тэрмін выканання абавязкаў падаўжаецца на перыяд дзеяння форс-мажору.",
-          "title": "13. Форс-мажор"
+          "title": "13. Прымяняльныя дакументы і змяненні",
+          "content": "13.1. Парадак аказання паслуг, аплата, тэрміны і вяртанне сродкаў рэгулююцца публічнай афертай {vpnName}. Апрацоўка даных рэгулюецца палітыкай прыватнасці. Умовы канкрэтнага тарыфу публікуюцца ў інтэрфейсе сэрвісу.\n13.2. Адміністрацыя мае права змяняць Умовы ў аднабаковым парадку. Новая рэдакцыя ўступае ў сілу з моманту публікацыі на сайце або ў боце.\n13.3. Працяг выкарыстання сэрвісу пасля публікацыі змяненняў азначае згоду з новай рэдакцыяй.\n13.4. Калі асобнае палажэнне Умоў прызнаецца несапраўдным, астатнія палажэнні захоўваюць сілу. Загалоўкі раздзелаў прыведзены для зручнасці і не ўплываюць на тлумачэнне."
         },
         {
-          "content": "14.1. Усе спрэчкі і разыходжанні вырашаюцца шляхам перамоваў праз Telegram-падтрымку.\n14.2. Пры недасягненні пагаднення спрэчка перадаецца на разгляд адміністрацыі.\n14.3. Карыстальнік згаджаецца на вырашэнне спрэчак у дасудовым парадку.",
-          "title": "14. Вырашэнне спрэчак"
-        },
-        {
-          "content": "15.1. Калі якое-небудзь палажэнне ўмоў прызнаецца несапраўдным, гэта не ўплывае на сапраўднасць астатніх палажэнняў.\n15.2. {vpnName} не нясе адказнасці за недаступнасць сэрвісу ў асобных рэгіёнах.\n15.3. Карыстальнік не мае права перадаваць свае правы і абавязкі па ўмовах трэцім асобам.\n15.4. Загалоўкі раздзелаў прыведзены для зручнасці і не ўплываюць на тлумачэнне ўмоў.",
-          "title": "15. Заключныя палажэнні"
-        },
-        {
-          "content": "16.1. Па ўсіх пытаннях звяртайцеся ў Telegram-падтрымку праз бота або сайт.\n16.2. Час адказу: звычайна на працягу 1 гадзіны.\n16.3. Для паскарэння апрацоўкі плацяжоў рэкамендуецца пісаць у падтрымку праз 5–10 хвілін пасля аплаты з далучэннем чэка (не абавязкова).\n16.4. Каманда праекта заўсёды гатовая дапамагчы з тэхнічнымі і індывідуальнымі пытаннямі.",
-          "title": "16. Кантакты"
+          "title": "14. Кантакты",
+          "content": "14.1. Па ўсіх пытаннях звяртайцеся ў падтрымку або да іншых афіцыйных кантактаў сэрвісу: {contact_links}.\n14.2. Кантакты таксама даступныя ў раздзеле «Кантакты» на сайце і ў інтэрфейсе сэрвісу.\n14.3. Канкрэтныя тэрміны адказу не гарантуюцца і залежаць ад загружанасці падтрымкі."
         }
       ],
-      "subtitle": "{vpnName} - правілы выкарыстання сэрвісу",
+      "subtitle": "{vpnName} — правілы выкарыстання сэрвісу",
       "title": "Умовы выкарыстання"
     }
   },
@@ -594,11 +741,11 @@
         "content": {
           "1": {
             "question": "Што рабіць, калі аплаціў, але падпіска не з'явілася?",
-            "answer": "Калі ласка, дачакайцеся пацверджання плацяжу. У цяперашні час плацяжы апрацоўваюцца ўручную, таму можа спатрэбіцца некаторы час."
+            "answer": "Падпіска з'яўляецца аўтаматычна пасля пацвярджэння аплаты Platega. Калі плацёж пацверджаны, але падпіска не з'явілася, звярніцеся ў падтрымку."
           },
           "2": {
             "question": "Як зразумець, які тарыф мне падыходзіць па трафіку і колькасці адначасовых падключэнняў?",
-            "answer": "Выберыце тарыф у залежнасці ад вашых патрэб. Калі вы плануеце выкарыстоўваць VPN на некалькіх прыладах адначасова, звярніце ўвагу на ліміт адначасовых падключэнняў (IP). Для актыўнага выкарыстання з вялікім аб'ёмам трафіку рэкамендуецца выбіраць тарыф з бязмежным трафікам."
+            "answer": "Выберыце тарыф у залежнасці ад вашых патрэбнасцей. Калі вы плануеце выкарыстоўваць VPN на некалькіх прыладах адначасова, звярніце ўвагу на ліміт адначасовых падключэнняў (IP). Для актыўнага выкарыстання з вялікім аб'ёмам трафіку выбірайце тарыф з вялікім або неабмежаваным аб'ёмам. Такія тарыфы прызначаны для звычайнага асабістага выкарыстання: пры анамальным спажыванні могуць прымяняцца абмежаванні fair use па рашэнні каманды праекта, дзе голас уладальніка заўсёды закон."
           }
         }
       },
@@ -611,10 +758,10 @@
           },
           "4": {
             "question": "Ці можна выкарыстоўваць адну спасылку падпіскі на некалькіх прыладах?",
-            "answer": "Так, вы можаце выкарыстоўваць адну спасылку падпіскі на некалькіх прыладах, але звярніце ўвагу на ліміт адначасовых падключэнняў (IP), указаны ў вашым тарыфе. Калі вы перавысіце гэты ліміт, новыя падключэнні пачнуць перабіваць старыя (сервер будзе скідваць трафік старога падключэння)."
+            "answer": "Так, вы можаце выкарыстоўваць адну спасылку падпіскі на некалькіх прыладах, але звярніце ўвагу на ліміт адначасовых падключэнняў (IP), пазначаны ў вашым тарыфе. Калі вы перавысіце гэты ліміт, новыя падключэнні пачнуць перабіваць старыя (сервер будзе скідаць трафік старога падключэння)."
           },
           "5": {
-            "question": "Што рабіць, калі спасылка падпіскі ўцякла?",
+            "question": "Што рабіць, калі спасылка падпіскі ўцекла?",
             "answer": "Калі спасылка падпіскі была скампраметавана, рэкамендуецца неадкладна звязацца з падтрымкай для атрымання новай спасылкі. Мы можам адклікаць старую спасылку і выдаць новую, каб забяспечыць бяспеку вашага падключэння."
           },
           "6": {
@@ -628,19 +775,19 @@
         "content": {
           "7": {
             "question": "Якія кліенты афіцыйна рэкамендуюцца і чаму?",
-            "answer": "Афіцыйна рэкамендуюцца кліенты INCY і, у якасці рэзерву, Happ. INCY дастаткова лёгкі, зручны ў выкарыстанні і падтрымлівае ўсе неабходныя функцыі для працы з нашым сэрвісам. Happ можа выкарыстоўвацца як рэзервовы кліент, калі па якіх-небудзь прычынах INCY не падыходзіць або не працуе (часовыя праблемы або багі ў абнаўленні кліента), але не рэкамендуецца як асноўны з-за рэдкіх абнаўленняў і «падразанага» ядра XRay."
+            "answer": "Афіцыйна рэкамендуюцца кліенты INCY і, у якасці рэзерву, Happ. INCY досыць лёгкі, зручны ў выкарыстанні і падтрымлівае ўсе неабходныя функцыі для працы з нашым сэрвісам. Happ можа выкарыстоўвацца як рэзервовы кліент, калі па якіх-небудзь прычынах INCY не падыходзіць або не працуе (часовыя праблемы або багі ў абнаўленні кліента), але не рэкамендуецца як асноўны з прычыны рэдкіх абнаўленняў і «парэзанага» ядра XRay. Мы пастаянна паляпшаем канфігурацыі і распрацоўваем уласны VPN-кліент. У планах — свая панэль на базе 3X-UI і сваё ядро на базе XRay."
           },
           "8": {
             "question": "Чым INCY адрозніваецца ад v2rayN, NekoBox, Shadowrocket, Clash і sing-box?",
-            "answer": "Перш за ўсё хачу правесці рысу: sing-box і clash - асобныя ядры. Хоць яны тэхнічна і маюць зваротную сумяшчальнасць з XRay, але не падтрымліваюць усе функцыі і плагіны, якія мы выкарыстоўваем. v2rayN і Shadowrocket - гэта кліенты, якія выкарыстоўваюць ядро XRay, але яны не рэкамендуюцца, бо не забяспечваюць такога ж узроўню функцыянальнасці і зручнасці выкарыстання, як INCY. INCY жа цалкам падтрымлівае ўсе нашы тэхналогіі і забяспечвае найлепшы вопыт выкарыстання сэрвісу."
+            "answer": "Перш за ўсё хачу правесці рысу: sing-box і clash — асобныя ядры. Хоць яны тэхнічна і маюць зваротную сумяшчальнасць з XRay, але не падтрымліваюць усе функцыі і плагіны, якія мы выкарыстоўваем. v2rayN і Shadowrocket — гэта кліенты, якія выкарыстоўваюць ядро XRay, але яны не рэкамендуюцца, бо не забяспечваюць такога ж узроўню функцыянальнасці і зручнасці выкарыстання, як INCY. INCY жа цалкам падтрымлівае ўсе нашы тэхналогіі і забяспечвае найлепшы вопыт выкарыстання сэрвісу."
           },
           "9": {
-            "question": "Як наладзіць праксі па праграмах, каб банкі, дзяржпаслугі і лакальныя сэрвісы працавалі карэктна?",
-            "answer": "Наш сэрвіс, у адрозненне ад іншых, ужо даўно ўкараніў абыход па праграмах унутры самой падпіскі (у абыход ідуць 174 праграмы, якія падпадаюць пад «Антыфрод 2.0»). Дадаткова нічога наладжваць не патрабуецца (за выключэннем абыходу па гульнях, калі без VPN у вас менш пінгу). Калі ў вас узнікаюць праблемы з доступам да пэўных праграм, звярніцеся ў падтрымку з апісаннем сітуацыі."
+            "question": "Як настроіць проксі па праграмах, каб банкі, дзяржпаслугі і лакальныя сэрвісы працавалі карэктна?",
+            "answer": "Наш сэрвіс, у адрозненне ад іншых, ужо даўно ўкараніў абыход па праграмах унутры самой падпіскі (у абыход ідуць 174 праграмы, якія падпадаюць пад «Антыфрод 2.0»). Дадаткова нічога настройваць не патрабуецца (за выключэннем абыходу па гульнях, калі без VPN у вас меншы пінг). Калі ў вас узнікаюць праблемы з доступам да пэўных праграм, звярніцеся ў падтрымку з апісаннем сітуацыі."
           },
           "10": {
-            "question": "Чаму пасля ўключэння VPN не адкрываюцца расійскія сайты або, наадварот, не адкрываюцца замежныя?",
-            "answer": "Гэта можа быць звязана з наладамі DNS або маршрутызацыяй трафіку. Пераканайцеся, што вы выкарыстоўваеце правільныя DNS-серверы і што ваш кліент наладжаны на поўны тунэль або split-tunnel у залежнасці ад вашых патрэб (не рэжым «Proxy»). Калі праблема захоўваецца, звярніцеся ў падтрымку з апісаннем праблемы."
+            "question": "Чаму пасля ўключэння VPN не адкрываюцца некаторыя сайты?",
+            "answer": "Гэта можа быць звязана з наладамі DNS або маршрутызацыяй трафіку. Пераканайцеся, што вы выкарыстоўваеце правільныя DNS-серверы і што ваш кліент настроены на поўны тунэль або split-tunnel у залежнасці ад вашых патрэбнасцей (не рэжым «Proxy»). Калі праблема захоўваецца, звярніцеся ў падтрымку з апісаннем праблемы."
           },
           "11": {
             "question": "Як уключыць kill switch і праверыць, што ён рэальна блакуе ўцечкі?",
@@ -648,36 +795,32 @@
           },
           "12": {
             "question": "Ці можна трымаць некалькі профіляў: праца, стрымінг, торэнты, гульні?",
-            "answer": "Вядома! Нашы канфігурацыі ўніверсальныя. Мы не спрабуем абмежаваць карыстальнікаў або выдаць сваю некампетэнтнасць за «функцыянальнасць». У нас няма канфігурацый для асобных сцэнарыяў, бо гэта не мае сэнсу. Вы можаце выкарыстоўваць адзін і той жа канфіг для любых мэтаў, будзь то праца, стрымінг, торэнты або гульні."
+            "answer": "Вядома! Нашы канфігурацыі ўніверсальныя і падыходзяць для працы, стрымінгу, торэнтаў і гульняў. Вы можаце выкарыстоўваць адзін і той жа канфіг для любых паўсядзённых задач."
           },
           "13": {
-            "question": "Як зразумець, што праблема ў кліенце, АС, правайдэры або серверы?",
-            "answer": "Для навічка або звычайнага чалавека гэта можа быць складана. Рэкамендуецца звярнуцца ў падтрымку з апісаннем праблемы, указаннем выкарыстоўванага кліента, АС, сеткі, правайдэра і рэгіёна. Мы дапаможам вызначыць крыніцу праблемы і прапануем рашэнне. Калі вы не хочаце па якой-небудзь прычыне паведамляць якія-небудзь дыягнастычныя даныя, то калі ласка так і напішыце ў падтрымку, мы пастараемся дапамагчы без іх, але гэта будзе даўжэй."
+            "question": "Як зразумець, што праблема ў кліенце, АС, правайдэра або сервера?",
+            "answer": "Для пачаткоўца або звычайнага карыстальніка гэта можа быць складана. Рэкамендуецца звярнуцца ў падтрымку з апісаннем праблемы, пазначэннем выкарыстоўванага кліента, АС, сеткі, правайдэра і рэгіёна. Мы дапаможам вызначыць крыніцу праблемы і прапануем рашэнне. Калі вы не хочаце па якой-небудзь прычыне паведамляць якія-небудзь дыягнастычныя даныя, то, калі ласка, так і напішыце ў падтрымку, мы пастараемся дапамагчы без іх, але гэта будзе даўжэй."
           }
         }
       },
       "protocols_and_dpi": {
-        "title": "Пратаколы і абыход DPI",
+        "title": "Пратаколы і шыфраванне",
         "content": {
           "14": {
             "question": "Што вы выкарыстоўваеце ў якасці VPN-стэка?",
-            "answer": "Выкарыстоўваецца панэль кіравання 3X-UI, ядро XRay, пратаколы VLESS (шыфраванне ML-KEM-768 (random)) і Shadowsocks (шыфраванне chacha20-ietf-poly1305), транспарт XHTTP і плагін шыфравання REALITY. Але, як вы магчыма ведаеце, XRay - рэч гнуткая. Мы наладзілі MUX, Sockopt, Sniffing і многае іншае з мэтай забеспячэння максімальна эфектыўнай працы і прыемнага UX."
+            "answer": "Выкарыстоўваецца панэль кіравання 3X-UI 3.11.0, ядро XRay 26.11.9 і пратакол VLESS з шыфраваннем ML-KEM-768 (random). Транспарт XHTTP працуе ў двух варыянтах: POST + REALITY (порт 8443) і PUT + TLS праз CDN Video (порт 443). Дадаткова настроены xPadding, session ID, xMUX, sniffing (http/tls/quic/fakedns), sockopt з BBR і ўласны DNS-проксі. Уваходны IP сервера адрозніваецца ад выходнага, але абодва знаходзяцца на адным серверы."
           },
           "15": {
             "question": "Якое шыфраванне вы выкарыстоўваеце?",
-            "answer": "Залежыць ад таго, што пад гэтым разумець. У цэлым, мы выкарыстоўваем шыфраванне ML-KEM-768 (random) для VLESS і chacha20-ietf-poly1305 для Shadowsocks. Таксама для стандартных канфігурацый выкарыстоўваецца плагін маскіроўкі REALITY, які забяспечвае дадатковы ўзровень аховы і дапамагае абыходзіць DPI, а для абыходу белых спісаў - правільна наладжаны TLS."
+            "answer": "Для VLESS выкарыстоўваецца постквантавае шыфраванне ML-KEM-768 (random). Дадаткова прымяняецца TLS праз CDN Video. Пратакол Shadowsocks не выкарыстоўваецца."
           },
           "16": {
-            "question": "Як Reality дапамагае супраць DPI і абыходу белых спісаў?",
-            "answer": "Плагін Reality выкарыстоўвае сертыфікаты старонняга рэсурсу (указанага ў SNI) для маскіроўкі падключэння, як быццам вы падключаецеся да звычайнага HTTPS-сайта, указанага ў Target Host. Таксама ў яго ёсць убудаваны праксі, які адкіне неаўтарызаванае падключэнне на Target Host, што значна ўскладняе як актыўнае зандзіраванне, так і пасіўнае DPI. У цэлым, Reality дазваляе схаваць факт выкарыстання VPN і робіць яго трафік падобным на звычайны HTTPS-трафік."
+            "question": "Для чаго выкарыстоўваецца плагін REALITY?",
+            "answer": "Плагін REALITY выкарыстоўвае сертыфікаты старонняга рэсурсу (пазначанага ў SNI) для падключэння да HTTPS-сайта, пазначанага ў Target Host. Убудаваны проксі адхіляе неаўтарызаваныя падключэнні да Target Host, што павышае ўстойлівасць злучэння. Дадаткова выкарыстоўваецца Self-SNI. REALITY прадастаўляе TLS і падрабляе хэндшэйк."
           },
           "17": {
-            "question": "Што такое XHTTP і навошта ён патрэбны ў транспарце?",
-            "answer": "Транспарт XHTTP пакуе VPN-трафік у звычайны HTTP/HTTPS (інкапсуляцыя), што дазваляе яму праходзіць праз CDN. Таксама ён раздзяляе upload і download на незалежныя каналы і пратаколы, што ламае эўрыстыкі аналізу сіметрычных патэрнаў TLS-in-TLS."
-          },
-          "18": {
-            "question": "Ці можа правайдэр вызначыць, што я выкарыстоўваю VPN?",
-            "answer": "Ну, тэарэтычна так, але мазгі ў іх да гэтага яшчэ не дайшлі. Ды і тэхнічна ім давядзецца вельмі моцна палепшыць апаратную частку ТСПУ перад выкатам такога абнаўлення (бо як мы памятаем, яны паміралі нават пры блакіроўцы Telegram)."
+            "question": "Што такое XHTTP і навошта ён патрэбен у транспарце?",
+            "answer": "Транспарт XHTTP інкапсулюе VPN-трафік у HTTP/HTTPS і працуе праз CDN. Ён падзяляе upload і download на незалежныя каналы, а xPadding, session ID і xmux дапамагаюць выраўнаваць нагрузку."
           }
         }
       },
@@ -686,35 +829,35 @@
         "content": {
           "19": {
             "question": "Вы рэальна не захоўваеце логі?",
-            "answer": "Так. Палітыка No-Logs строга выконваецца. Яна азначае, што мы не вядзем ніякіх логаў злучэнняў, не аналізуем трафік, не захоўваем гісторыю падключаных IP і г.д. Логі на серверы выключаны цалкам."
+            "answer": "Так. Мы рэальна не захоўваем логі: палітыка No-Logs выконваецца цалкам, карыстальніцкія даныя не лагіруюцца абсалютна. Змесціва трафіку не збіраецца, гісторыя наведваных сайтаў не вядзецца. Апрацоўваюцца толькі абмежаваныя ўліковыя і тэхнічныя даныя, пералічаныя ў палітыцы прыватнасці."
           },
           "20": {
-            "question": "Якія даныя захоўваюцца ў 3X-UI, боце, на сайце і на серверах?",
-            "answer": "У 3X-UI захоўваюцца толькі агрэгаваныя даныя пра падпіскі і трафік, неабходныя для працы сэрвісу. У боце і на сайце захоўваюцца даныя пра карыстальнікаў, іх падпіскі і плацяжы (толькі для пацверджання аплаты). На серверах не захоўваюцца логі злучэнняў або гісторыя наведаных сайтаў."
+            "question": "Якія даныя захоўваюцца ў 3X-UI, боце, сайце і на серверах?",
+            "answer": "У 3X-UI захоўваюцца толькі агрэгаваныя даныя пра падпіскі і трафік, неабходныя для працы сэрвісу. У боце і на сайце захоўваюцца даныя пра карыстальнікаў, іх падпіскі і плацяжы (толькі для пацвярджэння аплаты). На серверах не захоўваюцца логі злучэнняў або гісторыя наведваных сайтаў — карыстальніцкія даныя не лагіруюцца абсалютна."
           },
           "21": {
-            "question": "Ці лагуюцца IP, час падключэння, DNS, наведаныя сайты і аб'ём па даменах?",
-            "answer": "Не, мы не вядзем логі злучэнняў, не захоўваем гісторыю наведаных сайтаў і не адсочваем актыўнасць карыстальнікаў у сетцы. Мы збіраем толькі агрэгаваныя паказчыкі аб'ёму трафіку і статус падпіскі для карэктнай працы сэрвісу."
+            "question": "Ці лагіруюцца IP, час падключэння, DNS, наведваныя сайты і аб'ём па даменах?",
+            "answer": "Не, мы не вядзём логі злучэнняў, не захоўваем гісторыю наведваных сайтаў і не адсочваем актыўнасць карыстальнікаў у сетцы. Палітыка No-Logs выконваецца цалкам: карыстальніцкія даныя не лагіруюцца абсалютна. Мы збіраем толькі агрэгаваныя паказчыкі аб'ёму трафіку і статус падпіскі для карэктнай працы сэрвісу."
           },
           "22": {
             "question": "Як лічыцца трафік без захоўвання падрабязных логаў?",
-            "answer": "Трафік лічыцца на аснове агрэгаваных даных пра перадачу даных паміж кліентам і серверам. Мы не захоўваем дэталізаваныя логі, таму дакладны ўлік трафіку ажыццяўляецца праз метрыкі, якія не ўтрымліваюць персанальнай інфармацыі."
+            "answer": "Трафік лічыцца на аснове агрэгаваных даных пра перадачу даных паміж кліентам і серверам. Мы не захоўваем дэталізаваныя логі, карыстальніцкія даныя не лагіруюцца абсалютна, таму дакладны ўлік трафіку ажыццяўляецца праз метрыкі, якія не ўтрымліваюць персанальнай інфармацыі."
           },
           "23": {
-            "question": "Ці можа адмін панэлі або аператар сервера ўбачыць мой рэальны IP і змест трафіку?",
-            "answer": "Не, адміністратар панэлі і аператары сервераў не могуць бачыць ваш рэальны IP-адрас або змест трафіку. Усе даныя зашыфраваны і апрацоўваюцца ў адпаведнасці з палітыкай прыватнасці."
+            "question": "Ці можа адміністратар панэлі або аператар сервера ўбачыць мой рэальны IP і змесціва трафіку?",
+            "answer": "Змесціва трафіку для нас недаступнае: мы не аналізуем яго і не захоўваем гісторыю наведваных сайтаў. Палітыка No-Logs выконваецца цалкам, карыстальніцкія даныя не лагіруюцца абсалютна. Абмежаваныя тэхнічныя даныя апрацоўваюцца ў парадку, апісаным у палітыцы прыватнасці."
           },
           "24": {
-            "question": "Дзе знаходзяцца панэль, база даных, серверы і выхадныя ноды?",
-            "answer": "Асноўная (main) панэль, базы даных, сайт і бот знаходзяцца на асноўным серверы ў Швейцарыі. Ноды і іх панэлі знаходзяцца ў розных краінах (дакладныя краіны глядзіце ў тарыфах). Main-панэль таксама выконвае функцыі ноды."
+            "question": "Дзе знаходзяцца панэль, база даных, серверы і выходныя ноды?",
+            "answer": "Асноўная панэль, базы даных, сайт і бот знаходзяцца на асноўным серверы ў Швейцарыі. Ноды і іх панэлі знаходзяцца ў розных краінах — Швейцарыя, Ісландыя, Фінляндыя, Нідэрланды, Польшча (дакладныя краіны глядзіце ў тарыфах). Асноўная панэль таксама выконвае функцыі ноды. Маршрутызацыя працуе па праграмах, сайтах і IP: расійскія рэсурсы ідуць напрамую, замежныя — праз VPN. На серверы заблакіраваны выхад на расійскія сайты і IP. Рэклама і тэлеметрыя таксама блакуюцца, але эфект ад гэтага невялікі."
           },
           "25": {
             "question": "Што адбудзецца, калі ад сэрвісу запатрабуюць даныя карыстальніка?",
-            "answer": "Нічога. Мы не захоўваем логі злучэнняў, гісторыю наведаных сайтаў і іншую персанальную інфармацыю, таму прад'явіць нам няма чаго. Гэта прама вынікае з нашай палітыкі No-Logs."
+            "answer": "Мы не захоўваем гісторыю наведваных сайтаў і дэталёвыя логі злучэнняў, таму такія даныя прадаставіць не можам — іх проста не існуе. Палітыка No-Logs выконваецца цалкам. Запыты ўпаўнаважаных органаў разглядаюцца ў адпаведнасці з прымяняльным заканадаўствам і палітыкай прыватнасці."
           },
           "26": {
             "question": "Як выдаліць акаўнт?",
-            "answer": "Для гэтага трэба звярнуцца ў падтрымку ў Telegram з просьбай выдаліць акаўнт. Мы ўзгоднім выдаленне акаўнта і выдалім усе звязаныя з вамі даныя."
+            "answer": "Для гэтага варта звярнуцца ў падтрымку ў Telegram з просьбай выдаліць акаўнт. Мы ўзгоднім выдаленне акаўнта і выдалім усе звязаныя з вамі даныя."
           }
         }
       },
@@ -723,40 +866,40 @@
         "content": {
           "27": {
             "question": "Чаму ліміт па IP-падключэннях, а не па HWID (як звычайна)?",
-            "answer": "Для абмежавання па HWID патрабуецца захоўваць унікальныя ідэнтыфікатары прылад карыстальнікаў, якія калі-небудзь былі падключаны да падпіскі, што супярэчыць прынцыпам прыватнасці і палітыцы No-Logs. Ліміт па IP-падключэннях - гэта ліміт і праверка тут і зараз, без захоўвання ідэнтыфікатараў і іх аналізу. Таксама гэта дазваляе палепшыць карыстальніцкі вопыт, бо вам не даводзіцца адвязваць прылады ад падпіскі, ды і ліміт атрымліваецца ў цэлым справядлівейшы."
+            "answer": "Для абмежавання па HWID патрабуецца захоўваць унікальныя ідэнтыфікатары прылад карыстальнікаў, якія калі-небудзь былі падключаны да падпіскі, што супярэчыць прынцыпам прыватнасці і No-Logs палітыкі. Ліміт па IP-падключэннях — ліміт і праверка тут і цяпер, без захоўвання ідэнтыфікатараў і іх аналізу. Таксама гэта дазваляе палепшыць карыстальніцкі вопыт, бо вам не даводзіцца адвязваць прылады ад падпіскі, ды і ліміт атрымліваецца ў цэлым больш сумленным."
           },
           "28": {
             "question": "Што значыць «новыя падключэнні перабіваюць старыя» пры перавышэнні ліміту?",
-            "answer": "Гэта значыць, што пры дасягненні ліміту максімальнай колькасці адначасовых падключэнняў новыя падключэнні будуць замяняць старыя, каб вызваліць месца для новых. Напрыклад, калі ў вас ліміт 3 падключэнні і вы падключаецеся з чацвёртай прылады, самае старое падключэнне будзе разарвана, каб дазволіць новаму падключэнню ўстанавіцца."
+            "answer": "Гэта азначае, што пры дасягненні ліміту максімальнай колькасці адначасовых падключэнняў новыя падключэнні будуць замяняць старыя, каб вызваліць месца для новых. Напрыклад, калі ў вас ліміт 3 падключэнні і вы падключаецеся з чацвёртай прылады, самае старое падключэнне будзе разарвана, каб дазволіць новаму падключэнню ўстанавіцца."
           },
           "29": {
             "question": "Што адбываецца пры вычарпанні трафіку: блакіроўка, прыпыненне або запаволенне?",
-            "answer": "Пры вычарпанні трафіку ваша падпіска будзе выдалена, а частка ачкоў даверу спісана, і вам давядзецца зноў набываць падпіску. Таксама мы гатовыя ў індывідуальным парадку пайсці насустрач і ў якасці выключэння дадаць вам трафіку да канца падпіскі, але толькі калі вы звернецеся загадзя. Але памятайце, што падтрымка вам нічога не абавязана, і варта загадзя ўлічваць такія моманты, каб не патрапіць у непрыемную сітуацыю."
+            "answer": "Пры вычарпанні трафіку ваша падпіска будзе выдалена, а частка ачкоў даверу спісана, і вам давядзецца нанова набываць падпіску. Таксама мы гатовыя ў індывідуальным парадку пайсці насустрач і ў якасці выключэння дадаць вам трафіку да заканчэння падпіскі, але толькі калі вы звернецеся загадзя. Але памятайце, што падтрымка нічога вам не абавязана, і варта загадзя ўлічваць такія моманты, каб не патрапіць у непрыемную сітуацыю."
           },
           "30": {
-            "question": "Ці ўжываюцца зніжкі, прамакоды і ачкі даверу аўтаматычна?",
-            "answer": "Так. Ачкі даверу канвертуюцца ў зніжку аўтаматычна пры афармленні падпіскі - нічога дадаткова ўводзіць не трэба."
+            "question": "Ці прымяняюцца зніжкі, промакоды і ачкі даверу аўтаматычна?",
+            "answer": "Так. Ачкі даверу канвертуюцца ў зніжку аўтаматычна пры афармленні падпіскі — нічога дадаткова ўводзіць не трэба."
           },
           "31": {
             "question": "Як працуе сістэма ачкоў даверу?",
-            "answer": "Сістэма ачкоў даверу працуе па прынцыпе назапашвальнай зніжкі для пастаянных кліентаў. Больш падрабязную інфармацыю можна даведацца ў падтрымкі."
+            "answer": "Сістэма ачкоў даверу працуе па прынцыпе назапашвальнай зніжкі для пастаянных кліентаў. Больш падрабязную інфармацыю можна даведацца ў падтрымцы."
           },
           "32": {
-            "question": "Якія спосабы аплаты даступныя, чаму ўсе плацяжы правяраюцца ўручную і як паскорыць працэс?",
-            "answer": "На дадзены момант у сэрвісе даступная аплата P2P (з карты на карту па нумары карты) і ЮMoney (праз сэрвіс ЮMoney з дапамогай уводу даных карты). Усе плацяжы правяраюцца ўручную з-за адсутнасці інтэграцыі з плацежным сэрвісам (мы не можам выканаць усе іх патрабаванні, таму нам давялося адмовіцца ад іх). Для паскарэння працэсу аплаты рэкамендуецца пісаць у падтрымку праз 5–10 хвілін пасля аплаты ў якасці напаміну, бо нам не заўсёды можа прыходзіць апавяшчэнне ад банка."
+            "question": "Якія спосабы аплаты даступныя?",
+            "answer": "Аплата вырабляецца праз Platega (СБП) па QR-кодзе або спасылцы. Email выкарыстоўваецца толькі для стварэння плацяжу і не захоўваецца на серверы. Падпіска з'яўляецца аўтаматычна пасля пацвярджэння аплаты правайдэрам."
           },
           "33": {
-            "question": "Ці можна адмяніць падпіску і вярнуць грошы?",
-            "answer": "Так. Вяртанні сродкаў праводзяцца ў індывідуальным парадку па рашэнні адміністрацыі або падтрымкі ў адпаведнасці з правіламі сэрвісу і афертай. У выпадку парушэння ўмоў сэрвісу вяртанне сродкаў не праводзіцца. Для запыту вяртання звярніцеся ў падтрымку з апісаннем прычыны."
+            "question": "Ці можна скасаваць падпіску і вярнуць грошы?",
+            "answer": "Так. Вяртанне разглядаецца ў індывідуальным парадку з улікам факту аказання паслугі, умоў аферты і патрабаванняў прымяняльнага заканадаўства. Пры парушэнні ўмоў сэрвісу вяртанне можа быць адхілена ў межах, дапушчальных законам. Для запыту звярніцеся ў падтрымку з апісаннем прычыны. Выніковае рашэнне прымаецца камандай праекта, голас уладальніка заўсёды закон."
           }
         }
       },
       "speed_and_use_cases": {
-        "title": "Хуткасць і сцэнарыі выкарыстання",
+        "title": "Хуткасць і сцэнары выкарыстання",
         "content": {
           "38": {
             "question": "Ці ёсць штучнае абмежаванне хуткасці або fair use?",
-            "answer": "Не, такім глупствам мы не займаемся. Мы прадастаўляем бязмежны трафік і не абмяжоўваем штучна хуткасць злучэння."
+            "answer": "Не, мы не абмяжоўваем хуткасць штучна ў межах вашага тарыфу. Пры анамальным спажыванні трафіку, якое стварае нагрузку на інфраструктуру, хуткасць можа быць часова абмежавана па правілах fair use з умоў выкарыстання. Канчатковае рашэнне прымаецца камандай праекта, голас уладальніка заўсёды закон."
           },
           "39": {
             "question": "Ці падыходзіць сэрвіс для Netflix, YouTube, Twitch і 4K?",
@@ -767,16 +910,12 @@
             "answer": "Так, торэнты дазволены. Уладальнік таксама імі карыстаецца."
           },
           "41": {
-            "question": "Ці можна гуляць онлайн без крытычных лагаў і ці паўплывае VPN на антычыта?",
-            "answer": "Гуляць безумоўна можна, але ўсё залежыць ад геаграфічнага становішча сервера. Некаторыя антычыт і антыбот-сістэмы могуць дрэнна ставіцца да змены IP, змянення краіны IP або нават правяраць ASN. Такія рызыкі ёсць ва ўсіх сэрвісах, уключаючы гульні. Рэкамендуецца правяраць сэрвісы і гульні на сумяшчальнасць з тымі ці іншымі серверамі і VPN. Такія праблемы ўзнікаюць не толькі ў нас, але і ў іншых VPN, толькі іншыя вам хлусяць, кажучы, што яны ідэальныя для гульняў, а мы гаворым па факце."
+            "question": "Ці можна гуляць анлайн без крытычных лагаў і ці не паўплывае VPN на антычыты?",
+            "answer": "Гуляць безумоўна можна, але ўсё залежыць ад геаграфічнага становішча сервера. Некаторыя антычыт- і антыбот-сістэмы могуць дрэнна ставіцца да змены IP, змены краіны IP або нават правяраць ASN. Такія рызыкі ёсць ва ўсіх сэрвісах, уключаючы гульні. Рэкамендуецца правяраць сэрвісы і гульні на сумяшчальнасць з тымі або іншымі серверамі і VPN. Такія праблемы ўзнікаюць не толькі ў нас, але і ў іншых VPN, толькі іншыя вам хлусяць, кажучы, што яны ідэальныя для гульняў, а мы гаворым па факце."
           },
           "42": {
-            "question": "Ці бяспечна выкарыстоўваць VPN для банкаў, крыптабірж і 2FA?",
-            "answer": "Так. Наш VPN больш чым падыходзіць для гэтага. Але з банкамі будзьце асцярожней - усе расійскія банкі і іншыя дзярж.праграмы па праграме «Антыфрод 2.0» могуць блакаваць VPN, таму рэкамендуецца выкарыстоўваць абыход па праграмах, які ўжо ўбудаваны ў падпіску, і не змяняць яго канфігурацыю."
-          },
-          "43": {
-            "question": "Ці блакуеце вы доступ да якіх-небудзь сайтаў?",
-            "answer": "Не. Такім глупствам мы не займаемся. Мы прадастаўляем доступ да ўсіх сайтаў і сэрвісаў без абмежаванняў. У гэтым і ёсць наша філасофія - свабода інтэрнэту. Мы не займаемся цэнзурай і не абмяжоўваем доступ да якіх-небудзь рэсурсаў."
+            "question": "Ці бяспечна выкарыстоўваць VPN для банкаў, крыптабіржаў і 2FA?",
+            "answer": "Так. Наш VPN падыходзіць для банкаў, крыптабіржаў і 2FA. Калі сэрвіс абмяжоўвае падключэнне праз VPN, выкарыстоўвайце налады маршрутызацыі ў праграме або звярніцеся ў падтрымку."
           }
         }
       },
@@ -784,40 +923,40 @@
         "title": "Бот, сайт, падтрымка і давер",
         "content": {
           "44": {
-            "question": "Ці прыходзяць апавяшчэнні пра інцыдэнты і што будзе пасля іх ухілення?",
-            "answer": "Так, мы стараемся своечасова апавяшчаць карыстальнікаў пра любыя інцыдэнты праз Telegram-бота і канал. Пасля ўхілення інцыдэнту мы таксама інфармуем карыстальнікаў пра аднаўленне працы сэрвісу і прадастаўляем падрабязнасці пра прычыны і меры, прынятыя намі. Таксама мы выдаём усім актыўным карыстальнікам кампенсацыю ў выглядзе дзён падпіскі за час прастою."
+            "question": "Ці прыходзяць апавяшчэнні пра інцыдэнты і што будзе пасля іх устаранення?",
+            "answer": "Так, мы стараемся своечасова апавяшчаць карыстальнікаў пра любыя інцыдэнты праз Telegram-бота і канал. Пасля ўстаранення інцыдэнту мы таксама інфармуем карыстальнікаў пра аднаўленне працы сэрвісу і прадастаўляем падрабязнасці пра прычыны і меры, прынятыя намі. Таксама мы выдаем усім актыўным карыстальнікам кампенсацыю ў выглядзе дзён падпіскі за час прастою."
           },
           "45": {
             "question": "Якія логі або дыягностыку можна адправіць у падтрымку без рызыкі для прыватнасці?",
-            "answer": "Фактычна - нічога. Усё што трэба ў нас ёсць, усё што нам можа спатрэбіцца ад вас - мы можам папрасіць. На практыцы - вы можаце дзяліцца чым заўгодна. Далей падтрымкі гэта не ўцячэ, а сама падтрымка не будзе выкарыстоўваць гэта супраць вас."
+            "answer": "Фактычна — нічога. Усё, што трэба, у нас ёсць, усё, што нам можа спатрэбіцца ад вас, — мы можам папрасіць. На практыцы — вы можаце дзяліцца чым заўгодна. Далей за падтрымку гэта не ўцячэ, а сама падтрымка не будзе выкарыстоўваць гэта супраць вас."
           },
           "46": {
             "question": "Як хутка адказвае падтрымка і ці ёсць эскалацыя да інжынера?",
-            "answer": "Падтрымка звычайна адказвае амаль неадкладна (на працягу 5 хвілін), часам можа адказваць даўжэй, але ў цэлым мы стараемся адказваць максімальна хутка. Эскалацыя не патрабуецца, бо падтрымка, распрацоўшчык, уладальнік праекта і адміністрацыя - 1 і той жа чалавек."
+            "answer": "Падтрымка адказвае ў парадку чаргі праз Telegram. Мы стараемся адказваць як мага хутчэй, але канкрэтныя тэрміны не гарантуюцца. Эскалацыя не патрабуецца: падтрымка, распрацоўшчык, уладальнік праекта і адміністрацыя — адзін і той жа чалавек. Выніковыя рашэнні па сэрвісе на 70% абапіраюцца на ўладальніка праекта і толькі на 10% залежаць ад падтрымкі і мадэратараў, голас уладальніка заўсёды закон."
           },
           "47": {
             "question": "Ці ёсць статус-старонка, канал пра інцыдэнты або публічны changelog?",
-            "answer": "Статус-старонкай унутранай інфраструктуры з'яўляецца галоўная старонка сайта. Усе навіны (уключаючы змены і інфармацыю пра інцыдэнты) публікуюцца ў Telegram-канале."
+            "answer": "Статус-старонкай унутранай інфраструктуры з'яўляецца галоўная старонка сайта. Усе навіны (уключаючы змяненні і інфармацыю пра інцыдэнты) публікуюцца ў Telegram-канале."
           },
           "48": {
-            "question": "Хто стаіць за праектам? Гэта кампанія або прыватныя асобы?",
-            "answer": "Гэта 1 чалавек, фізічная асоба, звычайны энтузіяст, які хоча сабе і іншым людзям зрабіць зручны, хуткі, прыватны і ў цэлым лепшы па ўсіх аспектах VPN-сэрвіс. Праект з'яўляецца open-source, а ўсе зыходнікі пад ліцэнзіяй MIT, таму любы жадаючы можа праверыць код, канфігі і скрыпты, калі папросіць падтрымку прыслаць гэта ўсё."
+            "question": "Хто стаіць за праектам?",
+            "answer": "Праект створаны незалежным энтузіястам і развіваецца з адкрытым кодам. Усе зыходнікі (бот, сайт, канфігі і скрыпты) распаўсюджваюцца пад ліцэнзіяй MIT, таму любы жадаючы можа праверыць код, канфігі і скрыпты, калі папросіць падтрымку даслаць гэта ўсё. Правілы карыстання гатовым сэрвісам апісаны асобна ва ўмовах выкарыстання і не змяняюць ліцэнзію MIT."
           },
           "49": {
             "question": "Чаму варта давяраць сэрвісу, які робіць адзін чалавек, а не буйной кампаніі?",
-            "answer": "Буйныя кампаніі, як і любыя іншыя сэрвісы, у 99,99% выпадкаў спрабуюць зарабіць на карыстальніку па максімуме. Мы ж робім сэрвіс для людзей, а не для грошай. Нам важна не прыбытак, а якасць, таму ўладальнік гатовы ўкладвацца ў сэрвіс, хоць ён і стратны."
+            "answer": "Буйныя кампаніі, як і любыя іншыя сэрвісы, у 99,99% выпадкаў спрабуюць зарабіць на карыстальніку па максімуме. Мы ж робім сэрвіс для людзей, а не для грошай. Нам важны не прыбытак, а якасць, таму ўладальнік гатовы ўкладвацца ў сэрвіс, хаця ён і стратны."
           },
           "50": {
-            "question": "Чаму вы лепшыя ў індустрыі?",
-            "answer": "Тут трэба вельмі шмат распісваць. З гэтым пытаннем лепш звярніцеся ў падтрымку, там вам усё падрабязна раскажуць."
+            "question": "Чаму вы найлепшыя ў індустрыі?",
+            "answer": "Тут няма чаго доўга распісваць. Па падрабязнасці лепш звярніцеся ў падтрымку — там вам усё раскажуць."
           },
           "51": {
-            "question": "Ці адкрытыя зыходнікі, канфігі або скрыпты, і ці можна іх праверыць?",
-            "answer": "Так. За атрыманнем зыходнікаў, канфігаў, скрыптоў і ўсяго іншага - звяртайцеся ў падтрымку."
+            "question": "Ці адкрыты зыходнікі, канфігі або скрыпты, і ці можна іх праверыць?",
+            "answer": "Так. Па атрыманне зыходнікаў, канфігаў, скрыптаў і ўсяго іншага — звяртайцеся ў падтрымку."
           },
           "52": {
             "question": "Куды пісаць, калі я падазраю кампраметацыю акаўнта, уцечку падпіскі або махлярства?",
-            "answer": "У падтрымку, вядома. Апішыце падрабязна сітуацыю, і мы вам дапаможам."
+            "answer": "У падтрымку, зразумела. Апішыце падрабязна сітуацыю, і мы вам дапаможам."
           }
         }
       }
@@ -825,8 +964,8 @@
   },
   "seo": {
     "client": {
-      "title": "Налада кліентаў",
-      "description": "Спампуйце VPN-кліенты для Windows, macOS, Linux, iOS, Android і роўтараў. Падрабязныя гайды па наладзе INCY, Happ і v2RayTun."
+      "title": "Што і як спампаваць",
+      "description": "Спампуйце INCY для Windows, macOS, Linux, iOS, Android і роўтараў. Устаўце спасылку на падпіску — і VPN гатовы да працы."
     },
     "coOwners": {
       "title": "Суўладальнікі",
@@ -834,11 +973,11 @@
     },
     "login": {
       "title": "Уваход у акаўнт",
-      "description": "Увайдзіце па лагіне і паролі або праз Telegram, каб атрымаць доступ да асабістага кабінета VPN."
+      "description": "Увайдзіце ў акаўнт па лагіне і паролі або праз Telegram, каб атрымаць доступ да асабістага кабінета VPN."
     },
     "offer": {
       "title": "Публічная аферта",
-      "description": "Поўны тэкст публічнай аферты на аказанне VPN-паслуг: умовы, аплата, тэрміны, адказнасць і вяртанне сродкаў."
+      "description": "Поўны тэкст публічнай аферты на аказанне VPN-паслуг: умовы, аплата, тэрміны, адказнасць і вяртанні."
     },
     "partner": {
       "title": "Партнёрская праграма",
@@ -854,11 +993,11 @@
     },
     "profile": {
       "title": "Мой профіль",
-      "description": "Асабісты кабінет: статус падпіскі, статыстыка трафіку, спасылка на падпіску і прадаўжэнне."
+      "description": "Асабісты кабінет: статус падпіскі, статыстыка трафіку, спасылка на падпіску і падаўжэнне."
     },
     "referral": {
-      "title": "Рэферэльная праграма",
-      "description": "Запрашайце сяброў і атрымлівайце бонусныя дні падпіскі. Рэферэльная спасылка, статыстыка запрошаных і налічаныя бонусы."
+      "title": "Рэферальная праграма",
+      "description": "Запрашайце сяброў і атрымлівайце бонусныя дні падпіскі. Рэферальная спасылка, статыстыка запрашэнняў і налічаныя бонусы."
     },
     "register": {
       "title": "Рэгістрацыя",
@@ -870,7 +1009,7 @@
     },
     "subscription": {
       "title": "Мая падпіска",
-      "description": "Кіраванне VPN-падпіскай: статус, трафік, тэрмін дзеяння, прадаўжэнне і змена тарыфу."
+      "description": "Кіраванне VPN-падпіскай: статус, трафік, тэрмін дзеяння, падаўжэнне і змена тарыфу."
     },
     "tos": {
       "title": "Умовы выкарыстання",

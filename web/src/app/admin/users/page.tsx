@@ -5,9 +5,16 @@ import { useState, useEffect, useCallback, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { getUsers } from "@/lib/api";
 import { getErrorMessage } from "@/lib/error";
+import { fallbackText, formatLocalizedDate } from "@/lib/i18n";
 import type { UserListResponse } from "@/lib/types";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useAdminAuth } from "@/app/hooks/useAdminAuth";
+
+function abuseStatusText(status: string, t: (key: string) => string): string {
+  const key = `texts.abuse_status_${status}`;
+  const text = t(key);
+  return text === fallbackText(key) ? t("texts.abuse_status_unknown") : text;
+}
 
 export default function AdminUsersPage() {
   const [users, setUsers] = useState<UserListResponse["users"]>([]);
@@ -20,30 +27,36 @@ export default function AdminUsersPage() {
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const { authLoading, authUser, isAuthed } = useAdminAuth("users");
   const router = useRouter();
-  const { t } = useLanguage();
+  const { t, lang } = useLanguage();
 
   const limit = 50;
-  const pageRef = useRef(page);
-  pageRef.current = page;
+  const requestRef = useRef(0);
 
-  const loadUsers = useCallback(async () => {
-    if (!isAuthed) return;
-    setLoading(true);
-    setError("");
-    try {
-      const data = await getUsers(pageRef.current, limit, debouncedSearch);
-      setUsers(data.users);
-      setTotal(data.total);
-    } catch (err) {
-      setError(getErrorMessage(err));
-    } finally {
-      setLoading(false);
-    }
-  }, [isAuthed, limit, debouncedSearch]);
+  const loadUsers = useCallback(
+    async (currentPage: number) => {
+      if (!isAuthed) return;
+      const requestId = ++requestRef.current;
+      setLoading(true);
+      setError("");
+      try {
+        const data = await getUsers(currentPage, limit, debouncedSearch);
+        if (requestId !== requestRef.current) return;
+        setUsers(data.users);
+        setTotal(data.total);
+      } catch (err) {
+        if (requestId === requestRef.current) setError(getErrorMessage(err));
+      } finally {
+        if (requestId === requestRef.current) setLoading(false);
+      }
+    },
+    [isAuthed, limit, debouncedSearch],
+  );
 
   useEffect(() => {
     if (authLoading || !isAuthed) return;
-    void loadUsers();
+    queueMicrotask(() => {
+      void loadUsers(page);
+    });
   }, [authLoading, router, loadUsers, authUser, isAuthed, page]);
 
   useEffect(() => {
@@ -112,7 +125,7 @@ export default function AdminUsersPage() {
                       <th>{t("texts.telegram_username_label")}</th>
                       <th>{t("texts.telegram_id_label")}</th>
                       <th>{t("texts.subscription_status")}</th>
-                      <th>{t("buttons.partner")}</th>
+                      <th>{t("texts.partners")}</th>
                       <th>{t("texts.trust_score")}</th>
                       <th>{t("texts.abuse")}</th>
                     </tr>
@@ -142,7 +155,7 @@ export default function AdminUsersPage() {
                             {u.has_subscription ? t("texts.status_active") : t("texts.no")}
                           </span>
                         </td>
-                        <td data-label={t("buttons.partner")}>
+                        <td data-label={t("texts.partners")}>
                           <span
                             style={{
                               padding: "4px 8px",
@@ -169,7 +182,7 @@ export default function AdminUsersPage() {
                                 fontSize: "12px",
                               }}
                             >
-                              {u.abuse_status}
+                              {abuseStatusText(u.abuse_status, t)}
                             </span>
                           ) : (
                             "-"
@@ -198,7 +211,7 @@ export default function AdminUsersPage() {
           </div>
 
           <div className="pinned-section fade-in delay-1">
-            <h2>{t("texts.co_owner_title")}</h2>
+            <h2>{t("texts.co_owners_title")}</h2>
             <div className="pinned-content">
               <div className="data-table-wrap">
                 <table className="data-table">
@@ -208,7 +221,7 @@ export default function AdminUsersPage() {
                       <th>{t("texts.telegram_id_label")}</th>
                       <th>{t("texts.co_owner_date")}</th>
                       <th>{t("texts.telegram_username_label")}</th>
-                      <th>{t("texts.co_owner_subscription")}</th>
+                      <th>{t("texts.subscription")}</th>
                       <th>{t("texts.co_owner_subscription_id")}</th>
                       <th>{t("texts.co_owner_vpn_url")}</th>
                       <th>{t("texts.co_owner_expiry")}</th>
@@ -224,9 +237,11 @@ export default function AdminUsersPage() {
                         <td className="data-num" data-label={t("texts.telegram_id_label")}>
                           {u.telegram_id || "-"}
                         </td>
-                        <td data-label={t("texts.co_owner_date")}>{u.join_date || "-"}</td>
+                        <td data-label={t("texts.co_owner_date")}>
+                          {u.join_date ? formatLocalizedDate(u.join_date, lang) : "-"}
+                        </td>
                         <td data-label={t("texts.telegram_username_label")}>{u.username || "-"}</td>
-                        <td data-label={t("texts.co_owner_subscription")}>
+                        <td data-label={t("texts.subscription")}>
                           {u.has_subscription ? t("texts.yes") : t("texts.no")}
                         </td>
                         <td data-label={t("texts.co_owner_subscription_id")}>
@@ -234,7 +249,9 @@ export default function AdminUsersPage() {
                         </td>
                         <td data-label={t("texts.co_owner_vpn_url")}>{u.vpn_url || "-"}</td>
                         <td data-label={t("texts.co_owner_expiry")}>
-                          {u.expiry_sub_datatime || "-"}
+                          {u.expiry_sub_datatime
+                            ? formatLocalizedDate(u.expiry_sub_datatime, lang)
+                            : "-"}
                         </td>
                         <td className="data-num" data-label={t("texts.co_owner_parent")}>
                           {u.ref_by || "-"}

@@ -14,6 +14,7 @@ import {
   t as translate,
   tHtml as translateHtml,
   tObject as translateObject,
+  setsLanguage as setsLanguageGlobal,
   setCurrentLang as setCurrentLangGlobal,
 } from "@/lib/i18n";
 
@@ -35,6 +36,10 @@ export function LanguageProvider({
   initialLang?: string;
 }) {
   const [lang, setLang] = useState(() => initialLang || getCurrentLang());
+
+  useEffect(() => {
+    setsLanguageGlobal(lang);
+  }, [lang]);
 
   useEffect(() => {
     const handler = (event: Event) => {

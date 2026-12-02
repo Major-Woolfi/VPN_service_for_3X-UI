@@ -26,7 +26,12 @@ export async function resolveServerSession(): Promise<ServerSessionState> {
   if (!token) return { kind: "anonymous" };
 
   try {
-    const result = await fetchServerProfileResult(token);
+    let result = await fetchServerProfileResult(token);
+    // После тяжёлой записи в БД возможен transient 401. Перепроверяем сессию
+    // свежим запросом, чтобы не разлогинить пользователя по ложной ошибке.
+    if (result.status === 401) {
+      result = await fetchServerProfileResult(token, true);
+    }
 
     if (result.status === 403) {
       return { kind: "banned", reason: result.banReason };

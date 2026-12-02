@@ -9,8 +9,8 @@ interface JsonBodyResult {
   error: NextResponse | null;
 }
 
-function badRequest(message: string, status: number): NextResponse {
-  return NextResponse.json({ Error: message }, { status });
+function badRequest(code: string, status: number): NextResponse {
+  return NextResponse.json({ code }, { status });
 }
 
 export async function readJsonBody(request: NextRequest): Promise<JsonBodyResult> {
@@ -19,18 +19,36 @@ export async function readJsonBody(request: NextRequest): Promise<JsonBodyResult
     return { body: null, error: badRequest("request_body_too_large", 413) };
   }
 
-  let raw: string;
+  const stream = request.body;
+  if (!stream) return { body: null, error: badRequest("invalid_json", 400) };
+
+  const reader = stream.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
   try {
-    raw = await request.text();
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > MAX_REQUEST_BODY_BYTES) {
+        await reader.cancel();
+        return { body: null, error: badRequest("request_body_too_large", 413) };
+      }
+      chunks.push(value);
+    }
   } catch {
     return { body: null, error: badRequest("invalid_json", 400) };
   }
 
-  if (new TextEncoder().encode(raw).byteLength > MAX_REQUEST_BODY_BYTES) {
-    return { body: null, error: badRequest("request_body_too_large", 413) };
+  const merged = new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) {
+    merged.set(chunk, offset);
+    offset += chunk.byteLength;
   }
 
   try {
+    const raw = new TextDecoder().decode(merged);
     return { body: JSON.parse(raw) as unknown, error: null };
   } catch {
     return { body: null, error: badRequest("invalid_json", 400) };

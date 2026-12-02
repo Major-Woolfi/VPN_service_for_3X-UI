@@ -4,9 +4,13 @@
     "name": "Deutsch"
   },
   "buttons": {
+    "account": "Profil",
+    "admin_panel": "Admin-Panel",
+    "all_users": "Nutzer gesamt",
     "back": "Zurück",
     "back_to_top": "Nach oben",
     "buy": "Abo kaufen",
+    "calculate_price": "Preis berechnen",
     "cancel": "Abbrechen",
     "change_password": "Passwort ändern",
     "client": "Client",
@@ -15,19 +19,29 @@
     "continue": "Weiter",
     "copied": "Kopiert",
     "copy": "Kopieren",
+    "csv_clear_all": "Alle abwählen",
+    "csv_import_busy": "Import läuft...",
+    "csv_import_choose": "CSV-Datei wählen",
+    "csv_select_all": "Alle auswählen",
+    "custom_tariff_collect": "Tarif zusammenstellen",
     "dark_theme": "Dunkles Design",
-    "download_app": "INCY herunterladen",
     "download_csv": "CSV herunterladen",
     "forward": "Vorwärts",
+    "incy_download": "Was und wie herunterladen",
     "light_theme": "Helles Design",
     "link_telegram": "Telegram verknüpfen",
+    "loading": "Laden...",
     "login": "Anmelden",
     "logout": "Abmelden",
     "main": "Hauptmenü",
     "offer": "Öffentliches Angebot",
     "open_bot": "Bot öffnen",
-    "partner": "Für Partner",
-    "password_login": "Per Login",
+    "partner": "Partner",
+    "partner_apply_submit": "Bewerbung absenden",
+    "password_login": "Mit Login",
+    "pay_now": "Jetzt bezahlen",
+    "platega_pay": "Jetzt bezahlen",
+    "platega_sbp": "Platega (SBP)",
     "privacy": "Datenschutzerklärung",
     "qa": "Q&A",
     "referral": "Empfehlungen",
@@ -37,110 +51,262 @@
     "renew_subscription": "Abo verlängern",
     "retry": "Erneut versuchen",
     "rotate_link": "Link erneuern",
+    "rotating_link": "Erneuern...",
+    "select_custom_tariff": "Auswählen",
     "settings": "Einstellungen",
+    "stats": "Statistik",
     "telegram_chat": "Telegram-Chat",
     "telegram_login": "Über Telegram",
     "tiktok": "TikTok",
     "tos": "ToS",
+    "waiting": "Warten...",
+    "withdraw": "Auszahlen",
     "youtube": "YouTube"
   },
   "texts": {
     "3x_ui": "3X-UI",
     "about": "Über {vpnName}",
-    "about_text": "{vpnName} ist ein VPN-Dienst auf Basis des XRay-Kerns 26.11.9+ mit XHTTP-Transport und REALITY-Plugin. VLESS- und Shadowsocks-Protokolle, postquanten ML-KEM-768-Verschlüsselung, xPadding-Obfuskation, xmux-Multiplexing. Geschwindigkeit bis zu 1 Gbit/s. Es werden keine Logs geführt. Der zentrale Server befindet sich in der Schweiz, Ausgangsknoten in der Schweiz, den Niederlanden und Italien.",
-    "about_text_2": "Das Projekt wurde von einem einzelnen Enthusiasten gegründet und wird von ihm gepflegt. Wir sind offen für Feedback und verbessern den Dienst ständig.",
+    "about_text": "{vpnName} ist ein VPN-Dienst auf Basis des XRay-26.11.9-Kerns (3X-UI-3.11.0-Panel) mit XHTTP-Transport. VLESS-Protokoll mit Post-Quanten-Verschlüsselung ML-KEM-768 (random). Zwei Verbindungsoptionen: POST + REALITY auf Port 8443 und PUT + TLS über CDN Video auf Port 443. xPadding-Verschleierung, Session-ID und xMUX-Multiplexing. Die eingehende Server-IP unterscheidet sich von der ausgehenden, beide befinden sich jedoch auf demselben Server. Geschwindigkeit bis zu 1 Gbit/s. Strikte No-Logs-Richtlinie: Es werden keine Logs geführt, Nutzerdaten werden absolut nicht protokolliert. Zentralserver in der Schweiz, Exit-Nodes in der Schweiz, Island, Finnland, den Niederlanden und Polen.",
+    "about_text_2": "Das Projekt wurde von einem einzelnen Enthusiasten gegründet und wird von ihm betreut. Wir sind offen für Feedback und verbessern den Dienst laufend.",
     "abuse": "ABUSE",
+    "abuse_status_blocked": "Gesperrt",
+    "abuse_status_unknown": "Unbekannter Status",
+    "abuse_status_warning_daily": "Tageslimit überschritten",
     "account": "Konto",
-    "account_banned": "Ihr Konto ist gesperrt.",
-    "account_banned_message": "Ihr Konto ist gesperrt.",
+    "account_banned": "Konto gesperrt.",
+    "account_banned_message": "Ihr Konto wurde gesperrt. Wenn Sie glauben, dass dies ein Fehler ist, wenden Sie sich an den Support.",
     "account_banned_title": "Konto gesperrt",
     "actions": "Aktionen",
-    "active_partner_subscription_guard": "Sie haben bereits ein Partner-Abo. Ein neuer Kauf ist nicht möglich.",
+    "active_partner_subscription_guard": "Sie haben bereits ein Partner-Abo. Eine neue Bestellung ist nicht möglich.",
     "active_subs": "Aktive Abos",
     "admin_panel": "Admin-Panel",
     "admin_plan": "Admin",
     "admin_section": "Admin",
-    "admin_test_mode_hint": "Für Administratoren - Testbuchung ohne Zahlung.",
+    "admin_test_mode_hint": "Für Administratoren — Testbestellung ohne Zahlung.",
     "all_users": "Nutzer gesamt",
     "alt_client": "v2RayTun (veraltet)",
-    "alt_client_text": "Veralteter Client mit möglichen Problemen. Herunterladen, Einstellungen aus dem Backup wiederherstellen, Routing konfigurieren, Abo einfügen.",
+    "alt_client_text": "Veralteter Client mit möglichen Problemen. Herunterladen, Einstellungen aus Backup wiederherstellen, Routing konfigurieren, Abo einfügen.",
     "amount": "Betrag",
+    "api_abuse_admin_cleared": "ABUSE für Nutzer {user} aufgehoben. Das Abo ist wieder aktiv.",
+    "api_account_already_linked_to_different_telegram": "Dieses Webkonto ist bereits mit einem anderen Telegram-Konto verknüpft.",
+    "api_account_banned": "Konto gesperrt.",
+    "api_active_subscription_exists": "Sie haben bereits ein aktives Abo.",
+    "api_added_gb": "{gb} GB Traffic hinzugefügt.",
+    "api_admin_only_feature": "Nur für Administratoren.",
+    "api_admin_required": "Administratorrechte erforderlich.",
+    "api_admins_cannot_apply": "Administratoren können sich nicht bewerben.",
+    "api_admins_cannot_purchase": "Administratoren können keine Abos kaufen.",
+    "api_amount_must_be_positive": "Der Betrag muss größer als null sein.",
+    "api_application_submitted": "Bewerbung eingereicht.",
+    "api_bad_request": "Ungültige Anfrage.",
+    "api_bank_required": "Geben Sie den Namen der Bank an.",
+    "api_bot_api_timeout": "Der Server antwortet zu langsam. Bitte versuchen Sie es erneut.",
+    "api_bot_api_unavailable": "Der Dienst ist vorübergehend nicht verfügbar. Bitte versuchen Sie es in einigen Sekunden erneut.",
+    "api_bot_response_invalid": "Ungültige Antwort vom Server erhalten.",
+    "api_bot_response_too_large": "Die Antwort des Servers ist zu groß.",
+    "api_cannot_message_admin_user": "Nachrichten an einen Administrator sind nicht möglich.",
+    "api_cannot_modify_admin": "Ein Administrator kann nicht geändert werden.",
+    "api_cannot_renew_with_trial_plan": "Ein Testtarif kann nicht verlängert werden. Wählen Sie einen anderen Tarif.",
+    "api_channel_id_required": "Geben Sie eine gültige Kanal-ID an.",
+    "api_channel_not_found": "Kanal nicht gefunden.",
+    "api_co_owners_config_invalid": "Die Konfiguration der Mitinhaber ist ungültig. Wenden Sie sich an einen Administrator.",
+    "api_csv_error_admin": "ein Administrator kann nicht bearbeitet werden.",
+    "api_csv_error_ban_reason": "banned=1, aber ban_reason ist leer.",
+    "api_csv_error_co_owner_ref_by": "co_owner_ref_by kann nur gleich Ihrer Mitinhaber-UID gesetzt werden.",
+    "api_csv_error_columns_count": "erwartete Spalten: {expected}, erhalten: {got}.",
+    "api_csv_error_coowner_code": "is_coowner=1, aber coowner_code ist leer.",
+    "api_csv_error_create_failed": "Nutzer konnte nicht erstellt werden.",
+    "api_csv_error_db_conflict": "Datenbankkonflikt: Feld {field} ist bereits vergeben.",
+    "api_csv_error_duplicate_sub": "doppelte sub_id (bereits von {user} verwendet).",
+    "api_csv_error_duplicate_telegram": "doppelte telegram_id (bereits von {user} verwendet).",
+    "api_csv_error_duplicate_uid": "doppelte UID in der Datei.",
+    "api_csv_error_duplicate_web_login": "doppelter web_login (bereits von {user} verwendet).",
+    "api_csv_error_empty": "Die Datei ist leer oder es fehlt eine Kopfzeile.",
+    "api_csv_error_encoding": "Datei konnte nicht gelesen werden. Verwenden Sie UTF-8.",
+    "api_csv_error_expiry_sync_failed": "Ablaufdatum des Abos im Panel konnte nicht synchronisiert werden: {email}.",
+    "api_csv_error_field_invalid": "ungültiger Wert für Feld {field}: {value}.",
+    "api_csv_error_file_type": "Eine .csv-Datei ist erforderlich.",
+    "api_csv_error_forbidden_field": "Feld {field} kann von einem Mitinhaber nicht bearbeitet werden.",
+    "api_csv_error_normalize": "Feld {field} konnte nicht normalisiert werden: {value}.",
+    "api_csv_error_not_owner": "Nutzer ist nicht Ihr Kunde.",
+    "api_csv_error_regen_failed": "SUB_ID konnte im Panel nicht erstellt werden.",
+    "api_csv_error_rows_limit": "Zu viele Zeilen (maximal {limit}).",
+    "api_csv_error_subscription_extra": "has_subscription=0, aber subscription_id, vpn_url oder expiry_sub_datatime sind ausgefüllt.",
+    "api_csv_error_subscription_missing": "has_subscription=1, aber subscription_id, vpn_url oder expiry_sub_datatime fehlen.",
+    "api_csv_error_uid_deleted": "{user} nicht gefunden. Gelöschte UIDs können nicht bearbeitet werden; lassen Sie die UID leer oder geben Sie new für einen neuen Nutzer an.",
+    "api_csv_error_uid_invalid": "ungültige UID: {value}.",
+    "api_csv_error_web_file_size": "Die Datei darf nicht leer und höchstens 1 MiB groß sein.",
+    "api_csv_error_web_header_uid": "Die Kopfzeile muss user_id ohne Duplikate enthalten.",
+    "api_csv_error_web_no_update_columns": "Keine Spalten zum Aktualisieren.",
+    "api_csv_error_web_unknown_columns": "Nicht unterstützte Spalten: {columns}.",
+    "api_csv_error_write_failed": "Änderungen konnten nicht in die Datenbank geschrieben werden.",
+    "api_csv_import_completed": "Import abgeschlossen.",
+    "api_csv_import_failed": "Importfehler: {count}.",
+    "api_csv_import_item": "{user}: {url}",
+    "api_custom_tariffs_disabled": "Individuelle Tarife sind vorübergehend deaktiviert.",
+    "api_disabled": "API ist deaktiviert.",
+    "api_empty_message": "Die Nachricht darf nicht leer sein.",
+    "api_failed_to_add_channel": "Kanal konnte nicht hinzugefügt werden.",
+    "api_failed_to_create_account": "Konto konnte nicht erstellt werden.",
+    "api_failed_to_create_trial_subscription": "Test-Abo konnte nicht erstellt werden.",
+    "api_failed_to_create_withdrawal": "Auszahlungsantrag konnte nicht erstellt werden.",
+    "api_failed_to_remove_channel": "Kanal konnte nicht entfernt werden.",
+    "api_failed_to_submit_application": "Bewerbung konnte nicht abgesendet werden.",
+    "api_failed_to_update_language": "Sprache konnte nicht aktualisiert werden.",
+    "api_fio_required": "Geben Sie den vollständigen Namen des Empfängers an.",
+    "api_forbidden": "Zugriff verweigert.",
+    "api_gb_must_be_positive": "Das Traffic-Volumen muss größer als null sein.",
+    "api_internal_server_error": "Interner Serverfehler.",
+    "api_invalid_credentials": "Ungültige Zugangsdaten.",
+    "api_invalid_custom_tariff_limits": "Ungültige Limits für den individuellen Tarif.",
+    "api_invalid_json": "Ungültiges JSON.",
+    "api_invalid_server_locations": "Ungültige Standortliste.",
+    "api_invalid_session": "Ungültige Sitzung.",
+    "api_invalid_tariff_price": "Ungültiger Tarifpreis.",
+    "api_invalid_user_identifier": "Ungültige UID oder TID.",
+    "api_language_not_supported": "Diese Sprache wird nicht unterstützt.",
+    "api_language_updated": "Sprache aktualisiert.",
+    "api_link_telegram_for_partner_channels": "Verknüpfen Sie Ihr Telegram-Konto, um Kanäle zu verwalten.",
+    "api_link_telegram_for_renewal": "Verknüpfen Sie zuerst Telegram, um Ihr Abo zu verlängern.",
+    "api_link_telegram_for_trial": "Verknüpfen Sie zuerst Telegram, um einen Testtarif zu erhalten.",
+    "api_logged_out": "Sitzung beendet.",
+    "api_message_failed": "Nachricht konnte nicht gesendet werden.",
+    "api_message_sent": "Nachricht gesendet.",
+    "api_method_not_allowed": "Methode nicht erlaubt.",
+    "api_nickname_english_letters_digits": "Der Nickname darf nur lateinische Buchstaben, Ziffern und _ enthalten.",
+    "api_no_active_subscription": "Kein aktives Abo.",
+    "api_no_payment_methods": "Zahlung über Platega (SBP) ist vorübergehend nicht verfügbar.",
+    "api_not_a_co_owner": "Sie sind kein Mitinhaber.",
+    "api_not_a_partner": "Sie sind kein Partner.",
+    "api_not_found": "Nicht gefunden.",
     "api_offline": "API offline",
+    "api_ok": "OK",
+    "api_old_password_incorrect": "Das alte Passwort ist falsch.",
     "api_online": "API online",
-    "api_timeout": "Der Server antwortet zu lange nicht. Versuchen Sie es erneut.",
-    "api_unavailable": "Der Dienst ist vorübergehend nicht verfügbar. Versuchen Sie es in einigen Sekunden erneut.",
-    "auth_error": "Autorisierungsfehler",
-    "authenticating": "Autorisierung...",
+    "api_panel_unavailable": "Das Control-Panel ist nicht verfügbar.",
+    "api_panel_update_failed": "Änderung im Control-Panel konnte nicht angewendet werden.",
+    "api_partner_already": "Sie sind bereits Partner.",
+    "api_partner_auto_mode_disabled": "Der neue Partnerprogramm-Modus über Telegram-Kanäle ist deaktiviert.",
+    "api_partner_channel_added": "Kanal {channel} mit dem Partnerprogramm verknüpft.",
+    "api_partner_channel_removed": "Kanal {channel} getrennt.",
+    "api_partner_disabled": "Das Partnerprogramm ist vorübergehend nicht verfügbar.",
+    "api_partner_insufficient_balance": "Unzureichendes Guthaben.",
+    "api_partner_period_out_of_range": "Partnerschaftsdauer: {min_months}-{max_months} Monate.",
+    "api_partner_renew_already_requested": "Der Verlängerungsantrag wurde bereits eingereicht und wartet auf Prüfung.",
+    "api_partner_renew_request_submitted": "Antrag auf kostenlose Verlängerung um {months} Mon. eingereicht und wartet auf Prüfung.",
+    "api_partner_requires_telegram": "Verknüpfen Sie Ihr Telegram-Konto, um am Partnerprogramm teilzunehmen.",
+    "api_password_changed": "Passwort geändert.",
+    "api_password_incorrect": "Falsches Passwort.",
+    "api_payment_amount_exceeds_limit": "Der Zahlungsbetrag darf {max_amount} ₽ nicht überschreiten.",
+    "api_payment_not_found": "Zahlung nicht gefunden.",
+    "api_payment_pending_block": "Sie haben bereits eine aktive Zahlung. Warten Sie auf die Zahlungsbestätigung.",
+    "api_phone_required": "Geben Sie eine Telefonnummer für die Auszahlung an.",
+    "api_platega_payment_failed": "Platega-Zahlung konnte nicht erstellt werden. Bitte versuchen Sie es erneut.",
+    "api_rate_limited": "Anfragelimit überschritten. Bitte warten Sie einen Moment.",
+    "api_renew_plan_not_supported": "Verlängerung wird für diesen Abotyp nicht unterstützt.",
+    "api_request_body_read_failed": "Datei konnte nicht gelesen werden.",
+    "api_request_body_too_large": "Die Datei ist zu groß.",
+    "api_social_links_and_nickname_required": "Links zu sozialen Netzwerken und ein Nickname sind erforderlich.",
+    "api_state_error": "Statusfehler. Bitte beginnen Sie von vorn.",
+    "api_tariff_not_found": "Tarif nicht gefunden.",
+    "api_tariff_not_found_or_inactive": "Tarif nicht gefunden oder inaktiv.",
+    "api_tech_work": "Wartungsarbeiten laufen. Bitte versuchen Sie es später erneut.",
+    "api_telegram_already_linked": "Dieses Telegram-Konto ist bereits mit einem anderen Nutzer verknüpft.",
+    "api_telegram_auth_not_configured": "Die Telegram-Authentifizierung ist nicht konfiguriert.",
+    "api_telegram_linked": "Telegram verknüpft.",
+    "api_test_subscription_created_short": "Test-Abo „{plan_name}“ erstellt.",
+    "api_text_required": "Geben Sie den Text für den Rundruf ein.",
+    "api_timeout": "Der Server antwortet zu langsam. Bitte versuchen Sie es erneut.",
+    "api_too_many_attempts": "Zu viele Versuche. Versuchen Sie es in {lockout} Sek. erneut.",
+    "api_too_many_registrations_from_ip": "Zu viele Registrierungen von dieser IP.",
+    "api_traffic_suspended_guard": "Abo wegen Überschreitung des Traffic-Limits ausgesetzt. Der Zugriff wird nach dem Traffic-Reset fortgesetzt.",
+    "api_trial_already_used_or_has_subscription": "Testtarif bereits genutzt oder Sie haben bereits ein Abo.",
+    "api_trial_for_admins_via_telegram_bot": "Der Testtarif für Administratoren wird über den Bot ausgestellt.",
+    "api_trial_note": "Der Testtarif wird separat bestellt.",
+    "api_trial_plan_not_found": "Testtarif nicht gefunden oder nicht verfügbar.",
+    "api_trial_subscription_created": "Test-Abo erstellt. Tarif: {plan_name}. IP-Adressen: bis zu {ip_limit}. Traffic: {traffic}. Standorte: {servers}. Dauer: {duration}.",
+    "api_unauthorized": "Nicht autorisiert.",
+    "api_unavailable": "Der Dienst ist vorübergehend nicht verfügbar. Bitte versuchen Sie es in einigen Sekunden erneut.",
+    "api_unexpected_error": "Serverfehler (HTTP {status}).",
+    "api_update_failed": "Aktualisierung fehlgeschlagen.",
+    "api_use_checkout_endpoint": "Dieser Endpunkt ist veraltet. Zahlungen sind nur über Platega (SBP) möglich.",
+    "api_use_trial_endpoint_for_trial_plans": "Verwenden Sie den speziellen Link für Testtarife.",
+    "api_user_id_required": "Geben Sie eine gültige Nutzer-UID an.",
+    "api_user_not_found": "Nutzer nicht gefunden.",
+    "api_validation_error": "Ungültige Anfrage. Fehler: {count}.",
+    "api_web_login_already_registered": "Der Benutzername ist bereits vergeben.",
+    "api_web_login_and_password_required": "Benutzername und Passwort sind erforderlich.",
+    "api_withdrawal_request_submitted": "Auszahlungsantrag eingereicht!",
+    "auth_error": "Authentifizierungsfehler",
+    "authenticating": "Authentifizierung läuft...",
     "authorized_section": "Autorisiert",
     "available_locations": "Verfügbare Standorte: {locations}",
     "banned": "Gesperrt",
     "bonus_days": "Bonustage",
-    "calculate_price": "Preis berechnen",
-    "client_setup": "Client-Einrichtung",
-    "client_setup_text": "Befolgen Sie die Schritte genau nach der Anleitung für Ihren Client",
-    "co_owner_active_subs": "Aktive Abonnements",
-    "co_owner_amount": "Betrag",
+    "buy_title": "Abo kaufen",
+    "change_password_title": "Passwort ändern",
     "co_owner_commission": "Provision",
-    "co_owner_commission_percent": "Provision in Prozent",
+    "co_owner_commission_percent": "Provisionssatz",
     "co_owner_date": "Datum",
-    "co_owner_empty": "Keine Daten",
-    "co_owner_expiry": "Aktiv bis",
-    "co_owner_has_subscription": "Abonnement",
+    "co_owner_expiry": "Abo aktiv bis",
     "co_owner_invited": "Eingeladen",
     "co_owner_join_date": "Registrierungsdatum",
-    "co_owner_link_rotated": "Link erneuert",
-    "co_owner_max_depth": "Maximale Tiefe",
+    "co_owner_link_rotate_confirm": "Der alte Link funktioniert nicht mehr. Link erneuern?",
+    "co_owner_link_rotated": "Mitinhaber-Link erneuert.",
+    "co_owner_max_depth": "Baumtiefe",
     "co_owner_method": "Methode",
     "co_owner_newest_join": "Letzte Registrierung",
-    "co_owner_nickname": "Spitzname",
+    "co_owner_nickname": "Nickname",
     "co_owner_paid_users": "Zahlende Nutzer",
-    "co_owner_parent": "Elternteil",
-    "co_owner_payment_id": "Zahlungs-ID",
-    "co_owner_payments": "Zahlungen",
+    "co_owner_parent": "Übergeordnet",
     "co_owner_profile": "Profil",
-    "co_owner_ref_by": "Eingeladen von (ID)",
+    "co_owner_ref_by": "Geworben durch (ID)",
     "co_owner_ref_code": "Einladungscode",
     "co_owner_revenue": "Umsatz",
-    "co_owner_stats": "Statistik",
     "co_owner_stats_activity": "Aktivität und Traffic",
-    "co_owner_stats_explanation": "Die Kennzahlen beziehen sich auf alle Nutzer in Ihrem Baum. Die Provision dient nur zur Information und wird nicht gutgeschrieben.",
-    "co_owner_stats_money": "Umsatz und Provision",
-    "co_owner_stats_subtitle": "Vollständiger Überblick über Einladungsbaum, Abonnements und Zahlungen",
+    "co_owner_stats_explanation": "Kennzahlen werden für alle Nutzer in Ihrem Baum berechnet. Die Provision dient nur zur Information und wird dem Guthaben nicht gutgeschrieben.",
+    "co_owner_stats_money": "Einnahmen und Provision",
+    "co_owner_stats_subtitle": "Vollständige Übersicht über Einladungsbaum, Abos und Zahlungen",
     "co_owner_stats_tree": "Einladungsbaum",
-    "co_owner_subscription": "Abonnement",
     "co_owner_subscription_id": "Abo-ID",
     "co_owner_subtitle": "Nutzertabelle und CSV-Export",
     "co_owner_telegram_id": "Telegram-ID",
     "co_owner_telegram_link": "Telegram-Link",
-    "co_owner_title": "Mitinhaber",
-    "co_owner_traffic": "Traffic",
     "co_owner_users": "Eingeladene Nutzer",
-    "co_owner_vpn_url": "VPN-URL",
+    "co_owner_vpn_url": "VPN-Link",
     "co_owner_web_link": "Web-Link",
+    "co_owners_title": "Mitinhaber",
     "confirm_new_password": "Neues Passwort bestätigen",
     "confirm_password": "Passwort wiederholen",
     "contact_section": "Kontakte",
-    "conversion_rate": "Konversion",
-    "csv_clear_all": "Alle abwählen",
-    "csv_export_hint": "Markieren Sie die benötigten Felder und laden Sie eine CSV nur mit diesen Spalten herunter.",
-    "csv_fields": "Exportfelder",
-    "csv_select_all": "Alle auswählen",
+    "conversion_rate": "Conversion",
+    "copy_failed": "Link konnte nicht kopiert werden. Markieren und kopieren Sie ihn manuell.",
+    "csv_export_hint": "Wählen Sie die gewünschten Felder aus und laden Sie eine CSV-Datei nur mit diesen herunter.",
+    "csv_export_title": "Export",
+    "csv_import_active": "Datei zum Importieren ablegen",
+    "csv_import_hint": "Ziehen Sie eine CSV-Datei hierher oder wählen Sie sie manuell aus. Max. 1 MiB, 500 Zeilen.",
+    "csv_import_invalid_type": "Eine .csv-Datei ist erforderlich.",
+    "csv_import_panel_title": "CSV in Datenbank importieren",
+    "csv_import_rows": "Einträge",
+    "csv_import_selected": "Datei:",
+    "csv_import_success": "Import abgeschlossen: {updated} aktualisiert, {created} erstellt.",
+    "csv_import_title": "CSV-Export und -Import",
+    "csv_import_too_large": "Die Datei darf nicht leer und höchstens 1 MiB groß sein.",
     "currency_rub": "₽",
     "custom_tariff": "Individueller Tarif",
-    "custom_tariff_collect": "Individuellen Tarif zusammenstellen",
-    "custom_tariff_description": "Konfigurieren Sie Ihren Plan: {min_gb}–{max_gb} GB Traffic, {min_ip}–{max_ip} Geräte, {min_days}–{max_days} Tage. Der Preis wird automatisch berechnet.",
+    "custom_tariff_description": "Passen Sie Ihren Tarif an: {min_gb}-{max_gb} GB Traffic, {min_ip}-{max_ip} Geräte, {min_days}-{max_days} Tage. Der Preis wird automatisch berechnet.",
     "custom_tariff_error": "Fehler bei der Preisberechnung",
     "custom_tariff_formula": "Formel: <strong>total = base + GB × gb_coef + IP × D × ip_day_coef + ΣLOC × D</strong>",
     "custom_tariff_formula_params": "Formelparameter:",
     "custom_tariff_location_price_line": "• {label}: +{price} ₽/Tag",
     "custom_tariff_no_locations": "Keine Standorte ausgewählt.",
-    "custom_tariff_param_days": "• <strong>D</strong> - Abolaufzeit in Tagen (1–365)",
-    "custom_tariff_param_gb": "• <strong>GB</strong> - Trafficvolumen (1–36500)",
-    "custom_tariff_param_ip": "• <strong>IP</strong> - Gerätelimit (1–30)",
-    "custom_tariff_param_locations": "• <strong>LOC</strong> - ausgewählte Standorte:",
+    "custom_tariff_param_days": "• <strong>D</strong> — Abodauer in Tagen (1-365)",
+    "custom_tariff_param_gb": "• <strong>GB</strong> — Traffic-Volumen (1-36500)",
+    "custom_tariff_param_ip": "• <strong>IP</strong> — Gerätelimit (1-30)",
+    "custom_tariff_param_locations": "• <strong>LOC</strong> — ausgewählte Standorte:",
     "days": "Tage",
     "discount": "Rabatt",
-    "duration_days": "{days} Tage",
+    "duration_days": "{days} Tg.",
     "duration_year_few": "{years} Jahre",
     "duration_year_many": "{years} Jahre",
     "duration_year_one": "{years} Jahr",
@@ -149,62 +315,48 @@
     "expires": "Läuft ab",
     "failed_to_load_features": "Funktionen konnten nicht geladen werden",
     "feature_1": "Hohe Geschwindigkeit bis zu 1 Gbit/s",
-    "feature_10": "Exit-Nodes in der Schweiz, den Niederlanden und Italien",
-    "feature_11": "App-basierter Umgehung (Antifraud 2.0)",
-    "feature_12": "Unterstützung für INCY, Happ, v2RayTun Clients",
-    "feature_13": "Partnerprogramm mit Bonustagen",
+    "feature_10": "Exit-Nodes in der Schweiz, Island, Finnland, den Niederlanden und Polen",
+    "feature_11": "App-Bypass (Anti-Fraud 2.0)",
+    "feature_12": "INCY-Downloads für alle Plattformen",
+    "feature_13": "Empfehlungsprogramm mit Bonustagen",
     "feature_14": "Vertrauenspunktesystem mit Rabatten",
     "feature_15": "Testzeitraum für neue Nutzer",
-    "feature_16": "Benutzerdefinierte Tarife mit flexiblen Parametern",
-    "feature_17": "P2P und YooMoney Zahlungen",
+    "feature_16": "Individuelle Tarife mit flexiblen Parametern",
+    "feature_17": "Zahlung über Platega (SBP)",
     "feature_18": "Support über Telegram",
-    "feature_19": "Open Source (MIT Lizenz)",
-    "feature_20": "24/7 Support über Telegram",
-    "feature_3": "VLESS und Shadowsocks Protokolle",
-    "feature_4": "XHTTP Transport mit REALITY Plugin",
-    "feature_5": "Post-quantente ML-KEM-768 Verschlüsselung",
-    "feature_6": "xPadding Obfuskation",
-    "feature_7": "xmux Multiplexing",
-    "feature_8": "No-Logs Richtlinie - wir führen keine Logs",
-    "feature_9": "Hauptserver in der Schweiz",
-    "features": "Was kann {vpnName} Ihnen bieten?",
-    "guide_happ": "Happ",
-    "guide_happ_step_1": "Laden Sie Happ für Ihr Betriebssystem herunter.",
-    "guide_happ_step_2": "Öffnen Sie Happ.",
-    "guide_happ_step_4": "Konfigurieren Sie Routing und App-Proxying.",
-    "guide_incy": "INCY (empfohlen)",
-    "guide_incy_step_1": "Laden Sie INCY für Ihr Betriebssystem herunter.",
-    "guide_incy_step_2": "Öffnen Sie INCY.",
-    "guide_incy_step_3": "Fügen Sie den Abo-Link in den Client ein.",
-    "guide_incy_step_4": "Klicken Sie auf Anwenden, um zu aktivieren.",
-    "guide_incy_step_5": "Optional: konfigurieren Sie App-Proxying.",
-    "guide_incy_step_6": "Fertig - VPN funktioniert.",
-    "guide_intro": "Kurzer Weg: Fügen Sie den Abo-Link in den Client ein, und das VPN funktioniert. Die ausführlichen Anleitungen unten sind nur nötig, wenn Sie zusätzliches Routing und App-Proxying einrichten möchten.",
-    "guide_support_hint": "Für Hilfe mit einem anderen Client oder zusätzliche Hilfe zu INCY, Happ und v2RayTun wenden Sie sich an den Support.",
-    "guide_v2raytun": "v2RayTun (veralteter Kern, Probleme möglich)",
-    "guide_v2raytun_step_1": "Laden Sie die v2RayTun-Datei herunter.",
-    "guide_v2raytun_step_2": "Öffnen Sie v2RayTun.",
-    "guide_v2raytun_step_4": "Optional: Einstellungen → App-Einstellungen → Einstellungen wiederherstellen.",
-    "guide_v2raytun_step_5": "Optional: Einstellungen → Routing und pro-russische Apps auswählen, die nicht mit VPN funktionieren.",
-    "have_account": "Bereits ein Konto?",
-    "how_it_works": "Wie es funktioniert",
-    "how_it_works_text": "Laden Sie Freunde über Ihren Empfehlungslink ein und erhalten Sie +{days} Tage zu Ihrem Abo für jede bezahlte Einladung.",
+    "feature_19": "Open-Source-Code (MIT-Lizenz)",
+    "feature_20": "24/7-Support über Telegram",
+    "feature_3": "VLESS-Protokoll mit ML-KEM-768-Verschlüsselung",
+    "feature_4": "XHTTP-Transport: POST + REALITY und PUT + TLS über CDN",
+    "feature_5": "Post-Quanten-Verschlüsselung ML-KEM-768 (random)",
+    "feature_6": "xPadding- und Session-ID-Parameter im Cookie",
+    "feature_7": "xMUX-Multiplexing",
+    "feature_8": "No-Logs-Richtlinie — Nutzerdaten werden absolut nicht protokolliert",
+    "feature_9": "Zentralserver in der Schweiz",
+    "features": "Was bietet Ihnen {vpnName}?",
+    "guide": "Laden Sie INCY oder Happ aus einer offiziellen Quelle herunter — Links für Ihre Plattform finden Sie unten.\n\nÖffnen Sie die App, fügen Sie Ihren Abo-Link ein und tippen Sie auf „Anwenden“ — das VPN funktioniert. Optional können Sie eine Konfiguration importieren und unter „Einstellungen“ das Proxy-Verhalten pro App festlegen.\n\nLinks mit latest verweisen immer auf die neueste stabile Version.\n\niOS — INCY im App Store: https://apps.apple.com/ru/app/incy/id6756943388\niOS — Happ im App Store (USA): https://apps.apple.com/us/app/happ-proxy-utility/id6504287215\niOS — Happ im App Store (Russland): https://apps.apple.com/ru/app/happ-lite/id6799917773\n\nFalls die Apps nicht sichtbar sind, ändern Sie das Land Ihres Apple-Accounts. Stellen Sie vorher sicher, dass Sie das Passwort Ihres Apple-Accounts kennen.\n\n1. Einstellungen — Apple-Account — Medien & Käufe — Account anzeigen.\n2. Land/Region — Vereinigte Staaten — Fortfahren — Akzeptieren.\n3. Zahlungsmethode — Keine — tippen Sie oben rechts auf den blauen Haken.\n4. Falls das System Sie nicht durchlässt, wählen Sie den Bundesstaat Alaska.\n\nAdresse: 2242 Abbot Rd\nStadt: Anchorage\nBundesstaat: Alaska\nPLZ: 99507\nTelefonnummer: 907336-XXX\n\nDanach erscheint eine Aufforderung zur Account-Bestätigung. Geben Sie das Passwort Ihres Apple-Accounts ein.\n\nAndroid — INCY bei Google Play: https://play.google.com/store/apps/details?id=llc.itdev.incy\nINCY — APK: https://github.com/INCY-DEV/incy-platforms/releases/download/latest/Incy.apk\nHapp bei Google Play: https://play.google.com/store/apps/details?id=com.happproxy\nHapp — universelle APK (neueste Version): https://github.com/Happ-proxy/happ-android/releases/download/latest/Happ.apk\n\nWenn der Store nicht verfügbar ist oder die App nicht installiert, installieren Sie die APK von GitHub.\n\nWindows — INCY, Installationsprogramm: https://github.com/INCY-DEV/incy-platforms/releases/download/latest/incy-windows-setup.exe\nINCY, Portable ZIP: https://github.com/INCY-DEV/incy-platforms/releases/download/latest/incy-windows-portable.zip\nHapp, x64 (neueste Version): https://github.com/Happ-proxy/happ-desktop/releases/download/latest/setup-Happ.x64.exe\nHapp, ARM64 (neueste Version): https://github.com/Happ-proxy/happ-desktop/releases/download/latest/setup-Happ.arm64.exe\n\nLinux (x64) — INCY, DEB: https://github.com/INCY-DEV/incy-platforms/releases/download/latest/incy-linux-x64.deb\nINCY, RPM: https://github.com/INCY-DEV/incy-platforms/releases/download/latest/incy-linux-x64.rpm\nINCY, Portable ZIP: https://github.com/INCY-DEV/incy-platforms/releases/download/latest/incy-linux-x64-portable.zip\nHapp, DEB x64 (neueste Version): https://github.com/Happ-proxy/happ-desktop/releases/download/latest/Happ.linux.x64.deb\nHapp, DEB ARM64 (neueste Version): https://github.com/Happ-proxy/happ-desktop/releases/download/latest/Happ.linux.arm64.deb\nHapp, RPM x64 (neueste Version): https://github.com/Happ-proxy/happ-desktop/releases/download/latest/Happ.linux.x64.rpm\nHapp, RPM ARM64 (neueste Version): https://github.com/Happ-proxy/happ-desktop/releases/download/latest/Happ.linux.arm64.rpm\n\nBenötigen Sie weitere Hilfe — wenden Sie sich an den Support.\n\nWichtig: Wir verwenden XRay 26.11.9 (3X-UI 3.11.0) mit XHTTP-Transport und REALITY-Plugin.",
+    "guide_title": "Was und wie herunterladen",
+    "have_account": "Haben Sie bereits ein Konto?",
+    "how_it_works": "So funktioniert es",
+    "how_it_works_text": "Laden Sie Freunde über Ihren Empfehlungslink ein und erhalten Sie +{days} Abotage für jede bezahlte Empfehlung.",
     "important": "Wichtig",
-    "important_text": "Wir verwenden XRay 26.11.9+ (3X-UI 3.11.0) mit XHTTP-Transport und REALITY-Plugin. Für einen stabilen Betrieb des Dienstes wird ein Client mit regelmäßigen Updates einschließlich des XRay-Kerns benötigt.",
+    "important_text": "Wir verwenden XRay 26.11.9 (3X-UI 3.11.0) mit XHTTP-Transport: POST + REALITY auf Port 8443 und PUT + TLS über CDN Video auf Port 443. Die eingehende IP unterscheidet sich von der ausgehenden, befindet sich aber auf demselben Server. Für einen stabilen Betrieb ist ein Client mit regelmäßigen Updates erforderlich, einschließlich des XRay-Kerns.",
     "ip_label": "IP",
     "ips": "IP-Adressen",
     "language": "Oberflächensprache",
-    "language_changed": "Sprache auf {name} geändert",
+    "language_changed": "Sprache geändert in {name}",
+    "legal_contacts_fallback": "Abschnitt „Kontakte“ auf der Website",
+    "link_telegram_title": "Telegram verknüpfen",
     "loading": "Laden...",
-    "loading_nodes": "Knoten werden geladen...",
+    "loading_nodes": "Nodes werden geladen...",
     "locations": "Standorte",
     "login_error": "Anmeldefehler",
-    "login_required_partner": "Melden Sie sich an oder registrieren Sie sich, um eine Partnerschaft zu beantragen",
-    "login_subtitle": "Melden Sie sich über Telegram oder per Login an",
-    "login_timeout": "Anmeldezeitüberschreitung. Versuchen Sie es erneut.",
+    "login_required_partner": "Melden Sie sich an oder registrieren Sie sich, um sich als Partner zu bewerben",
+    "login_subtitle": "Über Telegram oder mit Login anmelden",
+    "login_timeout": "Zeitüberschreitung bei der Anmeldung. Bitte versuchen Sie es erneut.",
     "login_title": "Kontoanmeldung",
     "main_client": "INCY",
-    "main_client_text": "Der empfohlene Client für alle Geräte. Herunterladen, Abo-Link einfügen - fertig. Optional können Sie die Konfiguration aus dem Beitrag importieren und das Proxying nach Apps einrichten.",
+    "main_client_text": "Empfohlener Client für alle Geräte. Herunterladen und Abo-Link einfügen — fertig. Optional eine Konfiguration aus dem Beitrag importieren und App-Proxy einrichten.",
     "main_server": "Hauptserver",
     "menu_login_label": "Anmelden oder Menü öffnen",
     "menu_profile_label": "Profil {username}",
@@ -215,68 +367,82 @@
     "need_help_text": "Für Hilfe mit INCY, Happ, v2RayTun oder einem anderen Client wenden Sie sich an den Support.",
     "new_password": "Neues Passwort",
     "no": "Nein",
-    "no_account": "Kein Konto?",
+    "no_account": "Noch kein Konto?",
     "no_data": "Keine Daten",
-    "no_payment_methods": "Derzeit sind keine Zahlungsmethoden verfügbar. Wenden Sie sich an den Administrator.",
+    "no_payment_methods": "Zahlung über Platega (SBP) ist vorübergehend nicht verfügbar.",
     "no_subscription": "Sie haben kein aktives Abo",
-    "no_subscription_text": "Schließen Sie ein Abo direkt auf der Website ab - das dauert nur wenige Minuten.",
-    "no_tariffs_available": "Tarife sind noch nicht verfügbar.",
-    "node_fallback": "Knoten",
-    "node_status_failed": "Knotenstatus konnte nicht geladen werden",
-    "nodes": "Knoten",
-    "nodes_empty": "Keine verfügbaren Knoten",
+    "no_subscription_text": "Schließen Sie ein Abo direkt auf der Website ab — das dauert nur ein paar Minuten.",
+    "no_tariffs_available": "Noch keine Tarife verfügbar.",
+    "node_fallback": "Node",
+    "node_status_failed": "Node-Status konnte nicht geladen werden",
+    "nodes": "Nodes",
+    "nodes_empty": "Keine verfügbaren Nodes",
     "not_found": "Seite nicht gefunden",
     "not_found_text": "Die angeforderte Seite existiert nicht oder wurde verschoben.",
     "not_specified": "Nicht angegeben",
-    "offer_section_2": "2. Zahlungsverfahren",
-    "offer_text_1": "Dieses Angebot ist ein offizielles Angebot von {vpnName}, einen Dienstleistungsvertrag abzuschließen.",
-    "offer_text_2": "Die Zahlung erfolgt über eine der im Zahlungsabschnitt aufgeführten verfügbaren Methoden.",
-    "offer_text_3": "Rückerstattungen erfolgen nach Ermessen des Administrators, wenn die Dienstleistung nicht erbracht oder nicht genutzt wurde.",
+    "offer_section_2": "2. Zahlungsablauf",
+    "offer_text_1": "Dieses Angebot ist ein offizieller Vorschlag von {vpnName} zum Abschluss eines Dienstleistungsvertrags.",
+    "offer_text_2": "Die Zahlung erfolgt über eine der im Zahlungsbereich aufgeführten verfügbaren Methoden.",
+    "offer_text_3": "Rückerstattungen erfolgen nach Entscheidung des Administrators, wenn die Leistung nicht erbracht oder nicht genutzt wurde.",
+    "offer_title": "Öffentliches Angebot",
     "old_password": "Altes Passwort",
-    "open_node_panel": "Knotenpanel öffnen",
-    "p2p": "Kartenüberweisung (P2P)",
-    "p2p_text": "Überweisung auf eine Bankkarte. Manuelle Bestätigung - meist einige Minuten.",
+    "open_node_panel": "Node-Panel öffnen",
+    "opens_in_new_tab": "Öffnet sich in einem neuen Tab",
+    "p2p": "Früher: Kartenüberweisung (P2P)",
+    "page_error_text": "Seite konnte nicht geladen werden. Bitte versuchen Sie es erneut.",
+    "page_error_title": "Ladefehler",
     "page_of": "Seite {page} von {total}",
     "paid_refs": "Bezahlt",
-    "partner_application_pending_block": "Sie haben bereits einen Partnerschaftsantrag.\n\nWarten Sie auf die Prüfung durch den Administrator.",
+    "partner_application_pending_block": "Sie haben bereits eine Partnerbewerbung.\n\nBitte warten Sie auf die Prüfung durch den Administrator.",
     "partner_apply_socials_placeholder": "Telegram, YouTube, TikTok",
-    "partner_apply_submit": "Antrag senden",
-    "partner_apply_success": "Antrag gesendet! Warten Sie auf die Prüfung.",
-    "partner_apply_text": "Füllen Sie das Formular unten aus, und wir prüfen Ihren Antrag.",
+    "partner_apply_submit": "Bewerbung absenden",
+    "partner_apply_success": "Bewerbung gesendet! Bitte warten Sie auf die Prüfung.",
+    "partner_apply_text": "Füllen Sie das Formular unten aus, und wir prüfen Ihre Bewerbung.",
     "partner_bonus_days": "Bonustage: von {min} bis {max} für jeden geworbenen Nutzer",
     "partner_commission": "Provision: {commission_percent}% des Zahlungsbetrags jedes geworbenen Nutzers. Die Provision wird sofort nach Zahlungsbestätigung gutgeschrieben und auf Anfrage ausgezahlt.",
     "partner_dashboard": "Ihr Dashboard",
     "partner_dashboard_subtitle": "Partner-Panel",
     "partner_followers": "Follower",
     "partner_nickname": "Nickname",
-    "partner_ops": "Partner-Operationen",
-    "partner_period_label": "Zeitraum ({min}–{max} Monate)",
+    "partner_ops": "Partnervorgänge",
+    "partner_period_label": "Zeitraum ({min}-{max} Mon.)",
     "partner_program": "Partnerprogramm",
     "partner_program_text": "Verdienen Sie mit {vpnName}",
-    "partner_renew_free_info": "Die Verlängerung der Partnerschaft ist kostenlos. Der Administrator verlängert die Partnerschaft und das VPN-Abo nach Prüfung des Antrags.",
-    "partner_renew_success": "Antrag auf Verlängerung der Partnerschaft um {months} Monate erstellt. Wird nach Bestätigung durch den Administrator angewendet.",
+    "partner_renew_free_info": "Die Verlängerung der Partnerschaft ist kostenlos. Der Administrator verlängert nach Prüfung des Antrags Partnerschaft und VPN-Abo.",
+    "partner_renew_success": "Antrag auf Verlängerung der Partnerschaft um {months} Mon. erstellt. Wird nach Bestätigung durch den Administrator angewendet.",
     "partner_req_followers": "Mindestens {count} Follower in sozialen Netzwerken",
-    "partner_requirements": "Anforderungen an Partner",
-    "partner_requires_telegram": "Für die Teilnahme am Partnerprogramm ist eine Anmeldung über Telegram erforderlich",
+    "partner_requirements": "Anforderungen für Partner",
+    "partner_requires_telegram": "Verknüpfen Sie Ihr Telegram-Konto, um am Partnerprogramm teilzunehmen.",
     "partner_subscription": "Partner-Abo",
-    "partner_trust_placeholder": "Wert ({min}–{max})",
+    "partner_trust_placeholder": "Wert ({min}-{max})",
     "partner_trust_points": "Vertrauenspunkte: von {min} bis {max}. Der Rabatt wird automatisch auf Basis Ihrer Vertrauenspunkte berechnet.",
+    "partner_withdraw_bank": "Bank",
+    "partner_withdraw_fio": "Vollständiger Name des Empfängers",
+    "partner_withdraw_phone": "Telefonnummer für Auszahlung",
+    "partner_withdraw_title": "Auszahlung",
     "partners": "Partner",
     "password": "Passwort",
     "password_changed_success": "Passwort erfolgreich geändert",
-    "password_too_short": "Das Passwort muss mindestens 10 Zeichen enthalten",
+    "password_too_short": "Das Passwort muss mindestens 10 Zeichen lang sein",
     "passwords_mismatch": "Passwörter stimmen nicht überein",
-    "pay_now": "Bezahlen",
     "payment_id_label": "Zahlungs-ID",
-    "payment_methods": "Zahlungsmethoden",
-    "payment_order": "Zahlungsverfahren",
-    "payment_request_received": "Zahlungsanfrage erstellt. Nach Prüfung durch den Administrator erhalten Sie das Abo.",
-    "payment_subtitle": "Verfügbare Zahlungsmethoden für das Abo",
+    "payment_methods": "Zahlungsmethode",
+    "payment_request_received": "Zahlung erstellt. Das Abo erscheint, sobald Platega die Zahlung bestätigt.",
+    "payment_subtitle": "Abo über Platega (SBP) bezahlen",
     "payment_title": "Zahlung",
     "payments": "Zahlungen",
     "pending": "Ausstehend",
-    "per_day_short": "/Tag",
+    "per_day_short": "/T",
     "plan": "Tarif",
+    "platega_auto_confirm_note": "Das Abo erscheint nach der Zahlung automatisch, eine manuelle Bestätigung ist nicht erforderlich.",
+    "platega_email_invalid": "Geben Sie eine gültige E-Mail-Adresse an. Sie wird nur an Platega übermittelt und nicht im Profil gespeichert.",
+    "platega_email_label": "E-Mail für die Zahlung",
+    "platega_email_placeholder": "name@mail.ru",
+    "platega_email_required": "Geben Sie eine E-Mail-Adresse für die Zahlung ein",
+    "platega_payment_canceled": "Zahlung abgebrochen",
+    "platega_payment_confirmed": "Zahlung bestätigt",
+    "platega_qr_caption": "Scannen Sie den QR-Code oder klicken Sie auf die Zahlungsschaltfläche",
+    "platega_waiting_provider": "Warten auf Zahlungsbestätigung",
     "platform_android": "INCY oder Happ oder v2RayTun",
     "platform_android_tv": "INCY oder v2RayTun",
     "platform_ios": "INCY",
@@ -292,50 +458,41 @@
     "platform_router_name": "Router",
     "platform_windows": "INCY oder Happ",
     "platforms": "Plattformen",
-    "processing": "Verarbeitung",
-    "public_offer": "Öffentliches Angebot",
+    "popup_blocked": "Popup vom Browser blockiert. Lassen Sie Popups zu und versuchen Sie es erneut.",
+    "processing": "Wird verarbeitet",
     "public_section": "Öffentlich",
-    "purchase_blocked_wait_admin": "Sie haben bereits ein Abo erworben. Warten Sie auf die Bestätigung durch den Administrator - ein erneuter Kauf ist noch nicht möglich.",
+    "purchase_blocked_wait_admin": "Sie haben bereits eine Zahlung, die auf Bestätigung durch Platega wartet. Ein erneuter Kauf ist vorübergehend nicht möglich.",
     "qa": "Fragen und Antworten",
     "qa_faq_title": "Häufig gestellte Fragen",
-    "qa_no_results": "Zu Ihrer Anfrage wurde nichts gefunden. Versuchen Sie eine andere Anfrage oder wenden Sie sich an den Support.",
+    "qa_no_results": "Zu Ihrer Anfrage wurde nichts gefunden. Versuchen Sie einen anderen Suchbegriff oder wenden Sie sich an den Support.",
     "qa_search_placeholder": "Fragen durchsuchen...",
     "qa_show_count": "Angezeigt: {count} von {total}",
     "qa_subtitle": "Antworten auf häufig gestellte Fragen",
-    "quote": "Je näher das Imperium dem Zusammenbruch ist, desto irrsinniger sind seine Gesetze.",
-    "rate_limited": "Anfragelimit überschritten. Warten Sie einen Moment.",
+    "quote": "Je näher ein Imperium dem Zusammenbruch ist, desto verrückter sind seine Gesetze.",
+    "rate_limited": "Anfragelimit überschritten. Bitte warten Sie einen Moment.",
     "recommended_apps": "Empfohlene Apps",
     "redirecting_to_profile": "Weiterleitung zum Profil...",
     "referral_link": "Empfehlungslink",
     "referral_link_unavailable": "Empfehlungslink nicht verfügbar",
     "referral_program": "Empfehlungsprogramm",
     "referral_program_text": "Laden Sie Freunde ein und erhalten Sie Bonustage",
-    "referral_share_hint": "Senden Sie den Link an Freunde - der Bonus wird automatisch gutgeschrieben, sobald der Eingeladene einen Tarif bezahlt.",
+    "referral_share_hint": "Teilen Sie den Link mit Freunden — der Bonus wird automatisch gutgeschrieben, sobald der Eingeladene einen Tarif bezahlt.",
     "refund": "Rückerstattung",
-    "refund_text": "Rückerstattungen erfolgen nach Ermessen des Administrators, falls die Dienstleistung nicht erbracht oder der Dienst nicht genutzt wurde.",
+    "refund_text": "Rückerstattungen erfolgen nach Entscheidung des Administrators, falls die Leistung nicht erbracht oder der Dienst nicht genutzt wurde.",
     "register_subtitle": "Erstellen Sie ein Konto für den Zugriff auf den Dienst",
     "register_title": "Registrierung",
-    "renew_check_status": "Status prüfen",
-    "renew_request_sent": "Verlängerungsantrag erstellt.",
-    "renew_unavailable_for_plan": "Die Verlängerung dieses Tarifs ist im Web nicht verfügbar. Nutzen Sie den Bot oder wählen Sie einen anderen Tarif.",
-    "renew_wait_admin": "Das Abo wird nach Bestätigung der Zahlung durch den Administrator verlängert. Vertrauenspunkte werden erst nach Bestätigung gutgeschrieben.",
+    "renew_subscription_title": "Abo verlängern",
     "search_no_results": "Nichts gefunden",
-    "search_placeholder": "Suche nach TID oder UID",
-    "select_custom_tariff": "Auswählen",
-    "session_expired": "Sitzung abgelaufen. Melden Sie sich erneut an.",
+    "search_placeholder": "UID, TID, Nutzernamen, Login, Ref-Code oder VPN-Link eingeben",
+    "session_expired": "Sitzung abgelaufen. Bitte melden Sie sich erneut an.",
     "settings_subtitle": "Sprache, Design, Telegram-Verknüpfung",
     "settings_title": "Einstellungen",
-    "setup_client": "Client einrichten",
-    "siteDescription": "{vpnName} - VPN-Dienst auf Basis von XRay mit VLESS, Shadowsocks, REALITY, XHTTP und Post-Quanten-Schutz. Umgehung von Sperren, no-logs.",
-    "siteTitle": "{vpnName} - VPN-Dienst auf XRay",
+    "siteDescription": "{vpnName} — VPN-Dienst auf Basis von XRay mit VLESS, REALITY, XHTTP und Post-Quanten-Schutz ML-KEM-768. Strikte No-Logs-Richtlinie — Nutzerdaten werden absolut nicht protokolliert.",
+    "siteTitle": "{vpnName} — XRay-VPN-Dienst",
     "stats": "Statistik",
     "status": "Status",
     "status_active": "Aktiv",
-    "step_1": "Wählen Sie einen Tarif auf der Abo-Seite.",
-    "step_2": "Bezahlen Sie per P2P oder YooMoney.",
-    "step_3": "Das Abo wird nach der Zahlung automatisch aktiviert.",
-    "step_4": "Öffnen Sie den Abschnitt „Client“, um die Verbindung einzurichten.",
-    "steps": "Einrichtungsanleitung",
+    "subscription": "Abo",
     "subscription_link": "Abo-Link",
     "subscription_link_error": "Abo-Link konnte nicht geladen werden. Aktualisieren Sie die Seite oder versuchen Sie es später erneut.",
     "subscription_status": "Abo-Status",
@@ -343,37 +500,36 @@
     "support_unavailable": "Support-Link ist nicht konfiguriert",
     "system_health": "Systemzustand und Statistik",
     "tariffs": "Tarife",
-    "tech_mode": "Technischer Modus",
+    "tech_mode": "Wartungsmodus",
     "tech_work": "WARTUNGSARBEITEN",
     "telegram_id_label": "TID",
-    "telegram_link_failed": "Telegram konnte nicht verknüpft werden. Versuchen Sie es später erneut.",
-    "telegram_link_hint": "Öffnen Sie den Telegram-Bot und bestätigen Sie die Kontoverknüpfung. Aktualisieren Sie nach der Bestätigung die Seite.",
+    "telegram_link_failed": "Telegram konnte nicht verknüpft werden. Bitte versuchen Sie es später erneut.",
+    "telegram_link_hint": "Öffnen Sie den Telegram-Bot und bestätigen Sie die Kontoverknüpfung. Aktualisieren Sie danach die Seite.",
     "telegram_linked_note": "Telegram ist mit Ihrem Konto verknüpft.",
     "telegram_linked_permanent": "Telegram verknüpft (TID: {id})",
     "telegram_linked_success": "Telegram erfolgreich verknüpft!",
-    "telegram_login_hint": "Klicken Sie auf die Schaltfläche, um den Telegram-Bot zu öffnen. Nach der Anmeldung werden Sie automatisch in Ihrem Konto angemeldet.",
+    "telegram_login_hint": "Klicken Sie auf die Schaltfläche, um den Telegram-Bot zu öffnen. Nach der Anmeldung werden Sie automatisch eingeloggt.",
     "telegram_unlinked": "Telegram nicht verknüpft",
-    "telegram_username_label": "Telegram-Benutzername",
-    "telegram_waiting": "Warte auf Bestätigung aus Telegram...",
+    "telegram_username_label": "Nutzername",
+    "telegram_waiting": "Warten auf Bestätigung von Telegram...",
     "test_subscription": "Test-Abo",
-    "test_subscription_awaiting_admin": "Das Abo wird nach Bestätigung durch den Administrator ausgegeben. Der Link erscheint im Abschnitt „Konto“.",
     "test_subscription_created_short": "Test-Abo „{plan_name}“ erstellt.",
     "theme": "Design",
-    "total_earned": "Gesamt verdient",
-    "total_refs": "Gesamt eingeladen",
+    "total_earned": "Insgesamt verdient",
+    "total_refs": "Insgesamt eingeladen",
     "traffic": "Traffic",
     "traffic_gb": "{value} GB",
-    "traffic_gb_per_month": "{value} GB/Monat",
-    "traffic_progress": "Traffic-Nutzungsfortschritt",
+    "traffic_gb_per_month": "{value} GB/Mon.",
+    "traffic_progress": "Fortschritt der Traffic-Nutzung",
     "traffic_tb": "{value} TB",
-    "traffic_tb_per_month": "{value} TB/Monat",
-    "traffic_used": "{percent}% von verfügbaren {total} GB genutzt",
-    "trial_activated": "Testphase aktiviert! Das Abo erscheint in Ihrem Profil.",
-    "trial_available": "Eine kostenlose Testphase ist für neue Nutzer verfügbar.",
-    "trial_requires_telegram": "Verknüpfen Sie Telegram in den Einstellungen, um die kostenlose Testphase zu aktivieren.",
+    "traffic_tb_per_month": "{value} TB/Mon.",
+    "traffic_used": "{percent}% von {total} GB verfügbarem Traffic genutzt",
+    "trial_activated": "Testzeitraum aktiviert! Das Abo erscheint in Ihrem Profil.",
+    "trial_available": "Für neue Nutzer ist ein kostenloser Testzeitraum verfügbar.",
+    "trial_requires_telegram": "Verknüpfen Sie Telegram in den Einstellungen, um den kostenlosen Testzeitraum zu aktivieren.",
     "trust_score": "Vertrauenspunkte",
     "twitterDescription": "Schnelles und privates VPN auf XRay: REALITY, XHTTP, ML-KEM-768.",
-    "unexpected_error": "Ein unerwarteter Fehler ist aufgetreten. Bitte versuchen Sie es erneut.",
+    "unexpected_error": "Ein unerwarteter Fehler ist aufgetreten. Bitte versuchen Sie es später erneut.",
     "unlimited": "Unbegrenzt",
     "unpaid_refs": "Noch nicht bezahlt",
     "uptime": "Betriebszeit",
@@ -382,208 +538,199 @@
     "users_count": "Liste aller Nutzer",
     "users_list": "Nutzer",
     "vpn_service": "VPN-Dienst",
-    "waiting": "Wartezeit abgelaufen",
     "web_login": "Login",
-    "web_login_too_short": "Der Login muss mindestens 3 Zeichen enthalten",
-    "working_normally": "Funktioniert normal",
+    "web_login_invalid_chars": "Der Login enthält unzulässige Zeichen: spitz zulaufende Klammern, Anführungszeichen und Und-Zeichen. Verwenden Sie Buchstaben, Ziffern, Bindestrich und Unterstrich.",
+    "web_login_too_short": "Der Login muss mindestens 3 Zeichen lang sein",
+    "working_normally": "Läuft regulär",
     "xray_label": "XRay-Version",
     "yes": "Ja",
-    "yoomoney": "YooMoney",
-    "yoomoney_text": "Sichere Zahlung über YooMoney. Manuelle Bestätigung - meist einige Minuten.",
+    "yoomoney": "Früher: YooMoney",
     "your_ref_link": "Ihr Empfehlungslink"
   },
   "legal": {
     "offer": {
-      "effectiveDate": "02.11.2026",
+      "effectiveDate": "02.12.2026",
       "sections": [
         {
-          "content": "Dieses öffentliche Angebot legt die Bedingungen für die Erbringung von VPN-Diensten durch {vpnName} fest. Durch die Nutzung des Dienstes erklären Sie sich mit den Nutzungsbedingungen einverstanden und akzeptieren dieses Angebot.",
+          "content": "Dieses öffentliche Angebot legt die Bedingungen für die Erbringung von VPN-Diensten durch {vpnName} fest. Durch die Nutzung des Dienstes stimmen Sie den Nutzungsbedingungen zu und nehmen dieses Angebot an.",
           "title": "Öffentliches Angebot zur Erbringung von VPN-Diensten"
         },
         {
-          "content": "1.1. Der Anbieter ({vpnName}) gewährt Zugang zum VPN-Netz gemäß dem gewählten Tarif.\n1.2. Der Nutzer bezahlt den Dienst und hält die Regeln des Dienstes ein.\n1.3. Der Dienst umfasst:\n- Bereitstellung einer Abo-URL zum Abrufen von Konfigurationsdateien für die Verbindung\n- Zugang zu ausgewählten Standorten\n- Technischen Support\n- Aktualisierung der Konfigurationen bei Bedarf",
+          "content": "1.1. Der Anbieter ({vpnName}) gewährt Zugang zum VPN-Netzwerk gemäß dem gewählten Tarif.\n1.2. Der Nutzer bezahlt die Leistung und hält die Regeln des Dienstes ein.\n1.3. Die Leistung umfasst:\n- Bereitstellung einer Abo-URL zum Abruf von Konfigurationsdateien für die Verbindung\n- Zugang zu den gewählten Standorten\n- Technischen Support\n- Aktualisierung von Konfigurationen bei Bedarf",
           "title": "1. Gegenstand des Angebots"
         },
         {
-          "content": "2.1. Der Vertrag kommt durch Annahme des Angebots zustande:\n- Auswahl eines Tarifs im Telegram-Bot oder auf der Website\n- Bezahlung des Dienstes\n- Bestätigung der Zahlung\n\n2.2. Als Annahme des Angebots gilt die Vornahme von Zahlungshandlungen durch den Nutzer.\n2.3. Der Vertrag gilt ab dem Zeitpunkt der Zahlungsbestätigung als geschlossen.",
-          "title": "2. Verfahren zum Abschluss des Vertrags"
+          "content": "2.1. Der Vertrag kommt durch Annahme des Angebots zustande:\n- Auswahl eines Tarifs im Telegram-Bot oder auf der Website\n- Eingabe einer E-Mail-Adresse für die Zahlung über Platega (SBP)\n- Bezahlung der Leistung per QR-Code oder Link\n\n2.2. Als Annahme des Angebots gilt die Vornahme von Zahlungshandlungen durch den Nutzer.\n2.3. Der Vertrag gilt ab dem Zeitpunkt der Zahlungsbestätigung durch Platega als geschlossen.",
+          "title": "2. Verfahren zum Vertragsschluss"
         },
         {
-          "content": "3.1. Kosten und Laufzeit des Dienstes werden im Telegram-Bot und auf der Website bei der Tarifauswahl angegeben.\n3.2. Die Zahlung erfolgt über verfügbare Methoden:\n- YooMoney (Schnellzahlung)\n- P2P-Überweisung auf die Karte\n- Andere im Bot oder auf der Website angegebene Methoden\n\n3.3. Derzeit werden Zahlungen manuell bearbeitet.\n3.4. Nach der Überweisung wird empfohlen, zur Beschleunigung der Bearbeitung innerhalb von 5–10 Minuten den Support unter Beifügung des Belegs zu kontaktieren.",
-          "title": "3. Kosten und Zahlung"
+          "content": "3.1. Preis und Laufzeit der Leistung werden im Telegram-Bot und auf der Website bei der Tarifauswahl angegeben.\n3.2. Die Zahlung erfolgt über Platega (SBP) per QR-Code oder Link. Die E-Mail-Adresse des Käufers wird nur zur Erstellung der Zahlung bei Platega verwendet und nicht auf dem Server gespeichert.\n3.3. Das Abo wird automatisch nach der Zahlungsbestätigung durch Platega bereitgestellt.",
+          "title": "3. Preis und Zahlung"
         },
         {
-          "content": "4.1. Der Vertrag gilt bis zum Ende des bezahlten Zeitraums.\n4.2. Der Nutzer kann den Vertrag verlängern, indem er einen neuen Tarif abschließt oder den alten verlängert.\n4.3. Der Vertrag kann gekündigt werden:\n- Auf Initiative des Nutzers\n- Auf Initiative des Anbieters bei Verstoß gegen die Bedingungen (ohne Rückerstattung)\n- Im Einvernehmen der Parteien",
-          "title": "4. Laufzeit des Vertrags"
+          "content": "4.1. Der Vertrag gilt bis zum Ablauf des bezahlten Zeitraums.\n4.2. Der Nutzer kann den Vertrag verlängern, indem er einen neuen Tarif abschließt oder den bestehenden verlängert.\n4.3. Der Vertrag kann beendet werden:\n- Auf Initiative des Nutzers\n- Auf Initiative des Anbieters bei Verstoß gegen die Bedingungen (ohne Rückerstattung)\n- Im gegenseitigen Einvernehmen der Parteien",
+          "title": "4. Vertragslaufzeit"
         },
         {
-          "content": "5.1. Der Anbieter ist berechtigt:\n- Den Zugang bei Verstoß gegen die Bedingungen auszusetzen\n- Die technischen Parameter des Dienstes zu ändern\n- Wartungsarbeiten durchzuführen\n- Den Dienst bei Missbrauch zu verweigern\n\n5.2. Der Anbieter verpflichtet sich:\n- Die Verfügbarkeit des Dienstes sicherzustellen\n- Technischen Support zu leisten\n- Die Vertraulichkeit der Daten zu wahren\n- Rechtzeitig auf Anfragen zu reagieren",
+          "content": "5.1. Der Anbieter ist berechtigt:\n- Den Zugang bei Verstößen gegen die Bedingungen auszusetzen\n- Technische Parameter des Dienstes zu ändern\n- Wartungsarbeiten durchzuführen\n- Bei Missbrauch die Leistungserbringung zu verweigern\n\n5.2. Der Anbieter verpflichtet sich:\n- Eine Dienstverfügbarkeit von 98 % im Kalendermonat sicherzustellen und Ausfallzeiten durch Abo-Verlängerung auszugleichen\n- Technischen Support zu leisten\n- Daten gemäß der Datenschutzerklärung zu verarbeiten\n- Anfragen über den Support zu prüfen\n- Endgültige Entscheidungen über das Projektteam zu treffen, wobei das Wort des Eigentümers stets Gesetz ist",
           "title": "5. Rechte und Pflichten des Anbieters"
         },
         {
-          "content": "6.1. Der Nutzer ist berechtigt:\n- Den Dienst gemäß dem Tarif zu nutzen\n- Technischen Support zu erhalten\n- Das Abo zu verlängern\n- Informationen über seine Daten anzufordern\n\n6.2. Der Nutzer verpflichtet sich:\n- Den Zugang nicht an Dritte weiterzugeben\n- Die Nutzungsbedingungen nicht zu verletzen\n- Den Dienst rechtzeitig zu bezahlen",
+          "content": "6.1. Der Nutzer ist berechtigt:\n- Den Dienst tarifgemäß zu nutzen\n- Technischen Support zu erhalten\n- Das Abo zu verlängern\n- Auskunft über seine Daten zu verlangen\n\n6.2. Der Nutzer verpflichtet sich:\n- Zugänge nicht an Dritte weiterzugeben\n- Nicht gegen die Nutzungsbedingungen zu verstoßen\n- Die Leistung fristgerecht zu bezahlen",
           "title": "6. Rechte und Pflichten des Nutzers"
         },
         {
-          "content": "7.1. Der Anbieter haftet nicht für:\n- Vorübergehende Nichtverfügbarkeit des Dienstes aus technischen Gründen\n- Handlungen Dritter (Anbieter, Regulierungsbehörden)\n- Indirekte Verluste der Nutzer\n\n7.2. Der Anbieter ist berechtigt, den Zugang auszusetzen bei:\n- Verstoß gegen die Nutzungsbedingungen\n- Missbrauch des Tarifs\n- Versuch des unbefugten Zugriffs\n- Verstoß gegen den Abschnitt zum Schutz des Projektteams",
-          "title": "7. Einschränkungen und Haftung"
+          "content": "7.1. Der Anbieter haftet nicht für:\n- Vorübergehende Nichtverfügbarkeit des Dienstes aus technischen Gründen über die garantierten 98 % Verfügbarkeit hinaus\n- Handlungen Dritter (Provider, Regulierungsbehörden)\n- Indirekte Schäden der Nutzer\n\n7.2. Der Anbieter ist berechtigt, den Zugang auszusetzen bei:\n- Verstoß gegen die Nutzungsbedingungen\n- Tarifmissbrauch\n- Versuch unbefugten Zugriffs\n- Verstoß gegen die Nutzungsbedingungen des Dienstes",
+          "title": "7. Beschränkungen und Haftung"
         },
         {
-          "content": "8.1. Rückerstattungen erfolgen in Ausnahmefällen nach Ermessen der Administration oder des Supports.\n8.2. Eine Rückerstattung erfolgt nicht bei:\n- Verstoß des Nutzers gegen die Bedingungen des Dienstes\n- Ablauf des Abos\n- Freiwilligem Verzicht auf den Dienst\n\n8.3. Rückerstattungsfragen werden an den Telegram-Support gerichtet.\n8.4. Die Entscheidung wird unter Berücksichtigung der tatsächlichen Erbringung des Dienstes getroffen.",
-          "title": "8. Rückerstattung"
+          "content": "8.1. Rückerstattungen werden im Einzelfall unter Berücksichtigung der tatsächlichen Leistungserbringung, der Angebotsbedingungen und des anwendbaren Rechts geprüft.\n8.2. Eine Rückerstattung erfolgt nicht bei:\n- Verstoß des Nutzers gegen die Bedingungen des Dienstes\n- Ablauf des Abozeitraums\n- Freiwilligem Verzicht auf die Leistung\n\n8.3. Rückerstattungsanfragen werden an den [Telegram-Support]({support_url}) gerichtet.\n8.4. Die Entscheidung wird unter Berücksichtigung der tatsächlichen Leistungserbringung getroffen.",
+          "title": "8. Rückerstattungen"
         },
         {
-          "content": "9.1. Die Parteien werden bei Eintritt höherer Gewalt von der Haftung befreit:\n- Naturkatastrophen\n- Militärische Handlungen\n- Entscheidungen staatlicher Organe\n- Großflächige technische Ausfälle\n- Handlungen Dritter (Angriffe, Blockierungen)\n\n9.2. Die Frist zur Erfüllung der Verpflichtungen verlängert sich um die Dauer der höheren Gewalt.",
+          "content": "9.1. Die Parteien sind bei Eintritt höherer Gewalt von der Haftung befreit:\n- Naturkatastrophen\n- Militärischen Handlungen\n- Entscheidungen staatlicher Stellen\n- Großflächigen technischen Ausfällen\n- Handlungen Dritter (Angriffe)\n\n9.2. Die Frist zur Erfüllung der Pflichten verlängert sich für die Dauer der höheren Gewalt.",
           "title": "9. Höhere Gewalt"
         },
         {
-          "content": "10.1. {vpnName} behält sich das Recht vor, dieses Angebot einseitig zu ändern.\n10.2. Die neue Fassung tritt mit der Veröffentlichung auf der Website oder im Telegram-Bot in Kraft.\n10.3. Die weitere Nutzung des Dienstes nach Änderungen gilt als Zustimmung zur neuen Fassung.",
+          "content": "10.1. {vpnName} behält sich das Recht vor, dieses Angebot einseitig zu ändern.\n10.2. Die neue Fassung tritt mit der Veröffentlichung auf der Website oder im Telegram-Bot in Kraft.\n10.3. Die fortgesetzte Nutzung des Dienstes nach Änderungen gilt als Zustimmung zur neuen Fassung.",
           "title": "10. Änderung des Angebots"
         },
         {
-          "content": "11.1. Alle Streitigkeiten und Meinungsverschiedenheiten werden durch Verhandlungen über den Telegram-Support beigelegt.\n11.2. Bei Nichteinigung wird der Streit der Administration zur Prüfung vorgelegt.\n11.3. Der Nutzer erklärt sich mit der außergerichtlichen Streitbeilegung einverstanden.",
+          "content": "11.1. Die Parteien sind verpflichtet, Streitigkeiten vor Anrufung eines Gerichts durch Verhandlungen über den [Telegram-Support]({support_url}) beizulegen.\n11.2. Wird keine Einigung erzielt, wird das Anliegen von der Verwaltung des Dienstes geprüft. Das außergerichtliche Vorverfahren ist zwingend.\n11.3. Die Anrufung eines Gerichts ist erst nach Durchführung des zwingenden außergerichtlichen Verfahrens und Erhalt einer Antwort der Verwaltung des Dienstes zulässig.",
           "title": "11. Streitbeilegung"
         },
         {
-          "content": "12.1. Wird eine Bestimmung des Angebots für ungültig erklärt, berührt dies nicht die Gültigkeit der übrigen Bestimmungen.\n12.2. {vpnName} haftet nicht für die Nichtverfügbarkeit des Dienstes in bestimmten Regionen.\n12.3. Die Abschnittsüberschriften dienen der Übersichtlichkeit und beeinflussen die Auslegung des Angebots nicht.",
+          "content": "12.1. Sollte eine Bestimmung des Angebots unwirksam sein, berührt dies nicht die Wirksamkeit der übrigen Bestimmungen.\n12.2. {vpnName} übernimmt keine Verantwortung für die Nichtverfügbarkeit des Dienstes in einzelnen Regionen.\n12.3. Abschnittsüberschriften dienen der Übersichtlichkeit und haben keinen Einfluss auf die Auslegung des Angebots.",
           "title": "12. Schlussbestimmungen"
         },
         {
-          "content": "13.1. Bei allen Fragen wenden Sie sich über den Bot an den Telegram-Support.\n13.2. Antwortzeit: in der Regel innerhalb von 2 Stunden.\n13.3. Das Projektteam hilft stets bei technischen und organisatorischen Fragen.",
-          "title": "13. Angaben und Kontakte"
+          "content": "13.1. Bei allen Fragen wenden Sie sich über den [Bot]({bot_url}) oder die Website des Dienstes an den [Telegram-Support]({support_url}).\n13.2. Kontakt für Anfragen: {contact_links}.\n13.3. Konkrete Antwortzeiten werden nicht garantiert und hängen von der Auslastung des [Supports]({support_url}) ab.",
+          "title": "13. Kontakte"
         }
       ],
-      "subtitle": "{vpnName} - Bedingungen der Diensterbringung",
+      "subtitle": "{vpnName} — Bedingungen der Leistungserbringung",
       "title": "Öffentliches Angebot"
     },
     "privacy": {
-      "effectiveDate": "02.11.2026",
+      "effectiveDate": "02.12.2026",
       "sections": [
         {
-          "content": "Diese Richtlinie beschreibt, welche technischen Daten {vpnName} beim Betrieb der Website, des Bots und des VPN-Dienstes verarbeitet. Durch die Nutzung des Dienstes erklären Sie sich mit dieser Richtlinie einverstanden.",
+          "content": "Diese Richtlinie beschreibt, welche technischen Daten {vpnName} beim Betrieb von Website, Bot und VPN-Dienst verarbeitet. Durch die Nutzung des Dienstes stimmen Sie dieser Richtlinie zu.",
           "title": "Datenschutzerklärung des VPN-Dienstes {vpnName}"
         },
         {
-          "content": "1.1. {vpnName} respektiert die Privatsphäre der Nutzer und gewährleistet den Schutz personenbezogener Daten.\n1.2. Diese Richtlinie wurde nach den Grundsätzen der Datenminimierung erstellt.\n1.3. Wir erheben nur die Daten, die für den Betrieb des Dienstes erforderlich sind.",
+          "content": "1.1. {vpnName} achtet die Privatsphäre der Nutzer und gewährleistet den Schutz personenbezogener Daten.\n1.2. Diese Richtlinie wurde gemäß den Grundsätzen der Datenminimierung erstellt.\n1.3. Wir erfassen nur die Daten, die für das Funktionieren des Dienstes erforderlich sind.",
           "title": "1. Allgemeine Bestimmungen"
         },
         {
-          "content": "2.1. Für den Betrieb des Dienstes können verarbeitet werden:\n- Telegram-ID und Benutzername des Nutzers\n- Angaben zum gewählten Tarif und technischer Status des Abos\n- Zahlungsdaten (nur zur Zahlungsbestätigung, werden nicht gespeichert)\n- Technische Informationen zur Verbindung\n\n2.2. Wir erheben NICHT:\n- Passdaten\n- Telefonnummern (außer in den im Abschnitt zum Partnerprogramm genannten Fällen)\n- E-Mail-Adressen (außer in den im Abschnitt zu Zahlungen genannten Fällen)\n- Sonstige in Ziffer 2.1 nicht genannte Informationen",
+          "content": "2.1. Für den Betrieb des Dienstes können verarbeitet werden:\n- Telegram-ID und Nutzername des Nutzers\n- Angaben zum gewählten Tarif und technischer Status des Abos\n- Zahlungs- und Statusdaten, die für die Zahlungsbuchhaltung erforderlich sind; Bankkartendaten werden vom Zahlungsanbieter verarbeitet\n- Technische Verbindungsinformationen\n\n2.2. Wir erfassen NICHT:\n- Ausweis- oder Passdaten\n- Telefonnummern, Bankverbindungen und vollständige Namen — nur bei der Abwicklung von Auszahlungen im Partnerprogramm\n- E-Mail-Adressen — nur bei der Erstellung einer Zahlung, weitergegeben an den Zahlungsanbieter\n- Sonstige nicht in Punkt 2.1 genannte Informationen",
           "title": "2. Welche Daten verarbeitet werden"
         },
         {
-          "content": "3.1. {vpnName} verfolgt eine strikte No-Logs-Richtlinie:\n- Es wird keine Historie besuchter Websites geführt\n- Der Inhalt des Internetverkehrs wird nicht analysiert\n- Verbindungsprotokolle werden nicht gespeichert\n- Die Aktivität der Nutzer im Netz wird nicht verfolgt\n\n3.2. Für den Betrieb des Abos können nur aggregierte Kennzahlen verarbeitet werden:\n- Gesamtvolumen des verbrauchten Traffics\n- Laufzeit des Abos\n- Verbindungsstatus (aktiv/inaktiv)",
+          "content": "3.1. {vpnName} hält sich strikt an eine No-Logs-Richtlinie: Nutzerdaten werden absolut nicht protokolliert. Inhalte des Internetverkehrs werden nicht erfasst oder analysiert, ein detaillierter Browserverlauf wird nicht geführt:\n- Inhalte des Internetverkehrs werden nicht analysiert\n- Detaillierte Verbindungslogs werden nicht gespeichert\n- Online-Aktivitäten der Nutzer werden nicht verfolgt\n- Eine Protokollierung von Nutzerdaten findet unter keinen Umständen statt\n\n3.2. Für den Betrieb des Abos werden nur aggregierte Kennzahlen verarbeitet:\n- Gesamtes genutztes Traffic-Volumen\n- Gültigkeitsdauer des Abos\n- Verbindungsstatus (aktiv/inaktiv)",
           "title": "3. No-Logs-Richtlinie"
         },
         {
-          "content": "4.1. Die erhobenen Daten werden ausschließlich verwendet für:\n- Registrierung und Autorisierung der Nutzer\n- Ausgabe und Verwaltung von VPN-Abos\n- Technischen Support der Nutzer\n- Verhinderung von Missbrauch und Betrug\n- Ausführung von Zahlungsvorgängen\n- Benachrichtigung über Wartungsarbeiten und Änderungen des Dienstes",
+          "content": "4.1. Erfasste Daten werden ausschließlich verwendet für:\n- Registrierung und Authentifizierung von Nutzern\n- Ausstellung und Verwaltung von VPN-Abos\n- Technischen Support für Nutzer\n- Verhinderung von Missbrauch und Betrug\n- Durchführung von Zahlungsvorgängen\n- Benachrichtigung über Wartungsarbeiten und Änderungen des Dienstes",
           "title": "4. Zwecke der Datenverarbeitung"
         },
         {
-          "content": "5.1. Daten werden für einen begrenzten, für den Betrieb des Dienstes erforderlichen Zeitraum gespeichert:\n- Aktive Abos: für die gesamte Laufzeit\n- Inaktive Abos: bis zu 3 Tage nach Ablauf\n- Zahlungsdaten: werden nicht gespeichert, nur zur Bestätigung verwendet\n\n5.2. Nach Ablauf der Aufbewahrungsfrist werden die Daten automatisch gelöscht.",
+          "content": "5.1. Daten werden für einen begrenzten Zeitraum gespeichert, der für den Betrieb des Dienstes erforderlich ist:\n- Aktive Abos: für die gesamte Laufzeit\n- Inaktive Abos: bis zu 3 Tage nach Ablauf\n- Zahlungsdaten: werden im für die Zahlungsbuchhaltung erforderlichen Umfang gespeichert; Kartendaten werden vom Anbieter verarbeitet\n\n5.2. Nach Ablauf der Speicherfrist werden Daten im Rahmen einer planmäßigen Bereinigung gelöscht oder anonymisiert.",
           "title": "5. Datenspeicherung"
         },
         {
-          "content": "6.1. {vpnName} wendet technische und organisatorische Schutzmaßnahmen an:\n- Datenverschlüsselung bei der Übertragung (TLS/SSL)\n- Sichere Speicherung in Datenbanken\n- Beschränkung des Datenzugriffs\n- Regelmäßige Backups\n\n6.2. Nur autorisierte Mitglieder des Projektteams haben Zugriff auf die Daten.",
-          "title": "6. Datenschutz"
+          "content": "6.1. {vpnName} setzt technische und organisatorische Schutzmaßnahmen ein:\n- Datenverschlüsselung bei der Übertragung (TLS/SSL)\n- Geschützte Speicherung in Datenbanken\n- Zugriffsbeschränkung auf Daten\n- Regelmäßige Backups\n\n6.2. Zugriff auf Daten haben nur befugte Mitglieder des Projektteams.",
+          "title": "6. Datensicherheit"
         },
         {
-          "content": "7.1. Wir geben personenbezogene Daten nicht an Dritte weiter, außer an:\n- Zahlungssysteme (nur die für die Zahlungsabwicklung erforderlichen Daten)\n\n7.2. Wir verkaufen oder übertragen Daten nicht zu Marketing- und anderen Zwecken.",
+          "content": "7.1. Wir geben personenbezogene Daten nicht an Dritte weiter, außer an:\n- Zahlungssysteme (nur Daten, die für die Zahlungsabwicklung erforderlich sind)\n- Fälle, die ausdrücklich durch anwendbares Recht vorgesehen sind\n\n7.2. Wir verkaufen oder übermitteln Daten nicht zu Marketing- oder sonstigen Zwecken.",
           "title": "7. Weitergabe von Daten an Dritte"
         },
         {
-          "content": "8.1. Der Nutzer hat das Recht:\n- Informationen über die Verarbeitung seiner Daten zu erhalten\n- Ungenaue Daten zu berichtigen\n- Die Löschung seiner Daten zu verlangen\n- Die Einwilligung zur Datenverarbeitung zu widerrufen\n- Eine Kopie seiner Daten in maschinenlesbarem Format zu erhalten\n\n8.2. Zur Ausübung der Rechte wenden Sie sich an den Telegram-Support.",
+          "content": "8.1. Der Nutzer hat das Recht:\n- Auskunft über die Verarbeitung seiner Daten zu erhalten\n- Unrichtige Daten berichtigen zu lassen\n- Die Löschung seiner Daten zu verlangen\n- Die Einwilligung zur Datenverarbeitung zu widerrufen\n- Eine Kopie seiner Daten in einem maschinenlesbaren Format zu erhalten\n\n8.2. Zur Wahrnehmung dieser Rechte wenden Sie sich an den [Telegram-Support]({support_url}).",
           "title": "8. Rechte des Nutzers"
         },
         {
-          "content": "9.1. Die Weboberfläche kann Cookies verwenden für:\n- Die Authentifizierung der Nutzer\n- Das Speichern der Design-Einstellungen\n\n9.2. Der Nutzer kann Cookies in den Browsereinstellungen deaktivieren.",
+          "content": "9.1. Die Weboberfläche kann Cookies verwenden für:\n- Authentifizierung der Nutzer\n- Speicherung der Design-Einstellungen\n\n9.2. Der Nutzer kann Cookies in den Browsereinstellungen deaktivieren.",
           "title": "9. Cookies und ähnliche Technologien"
         },
         {
-          "content": "10.1. {vpnName} behält sich das Recht vor, die Datenschutzerklärung zu ändern.\n10.2. Die neue Fassung tritt mit der Veröffentlichung auf der Website in Kraft.\n10.3. Bei wesentlichen Änderungen können die Nutzer persönlich benachrichtigt werden.",
+          "content": "10.1. {vpnName} behält sich das Recht vor, die Datenschutzerklärung zu ändern.\n10.2. Die neue Fassung tritt mit der Veröffentlichung auf der Website in Kraft.\n10.3. Bei wesentlichen Änderungen können Nutzer persönlich benachrichtigt werden.",
           "title": "10. Änderungen der Richtlinie"
         },
         {
-          "content": "11.1. Bei Fragen zur Verarbeitung personenbezogener Daten wenden Sie sich über den Bot an den Telegram-Support.\n11.2. Wir beantworten Anfragen innerhalb von 2 Tagen.",
+          "content": "11.1. Bei Fragen zur Verarbeitung personenbezogener Daten wenden Sie sich über den [Bot]({bot_url}) an den [Telegram-Support]({support_url}).\n11.2. Antworten erfolgen über den [Telegram-Support]({support_url}) in der Reihenfolge des Eingangs; konkrete Fristen werden nicht garantiert.\n11.3. Weitere offizielle Kontakte des Dienstes: {contact_links}.",
           "title": "11. Kontakte"
         }
       ],
-      "subtitle": "{vpnName} - Verarbeitung von Nutzerdaten",
+      "subtitle": "{vpnName} — Verarbeitung von Nutzerdaten",
       "title": "Datenschutzerklärung"
     },
     "tos": {
-      "effectiveDate": "02.11.2026",
+      "effectiveDate": "02.12.2026",
       "sections": [
         {
-          "content": "Diese Bedingungen regeln den Zugang zu und die Nutzung des VPN-Dienstes {vpnName}. Durch die Nutzung des Dienstes akzeptieren Sie diese Bedingungen und das öffentliche Angebot vollständig.",
-          "title": "Nutzungsbedingungen des VPN-Dienstes {vpnName}"
+          "title": "Nutzungsbedingungen des VPN-Dienstes {vpnName}",
+          "content": "Diese Nutzungsbedingungen (nachfolgend — Bedingungen, Terms of Service) legen die Regeln für den Zugriff auf und die Nutzung des Dienstes {vpnName} fest. Die Bedingungen ersetzen nicht das öffentliche Angebot und die Datenschutzerklärung, die gesondert veröffentlicht werden. Durch die Nutzung des Dienstes bestätigen Sie, dass Sie die Bedingungen gelesen haben und annehmen. Wenn Sie mit den Bedingungen nicht einverstanden sind, stellen Sie die Nutzung des Dienstes ein."
         },
         {
-          "content": "1.1. Der Dienst wird vom Projektteam über den Telegram-Bot und die Weboberfläche bereitgestellt.\n1.2. Die Nutzung des Dienstes bedeutet die vollständige und bedingungslose Zustimmung zur aktuellen Fassung der Bedingungen.\n1.3. {vpnName} erbringt Dienstleistungen für den Zugang zum VPN-Netz auf Abo-Basis.\n1.4. Der Dienst ist ein Open-Source-Projekt, was die Gültigkeit dieser Bedingungen nicht aufhebt.\n1.5. Der Dienst verwendet fortschrittliche Technologien: VLESS- und Shadowsocks-Protokolle, XHTTP-Transport, REALITY-Plugin, XRay-Kern.",
-          "title": "1. Allgemeine Bestimmungen"
+          "title": "1. Allgemeine Bestimmungen",
+          "content": "1.1. Der Zugang zum Dienst erfolgt über den [Telegram-Bot]({bot_url}), die Website und Client-Anwendungen.\n1.2. Der Quellcode des Projekts (Bot, Website, Konfigurationen, Skripte und sonstige Materialien) wird unter der MIT-Lizenz verbreitet. Diese Bedingungen regeln die Nutzung des bereitgestellten Dienstes und schränken keine Rechte ein, die ausdrücklich unter der MIT-Lizenz gewährt werden. Das vollständige Quellcodepaket kann auf Anfrage über den [Support]({support_url}) bereitgestellt werden.\n1.3. Die Zusammensetzung von Protokollen, Verschlüsselung, Routing und Hardware wird von der Verwaltung festgelegt und kann ohne gesonderte Benachrichtigung geändert werden. Konkrete technische Parameter stellen kein Versprechen und keine Garantie dar, mit Ausnahme der in Abschnitt 10 genannten Verfügbarkeitsgarantie.\n1.4. Die Bedingungen gelten für alle Zugriffsarten auf den Dienst, einschließlich API und Client-Anwendungen.\n1.5. Der Dienst bietet technischen Zugang zur VPN-Infrastruktur über das gewählte Protokoll und garantiert weder Anonymität noch die Sicherheit des Geräts des Nutzers oder den Zugang zu allen Internetressourcen.\n1.6. Der Betrieb des Dienstes hängt von Hardware, Kommunikationskanälen, Internetanbietern und regulatorischen Entscheidungen ab. Einzelne Websites, Anwendungen und Ressourcen können aus Gründen nicht verfügbar sein, die außerhalb des Einflussbereichs der Verwaltung liegen.\n1.7. Der Dienst ist kein Telekommunikationsanbieter und ersetzt keinen Internetanbieter. Die Leistung ist technischer Natur und wird im Rahmen des gewählten Tarifs erbracht.\n1.8. Die Verwaltung garantiert nicht, dass die Nutzung des Dienstes in jedem Land und unter allen Umständen zulässig ist, und fordert den Nutzer nicht dazu auf, geltendes Recht zu verletzen."
         },
         {
-          "content": "2.1. Für die Nutzung des Dienstes ist eine Registrierung über Telegram erforderlich.\n2.2. Der Nutzer verpflichtet sich, wahrheitsgemäße Informationen anzugeben.\n2.3. Der Nutzer ist für die Sicherheit des Zugangs zu seinem Konto verantwortlich.\n2.4. Die Registrierung mehrerer Konten zum Zwecke der Umgehung von Beschränkungen oder der Erlangung ungerechtfertigter Vorteile ist untersagt.\n2.5. Die Administration ist berechtigt, ein Konto bei Verdacht auf betrügerische Aktivitäten zu sperren.",
-          "title": "2. Registrierung und Konto"
+          "title": "2. Konto und Zugang",
+          "content": "2.1. Ein Konto wird mit Ihrer Telegram-ID verknüpft. Machen Sie wahrheitsgemäße Angaben und schützen Sie Ihren Zugang.\n2.2. Geben Sie Zugänge, Abo-Links oder Konfigurationsdateien nicht an Dritte weiter und veröffentlichen Sie sie nicht öffentlich.\n2.3. Das Anlegen mehrerer Konten sowie der Missbrauch von Testzeiträumen, Empfehlungs- oder Partnerprogrammen ist untersagt.\n2.4. Die Verwaltung ist berechtigt, ein Konto bei Anzeichen von Betrug oder Verstoß gegen die Bedingungen zu sperren."
         },
         {
-          "content": "3.1. Der Nutzer verpflichtet sich:\n- Konfigurationsdateien und Zugänge nicht an Dritte weiterzugeben\n- Nicht zu versuchen, den Schutz des Dienstes zu hacken, zu verändern oder zu umgehen\n- Die Ressourcen des Dienstes nicht zu missbrauchen\n- Die Rechte anderer Nutzer nicht zu verletzen\n- Die Bedingungen des gewählten Tarifs einzuhalten\n- Den Dienst nicht für automatisierte Datenerfassung zu nutzen",
-          "title": "3. Pflichten des Nutzers"
+          "title": "3. Zulässige Nutzung",
+          "content": "3.1. Der Dienst ist für die rechtmäßige private Nutzung bestimmt. Sie tragen die Verantwortung für Ihre Handlungen und deren Folgen.\n3.2. Die Nutzung des Dienstes für rechtswidrige Handlungen, Angriffe, Scans, Spam-Versand oder die Verbreitung von Schadsoftware ist untersagt.\n3.3. Unbefugter Zugriff auf Infrastruktur, Konten oder Daten anderer Nutzer sowie Verstöße gegen technische oder administrative Regeln des Dienstes sind untersagt.\n3.4. Die Interaktion mit Bot, Website oder API über Bots und Skripte ohne Erlaubnis der Verwaltung sowie Lasttests ohne schriftliche Zustimmung sind untersagt.\n3.5. Die MIT-Lizenz gilt für den Quellcode des Projekts und nicht für den bereitgestellten Dienst, dessen Infrastruktur, Konten oder erteilte Zugänge. Die Nutzung des Dienstes unterliegt diesen Bedingungen, dem öffentlichen Angebot und der Datenschutzerklärung. Quellcodes werden auf Anfrage beim [Support]({support_url}) bereitgestellt.\n3.6. Rechtmäßigkeit der Nutzung: Der Nutzer stellt selbst die Einhaltung des für ihn geltenden Rechts sicher und ist für die Zwecke und Methoden der Nutzung des Dienstes verantwortlich. Der Dienst ist nicht für die Begehung von Straftaten, Angriffen oder sonstigen rechtswidrigen Handlungen bestimmt."
         },
         {
-          "content": "4.1. Streng untersagt ist:\n- Kostenpflichtige Konfigurationen kostenlos oder unter Umgehung der Zahlung zu verbreiten\n- Reverse Engineering, Dekompilierung oder Analyse des Dienstcodes durchzuführen\n- Bots, Skripte oder automatisierte Systeme für die Interaktion mit dem Dienst zu verwenden\n- Zu versuchen, unbefugten Zugriff auf die Infrastruktur des Projekts zu erlangen\n- Lasttests ohne schriftliche Zustimmung der Administration durchzuführen\n- Das System der Testphasen und das Empfehlungsprogramm zu missbrauchen",
-          "title": "4. Verbotene Handlungen"
+          "title": "4. Fair Use und Traffic-Verbrauch",
+          "content": "4.1. Tarife mit hohem oder unbegrenztem Traffic-Volumen sind für die übliche private Nutzung bestimmt.\n4.2. Bei anomalem, automatisiertem oder offensichtlich unverhältnismäßigem Ressourcenverbrauch, der die Infrastruktur belastet oder die Dienstqualität für andere Nutzer beeinträchtigt, ist die Verwaltung berechtigt, die Geschwindigkeit vorübergehend zu drosseln, das Abo auszusetzen oder über den [Support]({support_url}) um Klärung zu bitten. Die endgültige Entscheidung wird gemäß Abschnitt 12 getroffen.\n4.3. Konkrete Schwellenwerte werden nicht im Voraus festgelegt. Die Bewertung berücksichtigt Tarif, Lastprofil und technischen Netzzustand.\n4.4. Eine Aussetzung nach diesem Punkt stellt keinen Vorwurf eines Verstoßes dar. Der Zugang wird nach Prüfung, am Ende des Abrechnungszeitraums oder nach dem Traffic-Reset gemäß Tarif wiederhergestellt.\n4.5. Die Erfassung des Traffic-Volumens erfolgt aggregiert. Nutzerdaten werden absolut nicht protokolliert; das Verfahren der Datenverarbeitung ist in der Datenschutzerklärung beschrieben."
         },
         {
-          "content": "5.1. Streng untersagt ist:\n- Jegliche persönliche Informationen über Mitglieder des Projektteams zu sammeln, zu suchen oder zu verbreiten (echte Namen, Wohnorte, Kontakte, soziale Netzwerke, Fotos)\n- Doxing (Offenlegung persönlicher Informationen) von Projektteilnehmern zu betreiben\n- Versuche der De-Anonymisierung des Projektteams zu unternehmen\n- Jeglichen psychologischen, physischen oder rechtlichen Druck auf Teammitglieder auszuüben\n- Projektteilnehmern zu drohen, sie zu erpressen oder einzuschüchtern\n- Aufrufe zu Handlungen gegen das Projektteam zu veröffentlichen\n- Stalking von Teammitgliedern in jeglicher Form zu betreiben\n\n5.2. Ein Verstoß gegen diesen Abschnitt hat zur Folge:\n- Sofortige und unbefristete Sperrung des Kontos ohne Rückerstattung\n- Weitergabe von Informationen an Strafverfolgungsbehörden\n- Das Recht des Projektteams, zum Schutz seiner Rechte vor Gericht zu gehen\n\n5.3. Das Projektteam behält sich das Recht auf Anonymität und Privatsphäre vor.",
-          "title": "5. Schutz von Informationen über das Projektteam"
+          "title": "5. Schutz des Projektteams",
+          "content": "5.1. Das Sammeln und Verbreiten personenbezogener Daten von Mitgliedern des Projektteams (einschließlich Moderatoren, Support und Eigentümer), Doxxing, die Veröffentlichung von Adressen, Kontakten oder Fotos sowie Drohungen, Erpressung, Hetze, Nachstellungen und jede andere Einflussnahme auf das Team sind untersagt.\n5.2. Beleidigungen, Herabwürdigungen, grobe oder negative Äußerungen gegenüber dem Projektteam, Support, Moderatoren oder Eigentümer sowie die Verbreitung wissentlich falscher Angaben über sie sind untersagt. Kein einziges schlechtes Wort gegen uns ist erlaubt.\n5.3. Jede Handlung oder Unterlassung, die gegen das Projektteam gerichtet ist und von ihm als Einflussnahme erkannt wird, gibt dem Team das Recht, sofort Gegenmaßnahmen zu ergreifen, bis hin zur Sperrung des Kontos sowie des Zugangs zu Chat und Dienst, ohne Rückerstattung im gesetzlich zulässigen Rahmen.\n5.4. Alle Handlungen gegen uns werden ausschließlich vom Projektteam selbst bewertet. Entscheidungen werden ebenfalls vom Team getroffen, wobei das Wort des Projekteigentümers stets Gesetz und endgültig ist.\n5.5. Das Projektteam behält sich das Recht auf Anonymität und Privatsphäre vor und ist nicht verpflichtet, seine Zusammensetzung offenzulegen."
         },
         {
-          "content": "6.1. Trotz der Open-Source-MIT-Lizenz ist untersagt:\n- Den Namen {vpnName}, Logos und Marken ohne Erlaubnis zu verwenden\n- Ableitende Projekte zum Zwecke der direkten Konkurrenz zu erstellen\n- Die Infrastruktur und Entwicklungen des Projekts ohne Zustimmung für kommerzielle Zwecke zu nutzen\n\n6.2. Alle vom Dienst generierten Konfigurationsdateien sind geistiges Eigentum des Projekts und werden den Nutzern nur zur persönlichen Nutzung bereitgestellt.",
-          "title": "6. Geistiges Eigentum"
+          "title": "6. Schutz der Projektnutzer",
+          "content": "6.1. Das Projekt schützt seine Nutzer. Jegliche unangemessenen Handlungen gegenüber Nutzern — Beleidigungen, Drohungen, Hetze, Diskriminierung, Veröffentlichung ihrer personenbezogenen Daten, Betrug und Provokationen — werden vom Team strikt unterbunden.\n6.2. Konflikte zwischen Nutzern werden vom Projektteam gelöst. Einigen sich die Parteien nicht oder setzen den Konflikt nach einer Verwarnung fort, werden alle Konfliktteilnehmer gesperrt, unabhängig davon, wer ihn begonnen hat.\n6.3. Der Schutz der Nutzer erfolgt nach demselben Verfahren wie der Schutz des Teams: Die Entscheidung trifft das Projektteam, das Wort des Eigentümers ist stets Gesetz (Abschnitt 12).\n6.4. Ein Nutzer kann sich mit einer Beschwerde über einen anderen Nutzer an den [Support]({support_url}) wenden. Prüfung und Maßnahmen werden vom Projektteam festgelegt."
         },
         {
-          "content": "7.1. {vpnName} verfolgt eine No-Logs-Richtlinie:\n- Es wird keine Historie besuchter Websites geführt\n- Der Inhalt des Internetverkehrs wird nicht analysiert\n- Verbindungsprotokolle werden nicht gespeichert\n\n7.2. Für den Betrieb des Dienstes werden verarbeitet:\n- Telegram-ID des Nutzers\n- Daten zu Tarif und Laufzeit des Abos\n- Aggregierte Kennzahlen zum Trafficvolumen\n- Zahlungsdaten (nur zur Zahlungsbestätigung)\n\n7.3. Ausführliche Informationen finden Sie in der Datenschutzerklärung.",
-          "title": "7. Vertraulichkeit und Datenverarbeitung"
+          "title": "7. Kennzeichnungen und Materialien des Dienstes",
+          "content": "7.1. Name {vpnName}, Logo, Domains und Markenauftritt sind Kennzeichnungen des Dienstes. Eine Verwendung, die den Eindruck einer offiziellen Vertretung erweckt, ist nur mit schriftlicher Zustimmung der Verwaltung zulässig.\n7.2. Vom Dienst ausgegebene Abo-Links und Konfigurationsdateien sind für den persönlichen Gebrauch bestimmt und dürfen nicht veröffentlicht oder weiterverkauft werden.\n7.3. Der Quellcode ist unter der MIT-Lizenz offen; Kopieren und Verwenden sind im Rahmen dieser Lizenz zulässig. Diese Bedingungen erlegen dem Open-Source-Code keine zusätzlichen Beschränkungen auf und gelten nicht für den bereitgestellten Dienst."
         },
         {
-          "content": "8.1. Der Dienst verwendet:\n- Protokolle: VLESS und Shadowsocks\n- Transport: XHTTP\n- Verschlüsselungs-Plugin: REALITY\n- Kern: XRay (aktuelle Version)\n\n8.2. {vpnName} behält sich das Recht vor:\n- Die verwendeten Protokolle und Technologien zu ändern\n- Bei Bedarf auf alternative Lösungen umzusteigen\n- Wartungsarbeiten mit vorheriger Benachrichtigung im Telegram-Kanal und/oder im Bot durchzuführen",
-          "title": "8. Technische Eigenschaften des Dienstes"
+          "title": "8. Kommunikationsregeln in Chat und Communities",
+          "content": "8.1. Im Support-Chat, Kanal und anderen Communities des Dienstes sind untersagt:\n- Spam, Flooding, Massenversand, Werbung und jegliche Versuche, eigene Dienste ohne Abstimmung aufzudrängen;\n- Streit, Provokationen, Unflätigkeit, Beleidigungen, Drohungen, Hetze, Diskriminierung und Veröffentlichung fremder personenbezogener Daten;\n- unangemessenes Verhalten und Äußerungen, die normale Kommunikation stören, sowie Dialoge, die nicht geführt werden können;\n- rechtswidrige Inhalte, Schadsoftware-Dateien und Anleitungen zu Missbrauch oder Angriffen;\n- Ausgeben als Verwaltung oder andere Nutzer;\n- Veröffentlichung fremder Abo-Links, Tokens, QR-Codes oder Zahlungsdaten.\n\n8.2. Teilnehmer, die gegen Chatregeln verstoßen, einschließlich derjenigen, die Streit provozieren, spammen, sich unangemessen verhalten oder mit denen ein Dialog unmöglich ist, werden im Chat gesperrt. Eine Verwarnung ist nicht erforderlich: Entscheidungen trifft das Projektteam (Abschnitt 12), das Wort des Eigentümers ist stets Gesetz.\n8.3. Die Moderation ist berechtigt, Nachrichten zu löschen, Verwarnungen auszusprechen, zeitweise oder dauerhafte Chat-Zugangsbeschränkungen anzuwenden sowie den Support bei Missbrauch von Anfragen einzuschränken. Endgültige Moderationsentscheidungen trifft das Projektteam, nicht ein einzelner Moderator.\n8.4. Der Support des Dienstes ist kein Notdienst. Schwerwiegende Verstöße im Chat ziehen Maßnahmen nach diesen Bedingungen nach sich, einschließlich Sperrung des Kontos und des Zugangs zum Dienst."
         },
         {
-          "content": "9.1. Die Zahlung erfolgt gemäß dem gewählten Tarif und der gewählten Zahlungsmethode.\n9.2. Derzeit werden Zahlungen manuell bearbeitet.\n9.3. Rückerstattungen erfolgen in Ausnahmefällen nach Ermessen der Administration oder des Supports.\n9.4. Bei Verstoß des Nutzers gegen die Bedingungen des Dienstes erfolgt keine Rückerstattung.\n9.5. Rückerstattungsfragen werden an den Telegram-Support gerichtet.",
-          "title": "9. Zahlung und Rückerstattung"
+          "title": "9. Datenschutz",
+          "content": "9.1. Die No-Logs-Richtlinie wird strikt eingehalten: Nutzerdaten werden absolut nicht protokolliert. Inhalte des Internetverkehrs werden nicht erfasst, ein detaillierter Browserverlauf wird nicht geführt, detaillierte Verbindungslogs werden nicht gespeichert.\n9.2. Für den Betrieb des Dienstes werden nur aggregierte Konto- und technische Daten verarbeitet. Deren Umfang, Zwecke, Speicherfristen und Ihre Rechte sind in der Datenschutzerklärung von {vpnName} beschrieben."
         },
         {
-          "content": "10.1. {vpnName} haftet nicht für:\n- Vorübergehende Nichtverfügbarkeit des Dienstes aus technischen Gründen\n- Handlungen Dritter (Anbieter, Regulierungsbehörden)\n- Indirekte Verluste der Nutzer\n- Die Nutzung des Dienstes zu illegalen Zwecken durch den Nutzer\n\n10.2. Der Nutzer trägt die volle Verantwortung für:\n- Seine Handlungen bei der Nutzung des Dienstes\n- Die Folgen der Nutzung der VPN-Verbindung\n\n10.3. Der Dienst wird „wie besehen“ (as is) ohne Garantie einer Uptime über 98% bereitgestellt.",
-          "title": "10. Haftung der Parteien"
+          "title": "10. Verfügbarkeit und Haftung",
+          "content": "10.1. Wir garantieren eine Dienstverfügbarkeit von 98 % pro Kalendermonat. Liegt die tatsächliche Verfügbarkeit unter 98 %, kompensieren wir die Ausfallzeit durch eine anteilige Verlängerung des Abos. Das Ausgleichsverfahren und die Berechnung der Ausfallzeit werden über den [Support]({support_url}) geklärt.\n10.2. Abgesehen von der Garantie aus Punkt 10.1 wird der Dienst „wie besehen“ bereitgestellt. Geschwindigkeit, Unterbrechungsfreiheit und Verfügbarkeit einzelner Standorte oder Ressourcen werden nicht garantiert, sofern in den Tarifbedingungen nichts anderes ausdrücklich angegeben ist.\n10.3. Die Verwaltung haftet nicht für Ausfälle von Netzen, Hardware oder Providern, Maßnahmen von Regulierungsbehörden oder Dritten sowie für indirekte Schäden.\n10.4. Die Haftung der Verwaltung ist im gesetzlich zulässigen Umfang beschränkt, mit Ausnahme der Verfügbarkeitsgarantie aus Punkt 10.1.\n10.5. Sie tragen die volle Verantwortung für die Rechtmäßigkeit der Nutzung des Dienstes und für die Folgen Ihres Handelns."
         },
         {
-          "content": "11.1. Die Administration ist berechtigt, den Zugang des Nutzers zum Dienst ohne vorherige Benachrichtigung in folgenden Fällen auszusetzen oder zu beenden:\n- Verstoß gegen diese Bedingungen\n- Verdacht auf betrügerische Aktivitäten\n- Verstoß gegen Abschnitt 5 (Schutz von Informationen über das Team)\n- Missbrauch der Ressourcen des Dienstes\n- Technische Notwendigkeit\n\n11.2. Bei Sperrung wegen Verstoßes gegen die Bedingungen werden keine Mittel zurückerstattet.\n11.3. Der Nutzer ist berechtigt, die Sperrung über den Support anzufechten.",
-          "title": "11. Aussetzung und Beendigung des Zugangs"
+          "title": "11. Aussetzung und Beendigung des Zugangs",
+          "content": "11.1. Die Verwaltung ist berechtigt, den Zugang ohne vorherige Ankündigung auszusetzen oder zu beenden bei Verstoß gegen die Bedingungen, Anzeichen von Betrug, Ressourcenmissbrauch sowie aus technischen Gründen oder bei Sicherheitsbedrohungen.\n11.2. Rückerstattungen bei Beendigung des Zugangs richten sich nach dem öffentlichen Angebot. Im gesetzlich zulässigen Umfang werden Beträge bei einem Verstoß gegen die Bedingungen gegebenenfalls nicht erstattet.\n11.3. Entscheidungen können über den in der Benutzeroberfläche angegebenen [Support]({support_url}) angefochten werden. Die Entscheidung trifft das Projektteam gemäß Abschnitt 12; das Wort des Projekteigentümers ist stets Gesetz."
         },
         {
-          "content": "12.1. {vpnName} behält sich das Recht vor, diese Bedingungen einseitig zu ändern.\n12.2. Die neue Fassung tritt mit der Veröffentlichung auf der Website in Kraft.\n12.3. Die weitere Nutzung des Dienstes nach Änderungen gilt als Zustimmung zur neuen Fassung.\n12.4. Bei wesentlichen Änderungen können die Nutzer persönlich benachrichtigt werden.",
-          "title": "12. Änderung der Bedingungen"
+          "title": "12. Entscheidungsverfahren",
+          "content": "12.1. Endgültige Entscheidungen über den Dienst, seine Regeln, Tarife, Preise, Moderation, Sperren und Streitigkeiten stützen sich zu 70 % auf Entscheidungen des Projekteigentümers und hängen nur zu 10 % von Support und Moderatoren ab. Die verbleibenden 20 % werden durch technische und wirtschaftliche Umstände bestimmt.\n12.2. Das Wort des Projekteigentümers ist stets Gesetz und endgültig. Von Support oder Moderatoren vorbereitete Entscheidungen treten nach Bestätigung durch den Eigentümer oder nach dem von ihm festgelegten Verfahren in Kraft.\n12.3. Support und Moderatoren setzen Entscheidungen des Teams um und dürfen die Regeln des Dienstes nicht nach eigenem Ermessen ändern.\n12.4. Alle Anfragen, Beschwerden und Streitigkeiten werden vom Projektteam geprüft. Entscheidungen des Teams sind endgültig und unterliegen keiner Überprüfung durch Dritte."
         },
         {
-          "content": "13.1. Die Parteien werden bei Eintritt höherer Gewalt von der Haftung befreit:\n- Naturkatastrophen\n- Militärische Handlungen\n- Entscheidungen staatlicher Organe\n- Großflächige technische Ausfälle\n- Handlungen Dritter (Angriffe, Blockierungen)\n\n13.2. Die Frist zur Erfüllung der Verpflichtungen verlängert sich um die Dauer der höheren Gewalt.",
-          "title": "13. Höhere Gewalt"
+          "title": "13. Anwendbare Dokumente und Änderungen",
+          "content": "13.1. Leistungserbringung, Zahlung, Fristen und Rückerstattungen richten sich nach dem öffentlichen Angebot von {vpnName}. Die Datenverarbeitung richtet sich nach der Datenschutzerklärung. Konkrete Tarifbedingungen werden in der Benutzeroberfläche des Dienstes veröffentlicht.\n13.2. Die Verwaltung ist berechtigt, die Bedingungen einseitig zu ändern. Die neue Fassung tritt mit der Veröffentlichung auf der Website oder im Bot in Kraft.\n13.3. Die fortgesetzte Nutzung des Dienstes nach Veröffentlichung von Änderungen gilt als Zustimmung zur neuen Fassung.\n13.4. Ist eine einzelne Bestimmung der Bedingungen unwirksam, bleiben die übrigen Bestimmungen in Kraft. Abschnittsüberschriften dienen der Übersichtlichkeit und beeinflussen die Auslegung nicht."
         },
         {
-          "content": "14.1. Alle Streitigkeiten und Meinungsverschiedenheiten werden durch Verhandlungen über den Telegram-Support beigelegt.\n14.2. Bei Nichteinigung wird der Streit der Administration zur Prüfung vorgelegt.\n14.3. Der Nutzer erklärt sich mit der außergerichtlichen Streitbeilegung einverstanden.",
-          "title": "14. Streitbeilegung"
-        },
-        {
-          "content": "15.1. Wird eine Bestimmung der Bedingungen für ungültig erklärt, berührt dies nicht die Gültigkeit der übrigen Bestimmungen.\n15.2. {vpnName} haftet nicht für die Nichtverfügbarkeit des Dienstes in bestimmten Regionen.\n15.3. Der Nutzer ist nicht berechtigt, seine Rechte und Pflichten aus den Bedingungen an Dritte zu übertragen.\n15.4. Die Abschnittsüberschriften dienen der Übersichtlichkeit und beeinflussen die Auslegung der Bedingungen nicht.",
-          "title": "15. Schlussbestimmungen"
-        },
-        {
-          "content": "16.1. Bei allen Fragen wenden Sie sich über den Bot oder die Website an den Telegram-Support.\n16.2. Antwortzeit: in der Regel innerhalb von 1 Stunde.\n16.3. Zur Beschleunigung der Zahlungsabwicklung wird empfohlen, innerhalb von 5–10 Minuten nach der Zahlung den Support unter Beifügung des Belegs zu kontaktieren (optional).\n16.4. Das Projektteam hilft stets bei technischen und individuellen Fragen.",
-          "title": "16. Kontakte"
+          "title": "14. Kontakte",
+          "content": "14.1. Bei allen Fragen wenden Sie sich an den Support oder an andere offizielle Kontakte des Dienstes: {contact_links}.\n14.2. Die Kontakte sind auch im Abschnitt „Kontakte“ auf der Website und in der Benutzeroberfläche des Dienstes verfügbar.\n14.3. Konkrete Antwortzeiten werden nicht garantiert und hängen von der Auslastung des Supports ab."
         }
       ],
-      "subtitle": "{vpnName} - Nutzungsregeln des Dienstes",
+      "subtitle": "{vpnName} — Nutzungsregeln des Dienstes",
       "title": "Nutzungsbedingungen"
     }
   },
@@ -593,12 +740,12 @@
         "title": "Erste Schritte",
         "content": {
           "1": {
-            "question": "Was tun, wenn ich bezahlt habe, aber das Abo nicht erschienen ist?",
-            "answer": "Bitte warten Sie auf die Zahlungsbestätigung. Derzeit werden Zahlungen manuell bearbeitet, daher kann es einige Zeit dauern."
+            "question": "Was soll ich tun, wenn ich bezahlt habe, das Abo aber nicht erschienen ist?",
+            "answer": "Das Abo erscheint automatisch, sobald Platega die Zahlung bestätigt. Wenn die Zahlung bestätigt ist, das Abo aber nicht erschienen ist, wenden Sie sich an den Support."
           },
           "2": {
-            "question": "Wie finde ich heraus, welcher Tarif zu mir passt – nach Traffic und Anzahl gleichzeitiger Verbindungen?",
-            "answer": "Wählen Sie einen Tarif entsprechend Ihren Bedürfnissen. Wenn Sie das VPN gleichzeitig auf mehreren Geräten nutzen möchten, achten Sie auf das Limit gleichzeitiger Verbindungen (IP). Für die aktive Nutzung mit großem Trafficvolumen empfiehlt es sich, einen Tarif mit unbegrenztem Traffic zu wählen."
+            "question": "Wie erkenne ich, welcher Tarif zu meinem Traffic- und Verbindungsbedarf passt?",
+            "answer": "Wählen Sie einen Tarif entsprechend Ihren Anforderungen. Wenn Sie das VPN auf mehreren Geräten gleichzeitig nutzen möchten, achten Sie auf das Limit gleichzeitiger Verbindungen (IP). Für intensive Nutzung mit hohem Traffic-Volumen wählen Sie einen Tarif mit großem oder unbegrenztem Volumen. Solche Tarife sind für die übliche private Nutzung gedacht: Bei anomalem Verbrauch können nach Entscheidung des Projektteams Fair-Use-Beschränkungen gelten, wobei das Wort des Eigentümers stets Gesetz ist."
           }
         }
       },
@@ -606,20 +753,20 @@
         "title": "Abos und Konfigurationen",
         "content": {
           "3": {
-            "question": "Warum hat der Client neue Knoten, Ports, Schlüssel oder SNI nicht übernommen?",
-            "answer": "Versuchen Sie, das Abo über die entsprechende Schaltfläche im Client zu aktualisieren. Wenn das Problem weiterhin besteht, stellen Sie sicher, dass Sie den aktuellen Abo-Link verwenden und eine Internetverbindung haben. Sollte das Problem nicht gelöst werden, wenden Sie sich mit einer Beschreibung des Problems an den Support."
+            "question": "Warum hat der Client keine neuen Nodes, Ports, Schlüssel oder SNI abgerufen?",
+            "answer": "Versuchen Sie, das Abo über die entsprechende Schaltfläche im Client zu aktualisieren. Besteht das Problem weiterhin, stellen Sie sicher, dass Sie den aktuellen Abo-Link verwenden und eine Internetverbindung haben. Wenn das Problem dadurch nicht behoben wird, wenden Sie sich mit einer Beschreibung an den Support."
           },
           "4": {
-            "question": "Kann ich einen Abo-Link auf mehreren Geräten verwenden?",
-            "answer": "Ja, Sie können einen Abo-Link auf mehreren Geräten verwenden, beachten Sie jedoch das in Ihrem Tarif angegebene Limit gleichzeitiger Verbindungen (IP). Wenn Sie dieses Limit überschreiten, beginnen neue Verbindungen, alte zu verdrängen (der Server setzt den Traffic der alten Verbindung zurück)."
+            "question": "Kann ich einen Abo-Link auf mehreren Geräten nutzen?",
+            "answer": "Ja, Sie können einen Abo-Link auf mehreren Geräten nutzen, achten Sie jedoch auf das in Ihrem Tarif angegebene Limit gleichzeitiger Verbindungen (IP). Wenn Sie dieses Limit überschreiten, beginnen neue Verbindungen alte zu verdrängen (der Server setzt den Traffic der alten Verbindung zurück)."
           },
           "5": {
-            "question": "Was tun, wenn der Abo-Link geleakt ist?",
-            "answer": "Wenn der Abo-Link kompromittiert wurde, wird empfohlen, sich umgehend an den Support zu wenden, um einen neuen Link zu erhalten. Wir können den alten Link widerrufen und einen neuen ausstellen, um die Sicherheit Ihrer Verbindung zu gewährleisten."
+            "question": "Was soll ich tun, wenn mein Abo-Link geleakt ist?",
+            "answer": "Wenn ein Abo-Link kompromittiert wurde, wenden Sie sich umgehend an den Support, um einen neuen Link zu erhalten. Wir können den alten Link widerrufen und einen neuen ausstellen, um die Sicherheit Ihrer Verbindung zu gewährleisten."
           },
           "6": {
-            "question": "Kann ich das alte Abo widerrufen und ein neues ausstellen lassen?",
-            "answer": "Ja, Sie können das alte Abo widerrufen und ein neues ausstellen lassen. Wenden Sie sich für Hilfe in dieser Angelegenheit an den Support."
+            "question": "Kann ich ein altes Abo widerrufen und ein neues ausstellen lassen?",
+            "answer": "Ja, Sie können ein altes Abo widerrufen und ein neues ausstellen lassen. Wenden Sie sich an den Support, um Hilfe dabei zu erhalten."
           }
         }
       },
@@ -628,93 +775,89 @@
         "content": {
           "7": {
             "question": "Welche Clients werden offiziell empfohlen und warum?",
-            "answer": "Offiziell empfohlen werden die Clients INCY und als Reserve Happ. INCY ist leichtgewichtig, benutzerfreundlich und unterstützt alle notwendigen Funktionen für die Arbeit mit unserem Dienst. Happ kann als Reserve-Client verwendet werden, wenn INCY aus irgendeinem Grund nicht geeignet ist oder nicht funktioniert (vorübergehende Probleme oder Fehler in einem Client-Update), wird aber wegen seltener Updates und eines „beschnittenen“ XRay-Kerns nicht als Hauptclient empfohlen."
+            "answer": "Offiziell empfohlen werden die Clients INCY und als Backup Happ. INCY ist leichtgewichtig, einfach zu bedienen und unterstützt alle für unseren Dienst erforderlichen Funktionen. Happ kann als Backup-Client genutzt werden, falls INCY aus irgendeinem Grund nicht passt oder vorübergehende Probleme / Update-Bugs aufweist, wird aber wegen seltener Updates und eines „beschnittenen“ XRay-Kerns nicht als Hauptclient empfohlen. Wir verbessern laufend Konfigurationen und entwickeln einen eigenen VPN-Client. Geplant sind außerdem ein eigenes Panel auf Basis von 3X-UI und ein eigener Kern auf Basis von XRay."
           },
           "8": {
-            "question": "Wie unterscheidet sich INCY von v2rayN, NekoBox, Shadowrocket, Clash und sing-box?",
-            "answer": "Zunächst möchte ich eine Grenze ziehen: sing-box und clash sind eigenständige Kerne. Obwohl sie technisch abwärtskompatibel mit XRay sind, unterstützen sie nicht alle Funktionen und Plugins, die wir verwenden. v2rayN und Shadowrocket sind Clients, die den XRay-Kern verwenden, aber sie werden nicht empfohlen, da sie nicht das gleiche Maß an Funktionalität und Benutzerfreundlichkeit wie INCY bieten. INCY hingegen unterstützt all unsere Technologien vollständig und bietet das beste Nutzungserlebnis des Dienstes."
+            "question": "Worin unterscheidet sich INCY von v2rayN, NekoBox, Shadowrocket, Clash und sing-box?",
+            "answer": "Zuerst eine klare Abgrenzung: sing-box und clash sind eigene Kerne. Obwohl sie technisch abwärtskompatibel zu XRay sind, unterstützen sie nicht alle Funktionen und Plugins, die wir verwenden. v2rayN und Shadowrocket sind Clients, die den XRay-Kern nutzen, werden aber nicht empfohlen, weil sie nicht denselben Funktionsumfang und Komfort wie INCY bieten. INCY unterstützt hingegen alle unsere Technologien vollständig und sorgt für das beste Nutzungserlebnis."
           },
           "9": {
-            "question": "Wie richte ich App-Proxying ein, damit Banken, Behördendienste und lokale Dienste korrekt funktionieren?",
-            "answer": "Unser Dienst hat im Gegensatz zu anderen schon lange den App-Bypass in das Abo selbst integriert (174 Apps, die unter „Antifraud 2.0“ fallen, werden umgangen). Zusätzlich muss nichts konfiguriert werden (außer dem Spiel-Bypass, wenn Sie ohne VPN einen niedrigeren Ping haben). Wenn Sie Probleme beim Zugriff auf bestimmte Apps haben, wenden Sie sich mit einer Beschreibung der Situation an den Support."
+            "question": "Wie richte ich App-Proxy ein, damit Banken, Behördendienste und lokale Dienste korrekt funktionieren?",
+            "answer": "Im Gegensatz zu anderen hat unser Dienst den App-Bypass bereits vor langer Zeit direkt im Abo integriert (174 Apps, die unter „Anti-Fraud 2.0“ fallen, werden umgangen). Zusätzliche Einstellungen sind nicht erforderlich (außer einem Bypass für Spiele, falls Ihr Ping ohne VPN niedriger ist). Wenn Sie Probleme beim Zugriff auf bestimmte Apps haben, wenden Sie sich mit Details an den Support."
           },
           "10": {
-            "question": "Warum öffnen sich nach dem Einschalten des VPN keine russischen Websites oder umgekehrt keine ausländischen?",
-            "answer": "Dies kann mit DNS-Einstellungen oder dem Traffic-Routing zusammenhängen. Stellen Sie sicher, dass Sie die richtigen DNS-Server verwenden und dass Ihr Client je nach Bedarf auf einen vollständigen Tunnel oder Split-Tunnel eingestellt ist (nicht auf den „Proxy“-Modus). Wenn das Problem weiterhin besteht, wenden Sie sich mit einer Beschreibung des Problems an den Support."
+            "question": "Warum öffnen sich nach dem Einschalten des VPN einige Websites nicht?",
+            "answer": "Das kann mit DNS-Einstellungen oder Traffic-Routing zusammenhängen. Stellen Sie sicher, dass Sie die richtigen DNS-Server verwenden und Ihr Client je nach Bedarf auf Full-Tunnel oder Split-Tunnel eingestellt ist (nicht auf den Modus „Proxy“). Wenn das Problem weiterhin besteht, wenden Sie sich mit einer Beschreibung an den Support."
           },
           "11": {
-            "question": "Wie aktiviere ich den Kill Switch und prüfe, ob er Leaks wirklich blockiert?",
-            "answer": "Der Kill Switch kann in den Client-Einstellungen aktiviert werden. Um zu prüfen, ob er Leaks wirklich blockiert, können Sie das VPN deaktivieren und versuchen, Ressourcen ohne es zu nutzen. Wenn kein Zugriff gewährt wird, funktioniert der Kill Switch korrekt."
+            "question": "Wie aktiviere ich den Kill-Switch und prüfe, ob er Leaks wirklich blockiert?",
+            "answer": "Der Kill-Switch lässt sich in den Client-Einstellungen aktivieren. Um zu prüfen, ob er Leaks wirklich blockiert, können Sie das VPN ausschalten und versuchen, Ressourcen ohne es zu nutzen. Wird der Zugriff verweigert, funktioniert der Kill-Switch korrekt."
           },
           "12": {
-            "question": "Kann ich mehrere Profile halten: Arbeit, Streaming, Torrents, Spiele?",
-            "answer": "Natürlich! Unsere Konfigurationen sind universell. Wir versuchen nicht, Nutzer einzuschränken oder unsere Inkompetenz als „Funktionalität“ auszugeben. Wir haben keine Konfigurationen für einzelne Szenarien, da dies keinen Sinn ergibt. Sie können dieselbe Konfiguration für beliebige Zwecke verwenden, sei es Arbeit, Streaming, Torrents oder Spiele."
+            "question": "Kann ich mehrere Profile halten: Arbeit, Streaming, Torrents, Gaming?",
+            "answer": "Natürlich! Unsere Konfigurationen sind vielseitig und eignen sich für Arbeit, Streaming, Torrents und Gaming. Sie können dieselbe Konfiguration für alle alltäglichen Aufgaben verwenden."
           },
           "13": {
-            "question": "Wie erkenne ich, ob das Problem beim Client, Betriebssystem, Anbieter oder Server liegt?",
-            "answer": "Für einen Anfänger oder Laien kann dies schwierig sein. Es wird empfohlen, sich mit einer Beschreibung des Problems, Angabe des verwendeten Clients, Betriebssystems, Netzwerks, Anbieters und der Region an den Support zu wenden. Wir helfen, die Ursache des Problems zu ermitteln und eine Lösung vorzuschlagen. Wenn Sie aus irgendeinem Grund keine Diagnosedaten mitteilen möchten, schreiben Sie dies bitte so an den Support – wir versuchen, ohne sie zu helfen, aber es wird länger dauern."
+            "question": "Wie erkenne ich, ob das Problem beim Client, Betriebssystem, Provider oder Server liegt?",
+            "answer": "Für Einsteiger oder Gelegenheitsnutzer kann das schwierig sein. Wir empfehlen, sich mit einer Problembeschreibung an den Support zu wenden und den genutzten Client, das Betriebssystem, das Netzwerk, den Provider und die Region anzugeben. Wir helfen dabei, die Ursache zu ermitteln, und bieten eine Lösung an. Wenn Sie aus irgendeinem Grund keine Diagnosedaten mitteilen möchten, schreiben Sie das bitte ebenfalls an den Support — wir versuchen, auch ohne sie zu helfen, es dauert dann aber länger."
           }
         }
       },
       "protocols_and_dpi": {
-        "title": "Protokolle und DPI-Umgehung",
+        "title": "Protokolle und Verschlüsselung",
         "content": {
           "14": {
             "question": "Was verwenden Sie als VPN-Stack?",
-            "answer": "Es wird das 3X-UI-Kontrollpanel, der XRay-Kern, die Protokolle VLESS (Verschlüsselung ML-KEM-768 (random)) und Shadowsocks (Verschlüsselung chacha20-ietf-poly1305), XHTTP-Transport und das REALITY-Verschlüsselungs-Plugin verwendet. Aber wie Sie vielleicht wissen, ist XRay eine flexible Sache. Wir haben MUX, Sockopt, Sniffing und vieles mehr konfiguriert, um einen möglichst effizienten Betrieb und eine angenehmste UX zu gewährleisten."
+            "answer": "Verwendet werden das Control-Panel 3X-UI 3.11.0, der XRay-Kern 26.11.9 und das VLESS-Protokoll mit ML-KEM-768-Verschlüsselung (random). Der XHTTP-Transport läuft in zwei Varianten: POST + REALITY (Port 8443) und PUT + TLS über CDN Video (Port 443). Zusätzlich konfiguriert sind xPadding, Session-ID, xMUX, Sniffing (http/tls/quic/fakedns), sockopt mit BBR und ein eigener DNS-Proxy. Die eingehende Server-IP unterscheidet sich von der ausgehenden, beide befinden sich auf demselben Server."
           },
           "15": {
             "question": "Welche Verschlüsselung verwenden Sie?",
-            "answer": "Das hängt davon ab, was man darunter versteht. Im Allgemeinen verwenden wir ML-KEM-768 (random)-Verschlüsselung für VLESS und chacha20-ietf-poly1305 für Shadowsocks. Außerdem wird für Standardkonfigurationen das REALITY-Maskierungs-Plugin verwendet, das eine zusätzliche Schutzebene bietet und hilft, DPI zu umgehen, und für die Umgehung von Whitelists – korrekt konfiguriertes TLS."
+            "answer": "Für VLESS wird die Post-Quanten-Verschlüsselung ML-KEM-768 (random) verwendet. Zusätzlich kommt TLS über CDN Video zum Einsatz. Das Shadowsocks-Protokoll wird nicht verwendet."
           },
           "16": {
-            "question": "Wie hilft Reality gegen DPI und bei der Umgehung von Whitelists?",
-            "answer": "Das Reality-Plugin verwendet Zertifikate einer Drittressource (im SNI angegeben), um die Verbindung so zu maskieren, als würden Sie eine Verbindung zu einer regulären HTTPS-Website herstellen, die im Target Host angegeben ist. Außerdem verfügt es über einen integrierten Proxy, der nicht autorisierte Verbindungen zum Target Host verwirft, was sowohl aktives Sondieren als auch passives DPI erheblich erschwert. Insgesamt ermöglicht Reality, die Tatsache der VPN-Nutzung zu verbergen und den Traffic wie regulären HTTPS-Traffic aussehen zu lassen."
+            "question": "Wozu dient das REALITY-Plugin?",
+            "answer": "Das REALITY-Plugin nutzt Zertifikate einer Drittressource (angegeben in SNI) für die Verbindung zur HTTPS-Site, die in Target Host angegeben ist. Der integrierte Proxy weist unautorisierte Verbindungen zum Target Host ab, was die Verbindungsstabilität erhöht. Zusätzlich wird Self-SNI verwendet. REALITY stellt TLS bereit und fälscht den Handshake."
           },
           "17": {
             "question": "Was ist XHTTP und wozu wird es im Transport benötigt?",
-            "answer": "Der XHTTP-Transport verpackt VPN-Traffic in reguläres HTTP/HTTPS (Kapselung), was ihm ermöglicht, CDNs zu passieren. Außerdem trennt er Upload und Download in unabhängige Kanäle und Protokolle, was die Heuristiken der Analyse symmetrischer Muster von TLS-in-TLS bricht."
-          },
-          "18": {
-            "question": "Kann der Anbieter feststellen, dass ich ein VPN nutze?",
-            "answer": "Nun, theoretisch ja, aber so weit sind ihre Köpfe noch nicht. Und technisch müssten sie den Hardwareteil der TSPU vor der Einführung eines solchen Updates stark verbessern (denn wie wir uns erinnern, starben sie selbst bei der Blockierung von Telegram)."
+            "answer": "Der XHTTP-Transport kapselt VPN-Traffic in HTTP/HTTPS und arbeitet über ein CDN. Er trennt Upload und Download in unabhängige Kanäle, während xPadding, Session-ID und xmux helfen, die Last auszugleichen."
           }
         }
       },
       "privacy_logs_infrastructure": {
-        "title": "Privatsphäre, Logs und Infrastruktur",
+        "title": "Datenschutz, Logs und Infrastruktur",
         "content": {
           "19": {
-            "question": "Sie speichern wirklich keine Logs?",
-            "answer": "Ja. Die No-Logs-Richtlinie wird strikt eingehalten. Sie bedeutet, dass wir keine Verbindungsprotokolle führen, keinen Traffic analysieren, keine Historie verbundener IPs speichern usw. Die Logs auf dem Server sind vollständig deaktiviert."
+            "question": "Speichern Sie wirklich keine Logs?",
+            "answer": "Ja. Wir speichern wirklich keine Logs: Die No-Logs-Richtlinie wird strikt eingehalten, Nutzerdaten werden absolut nicht protokolliert. Traffic-Inhalte werden nicht erfasst, ein Browserverlauf wird nicht geführt. Verarbeitet werden nur eingeschränkte Konto- und technische Daten, die in der Datenschutzerklärung aufgeführt sind."
           },
           "20": {
-            "question": "Welche Daten werden in 3X-UI, im Bot, auf der Website und auf den Servern gespeichert?",
-            "answer": "In 3X-UI werden nur aggregierte Daten zu Abos und Traffic gespeichert, die für den Betrieb des Dienstes erforderlich sind. Im Bot und auf der Website werden Daten zu Nutzern, ihren Abos und Zahlungen gespeichert (nur zur Zahlungsbestätigung). Auf den Servern werden keine Verbindungsprotokolle oder die Historie besuchter Websites gespeichert."
+            "question": "Welche Daten werden in 3X-UI, Bot, Website und auf Servern gespeichert?",
+            "answer": "In 3X-UI werden nur aggregierte Daten zu Abos und Traffic gespeichert, die für den Betrieb des Dienstes erforderlich sind. Im Bot und auf der Website werden Nutzerdaten, deren Abos und Zahlungen gespeichert (nur zur Zahlungsbestätigung). Auf den Servern werden keine Verbindungslogs oder Browserverläufe gespeichert — Nutzerdaten werden absolut nicht protokolliert."
           },
           "21": {
-            "question": "Werden IPs, Verbindungszeit, DNS, besuchte Websites und Volumen nach Domains protokolliert?",
-            "answer": "Nein, wir führen keine Verbindungsprotokolle, speichern nicht die Historie besuchter Websites und verfolgen nicht die Aktivität der Nutzer im Netz. Wir erheben nur aggregierte Kennzahlen zum Trafficvolumen und zum Abo-Status für den korrekten Betrieb des Dienstes."
+            "question": "Werden IP-Adressen, Verbindungszeiten, DNS, besuchte Websites und Volumen nach Domains protokolliert?",
+            "answer": "Nein, wir führen keine Verbindungslogs, speichern keinen Browserverlauf und verfolgen keine Online-Aktivitäten von Nutzern. Die No-Logs-Richtlinie wird strikt eingehalten: Nutzerdaten werden absolut nicht protokolliert. Wir erfassen nur aggregierte Kennzahlen zum Traffic-Volumen und den Abo-Status für den ordnungsgemäßen Betrieb des Dienstes."
           },
           "22": {
-            "question": "Wie wird der Traffic ohne Speicherung detaillierter Logs berechnet?",
-            "answer": "Der Traffic wird auf Basis aggregierter Daten zur Datenübertragung zwischen Client und Server berechnet. Wir speichern keine detaillierten Logs, daher erfolgt die genaue Traffic-Abrechnung über Metriken, die keine personenbezogenen Informationen enthalten."
+            "question": "Wie wird Traffic ohne Speicherung detaillierter Logs gezählt?",
+            "answer": "Traffic wird auf Basis aggregierter Daten zur Datenübertragung zwischen Client und Server gezählt. Wir speichern keine detaillierten Logs, Nutzerdaten werden absolut nicht protokolliert, daher erfolgt die genaue Traffic-Erfassung über Metriken ohne personenbezogene Informationen."
           },
           "23": {
-            "question": "Kann der Panel-Admin oder Serverbetreiber meine echte IP und den Traffic-Inhalt sehen?",
-            "answer": "Nein, der Panel-Administrator und die Serverbetreiber können Ihre echte IP-Adresse oder den Inhalt des Traffics nicht sehen. Alle Daten sind verschlüsselt und werden gemäß der Datenschutzerklärung verarbeitet."
+            "question": "Kann ein Panel-Admin oder Serverbetreiber meine echte IP und Traffic-Inhalte sehen?",
+            "answer": "Traffic-Inhalte sind für uns nicht zugänglich: Wir analysieren sie nicht und speichern keinen Browserverlauf. Die No-Logs-Richtlinie wird strikt eingehalten, Nutzerdaten werden absolut nicht protokolliert. Begrenzte technische Daten werden wie in der Datenschutzerklärung beschrieben verarbeitet."
           },
           "24": {
-            "question": "Wo befinden sich Panel, Datenbank, Server und Ausgangsknoten?",
-            "answer": "Das Haupt-Panel, die Datenbanken, die Website und der Bot befinden sich auf dem Hauptserver in der Schweiz. Knoten und ihre Panels befinden sich in verschiedenen Ländern (die genauen Länder finden Sie in den Tarifen). Das Haupt-Panel fungiert auch als Knoten."
+            "question": "Wo befinden sich Panel, Datenbank, Server und Exit-Nodes?",
+            "answer": "Hauptpanel, Datenbanken, Website und Bot befinden sich auf dem Hauptserver in der Schweiz. Nodes und deren Panels befinden sich in verschiedenen Ländern — Schweiz, Island, Finnland, Niederlande, Polen (genaue Länder siehe Tarife). Das Hauptpanel fungiert ebenfalls als Node. Das Routing arbeitet nach Apps, Websites und IP: Russische Ressourcen laufen direkt, ausländische über das VPN. Auf dem Server ist der Ausgang zu russischen Websites und IPs gesperrt. Werbung und Telemetrie werden ebenfalls blockiert, der Effekt ist jedoch gering."
           },
           "25": {
             "question": "Was passiert, wenn vom Dienst Nutzerdaten verlangt werden?",
-            "answer": "Nichts. Wir speichern keine Verbindungsprotokolle, die Historie besuchter Websites und andere personenbezogene Informationen, daher gibt es nichts vorzulegen. Dies folgt direkt aus unserer No-Logs-Richtlinie."
+            "answer": "Wir speichern keinen Browserverlauf und keine detaillierten Verbindungslogs, daher können wir solche Daten nicht bereitstellen — sie existieren schlicht nicht. Die No-Logs-Richtlinie wird strikt eingehalten. Anfragen zuständiger Behörden werden gemäß anwendbarem Recht und der Datenschutzerklärung bearbeitet."
           },
           "26": {
-            "question": "Wie lösche ich ein Konto?",
-            "answer": "Dazu wenden Sie sich im Telegram an den Support mit der Bitte, das Konto zu löschen. Wir stimmen die Kontolöschung ab und löschen alle mit Ihnen verbundenen Daten."
+            "question": "Wie lösche ich mein Konto?",
+            "answer": "Wenden Sie sich dazu mit der Bitte um Kontolöschung an den Support in Telegram. Wir stimmen die Kontolöschung ab und löschen alle mit Ihnen verknüpften Daten."
           }
         }
       },
@@ -722,61 +865,57 @@
         "title": "Tarife und Zahlung",
         "content": {
           "27": {
-            "question": "Warum gibt es ein Limit nach IP-Verbindungen und nicht nach HWID (wie üblich)?",
-            "answer": "Für eine Begrenzung nach HWID müssten eindeutige Kennungen der Nutzergeräte gespeichert werden, die jemals mit dem Abo verbunden waren, was den Grundsätzen der Privatsphäre und der No-Logs-Richtlinie widerspricht. Das Limit nach IP-Verbindungen ist eine Begrenzung und Prüfung hier und jetzt, ohne Speicherung von Kennungen und deren Analyse. Außerdem verbessert es das Nutzungserlebnis, da Sie Geräte nicht vom Abo entkoppeln müssen und das Limit insgesamt fairer ist."
+            "question": "Warum gibt es ein Limit nach IP-Verbindungen statt nach HWID (wie üblich)?",
+            "answer": "Eine Begrenzung nach HWID erfordert das Speichern eindeutiger Gerätekennungen von Nutzern, die jemals mit einem Abo verbunden waren, was den Grundsätzen des Datenschutzes und der No-Logs-Richtlinie widerspricht. Das Limit nach IP-Verbindungen prüft und setzt das Limit hier und jetzt durch, ohne Kennungen zu speichern oder zu analysieren. Zudem verbessert es die Nutzererfahrung, da Geräte nicht vom Abo getrennt werden müssen, und das Limit ist insgesamt fairer."
           },
           "28": {
             "question": "Was bedeutet „neue Verbindungen verdrängen alte“ bei Überschreitung des Limits?",
-            "answer": "Das bedeutet, dass bei Erreichen des Limits der maximalen Anzahl gleichzeitiger Verbindungen neue Verbindungen die alten ersetzen, um Platz für neue zu schaffen. Wenn Sie beispielsweise ein Limit von 3 Verbindungen haben und sich von einem vierten Gerät verbinden, wird die älteste Verbindung getrennt, um die neue Verbindung zu ermöglichen."
+            "answer": "Das bedeutet, dass beim Erreichen des Limits für gleichzeitige Verbindungen neue Verbindungen ältere ersetzen, um Platz für neue zu schaffen. Wenn Sie beispielsweise ein Limit von 3 Verbindungen haben und sich von einem vierten Gerät verbinden, wird die älteste Verbindung getrennt, damit die neue aufgebaut werden kann."
           },
           "29": {
-            "question": "Was passiert bei aufgebrauchtem Traffic: Sperrung, Aussetzung oder Drosselung?",
-            "answer": "Bei aufgebrauchtem Traffic wird Ihr Abo gelöscht, ein Teil der Vertrauenspunkte abgezogen, und Sie müssen das Abo erneut erwerben. Wir sind auch bereit, im Einzelfall entgegenzukommen und Ihnen als Ausnahme Traffic bis zum Ende des Abos hinzuzufügen, aber nur, wenn Sie sich im Voraus an uns wenden. Denken Sie jedoch daran, dass der Support Ihnen nichts schuldet, und solche Momente sollten im Voraus berücksichtigt werden, um nicht in eine unangenehme Situation zu geraten."
+            "question": "Was passiert, wenn der Traffic aufgebraucht ist: Sperrung, Aussetzung oder Drosselung?",
+            "answer": "Wenn der Traffic aufgebraucht ist, wird Ihr Abo gelöscht und ein Teil Ihrer Vertrauenspunkte abgezogen, und Sie müssen ein Abo neu erwerben. Außerdem sind wir im Einzelfall bereit, Ihnen entgegenzukommen und ausnahmsweise bis zum Aboende Traffic hinzuzufügen, aber nur, wenn Sie sich rechtzeitig melden. Bedenken Sie jedoch, dass der Support Ihnen zu nichts verpflichtet ist, und planen Sie im Voraus, um unangenehme Situationen zu vermeiden."
           },
           "30": {
             "question": "Werden Rabatte, Promo-Codes und Vertrauenspunkte automatisch angewendet?",
-            "answer": "Ja. Vertrauenspunkte werden beim Abschluss eines Abos automatisch in einen Rabatt umgewandelt – es muss nichts zusätzlich eingegeben werden."
+            "answer": "Ja. Vertrauenspunkte werden beim Abschluss des Abos automatisch in einen Rabatt umgerechnet — es muss nichts zusätzlich eingegeben werden."
           },
           "31": {
-            "question": "Wie funktioniert das Vertrauenspunkte-System?",
-            "answer": "Das Vertrauenspunkte-System funktioniert nach dem Prinzip eines kumulativen Rabatts für Stammkunden. Weitere Informationen erhalten Sie beim Support."
+            "question": "Wie funktioniert das Vertrauenspunktesystem?",
+            "answer": "Das Vertrauenspunktesystem funktioniert nach dem Prinzip eines kumulativen Rabatts für Stammkunden. Nähere Informationen erhalten Sie beim Support."
           },
           "32": {
-            "question": "Welche Zahlungsmethoden sind verfügbar, warum werden alle Zahlungen manuell geprüft und wie kann der Prozess beschleunigt werden?",
-            "answer": "Derzeit ist im Dienst die Zahlung per P2P (Karte-zu-Karte nach Kartennummer) und YooMoney (über den YooMoney-Dienst durch Eingabe der Kartendaten) verfügbar. Alle Zahlungen werden manuell geprüft, da keine Integration mit einem Zahlungsdienst besteht (wir können nicht alle deren Anforderungen erfüllen, daher mussten wir auf sie verzichten). Zur Beschleunigung des Zahlungsprozesses wird empfohlen, 5–10 Minuten nach der Zahlung als Erinnerung an den Support zu schreiben, da uns nicht immer eine Benachrichtigung von der Bank erreicht."
+            "question": "Welche Zahlungsmethoden stehen zur Verfügung?",
+            "answer": "Die Zahlung erfolgt über Platega (SBP) per QR-Code oder Link. Die E-Mail-Adresse wird nur zur Erstellung der Zahlung verwendet und nicht auf dem Server gespeichert. Das Abo erscheint automatisch nach der Zahlungsbestätigung durch den Anbieter."
           },
           "33": {
-            "question": "Kann ich das Abo kündigen und eine Rückerstattung erhalten?",
-            "answer": "Ja. Rückerstattungen erfolgen im Einzelfall nach Ermessen der Administration oder des Supports gemäß den Regeln des Dienstes und dem Angebot. Bei Verstoß gegen die Bedingungen des Dienstes erfolgt keine Rückerstattung. Für eine Rückerstattung wenden Sie sich mit einer Beschreibung des Grundes an den Support."
+            "question": "Kann ich ein Abo kündigen und mein Geld zurückbekommen?",
+            "answer": "Ja. Rückerstattungen werden im Einzelfall unter Berücksichtigung der tatsächlichen Leistungserbringung, der Angebotsbedingungen und des anwendbaren Rechts geprüft. Bei Verstößen gegen die Bedingungen des Dienstes kann eine Rückerstattung im gesetzlich zulässigen Rahmen abgelehnt werden. Wenden Sie sich für eine Anfrage mit Angabe des Grundes an den Support. Endgültige Entscheidungen trifft das Projektteam; das Wort des Eigentümers ist stets Gesetz."
           }
         }
       },
       "speed_and_use_cases": {
-        "title": "Geschwindigkeit und Anwendungsfälle",
+        "title": "Geschwindigkeit und Einsatzszenarien",
         "content": {
           "38": {
             "question": "Gibt es eine künstliche Geschwindigkeitsbegrenzung oder Fair Use?",
-            "answer": "Nein, mit solchem Unsinn beschäftigen wir uns nicht. Wir bieten unbegrenzten Traffic und begrenzen die Verbindungsgeschwindigkeit nicht künstlich."
+            "answer": "Nein, wir drosseln die Geschwindigkeit im Rahmen Ihres Tarifs nicht künstlich. Bei anomalem Traffic-Verbrauch, der die Infrastruktur belastet, kann die Geschwindigkeit gemäß den Fair-Use-Regeln in den Nutzungsbedingungen vorübergehend begrenzt werden. Die endgültige Entscheidung trifft das Projektteam; das Wort des Eigentümers ist stets Gesetz."
           },
           "39": {
-            "question": "Ist der Dienst für Netflix, YouTube, Twitch und 4K geeignet?",
-            "answer": "Ja, der Dienst ist für die Nutzung mit diesen Plattformen geeignet. Wir bieten eine stabile Verbindung und minimale Latenz. Der Projektinhaber schaut auch ständig YouTube und Twitch."
+            "question": "Eignet sich der Dienst für Netflix, YouTube, Twitch und 4K?",
+            "answer": "Ja, der Dienst eignet sich für die Nutzung mit diesen Plattformen. Wir sorgen für eine stabile Verbindung und minimale Latenzen. Der Projekteigentümer schaut ebenfalls regelmäßig YouTube und Twitch."
           },
           "40": {
             "question": "Sind Torrents erlaubt?",
-            "answer": "Ja, Torrents sind erlaubt. Der Inhaber nutzt sie ebenfalls."
+            "answer": "Ja, Torrents sind erlaubt. Der Eigentümer nutzt sie ebenfalls."
           },
           "41": {
-            "question": "Kann ich online ohne kritische Lags spielen, und beeinflusst das VPN Anti-Cheats?",
-            "answer": "Spielen ist natürlich möglich, aber alles hängt von der geografischen Lage des Servers ab. Einige Anti-Cheat- und Anti-Bot-Systeme reagieren möglicherweise schlecht auf IP-Wechsel, Änderungen des IP-Landes oder prüfen sogar die ASN. Solche Risiken bestehen bei allen Diensten, einschließlich Spielen. Es wird empfohlen, Dienste und Spiele auf Kompatibilität mit bestimmten Servern und VPNs zu prüfen. Solche Probleme treten nicht nur bei uns, sondern auch bei anderen VPNs auf – nur andere belügen Sie und sagen, sie seien ideal für Spiele, während wir die Fakten nennen."
+            "question": "Kann man online ohne kritische Lags spielen und beeinträchtigt das VPN Anti-Cheats?",
+            "answer": "Online-Spielen ist durchaus möglich, hängt aber von der geografischen Lage des Servers ab. Manche Anti-Cheat- und Anti-Bot-Systeme reagieren ungünstig auf IP-Wechsel, Wechsel des IP-Landes oder prüfen sogar die ASN. Solche Risiken bestehen bei allen Diensten, einschließlich Spielen. Wir empfehlen, Dienste und Spiele auf Kompatibilität mit bestimmten Servern und VPNs zu testen. Solche Probleme gibt es nicht nur bei uns, sondern auch bei anderen VPNs — andere lügen nur und behaupten, sie seien ideal für Spiele, während wir es realistisch sagen."
           },
           "42": {
-            "question": "Ist die Nutzung des VPN für Banken, Kryptobörsen und 2FA sicher?",
-            "answer": "Ja. Unser VPN ist dafür mehr als geeignet. Seien Sie jedoch bei Banken vorsichtig – alle russischen Banken und andere staatliche Apps können im Rahmen des Programms „Antifraud 2.0“ VPN blockieren, daher wird empfohlen, den App-Bypass zu nutzen, der bereits im Abo integriert ist, und dessen Konfiguration nicht zu ändern."
-          },
-          "43": {
-            "question": "Blockieren Sie den Zugriff auf bestimmte Websites?",
-            "answer": "Nein. Mit solchem Unsinn beschäftigen wir uns nicht. Wir bieten Zugang zu allen Websites und Diensten ohne Einschränkungen. Das ist unsere Philosophie – Freiheit des Internets. Wir betreiben keine Zensur und beschränken den Zugriff auf keine Ressourcen."
+            "question": "Ist die Nutzung des VPN für Banken, Krypto-Börsen und 2FA sicher?",
+            "answer": "Ja. Unser VPN eignet sich für Banken, Krypto-Börsen und 2FA. Falls ein Dienst VPN-Verbindungen einschränkt, nutzen Sie die Routing-Einstellungen in der App oder wenden Sie sich an den Support."
           }
         }
       },
@@ -784,40 +923,40 @@
         "title": "Bot, Website, Support und Vertrauen",
         "content": {
           "44": {
-            "question": "Werden Benachrichtigungen über Vorfälle gesendet und was passiert nach deren Behebung?",
-            "answer": "Ja, wir bemühen uns, Nutzer über den Telegram-Bot und -Kanal zeitnah über alle Vorfälle zu informieren. Nach der Behebung eines Vorfalls informieren wir die Nutzer auch über die Wiederherstellung des Dienstes und geben Details zu den Ursachen und den von uns ergriffenen Maßnahmen. Außerdem gewähren wir allen aktiven Nutzern eine Entschädigung in Form von Abo-Tagen für die Ausfallzeit."
+            "question": "Kommen Benachrichtigungen über Vorfälle und was passiert nach deren Behebung?",
+            "answer": "Ja, wir bemühen uns, Nutzer über den Telegram-Bot und den Kanal zeitnah über alle Vorfälle zu informieren. Nach Behebung eines Vorfalls informieren wir die Nutzer außerdem über die Wiederherstellung des Dienstes und geben Details zu den Ursachen und den von uns ergriffenen Maßnahmen an. Außerdem gewähren wir allen aktiven Nutzern eine Kompensation in Form von Abotagen für die Ausfallzeit."
           },
           "45": {
-            "question": "Welche Logs oder Diagnosedaten können ohne Risiko für die Privatsphäre an den Support gesendet werden?",
-            "answer": "Faktisch – nichts. Wir haben alles, was wir brauchen, und wir können von Ihnen anfordern, was wir eventuell benötigen. In der Praxis können Sie alles teilen. Es gelangt nicht über den Support hinaus, und der Support selbst wird es nicht gegen Sie verwenden."
+            "question": "Welche Logs oder Diagnosen können ohne Risiko für die Privatsphäre an den Support gesendet werden?",
+            "answer": "Praktisch keine. Alles, was wir brauchen, haben wir, und alles, was wir sonst von Ihnen benötigen könnten, können wir erfragen. In der Praxis können Sie alles teilen. Über den Support hinaus gelangt es nicht, und der Support wird es nicht gegen Sie verwenden."
           },
           "46": {
             "question": "Wie schnell antwortet der Support und gibt es eine Eskalation an einen Ingenieur?",
-            "answer": "Der Support antwortet in der Regel nahezu sofort (innerhalb von 5 Minuten), manchmal kann es länger dauern, aber insgesamt bemühen wir uns, so schnell wie möglich zu antworten. Eine Eskalation ist nicht erforderlich, da Support, Entwickler, Projektinhaber und Administration ein und dieselbe Person sind."
+            "answer": "Der Support antwortet in der Reihenfolge des Eingangs über Telegram. Wir versuchen, so schnell wie möglich zu antworten, konkrete Antwortzeiten werden jedoch nicht garantiert. Eine Eskalation ist nicht erforderlich: Support, Entwickler, Projekteigentümer und Verwaltung sind ein und dieselbe Person. Endgültige Entscheidungen zum Dienst stützen sich zu 70 % auf den Projekteigentümer und hängen nur zu 10 % von Support und Moderatoren ab; das Wort des Eigentümers ist stets Gesetz."
           },
           "47": {
-            "question": "Gibt es eine Statusseite, einen Vorfallkanal oder ein öffentliches Changelog?",
-            "answer": "Die Statusseite der internen Infrastruktur ist die Hauptseite der Website. Alle Neuigkeiten (einschließlich Änderungen und Informationen zu Vorfällen) werden im Telegram-Kanal veröffentlicht."
+            "question": "Gibt es eine Statusseite, einen Vorfallskanal oder ein öffentliches Changelog?",
+            "answer": "Als Statusseite für die interne Infrastruktur dient die Startseite der Website. Alle Neuigkeiten (einschließlich Änderungen und Informationen zu Vorfällen) werden im Telegram-Kanal veröffentlicht."
           },
           "48": {
-            "question": "Wer steht hinter dem Projekt? Ist es ein Unternehmen oder Privatpersonen?",
-            "answer": "Es ist eine Person, eine natürliche Person, ein gewöhnlicher Enthusiast, der sich und anderen Menschen einen bequemen, schnellen, privaten und insgesamt in jeder Hinsicht besten VPN-Dienst schaffen möchte. Das Projekt ist Open Source und der gesamte Quellcode steht unter der MIT-Lizenz, sodass jeder den Code, die Konfigurationen und Skripte prüfen kann, wenn er den Support bittet, alles zu senden."
+            "question": "Wer steht hinter dem Projekt?",
+            "answer": "Das Projekt wurde von einem unabhängigen Enthusiasten ins Leben gerufen und wird mit offenem Quellcode entwickelt. Alle Quelldateien (Bot, Website, Konfigurationen und Skripte) werden unter der MIT-Lizenz verbreitet, sodass jeder den Code, die Konfigurationen und Skripte prüfen kann, wenn er den Support bittet, sie zuzusenden. Die Regeln für die Nutzung des gehosteten Dienstes sind gesondert in den Nutzungsbedingungen beschrieben und ändern die MIT-Lizenz nicht."
           },
           "49": {
-            "question": "Warum sollte man einem Dienst vertrauen, der von einer Person betrieben wird, und nicht einem großen Unternehmen?",
-            "answer": "Große Unternehmen versuchen wie alle anderen Dienste in 99,99% der Fälle, maximal am Nutzer zu verdienen. Wir machen einen Dienst für Menschen, nicht für Geld. Uns ist nicht der Gewinn wichtig, sondern die Qualität, daher ist der Inhaber bereit, in den Dienst zu investieren, obwohl er unrentabel ist."
+            "question": "Warum einem Dienst vertrauen, den eine einzelne Person macht, statt einem großen Unternehmen?",
+            "answer": "Große Unternehmen versuchen wie die meisten anderen Dienste in 99,99 % der Fälle, den maximalen Gewinn aus dem Nutzer herauszuholen. Wir machen den Dienst dagegen für Menschen, nicht für Geld. Qualität ist uns wichtiger als Gewinn, weshalb der Eigentümer bereit ist, in den Dienst zu investieren, obwohl er defizitär läuft."
           },
           "50": {
             "question": "Warum sind Sie die Besten in der Branche?",
-            "answer": "Dafür müsste man verdammt viel schreiben. Wenden Sie sich für diese Frage besser an den Support, dort wird Ihnen alles ausführlich erklärt."
+            "answer": "Da gibt es nicht viel lang zu erklären. Für Details wenden Sie sich am besten an den Support — dort sagt man Ihnen alles."
           },
           "51": {
-            "question": "Sind Quellcode, Konfigurationen oder Skripte offen, und kann man sie prüfen?",
-            "answer": "Ja. Um Quellcode, Konfigurationen, Skripte und alles andere zu erhalten, wenden Sie sich an den Support."
+            "question": "Sind Quellcode, Konfigurationen oder Skripte offen und kann man sie prüfen?",
+            "answer": "Ja. Um Quellcode, Konfigurationen, Skripte und alles Weitere zu erhalten, wenden Sie sich an den Support."
           },
           "52": {
-            "question": "Wohin soll ich schreiben, wenn ich eine Kontokompromittierung, ein Abo-Leak oder Betrug vermute?",
-            "answer": "Natürlich an den Support. Beschreiben Sie die Situation ausführlich, und wir helfen Ihnen."
+            "question": "Wohin schreiben, wenn ich eine Kompromittierung des Kontos, einen Abo-Leak oder Betrug vermute?",
+            "answer": "Natürlich an den Support. Schildern Sie die Situation ausführlich, und wir helfen Ihnen."
           }
         }
       }
@@ -825,56 +964,56 @@
   },
   "seo": {
     "client": {
-      "title": "Client-Einrichtung",
-      "description": "Laden Sie VPN-Clients für Windows, macOS, Linux, iOS, Android und Router herunter. Ausführliche Anleitungen zur Einrichtung von INCY, Happ und v2RayTun."
+      "title": "Was und wie herunterladen",
+      "description": "Laden Sie INCY für Windows, macOS, Linux, iOS, Android und Router herunter. Fügen Sie Ihren Abo-Link ein — und das VPN ist einsatzbereit."
     },
     "coOwners": {
       "title": "Mitinhaber",
-      "description": "Mitinhaber-Bereich: Tabelle eingeladener Nutzer und CSV-Export."
+      "description": "Mitinhaber-Bereich: Tabelle eingeladener Nutzer und CSV-Datenexport."
     },
     "login": {
-      "title": "Anmelden",
-      "description": "Melden Sie sich mit Login und Passwort oder über Telegram an, um auf Ihr VPN-Konto zuzugreifen."
+      "title": "Kontoanmeldung",
+      "description": "Melden Sie sich mit Login und Passwort oder über Telegram an, um Zugang zu Ihrem persönlichen VPN-Bereich zu erhalten."
     },
     "offer": {
       "title": "Öffentliches Angebot",
-      "description": "Vollständiger Text des öffentlichen Angebots für VPN-Dienste: Bedingungen, Zahlung, Laufzeit, Haftung und Erstattungen."
+      "description": "Vollständiger Text des öffentlichen Angebots für VPN-Dienste: Bedingungen, Zahlung, Laufzeiten, Haftung und Rückerstattungen."
     },
     "partner": {
       "title": "Partnerprogramm",
-      "description": "Werden Sie Partner: Boni für eingeladene Nutzer, Provision, Statistiken und eigenes Dashboard."
+      "description": "Werden Sie Partner des Dienstes: Boni für geworbene Nutzer, Provision, Statistik und persönliches Dashboard."
     },
     "payment": {
-      "title": "Tarif wählen und bezahlen",
+      "title": "Tarifauswahl und Zahlung",
       "description": "Verfügbare Zahlungsmethoden für das Abo, Zahlungsablauf und Bedingungen für Rückerstattungen."
     },
     "privacy": {
       "title": "Datenschutzerklärung",
-      "description": "Welche Daten der Dienst erhebt, wie sie verwendet werden, No-Logs-Richtlinie, Datenschutz und Nutzerrechte."
+      "description": "Welche Daten der Dienst erfasst, wie sie verwendet werden, No-Logs-Richtlinie, Datensicherheit und Nutzerrechte."
     },
     "profile": {
       "title": "Mein Profil",
-      "description": "Kontobereich: Abo-Status, Traffic-Statistik, Abo-Link und Verlängerung."
+      "description": "Persönlicher Bereich: Abo-Status, Traffic-Statistik, Abo-Link und Verlängerung."
     },
     "referral": {
       "title": "Empfehlungsprogramm",
-      "description": "Freunde einladen und Bonus-Tage erhalten. Empfehlungslink, Einladungsstatistik und gutgeschriebene Boni."
+      "description": "Laden Sie Freunde ein und erhalten Sie zusätzliche Abotage. Empfehlungslink, Einladungsstatistik und erhaltene Boni."
     },
     "register": {
-      "title": "Registrieren",
-      "description": "Erstellen Sie ein Konto mit Login und Passwort, um Zugriff auf das VPN sowie das Empfehlungs- und Partnerprogramm zu erhalten."
+      "title": "Registrierung",
+      "description": "Erstellen Sie ein Konto mit Login und Passwort für den Zugang zu VPN, Empfehlungs- und Partnerprogramm."
     },
     "settings": {
       "title": "Einstellungen",
       "description": "Kontoeinstellungen: Sprache, Design, Telegram-Verknüpfung, Passwort und Sicherheit."
     },
     "subscription": {
-      "title": "Mein Abonnement",
-      "description": "VPN-Abonnement verwalten: Status, Traffic, Laufzeit, Verlängerung und Tarifwechsel."
+      "title": "Mein Abo",
+      "description": "VPN-Abo verwalten: Status, Traffic, Ablaufdatum, Verlängerung und Tarifwechsel."
     },
     "tos": {
       "title": "Nutzungsbedingungen",
-      "description": "Nutzungsregeln, Rechte und Pflichten, Haftung, Zahlung und Erstattung."
+      "description": "Nutzungsregeln des Dienstes, Rechte und Pflichten der Parteien, Haftung, Zahlung und Rückerstattung."
     }
   }
 }

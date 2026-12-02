@@ -1,7 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type KeyboardEvent as ReactKeyboardEvent,
+} from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/contexts/AuthContext";
 import { useTheme } from "@/contexts/ThemeContext";
@@ -9,26 +15,35 @@ import { useLanguage } from "@/contexts/LanguageContext";
 import { useNavigation } from "@/lib/navigation";
 import { getAvailableLanguages, getLanguageDisplayName, setCurrentLang } from "@/lib/i18n";
 import { changeLanguage } from "@/lib/api";
+import { getErrorMessage } from "@/lib/error";
 
 function LanguageSwitcher() {
-  const { user } = useAuth();
+  const { user, setUser } = useAuth();
   const [langOpen, setLangOpen] = useState(false);
-  const { lang } = useLanguage();
+  const [changingLang, setChangingLang] = useState(false);
+  const { lang, t } = useLanguage();
+  const [error, setError] = useState("");
   const router = useRouter();
   const handleSelect = async (code: string) => {
+    if (changingLang || code === lang) return;
     setLangOpen(false);
+    setError("");
     if (!user) {
       setCurrentLang(code);
       router.refresh();
       return;
     }
+    setChangingLang(true);
     try {
       await changeLanguage(code);
       setCurrentLang(code);
+      setUser((prev) => (prev ? { ...prev, language: code } : prev));
       router.refresh();
-    } catch {
-      setCurrentLang(code);
-      router.refresh();
+    } catch (err) {
+      // API не подтвердил смену - язык и интерфейс оставляем прежними.
+      setError(getErrorMessage(err) || t("texts.unexpected_error"));
+    } finally {
+      setChangingLang(false);
     }
   };
 
@@ -43,6 +58,11 @@ function LanguageSwitcher() {
       >
         {getLanguageDisplayName(lang)} ({lang.toUpperCase()})
       </button>
+      {error && (
+        <div className="error-message" role="alert" style={{ marginTop: "8px" }}>
+          {error}
+        </div>
+      )}
       <div className="user-menu-lang-wrapper">
         <div className="user-menu-lang-collapse">
           <div className="user-menu-lang-inner">
@@ -52,6 +72,7 @@ function LanguageSwitcher() {
                 key={code}
                 role="menuitem"
                 className={`user-menu-link user-menu-lang-btn ${lang === code ? "nav-lang-active" : ""}`}
+                disabled={changingLang}
                 onClick={() => handleSelect(code)}
               >
                 {getLanguageDisplayName(code)}
@@ -64,14 +85,62 @@ function LanguageSwitcher() {
   );
 }
 
+function subscribeToHydrated(): () => void {
+  return () => {};
+}
+
+function getHydratedClientSnapshot(): boolean {
+  return true;
+}
+
+function getHydratedServerSnapshot(): boolean {
+  return false;
+}
+
+function ThemeToggle() {
+  const { theme, toggleTheme } = useTheme();
+  const { t } = useLanguage();
+  const hydrated = useSyncExternalStore(
+    subscribeToHydrated,
+    getHydratedClientSnapshot,
+    getHydratedServerSnapshot,
+  );
+
+  const isDark = hydrated ? theme === "dark" : true;
+
+  return (
+    <button
+      type="button"
+      className="user-menu-link user-menu-action"
+      role="menuitem"
+      onClick={toggleTheme}
+    >
+      {isDark ? t("buttons.light_theme") : t("buttons.dark_theme")}
+    </button>
+  );
+}
+
 export default function UserMenu() {
   const { user, logout } = useAuth();
-  const { theme, toggleTheme } = useTheme();
   const { authorizedlinks, adminlinks } = useNavigation();
   const { t } = useLanguage();
   const [open, setOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const popoverRef = useRef<HTMLDivElement>(null);
+  const wasOpenRef = useRef(false);
   const initial = user?.username?.charAt(0).toUpperCase() || "?";
+
+  useEffect(() => {
+    if (open) {
+      const firstItem = popoverRef.current?.querySelector<HTMLElement>('[role="menuitem"]');
+      firstItem?.focus();
+      wasOpenRef.current = true;
+    } else if (wasOpenRef.current) {
+      wasOpenRef.current = false;
+      triggerRef.current?.focus();
+    }
+  }, [open]);
 
   useEffect(() => {
     const handleOutsideClick = (event: MouseEvent) => {
@@ -90,6 +159,21 @@ export default function UserMenu() {
     };
   }, []);
 
+  const handlePopoverKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+    const items = Array.from(
+      popoverRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [],
+    );
+    if (items.length === 0) return;
+    event.preventDefault();
+    const current = items.indexOf(document.activeElement as HTMLElement);
+    const next =
+      event.key === "ArrowDown"
+        ? (current + 1) % items.length
+        : (current - 1 + items.length) % items.length;
+    items[next]?.focus();
+  };
+
   const handleLogout = async () => {
     setOpen(false);
     await logout();
@@ -100,6 +184,7 @@ export default function UserMenu() {
   return (
     <div ref={menuRef} className="user-menu">
       <button
+        ref={triggerRef}
         type="button"
         className="avatar-button"
         onClick={() => setOpen((value) => !value)}
@@ -135,11 +220,16 @@ export default function UserMenu() {
       </button>
 
       {open && (
-        <div className="user-menu-popover" role="menu">
+        <div
+          ref={popoverRef}
+          className="user-menu-popover"
+          role="menu"
+          onKeyDown={handlePopoverKeyDown}
+        >
           {user ? (
             <>
               <div className="user-menu-summary">
-                <strong>{user.username || `UID:${user.user_id}`}</strong>
+                <strong>{user.username || `${t("texts.user_id")}:${user.user_id}`}</strong>
                 <span>
                   {t("texts.user_id")}: {user.user_id}
                   {user.telegram_id && (
@@ -161,14 +251,7 @@ export default function UserMenu() {
                 </Link>
               ))}
               <LanguageSwitcher />
-              <button
-                type="button"
-                className="user-menu-link user-menu-action"
-                role="menuitem"
-                onClick={toggleTheme}
-              >
-                {theme === "dark" ? t("buttons.light_theme") : t("buttons.dark_theme")}
-              </button>
+              <ThemeToggle />
               {isPartner && (
                 <>
                   <div className="user-menu-divider" />
@@ -222,14 +305,7 @@ export default function UserMenu() {
                 {t("buttons.register")}
               </Link>
               <LanguageSwitcher />
-              <button
-                type="button"
-                className="user-menu-link user-menu-action"
-                role="menuitem"
-                onClick={toggleTheme}
-              >
-                {theme === "dark" ? t("buttons.light_theme") : t("buttons.dark_theme")}
-              </button>
+              <ThemeToggle />
             </>
           )}
         </div>

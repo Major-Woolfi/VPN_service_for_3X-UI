@@ -3,15 +3,17 @@
 import { useRouter } from "next/navigation";
 import Header from "@/components/Header";
 import { StatGrid } from "@/components/StatGrid";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useAuth } from "@/contexts/AuthContext";
 import { useLanguage } from "@/contexts/LanguageContext";
+import { safeHref } from "@/lib/safe-next";
 import {
   getPartnerProfile,
   getPartnerStats,
   getPartnerPublicInfo,
   partnerApply,
   partnerRenew,
+  partnerWithdraw,
 } from "@/lib/api";
 import { getErrorMessage } from "@/lib/error";
 import type {
@@ -21,16 +23,21 @@ import type {
 } from "@/lib/types";
 
 export default function PartnerPage() {
-  const { user, loading: authLoading } = useAuth();
+  const { user, loading: authLoading, refreshUser } = useAuth();
   const { t } = useLanguage();
   const router = useRouter();
 
-  const [profile, setProfile] = useState<PartnerProfileResponse | null>(null);
-  const [stats, setStats] = useState<PartnerStatsResponse | null>(null);
+  const [partnerProfile, setPartnerProfile] = useState<PartnerProfileResponse | null>(null);
+  const [partnerStats, setPartnerStats] = useState<PartnerStatsResponse | null>(null);
   const [publicInfo, setPublicInfo] = useState<PartnerPublicInfoResponse | null>(null);
   const [message, setMessage] = useState("");
   const [isError, setIsError] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [renewing, setRenewing] = useState(false);
+  const [withdrawing, setWithdrawing] = useState(false);
+  const applyRequestRef = useRef(false);
+  const renewRequestRef = useRef(false);
+  const withdrawRequestRef = useRef(false);
 
   const [followers, setFollowers] = useState("");
   const [socials, setSocials] = useState("");
@@ -38,6 +45,10 @@ export default function PartnerPage() {
   const [periodMonths, setPeriodMonths] = useState("");
   const [bonusType, setBonusType] = useState("days");
   const [bonusValue, setBonusValue] = useState("");
+  const [withdrawAmount, setWithdrawAmount] = useState("");
+  const [withdrawFio, setWithdrawFio] = useState("");
+  const [withdrawPhone, setWithdrawPhone] = useState("");
+  const [withdrawBank, setWithdrawBank] = useState("");
 
   useEffect(() => {
     let cancelled = false;
@@ -45,7 +56,12 @@ export default function PartnerPage() {
       try {
         const pi = await getPartnerPublicInfo();
         if (!cancelled) setPublicInfo(pi);
-      } catch {}
+      } catch (err) {
+        if (!cancelled) {
+          setMessage(getErrorMessage(err));
+          setIsError(true);
+        }
+      }
     })();
     return () => {
       cancelled = true;
@@ -53,20 +69,21 @@ export default function PartnerPage() {
   }, []);
 
   useEffect(() => {
-    if (!user?.is_partner) {
-      setProfile(null);
-      setStats(null);
-      return;
-    }
+    if (!user?.is_partner) return;
     let cancelled = false;
     (async () => {
       try {
         const [p, s] = await Promise.all([getPartnerProfile(), getPartnerStats()]);
         if (!cancelled) {
-          setProfile(p);
-          setStats(s);
+          setPartnerProfile(p);
+          setPartnerStats(s);
         }
-      } catch {}
+      } catch (err) {
+        if (!cancelled) {
+          setMessage(getErrorMessage(err));
+          setIsError(true);
+        }
+      }
     })();
     return () => {
       cancelled = true;
@@ -74,6 +91,8 @@ export default function PartnerPage() {
   }, [user?.is_partner]);
 
   const isPartner = Boolean(user?.is_partner);
+  const profile = isPartner ? partnerProfile : null;
+  const stats = isPartner ? partnerStats : null;
   const isPending = Boolean(user?.pending_partner_application);
   const telegramLinked = Boolean(user?.telegram_id);
   const minPeriod = publicInfo?.min_period_months || 1;
@@ -91,6 +110,7 @@ export default function PartnerPage() {
   };
 
   const handleApply = async () => {
+    if (applyRequestRef.current) return;
     if (!telegramLinked) {
       setMessage(t("texts.partner_requires_telegram"));
       setIsError(true);
@@ -118,6 +138,7 @@ export default function PartnerPage() {
       setIsError(true);
       return;
     }
+    applyRequestRef.current = true;
     setSubmitting(true);
     setMessage("");
     try {
@@ -131,22 +152,34 @@ export default function PartnerPage() {
       });
       setMessage(t("texts.partner_apply_success"));
       setIsError(false);
+      // pending_partner_application вычисляется на бэкенде - обновляем профиль,
+      // чтобы форма подачи сразу скрылась после успешной заявки.
+      try {
+        await refreshUser();
+      } catch {
+        // Успех подачи уже зафиксирован, обновление профиля не критично.
+      }
     } catch (err) {
       setMessage(getErrorMessage(err));
       setIsError(true);
     } finally {
+      applyRequestRef.current = false;
       setSubmitting(false);
     }
   };
 
   const handleRenew = async () => {
-    if (!telegramLinked) {
-      setMessage(t("texts.partner_requires_telegram"));
-      setIsError(true);
+    if (!telegramLinked || renewRequestRef.current) {
+      if (!telegramLinked) {
+        setMessage(t("texts.partner_requires_telegram"));
+        setIsError(true);
+      }
       return;
     }
     const months = parseInt(periodMonths, 10);
     const value = Number.isFinite(months) ? months : minPeriod;
+    renewRequestRef.current = true;
+    setRenewing(true);
     setMessage("");
     try {
       await partnerRenew({ months: value });
@@ -155,6 +188,59 @@ export default function PartnerPage() {
     } catch (err) {
       setMessage(getErrorMessage(err));
       setIsError(true);
+    } finally {
+      renewRequestRef.current = false;
+      setRenewing(false);
+    }
+  };
+
+  const handleWithdraw = async () => {
+    if (withdrawRequestRef.current) return;
+    const amount = Number(withdrawAmount.replace(",", "."));
+    if (!Number.isFinite(amount) || amount <= 0) {
+      setMessage(t("texts.api_amount_must_be_positive"));
+      setIsError(true);
+      return;
+    }
+    if (!withdrawFio.trim()) {
+      setMessage(t("texts.api_fio_required"));
+      setIsError(true);
+      return;
+    }
+    if (!withdrawPhone.trim()) {
+      setMessage(t("texts.api_phone_required"));
+      setIsError(true);
+      return;
+    }
+    if (!withdrawBank.trim()) {
+      setMessage(t("texts.api_bank_required"));
+      setIsError(true);
+      return;
+    }
+    withdrawRequestRef.current = true;
+    setWithdrawing(true);
+    setMessage("");
+    try {
+      const payload = (await partnerWithdraw({
+        amount,
+        fio: withdrawFio.trim(),
+        phone: withdrawPhone.trim(),
+        bank: withdrawBank.trim(),
+      })) as { code?: string; params?: Record<string, string | number> };
+      const rawCode = payload.code || "withdrawal_request_submitted";
+      const code = /^[a-z0-9_]+$/.test(rawCode) ? rawCode : "withdrawal_request_submitted";
+      setMessage(t(`texts.api_${code}`, payload.params ?? {}));
+      setIsError(false);
+      setWithdrawAmount("");
+      setWithdrawFio("");
+      setWithdrawPhone("");
+      setWithdrawBank("");
+    } catch (err) {
+      setMessage(getErrorMessage(err));
+      setIsError(true);
+    } finally {
+      withdrawRequestRef.current = false;
+      setWithdrawing(false);
     }
   };
 
@@ -162,6 +248,8 @@ export default function PartnerPage() {
     <div
       className={`${isError ? "error-message" : "success-message"} form-grid-wide`}
       style={{ marginTop: "12px" }}
+      role={isError ? "alert" : "status"}
+      aria-live={isError ? "assertive" : "polite"}
     >
       {message}
     </div>
@@ -432,7 +520,7 @@ export default function PartnerPage() {
                       className="button form-grid-wide"
                       disabled={submitting || !telegramLinked}
                     >
-                      {submitting ? t("texts.waiting") : t("texts.partner_apply_submit")}
+                      {submitting ? t("buttons.waiting") : t("buttons.partner_apply_submit")}
                     </button>
                   </form>
                 )}
@@ -443,6 +531,8 @@ export default function PartnerPage() {
       </>
     );
   }
+
+  const refLinkHref = profile?.ref_link ? safeHref(profile.ref_link, "") : "";
 
   return (
     <>
@@ -477,12 +567,14 @@ export default function PartnerPage() {
                   </div>
                   <div className="dashboard-row">
                     <span className="text-secondary">{t("texts.referral_link")}</span>
-                    {profile.ref_link ? (
+                    {refLinkHref ? (
                       <a
                         className="referral-link"
-                        href={profile.ref_link}
+                        href={refLinkHref}
                         target="_blank"
                         rel="noopener noreferrer"
+                        aria-label={`${profile.ref_link} - ${t("texts.opens_in_new_tab")}`}
+                        title={t("texts.opens_in_new_tab")}
                       >
                         {profile.ref_link}
                       </a>
@@ -532,6 +624,76 @@ export default function PartnerPage() {
               <p className="text-secondary" style={{ marginTop: "16px", fontSize: "14px" }}>
                 {t("texts.partner_renew_free_info")}
               </p>
+              {isPartner ? (
+                <form
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    void handleWithdraw();
+                  }}
+                  className="form-grid"
+                  style={{ marginTop: "16px" }}
+                >
+                  <div className="field-label form-grid-wide">
+                    <strong>{t("texts.partner_withdraw_title")}</strong>
+                  </div>
+                  <div className="field-label">
+                    <span>{`${t("texts.amount")} (${t("texts.currency_rub")})`}</span>
+                    <input
+                      type="number"
+                      aria-label={`${t("texts.amount")} (${t("texts.currency_rub")})`}
+                      placeholder={t("texts.amount")}
+                      className="form-input"
+                      value={withdrawAmount}
+                      onChange={(event) => setWithdrawAmount(event.target.value)}
+                      min="1"
+                      step="1"
+                      required
+                    />
+                  </div>
+                  <div className="field-label">
+                    <span>{t("texts.partner_withdraw_fio")}</span>
+                    <input
+                      type="text"
+                      aria-label={t("texts.partner_withdraw_fio")}
+                      placeholder={t("texts.partner_withdraw_fio")}
+                      className="form-input"
+                      value={withdrawFio}
+                      onChange={(event) => setWithdrawFio(event.target.value)}
+                      maxLength={128}
+                      required
+                    />
+                  </div>
+                  <div className="field-label">
+                    <span>{t("texts.partner_withdraw_phone")}</span>
+                    <input
+                      type="text"
+                      aria-label={t("texts.partner_withdraw_phone")}
+                      placeholder={t("texts.partner_withdraw_phone")}
+                      className="form-input"
+                      value={withdrawPhone}
+                      onChange={(event) => setWithdrawPhone(event.target.value)}
+                      maxLength={32}
+                      required
+                    />
+                  </div>
+                  <div className="field-label">
+                    <span>{t("texts.partner_withdraw_bank")}</span>
+                    <input
+                      type="text"
+                      aria-label={t("texts.partner_withdraw_bank")}
+                      placeholder={t("texts.partner_withdraw_bank")}
+                      className="form-input"
+                      value={withdrawBank}
+                      onChange={(event) => setWithdrawBank(event.target.value)}
+                      maxLength={128}
+                      required
+                    />
+                  </div>
+                  <button type="submit" className="button form-grid-wide" disabled={withdrawing}>
+                    {withdrawing ? t("buttons.waiting") : t("buttons.withdraw")}
+                  </button>
+                </form>
+              ) : null}
               <div className="form-actions">
                 <div className="field-label">
                   <span>{t("texts.partner_period_label", { min: minPeriod, max: maxPeriod })}</span>
@@ -567,7 +729,11 @@ export default function PartnerPage() {
                     </button>
                   </span>
                 </div>
-                <button className="button" disabled={!telegramLinked} onClick={handleRenew}>
+                <button
+                  className="button"
+                  disabled={!telegramLinked || renewing}
+                  onClick={handleRenew}
+                >
                   {t("buttons.renew_partner")}
                 </button>
                 {!telegramLinked && (

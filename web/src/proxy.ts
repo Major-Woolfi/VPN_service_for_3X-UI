@@ -1,0 +1,113 @@
+import { NextResponse, type NextRequest } from "next/server";
+import { SESSION_COOKIE_NAME } from "@/lib/constants";
+import { getSiteOrigin } from "@/lib/site-url";
+import { safeNextPath } from "@/lib/safe-next";
+
+const PROTECTED_ROOTS = [
+  "/profile",
+  "/settings",
+  "/subscribe",
+  "/subscription",
+  "/payment",
+  "/client",
+  "/referral",
+  "/co-owners",
+  "/admin",
+];
+
+const GUEST_ONLY_PATHS = ["/login", "/register"];
+const IS_DEV = process.env.NODE_ENV !== "production";
+
+// Nonce создаётся на каждый запрос: встроенные скрипты Next работают без 'unsafe-inline'.
+function createNonce(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+function buildContentSecurityPolicy(nonce: string): string {
+  const scriptSrc = `'self' 'nonce-${nonce}'${IS_DEV ? " 'unsafe-eval'" : ""}`;
+  return [
+    "default-src 'self'",
+    `script-src ${scriptSrc}`,
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data: blob:",
+    "font-src 'self' data:",
+    "connect-src 'self'",
+    "frame-ancestors 'none'",
+    "base-uri 'self'",
+  ].join("; ");
+}
+
+function withCsp(response: NextResponse, csp: string): NextResponse {
+  response.headers.set("Content-Security-Policy", csp);
+  return response;
+}
+
+function hasSessionCookie(request: NextRequest): boolean {
+  const value = request.cookies.get(SESSION_COOKIE_NAME)?.value;
+  return Boolean(value && value.trim());
+}
+
+function buildLoginUrl(request: NextRequest): URL | null {
+  const origin = getSiteOrigin(request);
+  if (!origin) return null;
+  const url = new URL("/login", origin);
+  const next = `${request.nextUrl.pathname}${request.nextUrl.search}`;
+  if (next && next !== "/") {
+    url.searchParams.set("next", next);
+  }
+  const reason = request.nextUrl.searchParams.get("reason");
+  if (reason) {
+    url.searchParams.set("reason", reason);
+  }
+  return url;
+}
+
+function getSafeNextTarget(request: NextRequest): string {
+  return safeNextPath(request.nextUrl.searchParams.get("next"), "/profile");
+}
+
+export function proxy(request: NextRequest): NextResponse {
+  const { pathname } = request.nextUrl;
+  const authenticated = hasSessionCookie(request);
+  const nonce = createNonce();
+  const csp = buildContentSecurityPolicy(nonce);
+
+  const requestHeaders = new Headers(request.headers);
+  requestHeaders.set("x-pathname", pathname);
+  requestHeaders.set("x-search", request.nextUrl.search);
+  requestHeaders.set("x-nonce", nonce);
+  requestHeaders.set("Content-Security-Policy", csp);
+
+  const isProtected = PROTECTED_ROOTS.some(
+    (root) => pathname === root || pathname.startsWith(`${root}/`),
+  );
+
+  if (isProtected && !authenticated) {
+    const loginUrl = buildLoginUrl(request);
+    if (!loginUrl) return new NextResponse(null, { status: 500 });
+    return withCsp(NextResponse.redirect(loginUrl), csp);
+  }
+
+  const isGuestOnly = GUEST_ONLY_PATHS.some(
+    (path) => pathname === path || pathname.startsWith(`${path}/`),
+  );
+
+  if (isGuestOnly && authenticated) {
+    const reason = request.nextUrl.searchParams.get("reason");
+    if (reason === "session_expired" || reason === "banned") {
+      return withCsp(NextResponse.next({ request: { headers: requestHeaders } }), csp);
+    }
+    const origin = getSiteOrigin(request);
+    if (!origin) return new NextResponse(null, { status: 500 });
+    return withCsp(NextResponse.redirect(new URL(getSafeNextTarget(request), origin)), csp);
+  }
+
+  return withCsp(NextResponse.next({ request: { headers: requestHeaders } }), csp);
+}
+
+export const config = {
+  matcher: [
+    "/((?!_next/static|_next/image|_next/data|favicon.ico|icon.jpg|icon-512.jpg|robots.txt|sitemap.xml|manifest.json|translations|api).*)",
+  ],
+};

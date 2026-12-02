@@ -35,13 +35,6 @@ export function FeaturesProvider({
   const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
-    if (!initialFeatures) return;
-    setFeatures(initialFeatures);
-    setLoading(false);
-    setError(null);
-  }, [initialFeatures]);
-
-  useEffect(() => {
     if (initialFeatures && reloadKey === 0) return;
     let cancelled = false;
     (async () => {

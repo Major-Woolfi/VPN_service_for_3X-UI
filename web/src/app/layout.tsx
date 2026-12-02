@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Inter } from "next/font/google";
+import { Suspense } from "react";
 import "./globals.css";
 import BackToTop from "@/components/BackToTop";
 import ThemeInit from "@/components/ThemeInit";
@@ -7,24 +8,32 @@ import { AuthProvider } from "@/contexts/AuthContext";
 import { ThemeProvider } from "@/contexts/ThemeContext";
 import { LanguageProvider } from "@/contexts/LanguageContext";
 import { FeaturesProvider } from "@/contexts/FeaturesContext";
+import { TariffsProvider } from "@/contexts/TariffsContext";
 import { getFeaturesServer, getTariffsServer } from "@/lib/server/bot-data";
 import ScrollAnimations from "@/components/ScrollAnimations";
 import AuthCallback from "@/components/AuthCallback";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { generateJsonLdScript } from "@/lib/structured-data";
-import { getServerSiteCopy, normalizeServerlanguage, type SiteCopy } from "@/lib/i18n-server";
-import { resolveServerSession } from "@/lib/server/session";
+import { buildSessionExpiredRedirect } from "@/lib/session-expired";
+import { getServerSiteCopy, resolvelanguage, tServer, type SiteCopy } from "@/lib/i18n-server";
+import type { FeaturesResponse, Tariff, TariffsResponse } from "@/lib/types";
+import {
+  SESSION_COOKIE_NAME,
+  resolveServerSession,
+  type ServerSessionState,
+} from "@/lib/server/session";
 import { getOpenGraphLocale } from "@/lib/locale";
+import { buildSiteUrl, getServerSiteOrigin } from "@/lib/site-url";
 
 const inter = Inter({
   subsets: ["cyrillic", "latin"],
   variable: "--font-inter",
 });
 
-const siteName = process.env.NEXT_PUBLIC_VPN_NAME || "vpn";
+const siteName = process.env.NEXT_PUBLIC_VPN_NAME || "VPN";
 
-const THEME_INIT_SCRIPT = `(function(){try{var t=localStorage.getItem("vpn_theme");if(t!=="light"&&t!=="dark"){t=window.matchMedia&&window.matchMedia("(prefers-color-scheme: light)").matches?"light":"dark";}var r=document.documentElement;r.classList.remove("theme-dark","theme-light");r.classList.add("theme-"+t);r.style.colorScheme=t;}catch(e){document.documentElement.classList.add("theme-dark");}})();`;
+const THEME_INIT_SCRIPT = `(function(){try{var c=document.cookie.split(";").map(function(x){return x.trim();}).find(function(x){return x.indexOf("vpn_theme=")===0;});var t=c?c.slice(10):"";if(t!=="light"&&t!=="dark"){t=localStorage.getItem("vpn_theme");}if(t!=="light"&&t!=="dark"){t=window.matchMedia&&window.matchMedia("(prefers-color-scheme: light)").matches?"light":"dark";}var r=document.documentElement;r.classList.remove("theme-dark","theme-light");r.classList.add("theme-"+t);r.style.colorScheme=t;var m=document.querySelector('meta[name="theme-color"]');if(m){m.content=t==="dark"?"#0a0a0a":"#ffffff";}var s=document.querySelector('meta[name="color-scheme"]');if(s){s.content=t;}}catch(e){document.documentElement.classList.add("theme-dark");}})();`;
 
 function getPageType(
   pathname: string,
@@ -75,8 +84,9 @@ function getPageType(
 export async function generateMetadata(): Promise<Metadata> {
   const cookieStore = await cookies();
   const headerStore = await headers();
-  const lang = normalizeServerlanguage(
-    cookieStore.get("vpn_language")?.value || headerStore.get("accept-language") || undefined,
+  const lang = resolvelanguage(
+    cookieStore.get("vpn_language")?.value,
+    headerStore.get("accept-language") || undefined,
   );
   const emptyLegal = () => ({
     title: "",
@@ -99,98 +109,17 @@ export async function generateMetadata(): Promise<Metadata> {
       },
     };
   }
-  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://vpn.local";
   const pathname = headerStore.get("x-pathname") || "";
-
-  const dynamickeywords = [
-    "vpn",
-    "xray",
-    "vless",
-    "vmess",
-    "trojan",
-    "shadowsocks",
-    "hysteria",
-    "reality",
-    "ml-kem",
-    "ml-kem-768",
-    "kyber",
-    "POST-quantum",
-    "POST-quantum cryptography",
-    "ml-kem",
-    "xray",
-    "vless protocol",
-    "reality protocol",
-    "xhttp",
-    "POST-quantum vpn",
-    "vpn с POST-квантовой защитой",
-    "vpn обход блокировок",
-    "vpn белые списки",
-    "vpn обход белых списков",
-    "vpn no logs",
-    "vpn no logs",
-    "vpn ml-kem-768",
-    "vpn ml-kem",
-    "vpn kyber",
-    "vpn POST-quantum",
-    "приватность",
-    "анонимность",
-    "vpn для россии",
-    "vpn для обхода блокировок",
-    "vpn белые списки обход",
-    "vpn xray",
-    "vpn vless",
-    "vpn shadowsocks",
-    "vpn reality",
-    "дешевый vpn",
-    "cheap vpn",
-    "бесплатный vpn",
-    "free vpn",
-    "vpn trial",
-    "vpn trial period",
-    "vpn switzerland",
-    "swiss vpn",
-    "vpn swiss",
-    "no logs vpn",
-    "vpn no logs",
-    "vpn без логов",
-    "vpn without logs",
-    "vpn with kill switch",
-    "vpn kill switch",
-    "vpn split tunneling",
-    "split tunneling vpn",
-    "vpn for streaming",
-    "vpn for netflix",
-    "vpn for torrent",
-    "vpn p2p",
-    "vpn torrenting",
-    "wireguard alternative",
-    "openvpn alternative",
-    "vless vpn",
-    "shadowsocks vpn",
-    "reality vpn",
-    "xhttp vpn",
-    "ml-kem-768 vpn",
-    "kyber-768 vpn",
-    "POST-quantum vpn",
-    "quantum resistant vpn",
-    "vpn quantum resistant",
-    "privacy vpn",
-    "anonymous vpn",
-    "secure vpn",
-    "fast vpn",
-    "high speed vpn",
-    "unlimited vpn",
-    "unlimited bandwidth vpn",
-  ];
+  const siteOrigin = await getServerSiteOrigin();
+  const pageUrl = siteOrigin ? buildSiteUrl(siteOrigin, pathname) : undefined;
 
   return {
-    metadataBase: new URL(siteUrl),
+    ...(siteOrigin ? { metadataBase: new URL(siteOrigin) } : {}),
     title: {
       default: siteName,
       template: `%s | ${siteName}`,
     },
     description: copy.siteDescription,
-    keywords: [...new Set(dynamickeywords)],
     authors: [{ name: siteName }],
     creator: siteName,
     publisher: siteName,
@@ -208,22 +137,22 @@ export async function generateMetadata(): Promise<Metadata> {
     openGraph: {
       type: "website",
       locale: getOpenGraphLocale(lang),
-      url: `${siteUrl}${pathname}`,
+      ...(pageUrl ? { url: pageUrl } : {}),
       siteName,
       title: `${siteName} - ${copy.siteTitle}`,
       description: copy.twitterDescription,
       images: [
         {
           url: "/icon.jpg",
-          width: 512,
-          height: 512,
+          width: 1024,
+          height: 1024,
           alt: siteName,
         },
       ],
     },
-    alternates: {
-      canonical: `${siteUrl}${pathname}`,
-    },
+    // Язык выбирается cookie, отдельных URL для переводов нет:
+    // псевдо-hreflang на один адрес создаёт конфликтующие сигналы для поисковиков.
+    alternates: pageUrl ? { canonical: pageUrl } : {},
     twitter: {
       card: "summary_large_image",
       title: siteName,
@@ -248,11 +177,14 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const cookieStore = await cookies();
   const headerStore = await headers();
-  const lang = normalizeServerlanguage(
-    cookieStore.get("vpn_language")?.value || headerStore.get("accept-language") || undefined,
+  const lang = resolvelanguage(
+    cookieStore.get("vpn_language")?.value,
+    headerStore.get("accept-language") || undefined,
   );
 
   const pathname = headerStore.get("x-pathname") || "";
+  const nonce = headerStore.get("x-nonce") || undefined;
+  const siteOrigin = await getServerSiteOrigin();
   const isGuestPage =
     pathname === "/login" ||
     pathname === "/register" ||
@@ -260,14 +192,67 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     pathname.startsWith("/register/");
   const isBannedPage = pathname === "/banned";
 
-  const session = await resolveServerSession();
+  const hasSessionCookie = Boolean(cookieStore.get(SESSION_COOKIE_NAME)?.value?.trim());
+
+  // Сессия, функции и тарифы запрашиваются одновременно: два медленных upstream
+  // больше не складываются. Сессию читаем и на публичных страницах, иначе
+  // авторизованный пользователь видит гостевой вариант, а /client висит на загрузке.
+  const [sessionSettled, featuresSettled, tariffsSettled] = await Promise.allSettled([
+    !isGuestPage && !isBannedPage
+      ? resolveServerSession()
+      : Promise.resolve<ServerSessionState>({ kind: "anonymous" }),
+    getFeaturesServer(),
+    getTariffsServer(),
+  ]);
+  const session: ServerSessionState =
+    sessionSettled.status === "fulfilled" ? sessionSettled.value : { kind: "unavailable" };
+  const initialFeatures: FeaturesResponse | null =
+    featuresSettled.status === "fulfilled" ? featuresSettled.value : null;
+  const tariffData: TariffsResponse =
+    tariffsSettled.status === "fulfilled"
+      ? tariffsSettled.value
+      : { tariffs: [], load_error: true };
+
   if (session.kind === "expired" && !isGuestPage && !isBannedPage) {
-    redirect("/api/session/expired");
+    const search = headerStore.get("x-search") || "";
+    const originalPath = `${pathname || "/"}${search.startsWith("?") ? search : ""}`;
+    redirect(buildSessionExpiredRedirect(originalPath));
   }
 
   if (session.kind === "banned" && !isGuestPage && !isBannedPage) {
     redirect("/banned");
   }
+
+  // При transient-сбое бота cookie ещё жива. Если отдать страницу как гостевую,
+  // клиент уйдёт на /login, proxy вернёт обратно и получится цикл редиректов.
+  if (session.kind === "unavailable" && !isGuestPage && !isBannedPage) {
+    return (
+      <html
+        lang={lang}
+        className={`${inter.variable} h-full antialiased theme-dark`}
+        suppressHydrationWarning
+      >
+        <head>
+          <script nonce={nonce} dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+          <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+          <meta name="robots" content="noindex, nofollow" />
+        </head>
+        <body className="min-h-full flex flex-col font-sans">
+          <ThemeInit />
+          <main className="mx-auto flex w-full max-w-md flex-1 flex-col items-center justify-center gap-4 px-4 py-16 text-center">
+            <h1 className="text-2xl font-semibold">{tServer(lang, "texts.api_unavailable")}</h1>
+            <a
+              href={pathname || "/"}
+              className="rounded-lg border border-current px-4 py-2 font-medium"
+            >
+              {tServer(lang, "buttons.retry")}
+            </a>
+          </main>
+        </body>
+      </html>
+    );
+  }
+
   const initialUser = session.kind === "authenticated" ? session.user : null;
   if (
     pathname.startsWith("/co-owners") &&
@@ -277,11 +262,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     redirect("/profile");
   }
 
-  const [initialFeatures, tariffData] = await Promise.all([
-    getFeaturesServer(),
-    getTariffsServer(),
-  ]);
-  const tariffs = tariffData.tariffs;
+  const tariffs: Tariff[] = Array.isArray(tariffData?.tariffs) ? tariffData.tariffs : [];
   const catalogPrices = tariffs
     .filter((tariff) => tariff.active && !tariff.is_trial && tariff.id !== "custom")
     .map((tariff) => tariff.price_rub)
@@ -295,6 +276,19 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         }
       : undefined;
 
+  let jsonLdScript: { __html: string } = { __html: "" };
+  try {
+    jsonLdScript = generateJsonLdScript(
+      lang,
+      getPageType(pathname),
+      pathname,
+      priceRange,
+      siteOrigin,
+    );
+  } catch (error) {
+    console.error("[layout] не удалось сформировать JSON-LD:", error);
+  }
+
   return (
     <html
       lang={lang}
@@ -302,34 +296,38 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       suppressHydrationWarning
     >
       <head>
-        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+        <script nonce={nonce} dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
         <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-        <meta name="theme-color" content="#0a0a0a" />
-        <meta name="color-scheme" content="dark" />
-        <link rel="preconnect" href={process.env.NEXT_PUBLIC_SITE_URL || "https://vpn.local"} />
-        <link rel="dns-prefetch" href={process.env.NEXT_PUBLIC_SITE_URL || "https://vpn.local"} />
+        <meta name="theme-color" content="#ffffff" />
+        <meta name="color-scheme" content="light dark" />
+        {siteOrigin && (
+          <>
+            <link rel="preconnect" href={siteOrigin} />
+            <link rel="dns-prefetch" href={siteOrigin} />
+          </>
+        )}
         <link rel="preload" as="image" href="/icon.jpg" type="image/jpeg" />
-        <script
-          type="application/ld+json"
-          dangerouslySetInnerHTML={generateJsonLdScript(
-            lang,
-            getPageType(pathname),
-            pathname,
-            priceRange,
-          )}
-        />
+        <script nonce={nonce} type="application/ld+json" dangerouslySetInnerHTML={jsonLdScript} />
       </head>
       <body className="min-h-full flex flex-col font-sans">
         <ThemeInit />
         <ThemeProvider>
-          <AuthProvider key={initialUser?.user_id ?? "anon"} initialUser={initialUser}>
+          <AuthProvider
+            key={initialUser?.user_id ?? "anon"}
+            initialUser={initialUser}
+            mayHaveSession={hasSessionCookie}
+          >
             <LanguageProvider initialLang={lang}>
-              <FeaturesProvider initialFeatures={initialFeatures}>
-                <AuthCallback />
-                {children}
-                <BackToTop />
-                <ScrollAnimations />
-              </FeaturesProvider>
+              <TariffsProvider initialTariffs={tariffData}>
+                <FeaturesProvider initialFeatures={initialFeatures}>
+                  <Suspense fallback={null}>
+                    <AuthCallback />
+                  </Suspense>
+                  {children}
+                  <BackToTop />
+                  <ScrollAnimations />
+                </FeaturesProvider>
+              </TariffsProvider>
             </LanguageProvider>
           </AuthProvider>
         </ThemeProvider>

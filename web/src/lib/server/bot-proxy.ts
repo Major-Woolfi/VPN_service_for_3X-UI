@@ -4,7 +4,8 @@ import { createHash } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 
 import type { SanitizedUser } from "../types";
-import { SESSION_COOKIE_NAME } from "../constants";
+import { CSV_IMPORT_TIMEOUT_MS, SESSION_COOKIE_NAME } from "../constants";
+import { isCrossSiteRequest } from "./request-origin";
 
 export { SESSION_COOKIE_NAME };
 export const UPSTREAM_TIMEOUT_MS = 12_000;
@@ -14,10 +15,27 @@ const MAX_UPSTREAM_RESPONSE_BYTES = 5 * 1024 * 1024;
 const PROFILE_CACHE_TTL_MS = 3_000;
 const PROFILE_CACHE_MAX_ENTRIES = 1_000;
 
+export function isTimeoutError(err: unknown): boolean {
+  return err instanceof DOMException && (err.name === "TimeoutError" || err.name === "AbortError");
+}
+
 export function getBotApiBase(): string {
-  return (process.env.BOT_API_URL || "http://localhost:2005/api/v1")
-    .replace(/\/api\/v1\/?$/, "")
-    .replace(/\/$/, "");
+  const configured = process.env.BOT_API_URL?.trim();
+  if (!configured) return "";
+  try {
+    const url = new URL(configured);
+    if (url.protocol !== "http:" && url.protocol !== "https:") return "";
+    if (
+      process.env.NODE_ENV === "production" &&
+      url.protocol === "http:" &&
+      !["localhost", "127.0.0.1", "::1"].includes(url.hostname)
+    ) {
+      return "";
+    }
+    return configured.replace(/\/api\/v1\/?$/, "").replace(/\/$/, "");
+  } catch {
+    return "";
+  }
 }
 
 export function sanitizeApiPath(segments: string[]): string {
@@ -62,28 +80,37 @@ export function clearSessionCookie(response: NextResponse): void {
   });
 }
 
+function splitSetCookieHeader(value: string): string[] {
+  return value.split(/,(?=\s*[!#$%&'*+\-.^_`|~0-9A-Za-z]+\s*=)/);
+}
+
+function readUpstreamSetCookies(response: Response): string[] {
+  if (typeof response.headers.getSetCookie === "function") {
+    return response.headers.getSetCookie() || [];
+  }
+  const combined = response.headers.get("set-cookie");
+  return combined ? splitSetCookieHeader(combined) : [];
+}
+
 function extractUpstreamSession(
   response: Response,
 ): { token: string; maxAge: number } | { clear: true } | null {
-  const setCookie =
-    response.headers.get("set-cookie") ||
-    (typeof response.headers.getSetCookie === "function"
-      ? (response.headers.getSetCookie() || []).join(", ")
-      : "");
-  if (!setCookie) return null;
+  const sessionCookie = readUpstreamSetCookies(response).find((entry) => {
+    const separator = entry.indexOf("=");
+    return separator > 0 && entry.slice(0, separator).trim() === SESSION_COOKIE_NAME;
+  });
+  if (!sessionCookie) return null;
 
-  const match = new RegExp(`(?:^|[;,]\\s*)${SESSION_COOKIE_NAME}=([^;,]*)`).exec(setCookie);
-  if (!match) return null;
-
+  const separator = sessionCookie.indexOf("=");
   let value: string;
   try {
-    value = decodeURIComponent(match[1] || "").trim();
+    value = decodeURIComponent(sessionCookie.slice(separator + 1).split(";")[0] || "").trim();
   } catch {
     return { clear: true };
   }
   if (!value) return { clear: true };
 
-  const maxAgeMatch = /(?:^|[;,]\s*)Max-Age=(-?\d+)/i.exec(setCookie);
+  const maxAgeMatch = /(?:^|;)\s*max-age\s*=\s*(-?\d+)/i.exec(sessionCookie);
   const rawMaxAge = maxAgeMatch ? Number(maxAgeMatch[1]) : DEFAULT_SESSION_MAX_AGE;
   if (rawMaxAge <= 0) return { clear: true };
 
@@ -100,14 +127,16 @@ export async function readCappedResponseText(response: Response): Promise<string
   const reader = body.getReader();
   const decoder = new TextDecoder();
   let text = "";
+  let bytes = 0;
   while (true) {
     const { done, value } = await reader.read();
     if (done) break;
-    text += decoder.decode(value, { stream: true });
-    if (text.length > MAX_UPSTREAM_RESPONSE_BYTES) {
+    bytes += value.byteLength;
+    if (bytes > MAX_UPSTREAM_RESPONSE_BYTES) {
       await reader.cancel();
       return null;
     }
+    text += decoder.decode(value, { stream: true });
   }
   return text + decoder.decode();
 }
@@ -115,24 +144,28 @@ export async function readCappedResponseText(response: Response): Promise<string
 async function readUpstreamBody(response: Response): Promise<{
   data: unknown;
   isJson: boolean;
+  malformed: boolean;
 }> {
   const contentType = response.headers.get("content-type") || "";
   const text = await readCappedResponseText(response);
   if (text === null) {
-    return { data: { Error: "bot_response_too_large" }, isJson: true };
+    return { data: { code: "bot_response_too_large" }, isJson: true, malformed: true };
   }
   if (contentType.includes("application/json")) {
     let data: unknown = null;
+    let malformed = true;
     try {
       data = text ? JSON.parse(text) : null;
+      malformed = data === null;
     } catch {
       data = null;
     }
-    return { data, isJson: true };
+    return { data, isJson: true, malformed };
   }
   return {
-    data: { Error: "bot_response_invalid" },
+    data: { code: "bot_response_invalid" },
     isJson: false,
+    malformed: true,
   };
 }
 
@@ -154,8 +187,18 @@ export async function proxyBotRequest(
   request: NextRequest,
   options: ProxyOptions,
 ): Promise<ProxyResult> {
+  if (isCrossSiteRequest(request)) {
+    return {
+      response: NextResponse.json({ code: "forbidden" }, { status: 403 }),
+      sessionHost: false,
+      sessionRefreshed: false,
+    };
+  }
+
   const path = sanitizeApiPath(options.segments);
+  const timeoutMs = path === "/co-owners/csv/import" ? CSV_IMPORT_TIMEOUT_MS : UPSTREAM_TIMEOUT_MS;
   const token = readSessionToken(request);
+  if (token && options.method !== "GET") invalidateProfileCache(token);
 
   const headers: Record<string, string> = { Accept: "application/json" };
   if (token) headers.Authorization = `Bearer ${token}`;
@@ -163,21 +206,22 @@ export async function proxyBotRequest(
 
   let upstream: Response;
   try {
-    upstream = await fetch(`${getBotApiBase()}/api/v1${path}${options.search}`, {
+    const base = getBotApiBase();
+    if (!base) throw new Error("BOT_API_URL is not configured");
+    upstream = await fetch(`${base}/api/v1${path}${options.search}`, {
       method: options.method,
       headers,
       body: options.body,
       cache: "no-store",
       redirect: "manual",
-      signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
+      signal: AbortSignal.timeout(timeoutMs),
     });
   } catch (err) {
-    const timedOut =
-      err instanceof DOMException && (err.name === "TimeoutError" || err.name === "AbortError");
+    const timedOut = isTimeoutError(err);
     return {
       response: NextResponse.json(
         {
-          Error: timedOut ? "bot_api_timeout" : "bot_api_unavailable",
+          code: timedOut ? "bot_api_timeout" : "bot_api_unavailable",
           auth_expired: false,
         },
         { status: timedOut ? 504 : 503 },
@@ -187,10 +231,29 @@ export async function proxyBotRequest(
     };
   }
 
-  const { data, isJson } = await readUpstreamBody(upstream);
-  const upstreamSession = extractUpstreamSession(upstream);
+  let body: Awaited<ReturnType<typeof readUpstreamBody>>;
+  try {
+    body = await readUpstreamBody(upstream);
+  } catch (err) {
+    const timedOut = isTimeoutError(err);
+    return {
+      response: NextResponse.json(
+        {
+          code: timedOut ? "bot_api_timeout" : "bot_api_unavailable",
+          auth_expired: false,
+        },
+        { status: timedOut ? 504 : 503 },
+      ),
+      sessionHost: false,
+      sessionRefreshed: false,
+    };
+  }
 
-  const sessionHost = upstream.status === 401 && Boolean(token);
+  const { data, isJson, malformed } = body;
+  const upstreamSession = extractUpstreamSession(upstream);
+  const sessionRefreshed = upstreamSession !== null && "token" in upstreamSession;
+  const sessionHost = upstream.status === 401 && Boolean(token) && !sessionRefreshed;
+  const responseStatus = malformed ? 502 : upstream.status;
 
   const payload =
     isJson && data !== null && typeof data === "object" && !Array.isArray(data)
@@ -200,7 +263,7 @@ export async function proxyBotRequest(
         }
       : data;
 
-  const response = NextResponse.json(payload, { status: upstream.status });
+  const response = NextResponse.json(payload, { status: responseStatus });
 
   if (upstreamSession && "token" in upstreamSession) {
     setSessionCookie(response, upstreamSession.token, upstreamSession.maxAge);
@@ -232,21 +295,50 @@ function parseBanReason(payload: unknown): string {
   return typeof reason === "string" ? reason : "";
 }
 
-export async function fetchServerProfileResult(token: string): Promise<ServerProfileResult> {
+function isSanitizedUser(value: unknown): value is SanitizedUser {
+  if (!value || typeof value !== "object") return false;
+  const candidate = value as Partial<SanitizedUser>;
+  return (
+    typeof candidate.user_id === "number" &&
+    typeof candidate.telegram_id === "number" &&
+    typeof candidate.is_admin === "boolean" &&
+    typeof candidate.has_subscription === "boolean"
+  );
+}
+
+export function invalidateProfileCache(token: string): void {
   const key = createHash("sha256").update(token).digest("hex");
-  const cached = profileCache.get(key);
-  if (cached && cached.expires > Date.now()) return cached.result;
+  profileCache.delete(key);
+}
+
+export async function fetchServerProfileResult(
+  token: string,
+  bypassCache = false,
+): Promise<ServerProfileResult> {
+  const key = createHash("sha256").update(token).digest("hex");
+  if (!bypassCache) {
+    const cached = profileCache.get(key);
+    if (cached && cached.expires > Date.now()) return cached.result;
+  }
 
   const unavailable: ServerProfileResult = { user: null, status: 503, banReason: "" };
   try {
-    const response = await fetch(`${getBotApiBase()}/api/v1/profile`, {
+    const base = getBotApiBase();
+    if (!base) throw new Error("BOT_API_URL is not configured");
+    const response = await fetch(`${base}/api/v1/profile`, {
       headers: { Authorization: `Bearer ${token}` },
       cache: "no-store",
       signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
     });
-    const payload = (await response.json().catch(() => null)) as unknown;
-    const user =
-      response.ok && payload && typeof payload === "object" ? (payload as SanitizedUser) : null;
+    const text = await readCappedResponseText(response);
+    if (text === null) return unavailable;
+    let payload: unknown;
+    try {
+      payload = JSON.parse(text);
+    } catch {
+      return unavailable;
+    }
+    const user = response.ok && isSanitizedUser(payload) ? payload : null;
     const result: ServerProfileResult = {
       user,
       status: response.status,

@@ -8,32 +8,33 @@ import { useCopyToClipboard } from "@/app/hooks/useCopyToClipboard";
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { useAuth } from "@/contexts/AuthContext";
 import { useLanguage } from "@/contexts/LanguageContext";
-import { getSubscriptionLink, getTariffs, renewSubscription } from "@/lib/api";
-import { getErrorMessage } from "@/lib/error";
-import type { SubscriptionlinkResponse, SubscriptionPaymentRequest, Tariff } from "@/lib/types";
+import { getSubscriptionLink, getTariffs } from "@/lib/api";
+import type { SubscriptionlinkResponse, Tariff } from "@/lib/types";
 import { ProfileHeader, ProfileRenewForm, ProfileActions } from "@/app/profile/components";
 
 const WEB_RENEW_EXCLUDED_PLAN_IDS = new Set(["partner", "co_owner", "custom"]);
 
 export default function ProfilePage() {
-  const { user, loading: authLoading, refreshUser } = useAuth();
+  const { user, loading: authLoading } = useAuth();
   const { t, lang } = useLanguage();
   const router = useRouter();
   const [fetchedSublink, setFetchedSublink] = useState<{
     key: string;
     link: SubscriptionlinkResponse | null;
   } | null>(null);
-  const { copy, copied } = useCopyToClipboard();
-  const [renewLoading, setRenewLoading] = useState(false);
-  const [renewResult, setRenewResult] = useState<SubscriptionPaymentRequest | null>(null);
-  const [renewError, setRenewError] = useState("");
+  const { copy, copied, copyError } = useCopyToClipboard();
   const [tariffs, setTariffs] = useState<Tariff[]>([]);
 
   const hasAdminSub = Boolean(user?.is_admin && user?.admin_subscription?.url);
   const needsSublinkFetch =
     Boolean(user) && !hasAdminSub && user?.subscription?.status === "active";
 
-  const sublinkkey = `${user?.user_id ?? ""}:${user?.subscription?.plan_id ?? ""}`;
+  const sublinkkey = [
+    user?.user_id ?? "",
+    user?.subscription?.plan_id ?? "",
+    user?.subscription?.vpn_url ?? "",
+    user?.subscription?.expiry_sub_datatime ?? "",
+  ].join(":");
 
   const renewablePlanIds = useMemo(
     () => new Set(tariffs.filter((tariff) => tariff.active && !tariff.is_trial).map((t) => t.id)),
@@ -50,43 +51,47 @@ export default function ProfilePage() {
   );
 
   useEffect(() => {
+    let cancelled = false;
     getTariffs()
-      .then((data) => setTariffs(data.tariffs))
-      .catch(() => setTariffs([]));
+      .then((data) => {
+        if (!cancelled) setTariffs(data.tariffs);
+      })
+      .catch(() => {
+        if (!cancelled) setTariffs([]);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
-  const handleRenew = useCallback(async () => {
+  const handleRenew = useCallback(() => {
     if (!user) return;
     const plan = user.subscription?.plan_id || "";
     if (!isWebRenewablePlan(plan)) {
-      setRenewError(t("texts.renew_unavailable_for_plan"));
       return;
     }
-    setRenewLoading(true);
-    setRenewError("");
-    try {
-      const result = await renewSubscription({ plan_id: plan });
-      setRenewResult(result);
-      await refreshUser();
-    } catch (err) {
-      setRenewError(getErrorMessage(err));
-    } finally {
-      setRenewLoading(false);
-    }
-  }, [user, refreshUser, isWebRenewablePlan, t]);
+    router.push(`/subscribe?tariff=${encodeURIComponent(plan)}`);
+  }, [user, isWebRenewablePlan, router]);
 
   useEffect(() => {
+    if (authLoading) return;
     if (!user) {
       router.replace(`/login?next=${encodeURIComponent("/profile")}`);
-      return;
     }
+  }, [authLoading, router, user]);
+
+  useEffect(() => {
     if (!needsSublinkFetch) return;
     const aborter = new AbortController();
     getSubscriptionLink(aborter.signal)
-      .then((link) => setFetchedSublink({ key: sublinkkey, link }))
-      .catch(() => setFetchedSublink({ key: sublinkkey, link: null }));
+      .then((link) => {
+        if (!aborter.signal.aborted) setFetchedSublink({ key: sublinkkey, link });
+      })
+      .catch(() => {
+        if (!aborter.signal.aborted) setFetchedSublink(null);
+      });
     return () => aborter.abort();
-  }, [user, router, needsSublinkFetch, sublinkkey]);
+  }, [needsSublinkFetch, sublinkkey]);
 
   const sub = user?.subscription;
   const isSubscribed = sub?.status === "active";
@@ -95,7 +100,10 @@ export default function ProfilePage() {
 
   const trafficUsed = sub?.used_gb || 0;
   const trafficTotal = sub?.traffic_gb || 0;
-  const trafficPercent = trafficTotal > 0 ? Math.round((trafficUsed / trafficTotal) * 100) : 0;
+  const trafficPercent =
+    trafficTotal > 0
+      ? Math.min(100, Math.max(0, Math.round((trafficUsed / trafficTotal) * 100)))
+      : 0;
   const expiryDate = sub?.expiry_sub_datatime || "";
   const formattedExpiry = expiryDate ? new Date(expiryDate).toLocaleDateString(lang) : "-";
   const planText = isAdminSub ? t("texts.admin_plan") : sub?.plan_text || "-";
@@ -105,15 +113,18 @@ export default function ProfilePage() {
       : t("texts.traffic_gb", { value: trafficTotal });
   const displayIps = isAdminSub || !sub?.ip_limit ? t("texts.unlimited") : sub.ip_limit;
 
-  const hasSublink = Boolean(
-    fetchedSublink?.link?.vpn_url ||
-    fetchedSublink?.link?.json_vpn_url ||
-    user?.partner_subscription?.url ||
-    user?.partner_subscription?.json_url,
-  );
+  const activeSublink = fetchedSublink?.key === sublinkkey ? fetchedSublink.link : null;
 
-  const vpnUrl = fetchedSublink?.link?.vpn_url ?? "";
-  const jsonVpnUrl = fetchedSublink?.link?.json_vpn_url ?? "";
+  const vpnUrl = hasAdminSub
+    ? (user?.admin_subscription?.url ?? "")
+    : (activeSublink?.vpn_url ?? "");
+  const jsonVpnUrl = hasAdminSub
+    ? (user?.admin_subscription?.json_url ?? "")
+    : (activeSublink?.json_vpn_url ?? "");
+
+  // Секция показывает только реально отрисованные ссылки, чтобы не оставалось
+  // пустых заголовков, когда запрос ссылки вернул пустой результат.
+  const hasSublink = Boolean(vpnUrl || jsonVpnUrl);
   const adminTestVpnUrl = user?.admin_test_subscription?.url ?? "";
   const adminTestJsonUrl = user?.admin_test_subscription?.json_url ?? "";
   const partnerVpnUrl = user?.partner_subscription?.url ?? "";
@@ -139,6 +150,11 @@ export default function ProfilePage() {
       <Header currentPage="/profile" />
       <main>
         <div className="profile">
+          {copyError && (
+            <div className="error-message" role="alert" aria-live="assertive">
+              {copyError}
+            </div>
+          )}
           <ProfileHeader user={user} t={t} />
 
           <div className="pinned-section fade-in">
@@ -227,7 +243,7 @@ export default function ProfilePage() {
 
           {!isSubscribed && !hasAdminSub ? (
             <div className="pinned-section fade-in">
-              <h2>{t("buttons.buy")}</h2>
+              <h2>{t("texts.buy_title")}</h2>
               <div className="pinned-content">
                 <p style={{ marginTop: "16px", color: "var(--text-secondary)" }}>
                   {t("texts.no_subscription_text")}
@@ -237,16 +253,9 @@ export default function ProfilePage() {
                 </Link>
               </div>
             </div>
-          ) : canRenewWeb ? (
+          ) : (
             <>
-              <ProfileRenewForm
-                user={user}
-                renewLoading={renewLoading}
-                renewResult={renewResult}
-                renewError={renewError}
-                handleRenew={handleRenew}
-                t={t}
-              />
+              {canRenewWeb && <ProfileRenewForm user={user} handleRenew={handleRenew} t={t} />}
 
               <div className="pinned-section fade-in delay-1">
                 <h2>{t("texts.traffic_progress")}</h2>
@@ -300,14 +309,14 @@ export default function ProfilePage() {
                         {vpnUrl ? (
                           <CopyableUrl
                             url={vpnUrl}
-                            copied={copied === "vpn"}
+                            copied={copied === vpnUrl}
                             onCopy={() => copy(vpnUrl)}
                           />
                         ) : null}
                         {jsonVpnUrl ? (
                           <CopyableUrl
                             url={jsonVpnUrl}
-                            copied={copied === "json"}
+                            copied={copied === jsonVpnUrl}
                             onCopy={() => copy(jsonVpnUrl)}
                           />
                         ) : null}
@@ -332,14 +341,14 @@ export default function ProfilePage() {
                         {adminTestVpnUrl ? (
                           <CopyableUrl
                             url={adminTestVpnUrl}
-                            copied={copied === "admin-test-vpn"}
+                            copied={copied === adminTestVpnUrl}
                             onCopy={() => copy(adminTestVpnUrl)}
                           />
                         ) : null}
                         {adminTestJsonUrl ? (
                           <CopyableUrl
                             url={adminTestJsonUrl}
-                            copied={copied === "admin-test-json"}
+                            copied={copied === adminTestJsonUrl}
                             onCopy={() => copy(adminTestJsonUrl)}
                           />
                         ) : null}
@@ -364,14 +373,14 @@ export default function ProfilePage() {
                         {partnerVpnUrl ? (
                           <CopyableUrl
                             url={partnerVpnUrl}
-                            copied={copied === "partner-vpn"}
+                            copied={copied === partnerVpnUrl}
                             onCopy={() => copy(partnerVpnUrl)}
                           />
                         ) : null}
                         {partnerJsonUrl ? (
                           <CopyableUrl
                             url={partnerJsonUrl}
-                            copied={copied === "partner-json"}
+                            copied={copied === partnerJsonUrl}
                             onCopy={() => copy(partnerJsonUrl)}
                           />
                         ) : null}
@@ -403,18 +412,6 @@ export default function ProfilePage() {
                 t={t}
               />
             </>
-          ) : (
-            <div className="pinned-section fade-in">
-              <h2>{t("buttons.renew_subscription")}</h2>
-              <div className="pinned-content">
-                <p style={{ marginTop: "16px", color: "var(--text-secondary)" }}>
-                  {t("texts.renew_unavailable_for_plan")}
-                </p>
-                <Link href="/subscribe" className="button" style={{ marginTop: "16px" }}>
-                  {t("buttons.buy")}
-                </Link>
-              </div>
-            </div>
           )}
         </div>
       </main>

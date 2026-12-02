@@ -26,7 +26,9 @@ function getCookieValue(key: string): string | null {
     const value = `; ${document.cookie}`;
     const pstarts = value.split(`; ${key}=`);
     if (pstarts.length !== 2) return null;
-    return decodeURIComponent(pstarts.pop()!.split(";").shift()!);
+    const rawValue = pstarts[1]?.split(";")[0];
+    if (rawValue === undefined) return null;
+    return decodeURIComponent(rawValue);
   } catch {
     return null;
   }
@@ -34,17 +36,17 @@ function getCookieValue(key: string): string | null {
 
 function initCurrentLang(): void {
   if (typeof window !== "undefined") {
+    const cookieLang = getCookieValue(LANG_key);
+    if (cookieLang && languages[cookieLang]) {
+      currentLang = cookieLang;
+      return;
+    }
     try {
       const stored = localStorage.getItem(LANG_key);
       if (stored && languages[stored]) {
         currentLang = stored;
-        return;
       }
     } catch {}
-    const cookieLang = getCookieValue(LANG_key);
-    if (cookieLang && languages[cookieLang]) {
-      currentLang = cookieLang;
-    }
   }
 }
 
@@ -75,6 +77,14 @@ export function setCurrentLang(lang: string): boolean {
   return true;
 }
 
+// Синхронизация языка SSR с глобальным языком клиента без записи cookie,
+// localStorage и без повторного события vpn-languagechange.
+export function setsLanguage(lang: string): boolean {
+  if (!languages[lang]) return false;
+  if (typeof window !== "undefined") currentLang = lang;
+  return true;
+}
+
 export function syncLangFromDb(lang: string): boolean {
   return setCurrentLang(lang);
 }
@@ -95,7 +105,7 @@ function replacePlaceholders(text: string, params?: Record<string, string | numb
   if (params) {
     Object.entries(params).forEach(([k, v]) => {
       const escapedK = k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-      result = result.replace(new RegExp(`\\{${escapedK}\\}`, "g"), String(v));
+      result = result.replace(new RegExp(`\\{${escapedK}\\}`, "g"), () => String(v));
     });
   }
   return result;
@@ -112,6 +122,9 @@ function resolveTranslation(data: TranslationData | undefined, key: string): unk
   }
   if (key.startsWith("legal.")) {
     return resolveNested(data.legal || {}, key.replace("legal.", ""));
+  }
+  if (key.startsWith("seo.")) {
+    return resolveNested(data.seo || {}, key.replace("seo.", ""));
   }
   if (key.startsWith("qa.")) {
     const qaData = data.qa;
@@ -131,15 +144,16 @@ export function t(
   langOverride?: string,
 ): string {
   const lang = langOverride && languages[langOverride] ? langOverride : getCurrentLang();
+  const current = resolveTranslation(languages[lang], key);
+  const fallback = resolveTranslation(languages[FALLBACK_LANG], key);
+  // Некоторые ключи в не-RU файлах имеют объект вместо строки:
+  // такой результат не должен блокировать fallback на ru.
   const result =
-    resolveTranslation(languages[lang], key) ||
-    resolveTranslation(languages[FALLBACK_LANG], key) ||
+    (typeof current === "string" ? current : undefined) ??
+    (typeof fallback === "string" ? fallback : undefined) ??
     fallbackText(key);
 
-  if (typeof result === "string") {
-    return replacePlaceholders(result, params);
-  }
-  return key;
+  return replacePlaceholders(result, params);
 }
 
 function fallbackText(key: string): string {
@@ -211,6 +225,23 @@ export function formatTariffTraffic(
   return t(key, { value }, langOverride);
 }
 
+export function formatLocalizedDate(value: string, langOverride?: string): string {
+  const raw = String(value || "").trim();
+  if (!raw) return t("texts.not_specified", undefined, langOverride);
+  const date = new Date(raw);
+  if (Number.isNaN(date.getTime())) return raw;
+  const lang = langOverride && languages[langOverride] ? langOverride : getCurrentLang();
+  return date.toLocaleDateString(lang);
+}
+
+export function formatPercent(value: number, langOverride?: string): string {
+  const lang = langOverride && languages[langOverride] ? langOverride : getCurrentLang();
+  return new Intl.NumberFormat(lang, {
+    style: "percent",
+    maximumFractionDigits: 2,
+  }).format((Number(value) || 0) / 100);
+}
+
 export function getLanguageDisplayName(code: string): string {
   const data = languages[code];
   return data?.meta?.name || code;
@@ -218,8 +249,4 @@ export function getLanguageDisplayName(code: string): string {
 
 export function getAvailableLanguages(): string[] {
   return Object.keys(languages);
-}
-
-export async function initI18n(): Promise<void> {
-  return;
 }

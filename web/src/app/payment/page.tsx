@@ -76,47 +76,42 @@ export default function PaymentPage() {
               <h2>{t("texts.payment_methods")}</h2>
               <div className="pinned-content">
                 <div className="grid-auto-fit grid-auto-fit--pay mt-4">
-                  {paymentMethods.includes("card") && (
-                    <div
-                      style={{
-                        padding: "20px",
-                        background: "var(--bg-tertiary)",
-                        borderRadius: "var(--radius-md)",
-                        border: "1px solid var(--border-color)",
-                      }}
-                    >
-                      <h3 style={{ margin: "0 0 12px" }}>{t("texts.p2p")}</h3>
-                      <p
+                  {paymentMethods.map((method) => {
+                    const label =
+                      method === "p2p"
+                        ? t("texts.p2p")
+                        : method === "yoomoney"
+                          ? t("texts.yoomoney")
+                          : t("buttons.platega_sbp");
+                    const note =
+                      method === "platega_sbp"
+                        ? t("texts.platega_auto_confirm_note")
+                        : t("texts.payment_request_received");
+                    return (
+                      <div
+                        key={method}
                         style={{
-                          color: "var(--text-secondary)",
-                          fontSize: "14px",
+                          padding: "20px",
+                          background: "var(--bg-tertiary)",
+                          borderRadius: "var(--radius-md)",
+                          border: "1px solid var(--border-color)",
                         }}
                       >
-                        {t("texts.p2p_text")}
-                      </p>
-                    </div>
-                  )}
-
-                  {paymentMethods.includes("yoomoney") && (
-                    <div
-                      style={{
-                        padding: "20px",
-                        background: "var(--bg-tertiary)",
-                        borderRadius: "var(--radius-md)",
-                        border: "1px solid var(--border-color)",
-                      }}
-                    >
-                      <h3 style={{ margin: "0 0 12px" }}>{t("texts.yoomoney")}</h3>
-                      <p
-                        style={{
-                          color: "var(--text-secondary)",
-                          fontSize: "14px",
-                        }}
-                      >
-                        {t("texts.yoomoney_text")}
-                      </p>
-                    </div>
-                  )}
+                        <h3 style={{ margin: "0 0 12px" }}>
+                          <span aria-hidden="true">{method === "platega_sbp" ? "⚡ " : "💳 "}</span>
+                          {label}
+                        </h3>
+                        <p
+                          style={{
+                            color: "var(--text-secondary)",
+                            fontSize: "14px",
+                          }}
+                        >
+                          {note}
+                        </p>
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
               <Link
@@ -134,18 +129,6 @@ export default function PaymentPage() {
               </Link>
             </div>
           )}
-
-          <div className="pinned-section fade-in delay-1">
-            <h2>{t("texts.payment_order")}</h2>
-            <div className="pinned-content">
-              <ol style={{ marginTop: "16px", paddingLeft: "20px" }}>
-                <li style={{ marginBottom: "12px" }}>{t("texts.step_1")}</li>
-                <li style={{ marginBottom: "12px" }}>{t("texts.step_2")}</li>
-                <li style={{ marginBottom: "12px" }}>{t("texts.step_3")}</li>
-                <li>{t("texts.step_4")}</li>
-              </ol>
-            </div>
-          </div>
 
           <div className="pinned-section fade-in delay-2">
             <h2>{t("texts.refund")}</h2>

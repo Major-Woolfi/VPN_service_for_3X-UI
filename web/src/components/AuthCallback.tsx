@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, useCallback } from "react";
 import { useSearchParams } from "next/navigation";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { pollTelegramAuth, TELEGRAM_POLL_INTERVAL_MS, TELEGRAM_POLL_TIMEOUT_MS } from "@/lib/api";
+import { safeNextPath } from "@/lib/safe-next";
 
 type AuthCallbackStatus = "idle" | "processing" | "error";
 
@@ -14,20 +15,20 @@ export default function AuthCallback() {
   const state = searchParams?.get("state") || null;
   const [status, setStatus] = useState<AuthCallbackStatus>(state ? "processing" : "idle");
   const processedRef = useRef(false);
-  const inFlightRef = useRef(false);
 
   const resolveTarget = useCallback((authState: string | null) => {
     if (typeof window === "undefined") return "/profile";
 
     const params = new URLSearchParams(window.location.search);
-    const next = params.get("next");
-    if (next && next.startsWith("/") && !next.startsWith("//")) return next;
+    const next = safeNextPath(params.get("next"), "");
+    if (next) return next;
 
     if (authState) {
       try {
-        const saved = sessionStorage.getItem(`vpn_auth_next_${authState}`);
-        if (saved && saved.startsWith("/") && !saved.startsWith("//")) {
-          sessionStorage.removeItem(`vpn_auth_next_${authState}`);
+        const key = `vpn_auth_next_${authState}`;
+        const saved = safeNextPath(sessionStorage.getItem(key), "");
+        if (saved) {
+          sessionStorage.removeItem(key);
           return saved;
         }
       } catch {
@@ -42,6 +43,10 @@ export default function AuthCallback() {
     processedRef.current = true;
 
     let cancelled = false;
+    // Флаг локальный для запуска эффекта: StrictMode не даёт двум запускам
+    // перезаписывать чужой inFlight в cleanup и в finally.
+    let inFlight = false;
+    const controller = new AbortController();
     const timers: {
       interval?: ReturnType<typeof setInterval>;
       timeout?: ReturnType<typeof setTimeout>;
@@ -58,10 +63,10 @@ export default function AuthCallback() {
     };
 
     const poll = async () => {
-      if (cancelled || inFlightRef.current) return;
-      inFlightRef.current = true;
+      if (cancelled || inFlight) return;
+      inFlight = true;
       try {
-        const res = await pollTelegramAuth(state);
+        const res = await pollTelegramAuth(state, controller.signal);
         if (cancelled) return;
         if (res.status === "completed") {
           window.location.replace(resolveTarget(state));
@@ -74,7 +79,7 @@ export default function AuthCallback() {
           fail("auth_error");
         }
       } finally {
-        inFlightRef.current = false;
+        inFlight = false;
       }
     };
 
@@ -84,7 +89,10 @@ export default function AuthCallback() {
 
     return () => {
       cancelled = true;
+      controller.abort();
       stopPolling();
+      // StrictMode вызывает effect дважды: второй запуск должен стартовать polling.
+      processedRef.current = false;
     };
   }, [resolveTarget, state]);
 

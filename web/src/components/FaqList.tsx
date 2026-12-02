@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useMemo, useCallback } from "react";
+import { useSearchParams } from "next/navigation";
 import { useLanguage } from "@/contexts/LanguageContext";
 
 type FaqItem = {
@@ -17,10 +18,24 @@ type FaqCategory = {
   items: FaqItem[];
 };
 
+function numericTail(id: string): number {
+  const parts = id.split("-");
+  for (let i = parts.length - 1; i >= 0; i -= 1) {
+    if (/^\d+$/.test(parts[i])) return Number(parts[i]);
+  }
+  return 0;
+}
+
 export default function FaqList() {
   const { t, tObject, lang } = useLanguage();
-  const [query, setQuery] = useState("");
+  const searchParams = useSearchParams();
+  const urlQuery = searchParams?.get("search") || "";
+  const [queryOverride, setQueryOverride] = useState<{ urlQuery: string; value: string } | null>(
+    null,
+  );
   const [openId, setOpenId] = useState<string | null>(null);
+  const query = queryOverride?.urlQuery === urlQuery ? queryOverride.value : urlQuery;
+  const handleQueryChange = (value: string) => setQueryOverride({ urlQuery, value });
 
   const allCategories = useMemo((): FaqCategory[] => {
     const qaData = tObject("qa.category", lang) as
@@ -56,7 +71,8 @@ export default function FaqList() {
       }
 
       if (items.length > 0) {
-        items.sort((a, b) => Number(a.id.split("-")[1]) - Number(b.id.split("-")[1]));
+        // ID включает categoryKey с дефисами, поэтому берём последний числовой сегмент.
+        items.sort((a, b) => numericTail(a.id) - numericTail(b.id));
         categories.push({
           key: categoryKey,
           title: catData.title || categoryKey,
@@ -111,7 +127,7 @@ export default function FaqList() {
           aria-label={t("texts.qa_search_placeholder")}
           value={query}
           onChange={(e) => {
-            setQuery(e.target.value);
+            handleQueryChange(e.target.value);
             setOpenId(null);
           }}
           placeholder={t("texts.qa_search_placeholder")}

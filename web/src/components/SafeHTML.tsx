@@ -1,6 +1,7 @@
 "use client";
 
-import React, { createElement, type ReactNode } from "react";
+import React, { createElement, isValidElement, type CSSProperties, type ReactNode } from "react";
+import { t as translate } from "@/lib/i18n";
 
 interface SafeHTMLProps {
   html: string;
@@ -10,11 +11,49 @@ const ALLOWED_TAGS = new Set(["br", "strong", "b", "em", "i", "a", "p", "ul", "o
 
 const VOID_TAGS = new Set(["br"]);
 
-const SAFE_HREF = /^(https?:|mailto:|tel:|\/|#)/i;
+const SAFE_HREF = /^(https?:\/\/|mailto:|tel:|\/|#)/i;
+const ALLOWED_ATTRIBUTES: Record<string, readonly string[]> = { a: ["href"] };
+
+const HIDDEN_NOTICE_STYLE: CSSProperties = {
+  position: "absolute",
+  width: "1px",
+  height: "1px",
+  padding: 0,
+  margin: "-1px",
+  overflow: "hidden",
+  clip: "rect(0, 0, 0, 0)",
+  whiteSpace: "nowrap",
+  border: 0,
+};
+
+function nodeText(node: ReactNode): string {
+  if (typeof node === "string" || typeof node === "number") return String(node);
+  if (Array.isArray(node)) return node.map(nodeText).join("");
+  if (isValidElement(node)) {
+    return nodeText((node.props as { children?: ReactNode }).children);
+  }
+  return "";
+}
 
 function isSafeHref(href: string): boolean {
-  const value = href.trim();
+  // Браузер выбрасывает пробелы и управляющие символы из схемы, поэтому убираем их перед проверкой.
+  const value = href.replace(/[\u0000-\u0020]/g, "").trim();
   return SAFE_HREF.test(value) && !value.startsWith("//") && !value.includes("\\");
+}
+
+function parseAttributes(raw: string, tagName: string): Record<string, string> {
+  const allowed = ALLOWED_ATTRIBUTES[tagName] ?? [];
+  const attrs: Record<string, string> = {};
+  // Разбираем кавычки обоих видов и атрибуты без кавычек, чтобы on* нельзя было спрятать.
+  const attrRegex = /([^\s=/>]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'`=<>]+)))?/g;
+  const source = raw.replace(/^\S+/, "");
+  let match: RegExpExecArray | null = null;
+  while ((match = attrRegex.exec(source)) !== null) {
+    const name = match[1].toLowerCase();
+    if (name.startsWith("on") || !allowed.includes(name)) continue;
+    attrs[name] = (match[2] ?? match[3] ?? match[4] ?? "").trim();
+  }
+  return attrs;
 }
 
 function parseHTML(html: string): ReactNode[] {
@@ -64,15 +103,11 @@ function parseHTML(html: string): ReactNode[] {
           if (contentEnd !== -1) {
             const innerHTML = html.slice(closeIdx + 1, contentEnd.end);
             const children = parseHTML(innerHTML);
-            const attrs: Record<string, string> = {};
-            const attrRegex = /(\w+)\s*=\s*"([^"]*)"/g;
-            let attrMatch;
-            while ((attrMatch = attrRegex.exec(tagContent)) !== null) {
-              attrs[attrMatch[1]] = attrMatch[2];
-            }
             if (tagName === "a") {
-              const href = attrs.href || "";
+              const href = parseAttributes(tagContent, tagName).href || "";
               if (href && isSafeHref(href)) {
+                const notice = translate("texts.opens_in_new_tab");
+                const label = nodeText(children).trim();
                 result.push(
                   createElement(
                     "a",
@@ -81,12 +116,19 @@ function parseHTML(html: string): ReactNode[] {
                       href,
                       target: "_blank",
                       rel: "noopener noreferrer",
+                      title: notice,
+                      "aria-label": label ? `${label} - ${notice}` : notice,
                       style: {
                         color: "var(--accent)",
                         textDecoration: "underline",
                       },
                     },
                     ...children,
+                    createElement(
+                      "span",
+                      { key: "new-tab-notice", style: HIDDEN_NOTICE_STYLE },
+                      ` (${notice})`,
+                    ),
                   ),
                 );
               } else {

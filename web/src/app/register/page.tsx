@@ -1,21 +1,15 @@
 "use client";
 
+export const dynamic = "force-dynamic";
+
 import Header from "@/components/Header";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { registerUser } from "@/lib/api";
 import { getErrorMessage } from "@/lib/error";
+import { safeNextPath } from "@/lib/safe-next";
 import { useLanguage } from "@/contexts/LanguageContext";
-
-function safeNextPath(): string {
-  if (typeof window === "undefined") return "/settings";
-  const params = new URLSearchParams(window.location.search);
-  const next = params.get("next");
-  if (next && next.startsWith("/") && !next.startsWith("//")) return next;
-
-  return "/settings";
-}
 
 export default function RegisterPage() {
   const { t } = useLanguage();
@@ -24,14 +18,23 @@ export default function RegisterPage() {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [Error, setError] = useState("");
-  const refCode = useSearchParams()?.get("ref") || "";
+  const searchParams = useSearchParams();
+  const refCode = searchParams?.get("ref") || "";
 
   const handlePasswordRegister = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
 
-    const sanitizedWebLogin = web_login.replace(/[<>"'&]/g, "").trim();
-    if (sanitizedWebLogin.length < 3) {
+    const login = web_login.trim();
+    if (!login) {
+      setError(t("texts.api_web_login_and_password_required"));
+      return;
+    }
+    if (/[<>"'&]/.test(login)) {
+      setError(t("texts.web_login_invalid_chars"));
+      return;
+    }
+    if (login.length < 3) {
       setError(t("texts.web_login_too_short"));
       return;
     }
@@ -47,11 +50,11 @@ export default function RegisterPage() {
     setLoading(true);
     try {
       await registerUser({
-        web_login: sanitizedWebLogin,
+        web_login: login,
         password,
         ref_code: refCode || undefined,
       });
-      window.location.replace(safeNextPath());
+      window.location.replace(safeNextPath(searchParams?.get("next") ?? null, "/settings"));
     } catch (err) {
       setError(getErrorMessage(err));
       setLoading(false);
@@ -73,7 +76,11 @@ export default function RegisterPage() {
           <div className="pinned-section fade-in">
             <div className="pinned-content">
               <div className="flex flex-col gap-4 mt-5">
-                {Error && <div className="error-message">{Error}</div>}
+                {Error && (
+                  <div className="error-message" role="alert" aria-live="assertive">
+                    {Error}
+                  </div>
+                )}
 
                 <form onSubmit={handlePasswordRegister} className="flex flex-col gap-3" noValidate>
                   <input
@@ -82,7 +89,7 @@ export default function RegisterPage() {
                     placeholder={t("texts.web_login")}
                     className="faq-search-input"
                     value={web_login}
-                    onChange={(e) => setWebLogin(e.target.value.replace(/[<>"'&]/g, ""))}
+                    onChange={(e) => setWebLogin(e.target.value)}
                     autoComplete="username"
                     required
                   />
@@ -107,7 +114,7 @@ export default function RegisterPage() {
                     required
                   />
                   <button type="submit" className="button w-full" disabled={loading}>
-                    {loading ? t("texts.waiting") : t("buttons.register")}
+                    {loading ? t("buttons.waiting") : t("buttons.register")}
                   </button>
                 </form>
 

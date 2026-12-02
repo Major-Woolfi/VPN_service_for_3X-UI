@@ -1,10 +1,21 @@
 import { SERVER_languages } from "./i18n-generated";
-import { getServerPageSeo, normalizeServerlanguage, getServerSiteCopy } from "./i18n-server";
+import {
+  getServerLanguages,
+  getServerPageSeo,
+  normalizeServerlanguage,
+  getServerSiteCopy,
+} from "./i18n-server";
+import { getConfiguredSiteOrigin } from "./site-url";
 
-const siteName = process.env.NEXT_PUBLIC_VPN_NAME || "VPN";
-const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://vpn.local";
-const supportEmail = process.env.NEXT_PUBLIC_SUPPORT_EMAIL?.trim();
-const languages = ["ru", "en", "de", "be", "pl", "ja", "zh"];
+const SITE_NAME = process.env.NEXT_PUBLIC_VPN_NAME || "VPN";
+const SUPPORT_EMAIL = process.env.NEXT_PUBLIC_SUPPORT_EMAIL?.trim();
+const ORGANIZATION_FOUNDING_DATE = process.env.NEXT_PUBLIC_FOUNDING_DATE || "2026-01-10";
+const ORGANIZATION_SOCIAL_PROFILES = (process.env.NEXT_PUBLIC_SOCIAL_PROFILES || "")
+  .split(",")
+  .map((profile) => profile.trim())
+  .filter(Boolean);
+// Список языков берётся из переводов, чтобы не расходиться с языками проекта.
+const STRUCTURED_DATA_LANGUAGES = getServerLanguages();
 
 interface PriceRange {
   low: number;
@@ -13,13 +24,12 @@ interface PriceRange {
 }
 
 function replacePlaceholders(text: string, params?: Record<string, string | number>): string {
-  const VPN_NAME = process.env.NEXT_PUBLIC_VPN_NAME || "VPN";
-  let result = text.replace(/\{vpnName\}/g, VPN_NAME);
-  result = result.replace(/\{siteName\}/g, VPN_NAME);
+  let result = text.replace(/\{vpnName\}/g, SITE_NAME);
+  result = result.replace(/\{siteName\}/g, SITE_NAME);
   if (params) {
     Object.entries(params).forEach(([k, v]) => {
       const escapedK = k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-      result = result.replace(new RegExp(`\\{${escapedK}\\}`, "g"), String(v));
+      result = result.replace(new RegExp(`\\{${escapedK}\\}`, "g"), () => String(v));
     });
   }
   return result;
@@ -82,11 +92,29 @@ export function generateJsonLd(
     | "admin" = "home",
   path?: string,
   priceRange?: PriceRange,
+  siteOrigin?: string,
 ) {
+  const SITE_URL = (siteOrigin ?? getConfiguredSiteOrigin() ?? "").replace(/\/+$/, "");
+  const hasSiteUrl = SITE_URL.length > 0;
+  const PRIVATE_PAGE_TYPES = new Set([
+    "login",
+    "register",
+    "client",
+    "profile",
+    "settings",
+    "payment",
+    "subscription",
+    "subscribe",
+    "referral",
+    "co-owners",
+    "banned",
+    "admin",
+  ]);
+  const isPrivatePage = PRIVATE_PAGE_TYPES.has(pageType);
   const normalizedlanguage = normalizeServerlanguage(language);
   const copy = getServerSiteCopy(normalizedlanguage);
   const faqsections = getFAQFromTranslations(normalizedlanguage);
-  const pageUrl = path ? `${baseUrl}${path}` : baseUrl;
+  const pageUrl = path ? `${SITE_URL}${path}` : SITE_URL;
   const seoKey =
     pageType === "co-owners" ? "coOwners" : pageType === "subscribe" ? "subscription" : pageType;
   const pageSeo = getServerPageSeo(normalizedlanguage, seoKey);
@@ -108,79 +136,84 @@ export function generateJsonLd(
   const baseGraph = [
     {
       "@type": "Organization",
-      "@id": `${baseUrl}/#organization`,
-      name: siteName,
-      url: baseUrl,
-      logo: `${baseUrl}/icon.jpg`,
-      foundingDate: "2026-07-07",
-      sameAs: ["https://t.me/Phantom_OFFNET"],
+      ...(hasSiteUrl
+        ? { "@id": `${SITE_URL}/#organization`, url: SITE_URL, logo: `${SITE_URL}/icon.jpg` }
+        : {}),
+      name: SITE_NAME,
+      foundingDate: ORGANIZATION_FOUNDING_DATE,
+      ...(ORGANIZATION_SOCIAL_PROFILES.length > 0 ? { sameAs: ORGANIZATION_SOCIAL_PROFILES } : {}),
       contactPoint: {
         "@type": "ContactPoint",
         contactType: "customer support",
-        availableLanguage: languages,
-        ...(supportEmail ? { email: supportEmail } : {}),
+        availableLanguage: STRUCTURED_DATA_LANGUAGES,
+        ...(SUPPORT_EMAIL ? { email: SUPPORT_EMAIL } : {}),
       },
     },
     {
       "@type": "WebSite",
-      "@id": `${baseUrl}/#website`,
-      url: baseUrl,
-      name: siteName,
+      ...(hasSiteUrl ? { "@id": `${SITE_URL}/#website`, url: SITE_URL } : {}),
+      name: SITE_NAME,
       description: copy.siteDescription,
-      publisher: { "@id": `${baseUrl}/#organization` },
-      inLanguage: languages,
-      potentialAction: {
-        "@type": "SearchAction",
-        target: {
-          "@type": "EntryPoint",
-          urlTemplate: `${baseUrl}/qa?search={search_term_string}`,
-        },
-        "query-input": "required name=search_term_string",
-      },
+      ...(hasSiteUrl ? { publisher: { "@id": `${SITE_URL}/#organization` } } : {}),
+      inLanguage: STRUCTURED_DATA_LANGUAGES,
+      ...(hasSiteUrl
+        ? {
+            potentialAction: {
+              "@type": "SearchAction",
+              target: {
+                "@type": "EntryPoint",
+                urlTemplate: `${SITE_URL}/qa?search={search_term_string}`,
+              },
+              "query-input": "required name=search_term_string",
+            },
+          }
+        : {}),
     },
     {
       "@type": "WebPage",
-      "@id": `${pageUrl}#webpage`,
-      url: pageUrl,
-      name: pageType === "home" ? siteName : pageSeo.title || copy.siteTitle || siteName,
-      isPartOf: { "@id": `${baseUrl}/#website` },
-      about: { "@id": `${baseUrl}/#organization` },
+      ...(hasSiteUrl && !isPrivatePage ? { "@id": `${pageUrl}#webpage`, url: pageUrl } : {}),
+      name:
+        pageType === "home" || isPrivatePage
+          ? SITE_NAME
+          : pageSeo.title || copy.siteTitle || SITE_NAME,
+      ...(hasSiteUrl && !isPrivatePage
+        ? {
+            isPartOf: { "@id": `${SITE_URL}/#website` },
+            about: { "@id": `${SITE_URL}/#organization` },
+            ...(pageType === "qa" ? { mainEntity: { "@id": `${SITE_URL}/qa#faqpage` } } : {}),
+          }
+        : {}),
       inLanguage: normalizedlanguage,
-      ...(pageType === "qa" && {
-        mainEntity: { "@id": `${baseUrl}/qa#faqpage` },
-      }),
     },
   ];
+
+  // Без канонического origin любые абсолютные URL в JSON-LD были бы относительными.
+  if (!hasSiteUrl || isPrivatePage) {
+    return { "@context": "https://schema.org", "@graph": baseGraph };
+  }
 
   const pageSpecificGraph = [];
 
   switch (pageType) {
     case "home":
-      pageSpecificGraph.push(
-        {
-          "@type": "FAQPage",
-          "@id": `${baseUrl}/qa#faqpage`,
-          mainEntity: faqItems.slice(0, 10),
-        },
-        {
-          "@type": "ItemList",
-          "@id": `${baseUrl}#features`,
-          itemListElement: Object.entries(SERVER_languages[normalizedlanguage]?.texts || {})
-            .filter(([k]) => k.startsWith("feature_"))
-            .slice(0, 10)
-            .map(([, v], i) => ({
-              "@type": "ListItem",
-              position: i + 1,
-              name: replacePlaceholders(v as string),
-            })),
-        },
-      );
+      pageSpecificGraph.push({
+        "@type": "ItemList",
+        "@id": `${SITE_URL}#features`,
+        itemListElement: Object.entries(SERVER_languages[normalizedlanguage]?.texts || {})
+          .filter(([k]) => k.startsWith("feature_"))
+          .slice(0, 10)
+          .map(([, v], i) => ({
+            "@type": "ListItem",
+            position: i + 1,
+            name: replacePlaceholders(v as string),
+          })),
+      });
       break;
 
     case "qa":
       pageSpecificGraph.push({
         "@type": "FAQPage",
-        "@id": `${baseUrl}/qa#faqpage`,
+        "@id": `${SITE_URL}/qa#faqpage`,
         mainEntity: faqItems,
       });
       break;
@@ -188,14 +221,16 @@ export function generateJsonLd(
     case "partner":
       pageSpecificGraph.push({
         "@type": "Service",
-        "@id": `${baseUrl}/partner#service`,
+        "@id": `${SITE_URL}/partner#service`,
         name:
-          pageSeo.title || SERVER_languages[normalizedlanguage]?.texts?.partner_program || siteName,
+          pageSeo.title ||
+          SERVER_languages[normalizedlanguage]?.texts?.partner_program ||
+          SITE_NAME,
         description:
           pageSeo.description ||
           SERVER_languages[normalizedlanguage]?.texts?.partner_program_text ||
           copy.siteDescription,
-        provider: { "@id": `${baseUrl}/#organization` },
+        provider: { "@id": `${SITE_URL}/#organization` },
         serviceType: "Affiliate Program",
         areaServed: "Worldwide",
         offers: {
@@ -206,79 +241,43 @@ export function generateJsonLd(
         },
       });
       break;
-
-    case "login":
-    case "register":
-      pageSpecificGraph.push({
-        "@type": ["WebPage", "ActionAccessSpecification"],
-        "@id": `${baseUrl}/${pageType}#action`,
-        name: pageSeo.title,
-        description: pageSeo.description,
-      });
-      break;
-
-    case "profile":
-    case "settings":
-      pageSpecificGraph.push({
-        "@type": "ProfilePage",
-        "@id": `${baseUrl}/${pageType}#profile`,
-        mainEntity: { "@id": `${baseUrl}/#organization` },
-      });
-      break;
-
-    case "subscription":
-    case "subscribe":
-      pageSpecificGraph.push({
-        "@type": "Product",
-        "@id": `${baseUrl}/subscription#product`,
-        name: pageSeo.title || copy.siteTitle || siteName,
-        description: pageSeo.description || copy.siteDescription,
-        brand: { "@type": "Brand", name: siteName },
-        category: "VPN Service",
-        offers: {
-          "@type": "AggregateOffer",
-          priceCurrency,
-          lowPrice,
-          highPrice,
-          availability: "https://schema.org/InStock",
-          seller: { "@id": `${baseUrl}/#organization` },
-        },
-      });
-      break;
   }
 
-  pageSpecificGraph.push({
-    "@type": "Product",
-    "@id": `${baseUrl}/#product`,
-    name: copy.siteTitle || siteName,
-    description: copy.siteDescription,
-    brand: { "@type": "Brand", name: siteName },
-    category: "VPN Service",
-    offers: {
-      "@type": "AggregateOffer",
-      priceCurrency,
-      lowPrice,
-      highPrice,
-      availability: "https://schema.org/InStock",
-      seller: { "@id": `${baseUrl}/#organization` },
-    },
-  });
+  // Универсальные Product/Service нужны только публичным страницам.
+  if (!isPrivatePage) {
+    pageSpecificGraph.push({
+      "@type": "Product",
+      "@id": `${SITE_URL}/#product`,
+      name: copy.siteTitle || SITE_NAME,
+      description: copy.siteDescription,
+      brand: { "@type": "Brand", name: SITE_NAME },
+      category: "VPN Service",
+      offers: {
+        "@type": "AggregateOffer",
+        priceCurrency,
+        lowPrice,
+        highPrice,
+        availability: "https://schema.org/InStock",
+        seller: { "@id": `${SITE_URL}/#organization` },
+      },
+    });
 
-  pageSpecificGraph.push({
-    "@type": "Service",
-    "@id": `${baseUrl}/#service`,
-    name: siteName,
-    description: copy.siteDescription,
-    provider: { "@id": `${baseUrl}/#organization` },
-    serviceType: "VPN",
-    areaServed: "Worldwide",
-    availableChannel: {
-      "@type": "ServiceChannel",
-      serviceUrl: baseUrl,
-      ...(supportEmail ? { serviceEmail: supportEmail } : {}),
-      availableLanguage: languages,
-    },
-  });
+    pageSpecificGraph.push({
+      "@type": "Service",
+      "@id": `${SITE_URL}/#service`,
+      name: SITE_NAME,
+      description: copy.siteDescription,
+      provider: { "@id": `${SITE_URL}/#organization` },
+      serviceType: "VPN",
+      areaServed: "Worldwide",
+      availableChannel: {
+        "@type": "ServiceChannel",
+        serviceUrl: SITE_URL,
+        ...(SUPPORT_EMAIL ? { serviceEmail: SUPPORT_EMAIL } : {}),
+        availableLanguage: STRUCTURED_DATA_LANGUAGES,
+      },
+    });
+  }
 
   return {
     "@context": "https://schema.org",
@@ -310,10 +309,10 @@ export function generateJsonLdScript(
     | undefined,
   path?: string,
   priceRange?: PriceRange,
+  siteOrigin?: string,
 ) {
-  const json = JSON.stringify(generateJsonLd(language, pageType, path, priceRange)).replace(
-    /</g,
-    "\\u003c",
-  );
+  const json = JSON.stringify(
+    generateJsonLd(language, pageType, path, priceRange, siteOrigin),
+  ).replace(/</g, "\\u003c");
   return { __html: json };
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import Header from "@/components/Header";
 import { StatGrid } from "@/components/StatGrid";
@@ -13,15 +13,53 @@ import {
   rotateCoOwnerLink,
 } from "@/lib/api";
 import { getErrorMessage } from "@/lib/error";
+import { formatLocalizedDate, formatPercent } from "@/lib/i18n";
+import { safeHref } from "@/lib/safe-next";
 import type {
   CoOwnerPaymentsResponse,
   CoOwnerProfileResponse,
   CoOwnerStatsResponse,
 } from "@/lib/types";
 
+const STATUS_KEYS: Record<string, string> = {
+  accepted: "texts.status_active",
+  active: "texts.status_active",
+  pending: "texts.pending",
+  processing: "texts.processing",
+};
+
+const METHOD_KEYS: Record<string, string> = {
+  platega_sbp: "buttons.platega_sbp",
+  p2p: "texts.p2p",
+  yoomoney: "texts.yoomoney",
+  test: "texts.test_subscription",
+  manual: "texts.p2p",
+};
+
+function renderProfileLink(
+  value: string,
+  t: (key: string, params?: Record<string, string | number>) => string,
+): ReactNode {
+  const href = safeHref(value, "");
+  if (!href) return value;
+  const notice = t("texts.opens_in_new_tab");
+  return (
+    <a
+      className="referral-link"
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+      aria-label={`${value} - ${notice}`}
+      title={notice}
+    >
+      {value}
+    </a>
+  );
+}
+
 export default function CoOwnerStatsPage() {
   const { user, loading: authLoading } = useAuth();
-  const { t } = useLanguage();
+  const { t, lang } = useLanguage();
   const router = useRouter();
 
   const [profile, setProfile] = useState<CoOwnerProfileResponse | null>(null);
@@ -30,6 +68,7 @@ export default function CoOwnerStatsPage() {
   const [message, setMessage] = useState("");
   const [isError, setIsError] = useState(false);
   const [rotating, setRotating] = useState(false);
+  const rotateRequestRef = useRef(false);
 
   useEffect(() => {
     if (authLoading) return;
@@ -67,6 +106,9 @@ export default function CoOwnerStatsPage() {
   }, [authLoading, router, user?.is_coowner, user?.user_id]);
 
   const handleRotate = async () => {
+    if (rotateRequestRef.current) return;
+    if (!window.confirm(t("texts.co_owner_link_rotate_confirm"))) return;
+    rotateRequestRef.current = true;
     setRotating(true);
     setMessage("");
     try {
@@ -78,6 +120,7 @@ export default function CoOwnerStatsPage() {
       setMessage(getErrorMessage(err));
       setIsError(true);
     } finally {
+      rotateRequestRef.current = false;
       setRotating(false);
     }
   };
@@ -93,10 +136,10 @@ export default function CoOwnerStatsPage() {
     <>
       <Header currentPage="/co-owners/stats" />
       <main>
-        <div className="profile">
-          <div className="profile-header no-avatar">
+        <div className="profile co-owners-page">
+          <div className="profile-header co-owners-header">
             <div className="profile-info">
-              <h1 className="profile-name">{t("texts.co_owner_stats")}</h1>
+              <h1 className="profile-name">{t("texts.stats")}</h1>
               <p className="profile-username">{t("texts.co_owner_stats_subtitle")}</p>
             </div>
           </div>
@@ -104,214 +147,204 @@ export default function CoOwnerStatsPage() {
           {message ? (
             <div
               className={isError ? "error-message" : "success-message"}
-              style={{ marginTop: "12px" }}
+              role={isError ? "alert" : "status"}
+              aria-live={isError ? "assertive" : "polite"}
             >
               {message}
             </div>
           ) : null}
 
-          <div className="pinned-section fade-in">
-            <div className="pinned-content">
-              <p className="info-block" style={{ marginTop: "16px" }}>
-                {t("texts.co_owner_stats_explanation")}
-              </p>
-            </div>
-          </div>
+          <section className="co-owners-card fade-in">
+            <p className="info-block">{t("texts.co_owner_stats_explanation")}</p>
+          </section>
 
           {profile ? (
-            <div className="pinned-section fade-in delay-1">
-              <h2>{t("texts.co_owner_profile")}</h2>
-              <div className="pinned-content">
-                <div style={{ marginTop: "16px" }}>
+            <section className="co-owners-card fade-in delay-1">
+              <div className="co-owners-card-header">
+                <h2>{t("texts.co_owner_profile")}</h2>
+              </div>
+              <div className="co-owner-info-grid">
+                <div>
                   {infoRow(t("texts.co_owner_nickname"), profile.nickname)}
                   {infoRow(t("texts.co_owner_telegram_id"), profile.telegram_id)}
                   {infoRow(t("texts.co_owner_ref_code"), profile.ref_code)}
                   {infoRow(
                     t("texts.co_owner_telegram_link"),
-                    profile.telegram_link ? (
-                      <a
-                        className="referral-link"
-                        href={profile.telegram_link}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                      >
-                        {profile.telegram_link}
-                      </a>
-                    ) : (
-                      t("texts.not_specified")
-                    ),
+                    profile.telegram_link
+                      ? renderProfileLink(profile.telegram_link, t)
+                      : t("texts.not_specified"),
                   )}
                   {infoRow(
                     t("texts.co_owner_web_link"),
-                    profile.web_link ? (
-                      <a
-                        className="referral-link"
-                        href={profile.web_link}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                      >
-                        {profile.web_link}
-                      </a>
-                    ) : (
-                      t("texts.not_specified")
-                    ),
+                    profile.web_link
+                      ? renderProfileLink(profile.web_link, t)
+                      : t("texts.not_specified"),
                   )}
                   {infoRow(
-                    t("texts.co_owner_subscription"),
+                    t("texts.subscription"),
                     `${profile.subscription_id || "-"} / ${profile.vpn_url || "-"}`,
                   )}
-                  {infoRow(t("texts.co_owner_expiry"), profile.expiry || t("texts.not_specified"))}
+                  {infoRow(
+                    t("texts.co_owner_expiry"),
+                    profile.expiry
+                      ? formatLocalizedDate(profile.expiry, lang)
+                      : t("texts.not_specified"),
+                  )}
                   {infoRow(
                     t("texts.co_owner_commission_percent"),
-                    `${profile.commission_percent}%`,
+                    formatPercent(profile.commission_percent, lang),
                   )}
                 </div>
-                <div className="dashboard-actions">
+                <div className="csv-panel-actions">
                   <button
                     type="button"
-                    className="button"
+                    className="csv-btn"
                     onClick={handleRotate}
                     disabled={rotating}
+                    aria-busy={rotating}
                   >
-                    {t("buttons.rotate_link")}
+                    {rotating ? t("buttons.rotating_link") : t("buttons.rotate_link")}
                   </button>
                 </div>
               </div>
-            </div>
+            </section>
           ) : null}
 
           {stats ? (
             <>
-              <div className="pinned-section fade-in delay-2">
-                <h2>{t("texts.co_owner_stats_tree")}</h2>
-                <div className="pinned-content">
-                  <StatGrid
-                    cards={[
-                      {
-                        label: t("texts.co_owner_invited"),
-                        value: stats.total_invited,
-                        color: "var(--accent)",
-                      },
-                      {
-                        label: t("texts.co_owner_paid_users"),
-                        value: stats.paid_users,
-                        color: "var(--warning)",
-                      },
-                      {
-                        label: t("texts.co_owner_max_depth"),
-                        value: stats.max_depth,
-                        color: "var(--text-primary)",
-                      },
-                      {
-                        label: t("texts.co_owner_newest_join"),
-                        value: stats.newest_join_date || t("texts.not_specified"),
-                        color: "var(--text-secondary)",
-                      },
-                    ]}
-                  />
+              <section className="co-owners-card fade-in delay-2">
+                <div className="co-owners-card-header">
+                  <h2>{t("texts.co_owner_stats_tree")}</h2>
                 </div>
-              </div>
+                <StatGrid
+                  cards={[
+                    {
+                      label: t("texts.co_owner_invited"),
+                      value: stats.total_invited,
+                      color: "var(--accent)",
+                    },
+                    {
+                      label: t("texts.co_owner_paid_users"),
+                      value: stats.paid_users,
+                      color: "var(--warning)",
+                    },
+                    {
+                      label: t("texts.co_owner_max_depth"),
+                      value: stats.max_depth,
+                      color: "var(--text-primary)",
+                    },
+                    {
+                      label: t("texts.co_owner_newest_join"),
+                      value: stats.newest_join_date
+                        ? formatLocalizedDate(stats.newest_join_date, lang)
+                        : t("texts.not_specified"),
+                      color: "var(--text-secondary)",
+                    },
+                  ]}
+                />
+              </section>
 
-              <div className="pinned-section fade-in delay-3">
-                <h2>{t("texts.co_owner_stats_money")}</h2>
-                <div className="pinned-content">
-                  <StatGrid
-                    cards={[
-                      {
-                        label: t("texts.co_owner_revenue"),
-                        value: `${stats.revenue} ${t("texts.currency_rub")}`,
-                        color: "var(--accent)",
-                      },
-                      {
-                        label: t("texts.co_owner_commission"),
-                        value: `${stats.commission} ${t("texts.currency_rub")}`,
-                        color: "var(--success)",
-                      },
-                      {
-                        label: t("texts.co_owner_commission_percent"),
-                        value: `${stats.commission_percent}%`,
-                        color: "var(--warning)",
-                      },
-                    ]}
-                  />
+              <section className="co-owners-card fade-in delay-3">
+                <div className="co-owners-card-header">
+                  <h2>{t("texts.co_owner_stats_money")}</h2>
                 </div>
-              </div>
+                <StatGrid
+                  cards={[
+                    {
+                      label: t("texts.co_owner_revenue"),
+                      value: `${stats.revenue} ${t("texts.currency_rub")}`,
+                      color: "var(--accent)",
+                    },
+                    {
+                      label: t("texts.co_owner_commission"),
+                      value: `${stats.commission} ${t("texts.currency_rub")}`,
+                      color: "var(--success)",
+                    },
+                    {
+                      label: t("texts.co_owner_commission_percent"),
+                      value: formatPercent(stats.commission_percent, lang),
+                      color: "var(--warning)",
+                    },
+                  ]}
+                />
+              </section>
 
-              <div className="pinned-section fade-in delay-4">
-                <h2>{t("texts.co_owner_stats_activity")}</h2>
-                <div className="pinned-content">
-                  <StatGrid
-                    cards={[
-                      {
-                        label: t("texts.co_owner_active_subs"),
-                        value: stats.active_subscriptions,
-                        color: "var(--success)",
-                      },
-                      {
-                        label: t("texts.co_owner_traffic"),
-                        value: `${stats.traffic_gb} GB`,
-                        color: "var(--accent)",
-                      },
-                    ]}
-                  />
+              <section className="co-owners-card fade-in delay-4">
+                <div className="co-owners-card-header">
+                  <h2>{t("texts.co_owner_stats_activity")}</h2>
                 </div>
-              </div>
+                <StatGrid
+                  cards={[
+                    {
+                      label: t("texts.active_subs"),
+                      value: stats.active_subscriptions,
+                      color: "var(--success)",
+                    },
+                    {
+                      label: t("texts.traffic"),
+                      value: t("texts.traffic_gb", { value: stats.traffic_gb }),
+                      color: "var(--accent)",
+                    },
+                  ]}
+                />
+              </section>
             </>
           ) : null}
 
-          <div className="pinned-section fade-in delay-4">
-            <h2>{t("texts.co_owner_payments")}</h2>
-            <div className="pinned-content">
-              <div className="data-table-wrap" style={{ marginTop: "16px" }}>
-                <table className="data-table">
-                  <thead>
-                    <tr>
-                      <th>{t("texts.co_owner_payment_id")}</th>
-                      <th>{t("texts.user_id")}</th>
-                      <th>{t("texts.co_owner_amount")}</th>
-                      <th>{t("texts.co_owner_commission")}</th>
-                      <th>{t("texts.status")}</th>
-                      <th>{t("texts.co_owner_method")}</th>
-                      <th>{t("texts.co_owner_date")}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {(payments?.payments ?? []).map((item) => (
-                      <tr key={item.payment_id}>
-                        <td data-label={t("texts.co_owner_payment_id")}>{item.payment_id}</td>
-                        <td className="data-num" data-label={t("texts.user_id")}>
-                          {item.uid}
-                        </td>
-                        <td className="data-num" data-label={t("texts.co_owner_amount")}>
-                          {item.amount}
-                        </td>
-                        <td className="data-num" data-label={t("texts.co_owner_commission")}>
-                          {item.commission}
-                        </td>
-                        <td data-label={t("texts.status")}>{item.status}</td>
-                        <td data-label={t("texts.co_owner_method")}>{item.method}</td>
-                        <td data-label={t("texts.co_owner_date")}>{item.timestamp}</td>
-                      </tr>
-                    ))}
-                    {(payments?.payments.length ?? 0) === 0 && (
-                      <tr>
-                        <td
-                          colSpan={7}
-                          style={{
-                            textAlign: "center",
-                            color: "var(--text-secondary)",
-                            padding: "24px",
-                          }}
-                        >
-                          {t("texts.co_owner_empty")}
-                        </td>
-                      </tr>
-                    )}
-                  </tbody>
-                </table>
-              </div>
+          <section className="co-owners-card fade-in delay-4">
+            <div className="co-owners-card-header">
+              <h2>{t("texts.payments")}</h2>
             </div>
-          </div>
+            <div className="data-table-wrap co-owners-table">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>{t("texts.payment_id_label")}</th>
+                    <th>{t("texts.user_id")}</th>
+                    <th>{t("texts.amount")}</th>
+                    <th>{t("texts.co_owner_commission")}</th>
+                    <th>{t("texts.status")}</th>
+                    <th>{t("texts.co_owner_method")}</th>
+                    <th>{t("texts.co_owner_date")}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {(Array.isArray(payments?.payments) ? payments.payments : []).map((item) => (
+                    <tr key={item.payment_id}>
+                      <td data-label={t("texts.payment_id_label")}>{item.payment_id}</td>
+                      <td className="data-num" data-label={t("texts.user_id")}>
+                        {item.uid}
+                      </td>
+                      <td className="data-num" data-label={t("texts.amount")}>
+                        {item.amount} {t("texts.currency_rub")}
+                      </td>
+                      <td className="data-num" data-label={t("texts.co_owner_commission")}>
+                        {item.commission} {t("texts.currency_rub")}
+                      </td>
+                      <td data-label={t("texts.status")}>
+                        {STATUS_KEYS[item.status]
+                          ? t(STATUS_KEYS[item.status])
+                          : t("texts.not_specified")}
+                      </td>
+                      <td data-label={t("texts.co_owner_method")}>
+                        {METHOD_KEYS[item.method] ? t(METHOD_KEYS[item.method]) : item.method}
+                      </td>
+                      <td data-label={t("texts.co_owner_date")}>
+                        {formatLocalizedDate(item.timestamp, lang)}
+                      </td>
+                    </tr>
+                  ))}
+                  {(Array.isArray(payments?.payments) ? payments.payments.length : 0) === 0 && (
+                    <tr>
+                      <td colSpan={7} className="co-owners-empty">
+                        {t("texts.no_data")}
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </section>
         </div>
       </main>
     </>

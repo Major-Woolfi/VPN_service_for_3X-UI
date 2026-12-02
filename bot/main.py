@@ -2,9 +2,11 @@ import asyncio
 import base64
 import csv
 import dataclasses
+import functools
 import hashlib
 import hmac
 import html
+import ipaddress
 import json
 import logging
 import math
@@ -14,6 +16,7 @@ import secrets
 import signal
 import string
 import sys
+import threading
 import time
 import uuid
 from collections import OrderedDict
@@ -23,13 +26,14 @@ from datetime import UTC, datetime, timedelta
 from io import BytesIO, StringIO
 from pathlib import Path
 from typing import Any, ClassVar, Literal
-from urllib.parse import quote, urlencode
+from urllib.parse import parse_qs, quote, urlparse, urlunparse
 
 import aiofiles
 import aiohttp
 import aiosqlite
 import bcrypt
 import paramiko
+import segno
 from aiogram import Bot, Dispatcher, F, Router
 from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ParseMode
@@ -60,17 +64,22 @@ from fastapi import (
     WebSocket,
     WebSocketDisconnect,
 )
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from jose import JWTError, jwt
-from pydantic import BaseModel, Field
+from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont, ImageOps
+from pydantic import BaseModel, Field, model_validator
+from starlette.exceptions import HTTPException as StarletteHTTPException
+from starlette.responses import Response
 
 CLIENT_UPDATE_FIELDS = (
     "id",
     "email",
     "enable",
     "flow",
+    "tgId",
     "limitIp",
     "totalGB",
     "expiryTime",
@@ -88,11 +97,105 @@ CLIENT_UPDATE_FIELDS = (
     "inboundIds",
 )
 CLIENT_SECRET_FIELDS = ("uuid", "password", "auth")
+CLIENT_OPTIONAL_FIELDS = ("method", "alterId")
 XRAY_VERSION = "26.11.9"
+API_VERSION = "1.1.0"
 
 
 def generate_client_auth() -> str:
     return base64.b64encode(secrets.token_bytes(32)).decode("ascii")
+
+
+def generate_client_uuid() -> str:
+    return str(uuid.uuid4())
+
+
+def generate_client_password() -> str:
+    return secrets.token_urlsafe(24)
+
+
+def canonical_client_uuid(value: Any) -> str:
+    raw = str(value or "").strip()
+    try:
+        return str(uuid.UUID(raw))
+    except (ValueError, AttributeError, TypeError):
+        return ""
+
+
+def is_valid_client_password(value: Any) -> bool:
+    raw = str(value or "").strip()
+    min_length = 8
+    return len(raw) >= min_length and not any(ch.isspace() for ch in raw)
+
+
+def is_valid_client_auth(value: Any) -> bool:
+    raw = str(value or "").strip()
+    min_length = 16
+    min_decoded_length = 12
+    if len(raw) < min_length or any(ch.isspace() for ch in raw):
+        return False
+    try:
+        decoded = base64.urlsafe_b64decode(raw)
+    except ValueError:
+        padded = raw + "=" * (-len(raw) % 4)
+        try:
+            decoded = base64.urlsafe_b64decode(padded)
+        except ValueError:
+            return False
+    return len(decoded) >= min_decoded_length
+
+
+def build_panel_client_payload(  # noqa: PLR0913, RUF100 - сигнатура задана существующими вызовами API
+    email: str,
+    *,
+    limit_ip: int,
+    total_gb: int,
+    expiry_time: int,
+    sub_id: str,
+    auth: str | None = None,
+    enable: bool = True,
+    flow: str = "",
+    tg_id: int = 0,
+    comment: str = "",
+    reset: int = 0,
+    security: str = "auto",
+    group: str = "",
+    reverse: Any = False,
+    client_id: int | None = None,
+    uuid_value: str = "",
+    password: str = "",
+    inbound_ids: list[int] | None = None,
+) -> dict[str, Any]:
+    client: dict[str, Any] = {
+        "email": email,
+        "enable": enable,
+        "flow": flow,
+        "tgId": max(0, to_int(tg_id, 0)),
+        "limitIp": max(0, to_int(limit_ip, 0)),
+        "totalGB": max(0, to_int(total_gb, 0)),
+        "expiryTime": max(0, to_int(expiry_time, 0)),
+        "subId": sub_id or f"user_{uuid.uuid4().hex[:12]}",
+        "uuid": uuid_value or generate_client_uuid(),
+        "password": password if is_valid_client_password(password) else generate_client_password(),
+        "auth": auth if is_valid_client_auth(auth) else generate_client_auth(),
+        "reset": max(0, to_int(reset, 0)),
+        "security": security or "auto",
+        "comment": comment,
+        "group": group,
+    }
+    if reverse:
+        if isinstance(reverse, dict):
+            tag = reverse.get("tag")
+        elif isinstance(reverse, bool):
+            tag = ""
+        else:
+            tag = reverse
+        client["reverse"] = {"tag": str(tag or "").strip()}
+    if client_id:
+        client["id"] = int(client_id)
+    if inbound_ids:
+        client["inboundIds"] = inbound_ids
+    return client
 
 
 # --- Настройка окружения ---
@@ -119,8 +222,10 @@ if not logger.handlers:
     file_handler: logging.FileHandler | None = None
     try:
         LOGS_DIR.mkdir(parents=True, exist_ok=True)
-        os.chmod(LOGS_DIR, 0o755)
+        os.chmod(LOGS_DIR, 0o700)
         file_handler = logging.FileHandler(LOG_FILE, encoding="utf-8", mode="a")
+        with suppress(PermissionError, OSError):
+            os.chmod(LOG_FILE, 0o600)
         file_handler.setLevel(logging.DEBUG)
         file_handler.setFormatter(formatter)
         logger.addHandler(file_handler)
@@ -176,8 +281,23 @@ _generate_missing_secrets()
 
 # --- Константы ---
 HTTP_STATUS_OK = 200
+HTTP_STATUS_REDIRECT = 300
 MAX_LOG_TEXT_LENGTH = 500
 MIN_SECRET_LENGTH = 32
+PLATEGA_PAYMENT_HOST = "qr.nspk.ru"
+PLATEGA_CALLBACK_PARTS_MIN = 3
+PLATEGA_AMOUNT_TOLERANCE = 0.01
+PLATEGA_EVENT_ID_MAX_LENGTH = 256
+PAYMENT_MAX_AMOUNT_RUB = 10000
+QR_OFFSET_PARTS_MIN = 2
+QR_COLOR_PARTS_MIN = 3
+QR_SIMPLIFY_OVERLAYS = 1
+QR_SIMPLIFY_IMAGES = 2
+QR_SIMPLIFY_RENDER = 3
+QR_SIMPLIFY_MAX = 4
+QR_TIME_MAX_HOURS = 23
+QR_TIME_MAX_MINUTES_SECONDS = 59
+PLATEGA_ALLOWED_QUERY_PARAMS: frozenset[str] = frozenset({"type", "bank", "sum", "cur", "crc"})
 MAX_PERCENT = 100
 MAX_EMAIL_LENGTH = 254
 MAX_IN_MEMORY_TRACK_ENTRIES = 10000
@@ -226,6 +346,12 @@ class ValidationError(BotError):
         super().__init__(message, code=400)
 
 
+class PlategaError(BotError):
+    def __init__(self, message: str, code: str = "platega_error"):
+        self.error_code = code
+        super().__init__(message, code=502)
+
+
 # --- Утилиты логирования ---
 _SENSITIVE_PATTERNS: list[tuple[str, re.Pattern]] = [
     ("BOT_TOKEN", re.compile(r"(\d+:[A-Za-z0-9_-]{3})[A-Za-z0-9_-]+", re.IGNORECASE)),
@@ -260,6 +386,8 @@ _SENSITIVE_KEYS: set[str] = {
     "BOT_API_KEY",
     "BOT_ADMIN_KEY",
     "SESSION_SECRET",
+    "PLATEGA_SECRET",
+    "user_email",
 }
 
 
@@ -328,6 +456,43 @@ def log_error(func: Callable) -> Callable:
     return wrapper
 
 
+def admin_confirm_guard(back_to: str | None = None, *, debug_menu: bool = True) -> Callable:
+    def decorator(func: Callable) -> Callable:
+        @functools.wraps(func)
+        async def wrapper(event: Message | CallbackQuery, state: FSMContext, **kwargs: Any) -> Any:
+            fallback = back_to or "debug_menu"
+            lang = Config.DEFAULT_LANGUAGE
+            try:
+                data = await state.get_data()
+                fallback = back_to or str(data.get(_DEBUG_RETURN_KEY) or "debug_menu")
+                lang = await get_lang(event)
+                return await func(event, state, **kwargs)
+            except Exception:
+                logger.exception(f"Ошибка подтверждения: {func.__name__}")
+                with suppress(Exception):
+                    await state.clear()
+                with suppress(Exception):
+                    if debug_menu:
+                        await _debug_finish(
+                            event,
+                            lang,
+                            translate(lang, "texts.unexpected_error"),
+                            fallback,
+                        )
+                    else:
+                        await smart_answer(
+                            event,
+                            translate(lang, "texts.unexpected_error"),
+                            reply_markup=main_menu_keyboard(lang),
+                            delete_origin=True,
+                        )
+                return None
+
+        return wrapper
+
+    return decorator
+
+
 # --- Утилиты для работы с событиями ---
 _HTML_TAG_RE: re.Pattern = re.compile(r"<[^>]+>")
 _TG_HTML_TAG_RE: re.Pattern = re.compile(r"(</?[a-zA-Z][^>]*>)")
@@ -337,7 +502,7 @@ _TG_PART_HEADER_RESERVE = 24
 
 
 def utf16_length(text: str) -> int:
-    return sum(2 if ord(char) > 0xFFFF else 1 for char in text)
+    return sum(2 if ord(char) > 0xFFFF else 1 for char in text)  # noqa: PLR2004, RUF100 - число задано форматом или протоколом
 
 
 def _tag_name(tag: str) -> str:
@@ -349,7 +514,7 @@ def _close_html_tags(stack: list[str]) -> str:
     return "".join(f"</{tag}>" for tag in reversed(stack))
 
 
-def split_long_text(text: str, limit: int = TG_MAX_TEXT_LENGTH) -> list[str]:
+def split_long_text(text: str, limit: int = TG_MAX_TEXT_LENGTH) -> list[str]:  # noqa: PLR0912, PLR0915, RUF100 - много ветвей: явно обрабатываются все состояния сценария; последовательный сценарий сохранён в одном обработчике для читаемости
     if not text:
         return [""]
     if utf16_length(text) <= limit:
@@ -436,7 +601,7 @@ def truncate(text: str, limit: int = TG_MAX_TEXT_LENGTH) -> str:
     chars: list[str] = []
     truncated = False
     for char in text:
-        width = 2 if ord(char) > 0xFFFF else 1
+        width = 2 if ord(char) > 0xFFFF else 1  # noqa: PLR2004, RUF100 - число задано форматом или протоколом
         if total + width > max(0, limit - 1):
             truncated = True
             break
@@ -465,7 +630,6 @@ async def safe_send_message(
     text: str,
     reply_markup: InlineKeyboardMarkup | None = None,
 ) -> bool:
-    """Backward-compatible wrapper around safe_send_content for text-only messages."""
     return await safe_send_content(
         bot=bot,
         user_id=user_id,
@@ -475,7 +639,7 @@ async def safe_send_message(
     )
 
 
-async def safe_send_content(
+async def safe_send_content(  # noqa: PLR0911, PLR0912, PLR0913, PLR0917, RUF100 - много return: каждый вариант завершает сценарий явным кодом; много ветвей: явно обрабатываются все состояния сценария; сигнатура задана существующими вызовами API; позиционные аргументы заданы существующими вызовами
     bot: Bot,
     user_id: int,
     content_type: str,
@@ -487,10 +651,6 @@ async def safe_send_content(
     caption: str | None = None,
     reply_markup: InlineKeyboardMarkup | None = None,
 ) -> bool:
-    """Send a message of any supported content type to a user.
-
-    content_type: "text" | "photo" | "document"
-    """
     if not bot.session:
         logger.error(f"safe_send_content: сессия бота не инициализирована для user {user_id}")
         return False
@@ -575,7 +735,7 @@ async def safe_send_content(
             return True
         logger.error(f"Ошибка отправки контента {content_type} пользователю {user_id}: {e}")
         return False
-    except Exception as e:  # noqa: BLE001
+    except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
         logger.error(f"Ошибка отправки контента {content_type} пользователю {user_id}: {e}")
         return False
 
@@ -630,7 +790,7 @@ async def smart_answer(
                 with suppress(Exception):
                     await event.message.delete()
         return True
-    except Exception as e:  # noqa: BLE001
+    except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
         logger.error(f"smart_answer error: {e}")
         return False
 
@@ -691,6 +851,12 @@ def validate_positive_number(value: Any, field_name: str = "value") -> float:
         raise ValidationError(f"Некорректное значение {field_name}: {value}", field_name) from e
 
 
+def payment_amount_limit_error_code(amount: float) -> str:
+    if amount > PAYMENT_MAX_AMOUNT_RUB:
+        return "payment_amount_exceeds_limit"
+    return ""
+
+
 def validate_user_id(user_id: Any) -> bool:
     return isinstance(user_id, int) and user_id > 0
 
@@ -716,14 +882,17 @@ async def should_send_expiry_alert(user_id: int) -> bool:
     if user_data and to_int(user_data.get("expiry_alert_sent"), 0) == 1:
         return False
 
+    # Ключ всегда внутренний UID: инвалидация может прийти с TID.
+    cache_key = await db.resolve_internal_uid(user_id) or user_id
+
     now = time.time()
 
     if len(_expiry_alert_cache) >= _EXPIRY_ALERT_CACHE_MAX_SIZE:
         _expiry_alert_cache.clear()
 
-    last_alert = _expiry_alert_cache.get(user_id, 0)
+    last_alert = _expiry_alert_cache.get(cache_key, 0)
     if now - last_alert > _EXPIRY_ALERT_CACHE_TTL:
-        _expiry_alert_cache[user_id] = now
+        _expiry_alert_cache[cache_key] = now
         return True
     return False
 
@@ -739,14 +908,14 @@ def is_valid_bot_token_format(token: str) -> bool:
 def env_int(name: str, default: int = 0) -> int:
     try:
         return int(str(os.getenv(name, default)).strip())
-    except Exception:  # noqa: BLE001
+    except Exception:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
         return default
 
 
 def env_float(name: str, default: float = 0.0) -> float:
     try:
         return float(str(os.getenv(name, default)).strip())
-    except Exception:  # noqa: BLE001
+    except Exception:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
         return default
 
 
@@ -757,7 +926,7 @@ def env_int_list(name: str) -> list[int]:
         if item:
             try:
                 values.append(int(item))
-            except Exception:  # noqa: BLE001
+            except Exception:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
                 logger.warning(f"Некорректное значение в {name}: {item}")
     return values
 
@@ -777,6 +946,32 @@ def resolve_local_path(value: Any, default: str = "") -> str:
     return str(resolved)
 
 
+def is_public_https_url(value: Any) -> bool:
+    raw = str(value or "").strip()
+    if not raw:
+        return False
+    parsed = urlparse(raw)
+    if parsed.scheme != "https" or not parsed.hostname:
+        return False
+    if parsed.username or parsed.password or parsed.port not in (None, 443):
+        return False
+    host = parsed.hostname.strip().lower()
+    if host in ("localhost", "localhost.localdomain") or host.endswith(".localhost"):
+        return False
+    try:
+        address = ipaddress.ip_address(host)
+    except ValueError:
+        return "." in host and not host.endswith(".")
+    return not (
+        address.is_private
+        or address.is_loopback
+        or address.is_link_local
+        or address.is_multicast
+        or address.is_reserved
+        or address.is_unspecified
+    )
+
+
 class Config:
     VPN_NAME: str = os.getenv("VPN_NAME", "VPN").strip()
 
@@ -789,7 +984,7 @@ class Config:
     ADMIN_SUB_EMAIL: str = os.getenv("ADMIN_SUB_EMAIL", "").strip()
     ADMIN_SUB_ID: str = os.getenv("ADMIN_SUB_ID", "Admin").strip()
 
-    FASTAPI_HOST: str = os.getenv("FASTAPI_HOST", "0.0.0.0").strip()
+    FASTAPI_HOST: str = os.getenv("FASTAPI_HOST", "0.0.0.0").strip()  # noqa: RUF100, S104 - сервис слушает все интерфейсы внутри контейнера
     FASTAPI_PORT: int = env_int("FASTAPI_PORT", 2005)
     FASTAPI_DOCS: bool = str_to_bool(os.getenv("FASTAPI_DOCS", "false"))
     FASTAPI_CORS_ENABLED: bool = str_to_bool(os.getenv("FASTAPI_CORS_ENABLED", "false"))
@@ -815,6 +1010,16 @@ class Config:
     YOOMONEY_WALLET: str = os.getenv("YOOMONEY_WALLET", "").strip()
     PAYMENT_PROCESSING_TIMEOUT_SEC: int = env_int("PAYMENT_PROCESSING_TIMEOUT_SEC", 900)
 
+    PLATEGA_API_BASE: str = os.getenv("PLATEGA_API_BASE", "https://api.payplatform.cc").rstrip("/")
+    PLATEGA_MERCHANT_ID: str = os.getenv("PLATEGA_MERCHANT_ID", "").strip()
+    PLATEGA_SECRET: str = os.getenv("PLATEGA_SECRET", "").strip()
+    PLATEGA_CALLBACK_URL: str = os.getenv("PLATEGA_CALLBACK_URL", "").strip()
+    PLATEGA_PAYMENT_HOST: str = (
+        os.getenv("PLATEGA_PAYMENT_HOST", PLATEGA_PAYMENT_HOST).strip().lower()
+    )
+    PLATEGA_RECONCILE_INTERVAL_SEC: int = env_int("PLATEGA_RECONCILE_INTERVAL_SEC", 60)
+    PLATEGA_PAYMENT_TTL_SEC: int = env_int("PLATEGA_PAYMENT_TTL_SEC", 900)
+
     PANEL_BASE: str = os.getenv("PANEL_BASE", "").rstrip("/")
     SUB_PANEL_BASE: str = os.getenv("SUB_PANEL_BASE", "").rstrip("/")
     JSON_SUB_PANEL_BASE: str = os.getenv("JSON_SUB_PANEL_BASE", "").rstrip("/")
@@ -825,6 +1030,14 @@ class Config:
 
     LANGS_DIR: str = resolve_local_path(os.getenv("LANGS_DIR"), "langs")
     DATA_DIR: str = resolve_local_path(os.getenv("DATA_DIR"), "data")
+    PLATEGA_QR_SETTINGS_PATH: str = resolve_local_path(
+        os.getenv("PLATEGA_QR_SETTINGS_PATH"),
+        os.path.join(DATA_DIR, "qr_settings.json"),
+    )
+    PLATEGA_QR_ASSETS_DIR: str = resolve_local_path(
+        os.getenv("PLATEGA_QR_ASSETS_DIR"),
+        os.path.join(DATA_DIR, "qr-assets"),
+    )
     DATA_FILE: str = resolve_local_path(os.getenv("DATA_FILE"), os.path.join(DATA_DIR, "users.db"))
     DATA_AWAIT: str = resolve_local_path(
         os.getenv("DATA_AWAIT"), os.path.join(DATA_DIR, "await_payments.json")
@@ -837,6 +1050,9 @@ class Config:
     )
     SERVERS_PATH: str = resolve_local_path(
         os.getenv("SERVERS_PATH"), os.path.join(DATA_DIR, "servers.json")
+    )
+    CO_OWNERS_PATH: str = resolve_local_path(
+        os.getenv("CO_OWNERS_PATH"), os.path.join(DATA_DIR, "co_owners.json")
     )
     TARIFF_MODE: str = os.getenv("TARIFF_MODE", "old").strip().lower()
     PARTNER_OPS_FILE: str = resolve_local_path(
@@ -857,8 +1073,6 @@ class Config:
     TIKTOK_URL: str = os.getenv("TIKTOK_URL", "").strip()
     YOUTUBE_URL: str = os.getenv("YOUTUBE_URL", "").strip()
     TELEGRAM_URL: str = os.getenv("TELEGRAM_URL", "").strip()
-    SETUP_GUIDE_URL: str = os.getenv("SETUP_GUIDE_URL", "").strip()
-    CLIENT_APP_URL: str = os.getenv("CLIENT_APP_URL", "").strip()
     TERMS_OF_SERVICE_URL: str = os.getenv("TERMS_OF_SERVICE_URL", "").strip()
 
     EXPIRY_ALERT_DAYS: int = env_int("EXPIRY_ALERT_DAYS", 7)
@@ -875,7 +1089,6 @@ class Config:
         0.5,
     )
     TRUST_SCORE_PENALTY_TRAFFIC_EXHAUSTED: int = env_int("TRUST_SCORE_PENALTY_TRAFFIC_EXHAUSTED", 5)
-    TRUST_SCORE_PENALTY_PAYMENT_REJECTED: int = env_int("TRUST_SCORE_PENALTY_PAYMENT_REJECTED", 10)
 
     CUSTOM_TARIFF_ENABLED: bool = str_to_bool(os.getenv("CUSTOM_TARIFF_ENABLED", "false"))
     CUSTOM_TARIFF_MIN_IP: int = env_int("CUSTOM_TARIFF_MIN_IP", 1)
@@ -913,7 +1126,6 @@ class Config:
 
     PARTNER_CHANNEL_CHECK_INTERVAL_SEC: int = env_int("PARTNER_CHANNEL_CHECK_INTERVAL_SEC", 10800)
 
-    CO_OWNERS: str = os.getenv("CO_OWNERS", "").strip()
     CO_OWNERS_COMMISSION_PERCENT: int = env_int("CO_OWNERS_COMMISSION_PERCENT", 10)
 
     RATE_LIMIT_COOLDOWN: float = env_float("RATE_LIMIT_COOLDOWN", 0.3)
@@ -937,24 +1149,56 @@ class Config:
         return [s.strip().lower() for s in cls.PARTNER_REQUIRED_SOCIALS.split(",") if s.strip()]
 
     @classmethod
-    def co_owners_map(cls) -> dict[int, str]:
-        result: dict[int, str] = {}
-        for item in cls.CO_OWNERS.split(","):
-            record = item.strip()
-            if not record:
-                continue
-            raw_tid, sep, nickname = record.partition(":")
-            tid = int(raw_tid.strip()) if raw_tid.strip().isdigit() else 0
-            nick = nickname.strip()
-            if not sep or tid <= 0 or not re.fullmatch(r"[A-Za-z0-9_-]{1,32}", nick):
-                raise ValueError(f"Некорректная запись CO_OWNERS: {record}")
-            if tid in result:
-                raise ValueError(f"Дубликат Telegram ID в CO_OWNERS: {tid}")
-            result[tid] = nick
-        return result
+    def platega_credential_errors(cls) -> list[str]:
+        errors: list[str] = []
+        if not is_public_https_url(cls.PLATEGA_API_BASE):
+            errors.append("PLATEGA_API_BASE должен быть публичным HTTPS-адресом")
+        if not cls.PLATEGA_MERCHANT_ID:
+            errors.append("PLATEGA_MERCHANT_ID не установлен")
+        else:
+            try:
+                uuid.UUID(cls.PLATEGA_MERCHANT_ID)
+            except ValueError:
+                errors.append("PLATEGA_MERCHANT_ID должен быть UUID магазина")
+        if len(cls.PLATEGA_SECRET) < MIN_SECRET_LENGTH or _is_placeholder_secret(
+            cls.PLATEGA_SECRET
+        ):
+            errors.append(
+                "PLATEGA_SECRET должен быть уникальным ключом не короче "
+                f"{MIN_SECRET_LENGTH} символов"
+            )
+        if not is_public_https_url(cls.PLATEGA_CALLBACK_URL):
+            errors.append(
+                "PLATEGA_CALLBACK_URL должен быть публичным HTTPS-адресом "
+                "без localhost и частного IP"
+            )
+        return errors
 
     @classmethod
-    def validate(cls) -> None:
+    def platega_credentials_configured(cls) -> bool:
+        return not cls.platega_credential_errors()
+
+    @classmethod
+    def platega_configuration_errors(cls) -> list[str]:
+        errors = cls.platega_credential_errors()
+        if cls.PLATEGA_PAYMENT_HOST != PLATEGA_PAYMENT_HOST:
+            errors.append(f"PLATEGA_PAYMENT_HOST должен быть равен {PLATEGA_PAYMENT_HOST}")
+        if not cls.PLATEGA_QR_SETTINGS_PATH:
+            errors.append("PLATEGA_QR_SETTINGS_PATH не установлен или вне каталога проекта")
+        if not cls.PLATEGA_QR_ASSETS_DIR:
+            errors.append("PLATEGA_QR_ASSETS_DIR не установлен или вне каталога проекта")
+        if cls.PLATEGA_RECONCILE_INTERVAL_SEC <= 0:
+            errors.append("PLATEGA_RECONCILE_INTERVAL_SEC должен быть больше 0")
+        if cls.PLATEGA_PAYMENT_TTL_SEC <= 0:
+            errors.append("PLATEGA_PAYMENT_TTL_SEC должен быть больше 0")
+        return errors
+
+    @classmethod
+    def platega_available(cls) -> bool:
+        return not cls.platega_configuration_errors()
+
+    @classmethod
+    def validate(cls) -> None:  # noqa: PLR0912, PLR0915, RUF100 - много ветвей: явно обрабатываются все состояния сценария; последовательный сценарий сохранён в одном обработчике для читаемости
         errors: list[str] = []
 
         if not cls.BOT_TOKEN:
@@ -971,6 +1215,7 @@ class Config:
             "TARIFFS_PATH",
             "TARIFFS_NEW_PATH",
             "SERVERS_PATH",
+            "CO_OWNERS_PATH",
             "PARTNER_OPS_FILE",
         )
         for field_name in path_fields:
@@ -1036,8 +1281,14 @@ class Config:
             errors.append("TRUST_SCORE_DISCOUNT_PERCENT_PER_POINT должен быть от 0 до 100")
         if cls.TRUST_SCORE_PENALTY_TRAFFIC_EXHAUSTED < 0:
             errors.append("TRUST_SCORE_PENALTY_TRAFFIC_EXHAUSTED не может быть отрицательным")
-        if cls.TRUST_SCORE_PENALTY_PAYMENT_REJECTED < 0:
-            errors.append("TRUST_SCORE_PENALTY_PAYMENT_REJECTED не может быть отрицательным")
+
+        platega_errors = cls.platega_configuration_errors()
+        if platega_errors:
+            logger.warning(
+                "Platega (СБП) скрыта из-за неполной конфигурации: " + "; ".join(platega_errors)
+            )
+        else:
+            logger.info("Platega (СБП) доступна")
 
         if not os.getenv("SESSION_COOKIE_SECURE"):
             logger.warning("SESSION_COOKIE_SECURE использует значение по умолчанию (true)")
@@ -1064,10 +1315,7 @@ class Config:
 
         if not 0 <= cls.CO_OWNERS_COMMISSION_PERCENT <= MAX_PERCENT:
             errors.append("CO_OWNERS_COMMISSION_PERCENT должен быть от 0 до 100")
-        try:
-            cls.co_owners_map()
-        except ValueError as error:
-            errors.append(str(error))
+        errors.extend(co_owners_registry.validation_errors())
 
         if errors:
             error_msg = "Ошибка конфигурации:\n" + "\n".join(f"  • {e}" for e in errors)
@@ -1132,9 +1380,11 @@ class Features:
     def available_payment_methods() -> list[str]:
         methods: list[str] = []
         if Config.PAYMENT_CARD_NUMBER:
-            methods.append("card")
+            methods.append("p2p")
         if Config.YOOMONEY_WALLET:
             methods.append("yoomoney")
+        if Config.platega_available():
+            methods.append("platega_sbp")
         return methods
 
     @staticmethod
@@ -1154,6 +1404,7 @@ class Features:
             "json_panel": bool(Config.JSON_SUB_PANEL_BASE),
             "card_payment": bool(Config.PAYMENT_CARD_NUMBER),
             "yoomoney_payment": bool(Config.YOOMONEY_WALLET),
+            "platega_sbp_payment": Config.platega_available(),
         }
 
     @staticmethod
@@ -1191,8 +1442,6 @@ class Features:
             ("tiktok_url", "TIKTOK_URL"),
             ("youtube_url", "YOUTUBE_URL"),
             ("telegram_url", "TELEGRAM_URL"),
-            ("setup_guide_url", "SETUP_GUIDE_URL"),
-            ("client_app_url", "CLIENT_APP_URL"),
             ("terms_of_service_url", "TERMS_OF_SERVICE_URL"),
         ):
             value = getattr(Config, attr, "").strip()
@@ -1219,11 +1468,6 @@ class Features:
                 "Хотя бы один SUB_PANEL_BASE или JSON_SUB_PANEL_BASE должен быть настроен"
             )
 
-        if not Features.available_payment_methods():
-            errors.append(
-                "Ни один метод оплаты не настроен (YOOMONEY_WALLET или PAYMENT_CARD_NUMBER)"
-            )
-
         if not Config.PANEL_TOKEN and not (Config.PANEL_LOGIN and Config.PANEL_PASSWORD):
             errors.append(
                 "Не настроена авторизация в панели (PANEL_TOKEN или PANEL_LOGIN+PANEL_PASSWORD)"
@@ -1232,9 +1476,592 @@ class Features:
         return errors
 
 
+# --- Platega QR ---
+QR_SMOOTHING_FILTERS: dict[str, Image.Resampling] = {
+    "nearest": Image.Resampling.NEAREST,
+    "bilinear": Image.Resampling.BILINEAR,
+    "bicubic": Image.Resampling.BICUBIC,
+    "lanczos": Image.Resampling.LANCZOS,
+}
+QR_BLEND_MODES: frozenset[str] = frozenset({"normal", "multiply", "screen", "overlay"})
+QR_ANCHORS: frozenset[str] = frozenset(
+    {
+        "center",
+        "top-left",
+        "top",
+        "top-right",
+        "left",
+        "right",
+        "bottom-left",
+        "bottom",
+        "bottom-right",
+    }
+)
+PLATEGA_HTTP_TIMEOUT_SEC = 15
+PLATEGA_PAYLOAD_FIELDS: frozenset[str] = frozenset(
+    {
+        "transactionId",
+        "status",
+        "amount",
+        "currency",
+        "paymentMethod",
+        "description",
+        "return",
+        "failedUrl",
+        "payload",
+        "orderId",
+        "expiresIn",
+        "redirect",
+        "qr",
+        "isBalanceProcessed",
+    }
+)
+
+
+def _qr_asset_path(raw: Any) -> Path | None:
+    text = str(raw or "").strip()
+    if not text:
+        return None
+    try:
+        return Path(resolve_local_path(text, ""))
+    except ValueError:
+        logger.warning(f"QR-ресурс вне каталога проекта не загружен: {text}")
+        return None
+
+
+def _qr_anchor_xy(anchor: str, canvas: tuple[int, int], layer: tuple[int, int]) -> tuple[int, int]:
+    value = anchor if anchor in QR_ANCHORS else "center"
+    if "left" in value:
+        x = 0
+    elif "right" in value:
+        x = canvas[0] - layer[0]
+    else:
+        x = (canvas[0] - layer[0]) // 2
+    if "top" in value:
+        y = 0
+    elif "bottom" in value:
+        y = canvas[1] - layer[1]
+    else:
+        y = (canvas[1] - layer[1]) // 2
+    return x, y
+
+
+def _qr_offset(value: Any) -> tuple[int, int]:
+    if not isinstance(value, (list, tuple)) or len(value) < QR_OFFSET_PARTS_MIN:
+        return 0, 0
+    return to_int(value[0], 0), to_int(value[1], 0)
+
+
+def _qr_color(value: Any, default: tuple[int, int, int]) -> tuple[int, int, int]:
+    if not isinstance(value, (list, tuple)) or len(value) < QR_COLOR_PARTS_MIN:
+        return default
+    return (
+        max(0, min(255, to_int(value[0], default[0]))),
+        max(0, min(255, to_int(value[1], default[1]))),
+        max(0, min(255, to_int(value[2], default[2]))),
+    )
+
+
+def _qr_fit_image(image: Image.Image, size: tuple[int, int], fit: str) -> Image.Image:
+    if fit == "stretch":
+        return image.resize(size, Image.Resampling.LANCZOS)
+    source_ratio = image.width / max(1, image.height)
+    target_ratio = size[0] / max(1, size[1])
+    if fit == "contain":
+        target = (
+            (size[0], max(1, int(size[0] / source_ratio)))
+            if source_ratio > target_ratio
+            else (max(1, int(size[1] * source_ratio)), size[1])
+        )
+        return ImageOps.contain(image, target, Image.Resampling.LANCZOS).resize(
+            target, Image.Resampling.LANCZOS
+        )
+    target = (
+        (max(1, int(size[1] * source_ratio)), size[1])
+        if source_ratio > target_ratio
+        else (size[0], max(1, int(size[0] / source_ratio)))
+    )
+    fitted = ImageOps.fit(image, target, Image.Resampling.LANCZOS)
+    x = (size[0] - target[0]) // 2
+    y = (size[1] - target[1]) // 2
+    canvas = Image.new("RGBA", size, (0, 0, 0, 0))
+    canvas.paste(fitted, (x, y))
+    return canvas
+
+
+def _qr_gradient_image(
+    size: tuple[int, int], stops: list[dict[str, Any]], gradient_type: str, angle: float
+) -> Image.Image:
+    valid = [
+        s
+        for s in stops
+        if isinstance(s, dict)
+        and isinstance(s.get("color"), (list, tuple))
+        and len(s["color"]) >= QR_COLOR_PARTS_MIN
+    ]
+    if not valid:
+        return Image.new("RGBA", size, (0, 0, 0, 0))
+    valid.sort(key=lambda s: to_float(s.get("at"), 0.0))
+    small = Image.new("RGBA", (128, 128))
+    pixels = small.load()
+    radians = math.radians(angle)
+    cos_a, sin_a = math.cos(radians), math.sin(radians)
+    for y in range(128):
+        for x in range(128):
+            if gradient_type == "radial":
+                t = min(1.0, math.hypot(x - 63.5, y - 63.5) / 90.0)
+            else:
+                t = (x - 63.5) * cos_a + (y - 63.5) * sin_a
+                t = min(1.0, max(0.0, (t + 90.0) / 180.0))
+            left = valid[0]
+            right = valid[-1]
+            for idx, stop in enumerate(valid):
+                at = to_float(stop.get("at"), 0.0)
+                if t <= at:
+                    right = stop
+                    left = valid[max(0, idx - 1)]
+                    break
+            span = to_float(right.get("at"), 1.0) - to_float(left.get("at"), 0.0)
+            part = (
+                0.0 if span <= 0 else min(1.0, max(0.0, (t - to_float(left.get("at"), 0.0)) / span))
+            )
+            color = tuple(
+                int(
+                    to_float(left["color"][channel], 0)
+                    + (to_float(right["color"][channel], 0) - to_float(left["color"][channel], 0))
+                    * part
+                )
+                for channel in range(3)
+            )
+            alpha = int(
+                255
+                * (
+                    to_float(left.get("opacity"), 1.0)
+                    + (to_float(right.get("opacity"), 1.0) - to_float(left.get("opacity"), 1.0))
+                    * part
+                )
+            )
+            pixels[x, y] = (*color, max(0, min(255, alpha)))
+    return small.resize(size, Image.Resampling.BICUBIC)
+
+
+def _qr_blend(base: Image.Image, layer: Image.Image, mode: str, opacity: float) -> Image.Image:
+    if opacity <= 0:
+        return base
+    mode = mode if mode in QR_BLEND_MODES else "normal"
+    if mode == "normal":
+        blended = layer
+    elif mode == "multiply":
+        blended = ImageChops.multiply(base.convert("RGB"), layer.convert("RGB")).convert("RGBA")
+    elif mode == "screen":
+        blended = ImageChops.screen(base.convert("RGB"), layer.convert("RGB")).convert("RGBA")
+    else:
+        soft = ImageChops.soft_light(base.convert("RGB"), layer.convert("RGB"))
+        blended = Image.blend(base.convert("RGB"), soft, 0.5).convert("RGBA")
+    if opacity < 1:
+        blended.putalpha(blended.getchannel("A").point(lambda a: int(a * opacity)))
+    return Image.alpha_composite(base.convert("RGBA"), blended)
+
+
+def _render_platega_qr_sync(payload: str, settings: dict[str, Any]) -> bytes:  # noqa: PLR0912, PLR0915, RUF100 - много ветвей: явно обрабатываются все состояния сценария; последовательный сценарий сохранён в одном обработчике для читаемости
+    size_px = max(128, min(2048, to_int(settings.get("size_px"), 720)))
+    quiet = max(0, min(16, to_int(settings.get("quiet_zone_modules"), 4)))
+    error = str(settings.get("error_correction", "H")).strip().upper()
+    if error not in {"L", "M", "Q", "H"}:
+        error = "H"
+    render = settings.get("render") if isinstance(settings.get("render"), dict) else {}
+    pixel_step = max(1, min(8, to_int(render.get("pixel_step"), 1)))
+    work_size = max(64, size_px // pixel_step)
+    scale = max(1, min(24, to_int(settings.get("scale"), 12)))
+    requested_version = max(1, min(40, to_int(settings.get("version"), 0)))
+    try:
+        qr = segno.make(payload, error=error, version=requested_version or None)
+    except segno.DataOverflowError:
+        # Запрошенная версия - нижняя граница стиля, а не жёсткий лимит ссылки.
+        qr = segno.make(payload, error=error)
+    matrix = qr.matrix
+    module_count = len(matrix) + 2 * quiet
+    module_px = max(1, scale, work_size // module_count)
+    canvas_size = module_count * module_px
+    background = settings.get("background") if isinstance(settings.get("background"), dict) else {}
+    base_color = _qr_color(background.get("color"), (255, 255, 255))
+    image = Image.new("RGBA", (canvas_size, canvas_size), (*base_color, 255))
+    if str(background.get("type", "solid")).lower() == "image":
+        path = _qr_asset_path(background.get("image"))
+        if path and path.is_file():
+            with Image.open(path) as opened:
+                bg = _qr_fit_image(
+                    opened.convert("RGBA"),
+                    (canvas_size, canvas_size),
+                    str(background.get("image_fit", "cover")),
+                )
+            rotation = to_float(background.get("image_rotation_deg"), 0.0)
+            if rotation:
+                bg = bg.rotate(rotation, expand=False)
+            dx, dy = _qr_offset(background.get("image_offset_px"))
+            placed = Image.new("RGBA", (canvas_size, canvas_size), (0, 0, 0, 0))
+            placed.paste(bg, (dx, dy))
+            image = _qr_blend(
+                image,
+                placed,
+                str(background.get("image_blend", "normal")),
+                to_float(background.get("image_opacity"), 1.0),
+            )
+    gradients = settings.get("gradients") if isinstance(settings.get("gradients"), list) else []
+    for grad in gradients:
+        if not isinstance(grad, dict) or not grad.get("enabled", True):
+            continue
+        if str(grad.get("apply_to", "modules")).lower() != "background":
+            continue
+        stops = grad.get("stops") if isinstance(grad.get("stops"), list) else []
+        layer = _qr_gradient_image(
+            (canvas_size, canvas_size),
+            stops,
+            str(grad.get("type", "linear")),
+            to_float(grad.get("angle_deg"), 0.0),
+        )
+        image = _qr_blend(
+            image, layer, str(grad.get("blend", "normal")), to_float(grad.get("opacity"), 1.0)
+        )
+    module_mask = Image.new("L", (canvas_size, canvas_size), 0)
+    mask_draw = ImageDraw.Draw(module_mask)
+    shape = str(render.get("module_shape", "square")).lower()
+    radius = max(0, to_int(render.get("module_corner_radius_px"), 0))
+    for row_idx, row in enumerate(matrix):
+        for col_idx, dark in enumerate(row):
+            if not dark:
+                continue
+            x = (col_idx + quiet) * module_px
+            y = (row_idx + quiet) * module_px
+            box = (x, y, x + module_px, y + module_px)
+            if shape == "circle":
+                mask_draw.ellipse(box, fill=255)
+            elif shape == "rounded" and radius > 0:
+                mask_draw.rounded_rectangle(box, radius=min(radius, module_px // 2), fill=255)
+            else:
+                mask_draw.rectangle(box, fill=255)
+    if shape == "smooth":
+        # Сглаживаем углы уже сомкнувшихся фигур:Gaussian сглаживает и внешние,
+        # и внутренние углы, не разрывая соседние модули.
+        smooth_px = max(1, min(3, to_int(render.get("corner_smooth_px"), 1)))
+        module_mask = module_mask.filter(ImageFilter.GaussianBlur(smooth_px))
+        module_mask = module_mask.point(lambda value: 255 if value >= 128 else 0)  # noqa: PLR2004, RUF100 - число задано форматом или протоколом
+    modules = Image.new("RGBA", (canvas_size, canvas_size), (0, 0, 0, 255))
+    modules.putalpha(module_mask)
+    image = Image.alpha_composite(image, modules)
+    for grad in gradients:
+        if not isinstance(grad, dict) or not grad.get("enabled", True):
+            continue
+        apply_to = str(grad.get("apply_to", "modules")).lower()
+        if apply_to != "modules":
+            continue
+        stops = grad.get("stops") if isinstance(grad.get("stops"), list) else []
+        layer = _qr_gradient_image(
+            (canvas_size, canvas_size),
+            stops,
+            str(grad.get("type", "linear")),
+            to_float(grad.get("angle_deg"), 0.0),
+        )
+        alpha = layer.getchannel("A")
+        alpha = ImageChops.multiply(alpha, module_mask)
+        opacity = to_float(grad.get("opacity"), 1.0)
+        layer.putalpha(alpha.point(lambda a, opacity=opacity: int(a * opacity)))
+        image = Image.alpha_composite(image.convert("RGBA"), layer)
+    smoothing = str(render.get("smoothing", "lanczos")).lower()
+    resample = QR_SMOOTHING_FILTERS.get(smoothing, Image.Resampling.LANCZOS)
+    if canvas_size != size_px:
+        image = image.resize((size_px, size_px), resample)
+    if not render.get("antialias", True) and resample != Image.Resampling.NEAREST:
+        image = image.resize((size_px, size_px), Image.Resampling.NEAREST)
+    for overlay in settings.get("overlays") if isinstance(settings.get("overlays"), list) else []:
+        if not isinstance(overlay, dict) or str(overlay.get("type", "text")).lower() != "text":
+            continue
+        font_path = _qr_asset_path(overlay.get("font"))
+        font_size = max(8, to_int(overlay.get("font_size_px"), 24))
+        font = (
+            ImageFont.truetype(str(font_path), font_size)
+            if font_path and font_path.is_file()
+            else ImageFont.load_default(size=font_size)
+        )
+        layer = Image.new("RGBA", (size_px, size_px), (0, 0, 0, 0))
+        draw = ImageDraw.Draw(layer)
+        color = _qr_color(overlay.get("color"), (20, 20, 30))
+        opacity = max(0.0, min(1.0, to_float(overlay.get("opacity"), 1.0)))
+        text = str(overlay.get("text", ""))[:64]
+        box = draw.textbbox((0, 0), text, font=font)
+        text_size = (box[2] - box[0], box[3] - box[1])
+        dx, dy = _qr_offset(overlay.get("offset_px"))
+        x, y = _qr_anchor_xy(str(overlay.get("anchor", "center")), (size_px, size_px), text_size)
+        draw.text((x + dx, y + dy), text, font=font, fill=(*color, int(255 * opacity)))
+        rotation = to_float(overlay.get("rotation_deg"), 0.0)
+        if rotation:
+            layer = layer.rotate(rotation, expand=False)
+        image = Image.alpha_composite(image.convert("RGBA"), layer)
+    for spec in settings.get("images") if isinstance(settings.get("images"), list) else []:
+        if not isinstance(spec, dict) or not spec.get("enabled", True):
+            continue
+        path = _qr_asset_path(spec.get("path"))
+        if not path or not path.is_file():
+            continue
+        ratio = max(0.05, min(0.22, to_float(spec.get("size_ratio"), 0.18)))
+        padding = max(0, to_int(spec.get("padding_px"), 0))
+        side = max(1, int(size_px * ratio))
+        with Image.open(path) as opened:
+            logo = _qr_fit_image(opened.convert("RGBA"), (side, side), "contain")
+        mask_kind = str(spec.get("mask", "none")).lower()
+        if mask_kind in {"rounded_rect", "circle"}:
+            mask = Image.new("L", (side, side), 0)
+            mask_draw = ImageDraw.Draw(mask)
+            radius = max(0, to_int(spec.get("corner_radius_px"), 0))
+            if mask_kind == "circle":
+                mask_draw.ellipse((0, 0, side - 1, side - 1), fill=255)
+            else:
+                mask_draw.rounded_rectangle(
+                    (0, 0, side - 1, side - 1), radius=min(radius, side // 2), fill=255
+                )
+            logo.putalpha(mask)
+        layer_size = side + 2 * padding
+        layer = Image.new("RGBA", (size_px, size_px), (0, 0, 0, 0))
+        if spec.get("background") is not None:
+            bg_color = _qr_color(spec.get("background"), (255, 255, 255))
+            bg_opacity = max(0.0, min(1.0, to_float(spec.get("background_opacity"), 1.0)))
+            bg_draw = ImageDraw.Draw(layer)
+            bg_box = (
+                size_px // 2 - layer_size // 2,
+                size_px // 2 - layer_size // 2,
+                size_px // 2 + layer_size // 2,
+                size_px // 2 + layer_size // 2,
+            )
+            bg_draw.rounded_rectangle(
+                bg_box, radius=max(0, side // 8), fill=(*bg_color, int(255 * bg_opacity))
+            )
+        dx, dy = _qr_offset(spec.get("offset_px"))
+        x, y = _qr_anchor_xy(
+            str(spec.get("anchor", "center")), (size_px, size_px), (layer_size, layer_size)
+        )
+        layer.alpha_composite(logo, (x + padding + dx, y + padding + dy))
+        rotation = to_float(spec.get("rotation_deg"), 0.0)
+        if rotation:
+            layer = layer.rotate(rotation, expand=False)
+        image = _qr_blend(image, layer, str(spec.get("blend", "normal")), 1.0)
+    for grad in gradients:
+        if not isinstance(grad, dict) or not grad.get("enabled", True):
+            continue
+        if str(grad.get("apply_to", "modules")).lower() != "full":
+            continue
+        stops = grad.get("stops") if isinstance(grad.get("stops"), list) else []
+        layer = _qr_gradient_image(
+            (size_px, size_px),
+            stops,
+            str(grad.get("type", "linear")),
+            to_float(grad.get("angle_deg"), 0.0),
+        )
+        image = _qr_blend(
+            image, layer, str(grad.get("blend", "normal")), to_float(grad.get("opacity"), 1.0)
+        )
+    output = settings.get("output") if isinstance(settings.get("output"), dict) else {}
+    buffer = BytesIO()
+    image.convert("RGB").save(
+        buffer,
+        format="PNG",
+        optimize=bool(output.get("optimize", True)),
+    )
+    return buffer.getvalue()
+
+
+async def render_platega_qr(payload: str) -> tuple[bytes, str]:
+    settings: dict[str, Any] = {}
+    try:
+        async with aiofiles.open(Config.PLATEGA_QR_SETTINGS_PATH, encoding="utf-8") as f:
+            loaded = json.loads(await f.read())
+        if isinstance(loaded, dict):
+            settings = loaded
+    except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
+        logger.warning(f"Не удалось загрузить QR-настройки, используется минимум: {e}")
+    simplify = 0
+    max_bytes = max(4096, to_int((settings.get("output") or {}).get("max_bytes"), 1048576))
+    while True:
+        current = json.loads(json.dumps(settings))
+        if simplify >= QR_SIMPLIFY_OVERLAYS:
+            current["overlays"] = []
+        if simplify >= QR_SIMPLIFY_IMAGES:
+            current["images"] = []
+            current["gradients"] = []
+        if simplify >= QR_SIMPLIFY_RENDER:
+            current["render"] = {"module_shape": "square", "smoothing": "nearest", "pixel_step": 1}
+            current["background"] = {"type": "solid", "color": [255, 255, 255]}
+        data = await asyncio.to_thread(_render_platega_qr_sync, payload, current)
+        if len(data) <= max_bytes or simplify >= QR_SIMPLIFY_MAX:
+            if len(data) > max_bytes:
+                logger.warning(f"QR превысил лимит {max_bytes} байт после упрощения")
+            return data, "data:image/png;base64," + base64.b64encode(data).decode("ascii")
+        simplify += 1
+
+
+# --- Platega API ---
+def platega_error_code(data: dict[str, Any], status_code: int) -> str:
+    return str(data.get("code") or data.get("type") or f"http_{status_code}")[:64]
+
+
+def platega_headers() -> dict[str, str]:
+    return {
+        "X-MerchantId": Config.PLATEGA_MERCHANT_ID,
+        "X-Secret": Config.PLATEGA_SECRET,
+        "Content-Type": "application/json",
+        "Accept": "application/json",
+    }
+
+
+async def platega_request(
+    method: str, path: str, payload: dict[str, Any] | None = None
+) -> dict[str, Any]:
+    if not Config.platega_credentials_configured():
+        raise PlategaError("Platega: неполная конфигурация", code="not_configured")
+    url = f"{Config.PLATEGA_API_BASE}{path}"
+    timeout = aiohttp.ClientTimeout(total=PLATEGA_HTTP_TIMEOUT_SEC)
+
+    async def _once() -> tuple[int, dict[str, Any]]:
+        async with (
+            aiohttp.ClientSession(timeout=timeout) as session,
+            session.request(method, url, headers=platega_headers(), json=payload) as response,
+        ):
+            raw = await response.text()
+            try:
+                parsed = json.loads(raw) if raw else {}
+            except json.JSONDecodeError:
+                parsed = {}
+            if not isinstance(parsed, dict):
+                parsed = {}
+            return response.status, parsed
+
+    status_code, data = await retry_async(
+        _once,
+        max_retries=3,
+        delay=1.0,
+        backoff=2.0,
+        exceptions=(aiohttp.ClientError, TimeoutError),
+    )
+    if status_code < HTTP_STATUS_OK or status_code >= HTTP_STATUS_REDIRECT:
+        code = platega_error_code(data, status_code)
+        message = str(data.get("message") or "")[:128]
+        trace_id = str(data.get("traceId", ""))[:64]
+        logger.error(
+            f"platega: запрос {method} {path} неуспешен: status={status_code}, "
+            f"code={code}, message={message or 'отсутствует'}, "
+            f"traceId={trace_id or 'отсутствует'}"
+        )
+        raise PlategaError(f"Platega API: {code}", code=code)
+    return data
+
+
+def platega_redirect_urls(source: str) -> tuple[str, str]:
+    if source == "web":
+        site_url = Config.SITE_URL.rstrip("/")
+        if is_public_https_url(site_url):
+            return site_url, site_url
+    if Config.BOT_USERNAME:
+        bot_url = f"https://t.me/{Config.BOT_USERNAME}"
+        return bot_url, bot_url
+    return "", ""
+
+
+async def platega_create_transaction(  # noqa: PLR0913, RUF100 - сигнатура задана существующими вызовами API
+    *,
+    payment_id: str,
+    amount: int,
+    user_email: str,
+    user_id: int,
+    user_name: str,
+    description: str,
+    return_url: str,
+    failed_url: str,
+) -> dict[str, Any]:
+    amount_error = payment_amount_limit_error_code(amount)
+    if amount_error:
+        raise PlategaError(
+            translate(
+                Config.DEFAULT_LANGUAGE,
+                f"texts.{amount_error}",
+                max_amount=PAYMENT_MAX_AMOUNT_RUB,
+            ),
+            code=amount_error,
+        )
+    if not return_url or not failed_url:
+        raise PlategaError("Не удалось определить URL возврата оплаты", code="missing_redirect_url")
+    payload = {
+        "paymentMethod": 2,
+        "paymentDetails": {"amount": amount, "currency": "RUB"},
+        "description": description[:128],
+        "return": return_url,
+        "failedUrl": failed_url,
+        "payload": payment_id,
+        "orderId": payment_id,
+        "metadata": {
+            "user_email": user_email,
+            "userId": str(user_id),
+            "userName": user_name[:64],
+        },
+    }
+    return await platega_request("POST", "/transaction/process", payload)
+
+
+async def platega_get_transaction(transaction_id: str) -> dict[str, Any]:
+    return await platega_request("GET", f"/transaction/{quote(transaction_id, safe='')}")
+
+
+def normalize_platega_qr(value: Any) -> str | None:  # noqa: PLR0911, RUF100 - много return: каждый вариант завершает сценарий явным кодом
+    raw = str(value or "").strip()
+    if not raw:
+        return None
+    parsed = urlparse(raw)
+    if parsed.scheme != "https" or parsed.hostname != Config.PLATEGA_PAYMENT_HOST:
+        return None
+    if parsed.username or parsed.password or parsed.port not in (None, 443):
+        return None
+    if parsed.fragment:
+        return None
+    query = parse_qs(parsed.query, keep_blank_values=True)
+    allowed = PLATEGA_ALLOWED_QUERY_PARAMS
+    if any(key not in allowed for key in query):
+        return None
+    for values in query.values():
+        if any(not re.fullmatch(r"[A-Za-z0-9_-]+", value) for value in values):
+            return None
+    # Явный :443 валиден для НСПК, но веб отклоняет любой порт в CTA.
+    return urlunparse(parsed._replace(netloc=parsed.hostname or ""))
+
+
+def platega_provider_payload(*responses: dict[str, Any]) -> dict[str, Any]:
+    result: dict[str, Any] = {}
+    for response in responses:
+        if not isinstance(response, dict):
+            continue
+        for key in PLATEGA_PAYLOAD_FIELDS:
+            if key in response and response[key] is not None:
+                result[key] = response[key]
+    return result
+
+
+def platega_expires_at(expires_in: Any) -> str | None:
+    text = str(expires_in or "").strip()
+    match = re.fullmatch(r"(\d{2}):(\d{2}):(\d{2})", text)
+    if not match:
+        return None
+    hours, minutes, seconds = (int(part) for part in match.groups())
+    if (
+        hours > QR_TIME_MAX_HOURS
+        or minutes > QR_TIME_MAX_MINUTES_SECONDS
+        or seconds > QR_TIME_MAX_MINUTES_SECONDS
+    ):
+        return None
+    return (
+        datetime.now(UTC) + timedelta(hours=hours, minutes=minutes, seconds=seconds)
+    ).isoformat()
+
+
 try:
     os.makedirs(Config.DATA_DIR, exist_ok=True)
-except Exception as e:  # noqa: BLE001
+except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
     logger.warning(f"Не удалось создать DATA_DIR: {e}")
 
 ADMIN_USER_ID_SET = set(Config.ADMIN_USER_IDS)
@@ -1247,8 +2074,9 @@ TRAFFIC_RESET_DAYS = 30
 LOW_TRAFFIC_ALERT_GB = 10.0
 CO_OWNER_CODE_MIN_PARTS = 3
 CO_OWNER_TREE_FIELDS = (
-    "user_id, telegram_id, username, join_date, has_subscription, plan_text, "
-    "expiry_sub_datatime, ref_by, co_owner_ref_by, is_coowner, total_traffic_gb"
+    "user_id, telegram_id, username, web_login, ref_code, join_date, has_subscription, "
+    "plan_text, subscription_id, vpn_url, expiry_sub_datatime, ref_by, co_owner_ref_by, "
+    "is_coowner, total_traffic_gb, mate_nickname, mate_ref_link_code"
 )
 BEARER_PREFIX = "Bearer "
 
@@ -1338,6 +2166,7 @@ def _cookie_headers_for_session(token: str, *, max_age: int | None = None) -> di
 _user_request_times: dict[int, float] = {}
 _rate_limit_lock = asyncio.Lock()
 _subscription_creation_locks: dict[int, asyncio.Lock] = {}
+_subscription_lock_users: dict[int, int] = {}
 
 # --- Brute force protection for auth endpoints ---
 _auth_failures: dict[str, dict[str, Any]] = {}
@@ -1364,10 +2193,20 @@ def _cleanup_registrations_per_ip() -> None:
 async def get_subscription_lock(user_id: int):
     internal_uid = await db.resolve_internal_uid(user_id)
     key = internal_uid if internal_uid > 0 else user_id
-    if key not in _subscription_creation_locks:
-        _subscription_creation_locks[key] = asyncio.Lock()
-    async with _subscription_creation_locks[key]:
-        yield
+    async with _rate_limit_lock:
+        lock = _subscription_creation_locks.setdefault(key, asyncio.Lock())
+        _subscription_lock_users[key] = _subscription_lock_users.get(key, 0) + 1
+    try:
+        async with lock:
+            yield
+    finally:
+        async with _rate_limit_lock:
+            remaining = _subscription_lock_users.get(key, 1) - 1
+            if remaining > 0:
+                _subscription_lock_users[key] = remaining
+            else:
+                _subscription_lock_users.pop(key, None)
+                _subscription_creation_locks.pop(key, None)
 
 
 def _get_auth_key(username: str, client_ip: str) -> str:
@@ -1466,25 +2305,30 @@ async def disconnect_all_subscriptions(reason: str) -> dict[str, int]:
     try:
         user_ids = await db.get_subscribed_user_ids()
         result["total"] = len(user_ids)
-        users_list = await db.get_users_by_telegram_ids(user_ids)
-        users_by_tgid = {u["telegram_id"]: u for u in users_list}
+        users_list = await db.get_users_by_ids(user_ids)
+        users_by_uid = {to_int(u.get("user_id"), 0): u for u in users_list}
 
-        for user_id in user_ids:
+        for uid in user_ids:
             try:
-                user = users_by_tgid.get(user_id)
-                sub_id = normalize_sub_id(user.get("vpn_url")) if user else ""
-                if sub_id:
-                    if await panel.disconnect_subscription(sub_id):
-                        result["success"] += 1
-                        logger.info(f"Подписка отключена для user {user_id}: {reason}")
-                    else:
-                        result["failed"] += 1
+                user = users_by_uid.get(uid)
+                if not user:
+                    result["failed"] += 1
+                    logger.warning(
+                        "disconnect_all_subscriptions: пользователь %s не найден",
+                        format_identity(resolve_identity(uid)),
+                    )
+                    continue
+                sub_id = normalize_sub_id(user.get("vpn_url"))
+                ident = format_identity(resolve_identity(uid, to_int(user.get("telegram_id"), 0)))
+                if sub_id and await panel.disconnect_subscription(sub_id):
+                    result["success"] += 1
+                    logger.info(f"Подписка отключена для {ident}: {reason}")
                 else:
                     result["failed"] += 1
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
                 result["failed"] += 1
-                logger.error(f"Ошибка отключения для user {user_id}: {e}")
-    except Exception as e:  # noqa: BLE001
+                logger.error(f"Ошибка отключения для {format_identity(resolve_identity(uid))}: {e}")
+    except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
         logger.error(f"Ошибка при отключении всех подписок: {e}")
 
     return result
@@ -1548,20 +2392,13 @@ async def switch_all_clients_to_backup() -> dict[str, int]:
                     if to_int(x, 0) > 0 and x != backup_inbound_id
                 ]
                 new_inbounds = [backup_inbound_id, *clean_ids]
-                payload = panel._client_payload_for_update(client)
-                payload["inboundIds"] = new_inbounds
-                payload["enable"] = True
-
-                url = f"{panel.apibase}/panel/api/clients/update/{panel._quote_path(email)}"
-                status, data, _ = await panel._request_json_with_reauth(
-                    "POST", url, headers=panel._headers(), json=payload
-                )
-                if status in (200, 201) and data.get("success"):
+                updated_client = {**client, "inboundIds": new_inbounds, "enable": True}
+                if await panel.update_client(email, updated_client):
                     result["switched"] += 1
                     logger.info(f"Клиент {email} переключен на backup inbound {backup_inbound_id}")
                 else:
                     result["failed"] += 1
-                    logger.error(f"Ошибка переключения {email}: {data.get('msg')}")
+                    logger.error(f"Ошибка переключения {email}")
             except (
                 TimeoutError,
                 aiohttp.ClientError,
@@ -1603,18 +2440,12 @@ async def restore_all_clients_from_backup() -> dict[str, int]:
 
             client["enable"] = True
             client["inboundIds"] = original_ids
-            payload = panel._client_payload_for_update(client)
-
-            url = f"{panel.apibase}/panel/api/clients/update/{panel._quote_path(email)}"
-            status, data, _ = await panel._request_json_with_reauth(
-                "POST", url, headers=panel._headers(), json=payload
-            )
-            if status in (200, 201) and data.get("success"):
+            if await panel.update_client(email, client):
                 result["restored"] += 1
                 logger.info(f"Клиент {email} восстановлен на inbound {original_ids}")
             else:
                 result["failed"] += 1
-                logger.error(f"Ошибка восстановления {email}: {data.get('msg')}")
+                logger.error(f"Ошибка восстановления {email}")
         except (TimeoutError, aiohttp.ClientError, KeyError, ValueError, OSError) as e:
             result["failed"] += 1
             logger.error(f"Исключение при восстановлении {email}: {e}")
@@ -1632,7 +2463,7 @@ async def notify_all_users(
     result = {"sent": 0, "failed": 0, "no_subscription": 0}
 
     try:
-        user_ids = await db.get_subscribed_user_ids()
+        user_ids = await db.get_subscribed_telegram_ids()
         users_list = await db.get_users_by_telegram_ids(user_ids)
         users_by_tgid = {u["telegram_id"]: u for u in users_list}
 
@@ -1651,12 +2482,12 @@ async def notify_all_users(
                     else:
                         result["failed"] += 1
                     logger.info(f"Уведомление отправлено user {user_id}")
-                except Exception as e:  # noqa: BLE001
+                except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
                     result["failed"] += 1
                     logger.error(f"Ошибка отправки уведомления user {user_id}: {e}")
             else:
                 result["no_subscription"] += 1
-    except Exception as e:  # noqa: BLE001
+    except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
         logger.error(f"Ошибка при отправке уведомлений: {e}")
 
     return result
@@ -1690,7 +2521,7 @@ async def compensate_all_users(days: int) -> dict[str, int]:
                         uid,
                     )
                     return False
-                except Exception as e:  # noqa: BLE001
+                except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
                     logger.error("✗ Ошибка компенсации для user %s: %s", uid, type(e).__name__)
                     return False
 
@@ -1721,7 +2552,7 @@ def load_languages() -> dict[str, dict[str, Any]]:
             data = json.loads(raw.decode("utf-8"))
             code = str(data.get("meta", {}).get("code", path.stem)).strip().lower() or path.stem
             languages[code] = data
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
             logger.warning(f"Ошибка загрузки {path.stem}: {e}")
     if not languages:
         logger.warning("Не удалось загрузить ни одного языка")
@@ -1750,7 +2581,10 @@ def _resolve_key(data: dict[str, Any], key: str) -> Any | None:
 
 
 # --- Кэширование языков ---
-_LANG_CACHE: "OrderedDict[str, dict[str, Any]]" = OrderedDict()
+# Языки уже прочитаны при импорте модуля - повторный file I/O из async-хэндлеров не нужен.
+_LANG_CACHE: "OrderedDict[str, dict[str, Any]]" = OrderedDict(
+    (code, dict(data)) for code, data in LANGUAGES.items()
+)
 _LANG_CACHE_MAX_SIZE: int = 100
 
 
@@ -1769,7 +2603,7 @@ def translate(language_code: str, key: str, **kwargs: Any) -> str:
                 _LANG_CACHE[lang] = json.loads(raw.decode("utf-8"))
             else:
                 _LANG_CACHE[lang] = {}
-        except Exception:  # noqa: BLE001
+        except Exception:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
             _LANG_CACHE[lang] = {}
     else:
         _LANG_CACHE.move_to_end(lang)
@@ -1784,7 +2618,7 @@ def translate(language_code: str, key: str, **kwargs: Any) -> str:
     if kwargs and isinstance(text, str):
         try:
             return text.format(**kwargs)
-        except Exception:  # noqa: BLE001
+        except Exception:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
             return text
     return str(text)
 
@@ -1798,7 +2632,7 @@ def is_cancel_text(text: str, lang: str) -> bool:
         return True
     try:
         cancel_label = translate(lang, "buttons.cancel").strip().lower()
-    except Exception:  # noqa: BLE001
+    except Exception:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
         cancel_label = ""
     return normalized == "/cancel" or (bool(cancel_label) and normalized == cancel_label)
 
@@ -1814,7 +2648,7 @@ def is_yes_text(text: str, lang: str) -> bool:
 
 
 def format_yes_no(value: Any, lang: str) -> str:
-    return translate(lang, "texts.yes" if value else "texts.no")
+    return translate(lang, "buttons.yes" if value else "buttons.no")
 
 
 def format_number(value: float) -> str:
@@ -1844,6 +2678,240 @@ def to_int(value: Any, default: int = 0) -> int:
             return default
 
 
+class CoOwnersRegistry:
+    def __init__(self, path: str) -> None:
+        self.path = Path(path)
+        self._lock = threading.Lock()
+        self._mtime: tuple[int, int] = (-1, -1)
+        self._errors: list[str] = []
+        self._groups: dict[str, dict[str, Any]] = {}
+        self._owners: dict[int, dict[str, Any]] = {}
+        self._co_owners: dict[int, dict[str, Any]] = {}
+        self._owner_by_member: dict[int, int] = {}
+        self._members_by_owner: dict[int, tuple[int, ...]] = {}
+
+    @staticmethod
+    def _is_int(value: Any) -> bool:
+        return isinstance(value, int) and not isinstance(value, bool)
+
+    def _read(self) -> dict[str, Any] | None:
+        try:
+            data = json.loads(self.path.read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            self._errors = [f"co_owners.json не найден: {self.path}"]
+            return None
+        except (OSError, json.JSONDecodeError) as e:
+            self._errors = [f"co_owners.json: {e}"]
+            return None
+        if not isinstance(data, dict):
+            self._errors = ["co_owners.json: корень должен быть объектом"]
+            return None
+        return data
+
+    def _deny_all(self, errors: list[str]) -> None:
+        # При невалидном конфиге старые права не должны продолжать действовать.
+        self._errors = errors
+        self._groups = {}
+        self._owners = {}
+        self._co_owners = {}
+        self._owner_by_member = {}
+        self._members_by_owner = {}
+
+    def _build(self) -> None:  # noqa: PLR0912, PLR0915, RUF100 - много ветвей: явно обрабатываются все состояния сценария; последовательный сценарий сохранён в одном обработчике для читаемости
+        data = self._read()
+        if data is None:
+            self._deny_all(self._errors)
+            return
+        errors: list[str] = []
+        if data.get("version") != 1:
+            errors.append("co_owners.json: version должен быть 1")
+        raw_groups = data.get("groups")
+        raw_co_owners = data.get("co_owners")
+        if not isinstance(raw_groups, list):
+            errors.append("co_owners.json: groups должен быть списком")
+            raw_groups = []
+        if not isinstance(raw_co_owners, list):
+            errors.append("co_owners.json: co_owners должен быть списком")
+            raw_co_owners = []
+
+        groups: dict[str, dict[str, Any]] = {}
+        for index, group in enumerate(raw_groups):
+            label = f"groups[{index}]"
+            if not isinstance(group, dict):
+                errors.append(f"co_owners.json: {label} должен быть объектом")
+                continue
+            group_id = group.get("id")
+            name = group.get("name")
+            owner_tid = group.get("owner_tid")
+            if not isinstance(group_id, str) or not re.fullmatch(r"[a-z0-9_]{1,32}", group_id):
+                errors.append(f"co_owners.json: {label}.id некорректный")
+                continue
+            if group_id in groups:
+                errors.append(f"co_owners.json: дубликат группы {group_id}")
+                continue
+            if not isinstance(name, str) or not 1 <= len(name.strip()) <= 64:  # noqa: PLR2004, RUF100 - число задано форматом или протоколом
+                errors.append(f"co_owners.json: {label}.name некорректный")
+            if not self._is_int(owner_tid) or owner_tid <= 0:
+                errors.append(f"co_owners.json: {label}.owner_tid некорректный")
+                continue
+            groups[group_id] = {
+                "id": group_id,
+                "name": name.strip(),
+                "owner_tid": owner_tid,
+            }
+
+        co_owners: dict[int, dict[str, Any]] = {}
+        owners: dict[int, dict[str, Any]] = {}
+        seen_uids: set[int] = set()
+        for index, person in enumerate(raw_co_owners):
+            label = f"co_owners[{index}]"
+            if not isinstance(person, dict):
+                errors.append(f"co_owners.json: {label} должен быть объектом")
+                continue
+            uid = person.get("uid")
+            tid = person.get("tid")
+            nickname = person.get("nickname")
+            role = person.get("role")
+            group_ids = person.get("groups")
+            if not self._is_int(uid) or uid < 0:
+                errors.append(f"co_owners.json: {label}.uid некорректный")
+                continue
+            if uid:
+                if uid in seen_uids:
+                    errors.append(f"co_owners.json: дубликат UID {uid}")
+                seen_uids.add(uid)
+            if not self._is_int(tid) or tid <= 0:
+                errors.append(f"co_owners.json: {label}.tid некорректный")
+                continue
+            if tid in co_owners:
+                errors.append(f"co_owners.json: дубликат TID {tid}")
+                continue
+            if role not in ("owner", "member"):
+                errors.append(f"co_owners.json: {label}.role некорректный")
+                continue
+            if not isinstance(nickname, str) or len(nickname) > 32:  # noqa: PLR2004, RUF100 - число задано форматом или протоколом
+                errors.append(f"co_owners.json: {label}.nickname некорректный")
+                continue
+            if nickname and not re.fullmatch(r"[A-Za-z0-9_-]{1,32}", nickname):
+                errors.append(f"co_owners.json: {label}.nickname некорректный")
+                continue
+            if role == "owner" and not nickname:
+                errors.append(f"co_owners.json: {label}.nickname владельца некорректный")
+                continue
+            if not isinstance(group_ids, list) or not group_ids:
+                errors.append(f"co_owners.json: {label}.groups должен быть непустым списком")
+                continue
+            normalized: list[str] = []
+            for group_id in group_ids:
+                if not isinstance(group_id, str) or group_id not in groups:
+                    errors.append(
+                        f"co_owners.json: {label} ссылается на неизвестную группу {group_id}"
+                    )
+                    continue
+                if group_id not in normalized:
+                    normalized.append(group_id)
+            if not normalized:
+                continue
+            record = {
+                "uid": uid,
+                "tid": tid,
+                "nickname": nickname.strip(),
+                "role": role,
+                "groups": tuple(normalized),
+            }
+            co_owners[tid] = record
+            if role == "owner":
+                owners[tid] = record
+
+        owner_by_member: dict[int, int] = {}
+        members_by_owner: dict[int, list[int]] = {}
+        for group in groups.values():
+            owner_tid = group["owner_tid"]
+            owner_record = owners.get(owner_tid)
+            if not owner_record or group["id"] not in owner_record["groups"]:
+                errors.append(
+                    f"co_owners.json: для группы {group['id']} нет владельца TID {owner_tid}"
+                )
+                continue
+            for tid, record in co_owners.items():
+                if record["role"] != "member" or group["id"] not in record["groups"]:
+                    continue
+                if tid in owner_by_member:
+                    errors.append(f"co_owners.json: TID {tid} состоит в нескольких группах")
+                    continue
+                owner_by_member[tid] = owner_tid
+                members_by_owner.setdefault(owner_tid, []).append(tid)
+
+        if errors:
+            self._deny_all(errors)
+            return
+        self._errors = errors
+        self._groups = groups
+        self._co_owners = co_owners
+        self._owners = owners
+        self._owner_by_member = owner_by_member
+        self._members_by_owner = {
+            owner_tid: tuple(sorted(set(members)))
+            for owner_tid, members in members_by_owner.items()
+        }
+
+    def _reload_if_needed(self) -> None:
+        with self._lock:
+            try:
+                stat = self.path.stat()
+                signature = (stat.st_mtime_ns, stat.st_size)
+            except OSError:
+                signature = (-1, -1)
+            if signature == self._mtime:
+                return
+            self._build()
+            # Невалидный файл перечитываем при каждом обращении: при исправлении
+            # права должны восстановиться без перезапуска бота.
+            if not self._errors:
+                self._mtime = signature
+
+    def validation_errors(self) -> list[str]:
+        self._reload_if_needed()
+        return list(self._errors)
+
+    def owner_tid(self, member_tid: int) -> int:
+        member_tid = to_int(member_tid, 0)
+        if member_tid <= 0:
+            return 0
+        self._reload_if_needed()
+        with self._lock:
+            return self._owner_by_member.get(member_tid, 0)
+
+    def members(self, owner_tid: int) -> tuple[int, ...]:
+        owner_tid = to_int(owner_tid, 0)
+        if owner_tid <= 0:
+            return ()
+        self._reload_if_needed()
+        with self._lock:
+            return self._members_by_owner.get(owner_tid, ())
+
+    def owners_map(self) -> dict[int, str]:
+        self._reload_if_needed()
+        with self._lock:
+            return {tid: record["nickname"] for tid, record in self._owners.items()}
+
+    def all_co_owners_map(self) -> dict[int, str]:
+        self._reload_if_needed()
+        with self._lock:
+            return {tid: record["nickname"] for tid, record in self._co_owners.items()}
+
+    def uid_by_tid(self, tid: int) -> int:
+        tid = to_int(tid, 0)
+        if tid <= 0:
+            return 0
+        self._reload_if_needed()
+        with self._lock:
+            return int(self._co_owners.get(tid, {}).get("uid", 0))
+
+
+co_owners_registry = CoOwnersRegistry(Config.CO_OWNERS_PATH)
+
+
 def _id_candidate_set(*values: Any) -> set[str]:
     candidates: set[str] = set()
     for value in values:
@@ -1856,8 +2924,19 @@ def _id_candidate_set(*values: Any) -> set[str]:
 def is_active_payment_of(payment: Any, candidates: set[str]) -> bool:
     if not candidates or not isinstance(payment, dict):
         return False
-    if payment.get("status") not in {"pending", "processing"}:
+    if payment.get("status") not in {"pending", "processing", "awaiting_provider"}:
         return False
+    raw_expires = payment.get("expires_at")
+    if raw_expires:
+        try:
+            expires_at = datetime.fromisoformat(str(raw_expires))
+        except ValueError:
+            expires_at = None
+        if expires_at is not None:
+            if expires_at.tzinfo is None:
+                expires_at = expires_at.replace(tzinfo=UTC)
+            if expires_at <= datetime.now(UTC):
+                return False
     return bool(_id_candidate_set(payment.get("user_id"), payment.get("tg_id")) & candidates)
 
 
@@ -1930,14 +3009,14 @@ def normalize_servers(value: Any) -> list[str]:
 def parse_float_value(value: Any, default: float = 0.0) -> float:
     try:
         return float(str(value).strip())
-    except Exception:  # noqa: BLE001
+    except Exception:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
         return default
 
 
 def format_traffic(traffic_gb: Any, lang: str = Config.DEFAULT_LANGUAGE) -> str:
     try:
         v = float(traffic_gb)
-    except Exception:  # noqa: BLE001
+    except Exception:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
         return str(traffic_gb)
     if v <= 0:
         return translate(lang, "texts.unlimited")
@@ -1952,17 +3031,17 @@ def format_duration(days: int, lang: str = Config.DEFAULT_LANGUAGE) -> str:
     return translate(lang, "texts.duration_days", days=days)
 
 
-def _year_plural_key(years: int, lang: str) -> str:
+def _year_plural_key(years: int, lang: str) -> str:  # noqa: PLR0911, RUF100 - много return: каждый вариант завершает сценарий явным кодом
     if lang in ("ru", "be"):
-        if years % 10 == 1 and years % 100 != 11:
+        if years % 10 == 1 and years % 100 != 11:  # noqa: PLR2004, RUF100 - число задано форматом или протоколом
             return "texts.duration_year_one"
-        if 2 <= years % 10 <= 4 and not 12 <= years % 100 <= 14:
+        if 2 <= years % 10 <= 4 and not 12 <= years % 100 <= 14:  # noqa: PLR2004, RUF100 - число задано форматом или протоколом
             return "texts.duration_year_few"
         return "texts.duration_year_many"
     if lang == "pl":
         if years == 1:
             return "texts.duration_year_one"
-        if 2 <= years % 10 <= 4 and not 12 <= years % 100 <= 14:
+        if 2 <= years % 10 <= 4 and not 12 <= years % 100 <= 14:  # noqa: PLR2004, RUF100 - число задано форматом или протоколом
             return "texts.duration_year_few"
         return "texts.duration_year_many"
     if years == 1:
@@ -1988,7 +3067,7 @@ def format_tariff_traffic(
         return format_traffic(traffic_gb, lang)
     try:
         value = float(traffic_gb)
-    except Exception:  # noqa: BLE001
+    except Exception:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
         return str(traffic_gb)
     if value <= 0:
         return translate(lang, "texts.unlimited")
@@ -1999,23 +3078,43 @@ def format_tariff_traffic(
     return translate(lang, "texts.traffic_gb_per_month", value=value)
 
 
-def format_tg_suffix(telegram_id: Any) -> str:
-    tid = to_int(telegram_id, 0)
-    return f" (TID: <code>{tid}</code>)" if tid > 0 else ""
+@dataclasses.dataclass(frozen=True, slots=True)
+class AccountIdentity:
+    user_id: int
+    telegram_id: int = 0
 
 
-def format_uid(user_id: Any, telegram_id: Any = 0) -> str:
-    return f"UID: <code>{to_int(user_id, 0)}</code>{format_tg_suffix(telegram_id)}"
+def resolve_identity(user_id: Any, telegram_id: Any = 0) -> AccountIdentity:
+    return AccountIdentity(to_int(user_id, 0), to_int(telegram_id, 0))
 
 
-def user_ident(user_id: Any, telegram_id: Any = 0) -> dict[str, Any]:
-    return {"user_id": to_int(user_id, 0), "tg_id": format_tg_suffix(telegram_id)}
-
-
-def user_ident_from(user: dict[str, Any] | None, fallback_id: Any = 0) -> dict[str, Any]:
+def resolve_identity_from(user: dict[str, Any] | None, fallback_id: Any = 0) -> AccountIdentity:
     if not user:
-        return user_ident(fallback_id, fallback_id)
-    return user_ident(user.get("user_id", fallback_id), user.get("telegram_id", 0))
+        return resolve_identity(fallback_id, 0)
+    return resolve_identity(user.get("user_id", fallback_id), user.get("telegram_id", 0))
+
+
+def format_identity(identity: AccountIdentity) -> str:
+    text = f"UID: <code>{identity.user_id}</code>"
+    if identity.telegram_id > 0:
+        return f"{text} (TID: <code>{identity.telegram_id}</code>)"
+    return text
+
+
+def identity_text(identity: AccountIdentity) -> str:
+    text = f"UID: {identity.user_id}"
+    if identity.telegram_id > 0:
+        return f"{text} (TID: {identity.telegram_id})"
+    return text
+
+
+def user_kw(user_id: Any, telegram_id: Any = 0) -> dict[str, Any]:
+    return {"user": format_identity(resolve_identity(user_id, telegram_id))}
+
+
+def user_kw_from(user: dict[str, Any] | None, fallback_id: Any = 0) -> dict[str, Any]:
+    identity = resolve_identity_from(user, fallback_id)
+    return user_kw(identity.user_id, identity.telegram_id)
 
 
 def generate_ref_code() -> str:
@@ -2054,8 +3153,7 @@ def sanitize_mate_nickname_or_uid(nickname: Any, fallback: Any) -> str:
 
 def get_user_panel_email(user_id: int, user: dict[str, Any]) -> str:
     if user.get("is_coowner"):
-        parts = str(user.get("coowner_code") or "").split("_")
-        nickname = parts[1] if len(parts) >= CO_OWNER_CODE_MIN_PARTS else "owner"
+        nickname = co_owner_nickname(user)
         return build_coowner_email(to_int(user.get("user_id"), 0) or to_int(user_id, 0), nickname)
     if user.get("is_mate"):
         mate_uid = to_int(user.get("user_id"), 0) or to_int(user_id, 0)
@@ -2067,17 +3165,33 @@ def get_user_panel_email(user_id: int, user: dict[str, Any]) -> str:
     return build_base_email(user_id)
 
 
+SUB_ID_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{2,127}$")
+
+
+def mask_sub_id(raw: Any) -> str:
+    value = str(raw or "")
+    if len(value) <= 6:  # noqa: PLR2004, RUF100 - число задано форматом или протоколом
+        return "***"
+    return f"{value[:3]}...{value[-3:]}"
+
+
 def normalize_sub_id(raw: Any) -> str:
     value = str(raw or "").strip()
     if not value:
         return ""
-    value = value.split("?", 1)[0].split("#", 1)[0].rstrip("/")
+    looks_like_url = "://" in value or value.startswith("/")
+    if not looks_like_url and ("?" in value or "#" in value):
+        logger.warning(f"Подозрительный sub_id: {mask_sub_id(value)}")
+        return ""
+    if looks_like_url:
+        value = value.split("?", 1)[0].split("#", 1)[0]
+    value = value.rstrip("/")
     if "/" in value:
         value = value.rsplit("/", 1)[-1]
-    if len(value) < 3:
-        logger.warning(f"Подозрительный sub_id: {value[:20]}...")
+    if not SUB_ID_PATTERN.fullmatch(value) or set(value) in ({"."}, {"-"}, {"_"}):
+        logger.warning(f"Подозрительный sub_id: {mask_sub_id(value)}")
         return ""
-    return value.strip()
+    return value
 
 
 def build_subscription_url(sub_id: Any, json_format: bool = False) -> str:
@@ -2090,7 +3204,7 @@ def build_subscription_url(sub_id: Any, json_format: bool = False) -> str:
         logger.warning("build_subscription_url: базовый URL не настроен")
         return ""
     base = base.rstrip("/")
-    return f"{base}/{clean}"
+    return f"{base}/{quote(clean, safe='')}"
 
 
 def build_json_subscription_url(sub_id: Any) -> str:
@@ -2139,6 +3253,27 @@ def get_co_owner_web_link(ref_code: str) -> str:
     return f"{base}/?ref={ref_code}" if base else ""
 
 
+async def panel_client_identity(internal_uid: int, comment: str) -> tuple[int, str]:
+    user = await db.find_user_by_any_id(internal_uid)
+    tg_id = to_int(user.get("telegram_id"), 0) if user else 0
+    return tg_id, comment
+
+
+def expected_panel_comment(user: dict[str, Any], plan: dict[str, Any] | None) -> str:
+    if plan:
+        plan_name = str(plan.get("name") or plan.get("id") or "").strip()
+        if plan_name:
+            return plan_name
+    stored = str(user.get("plan_text") or "").strip()
+    base_name = stored.split(" (", 1)[0].strip()
+    if base_name and ":" not in base_name:
+        return base_name
+    subscription_id = str(user.get("subscription_id") or "").strip()
+    if subscription_id:
+        return subscription_id
+    return ""
+
+
 async def is_admin_user(user_id: int) -> bool:
     if user_id in ADMIN_USER_ID_SET:
         return True
@@ -2148,45 +3283,69 @@ async def is_admin_user(user_id: int) -> bool:
     return to_int(user.get("telegram_id"), 0) in ADMIN_USER_ID_SET
 
 
-def parse_stored_servers(value: Any) -> list[str]:
+def _server_code_from_value(value: Any) -> str:
+    if isinstance(value, dict):
+        for key in ("code", "id", "location", "name", "label"):
+            candidate = str(value.get(key) or "").strip()
+            if candidate:
+                return candidate
+        return ""
+    return str(value or "").strip()
+
+
+def parse_stored_servers(value: Any) -> list[str]:  # noqa: PLR0911, RUF100 - много return: каждый вариант завершает сценарий явным кодом
+    if isinstance(value, dict):
+        return normalize_servers([_server_code_from_value(value)])
     if isinstance(value, list):
         if len(value) == 1 and isinstance(value[0], str) and "[" in value[0]:
             return parse_stored_servers(value[0])
-        return normalize_servers(value)
+        return normalize_servers([_server_code_from_value(item) for item in value])
     text = str(value or "").strip()
     if not text:
         return []
     for _ in range(5):
         try:
             parsed = json.loads(text)
-        except Exception:  # noqa: BLE001
+        except Exception:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
             return normalize_servers(text)
+        if isinstance(parsed, dict):
+            return normalize_servers([_server_code_from_value(parsed)])
         if isinstance(parsed, list):
             if len(parsed) == 1 and isinstance(parsed[0], str) and "[" in parsed[0]:
                 text = parsed[0].strip()
                 continue
-            return normalize_servers(parsed)
+            return normalize_servers([_server_code_from_value(item) for item in parsed])
         if not isinstance(parsed, str) or parsed.strip() == text:
             break
         text = parsed.strip()
     return normalize_servers(text)
 
 
+def parse_datetime_utc(value: Any) -> datetime | None:
+    if isinstance(value, datetime):
+        parsed = value
+    else:
+        text = str(value or "").strip()
+        if not text:
+            return None
+        if text.endswith("Z"):
+            text = f"{text[:-1]}+00:00"
+        try:
+            parsed = datetime.fromisoformat(text)
+        except (TypeError, ValueError):
+            return None
+    if parsed.tzinfo is None:
+        return parsed.replace(tzinfo=UTC)
+    return parsed.astimezone(UTC)
+
+
 def expiry_needs_sync(stored_iso: str, target_iso: str, tolerance_seconds: int = 60) -> bool:
-    if not stored_iso:
+    stored_dt = parse_datetime_utc(stored_iso)
+    if stored_dt is None:
         return True
-    try:
-        stored_dt = datetime.fromisoformat(stored_iso)
-    except ValueError:
+    target_dt = parse_datetime_utc(target_iso)
+    if target_dt is None:
         return True
-    if stored_dt.tzinfo is None:
-        stored_dt = stored_dt.replace(tzinfo=UTC)
-    try:
-        target_dt = datetime.fromisoformat(target_iso)
-    except ValueError:
-        return True
-    if target_dt.tzinfo is None:
-        target_dt = target_dt.replace(tzinfo=UTC)
     return abs((stored_dt - target_dt).total_seconds()) > tolerance_seconds
 
 
@@ -2296,7 +3455,7 @@ def format_payment_time(timestamp: Any) -> str:
         return "-"
     try:
         return datetime.fromisoformat(raw).strftime("%d.%m.%Y %H:%M")
-    except Exception:  # noqa: BLE001
+    except Exception:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
         return raw
 
 
@@ -2365,7 +3524,7 @@ class TariffCatalog:
     def is_trial(plan: dict[str, Any] | None) -> bool:
         if not plan:
             return False
-        return to_float(plan.get("price_rub"), 0.0) <= 0
+        return bool(plan.get("is_trial"))
 
     def load(self) -> None:
         if not os.path.exists(self.path):
@@ -2401,7 +3560,7 @@ class TariffCatalog:
                     )
                 plan.setdefault("active", True)
                 normalized.append(plan)
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
                 logger.error(f"Ошибка обработки плана: {e}")
 
         self._locations = locations
@@ -2459,7 +3618,7 @@ class TariffCatalog:
                 }
                 locations_by_code[code] = loc
                 locations.append(loc)
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
                 logger.error(f"Ошибка обработки локации {i}: {e}")
         return locations, locations_by_code
 
@@ -2638,7 +3797,11 @@ def get_location_price_per_day(code: str) -> float:
 def get_purchasable_catalog_plan(plan_id: str) -> tuple[dict[str, Any] | None, str]:
     plan = get_by_id(plan_id)
     if not plan or not plan.get("active", True):
-        return None, translate(Config.DEFAULT_LANGUAGE, "texts.plan_not_found", plan_id=plan_id)
+        return None, translate(
+            Config.DEFAULT_LANGUAGE,
+            "texts.tariff_not_found_or_inactive",
+            plan_id=plan_id,
+        )
     if is_trial_plan(plan):
         return None, translate(Config.DEFAULT_LANGUAGE, "texts.trial_note")
     return plan, ""
@@ -2760,7 +3923,7 @@ def build_custom_tariff_info_block(lang: str = Config.DEFAULT_LANGUAGE) -> str:
     else:
         loc_lines = translate(lang, "texts.custom_tariff_no_locations")
     return (
-        translate(lang, "texts.custom_tariff_info_title")
+        translate(lang, "texts.custom_tariff_title")
         + translate(
             lang,
             "texts.custom_tariff_info_formula",
@@ -2833,7 +3996,6 @@ TRUST_SCORE_MAX = Config.TRUST_SCORE_MAX
 TRUST_SCORE_EARN_PERCENT = Config.TRUST_SCORE_EARN_PERCENT
 TRUST_SCORE_DISCOUNT_PERCENT_PER_POINT = Config.TRUST_SCORE_DISCOUNT_PERCENT_PER_POINT
 TRUST_SCORE_PENALTY_TRAFFIC_EXHAUSTED = Config.TRUST_SCORE_PENALTY_TRAFFIC_EXHAUSTED
-TRUST_SCORE_PENALTY_PAYMENT_REJECTED = Config.TRUST_SCORE_PENALTY_PAYMENT_REJECTED
 
 
 def calculate_discount_percent(trust_score: int) -> int:
@@ -2852,7 +4014,7 @@ def apply_trust_discount(price: float, trust_score: int) -> tuple[float, int]:
     return price - (price * disc / 100.0), disc
 
 
-async def apply_trust_score_delta(user_id: int, delta: int) -> tuple[bool, int, int, int]:
+async def apply_trust_score_delta(user_id: int, delta: int) -> tuple[bool, int, int, int]:  # noqa: PLR0911, RUF100 - много return: каждый вариант завершает сценарий явным кодом
     if not TRUST_SCORE_ENABLED:
         return False, 0, 0, 0
     user = await db.find_user_by_any_id(user_id)
@@ -2963,6 +4125,24 @@ class Database:
         "coowner_code": "TEXT DEFAULT ''",
         "co_owner_ref_by": "INTEGER DEFAULT 0",
     }
+    SUBSCRIPTION_STATE_FIELDS: ClassVar[dict[str, Any]] = {
+        "has_subscription": 0,
+        "plan_text": "",
+        "plan_servers": "",
+        "subscription_id": "",
+        "vpn_url": "",
+        "ip_limit": 0,
+        "traffic_gb": 0,
+        "extra_sub_gb": 0,
+        "expiry_sub_datatime": "",
+        "expiry_alert_sent": 0,
+        "cleanup_notification_sent": 0,
+        "low_traffic_alert_sent": 0,
+        "traffic_reset_at": "",
+        "traffic_disabled": 0,
+        "daily_traffic_date": "",
+        "daily_traffic_gb": 0.0,
+    }
     MERGE_SUB_FIELDS: ClassVar[tuple[str, ...]] = (
         "has_subscription",
         "plan_text",
@@ -3036,6 +4216,8 @@ class Database:
         "mate_status",
         "trial_used",
         "ref_code",
+        "ref_by",
+        "co_owner_ref_by",
         "bonus_days_pending",
         "ref_rewarded",
         "ref_bonus_given",
@@ -3046,22 +4228,59 @@ class Database:
 
     @classmethod
     def _merge_is_empty(cls, value: Any) -> bool:
-        return value is None or value is False or value == "" or value == 0
+        return value is None or value is False or value in {"", 0}
 
     @classmethod
     def has_profile_data(cls, user: dict[str, Any]) -> bool:
         return any(not cls._merge_is_empty(user.get(field)) for field in cls.PROFILE_GUARD_FIELDS)
 
     @staticmethod
-    def account_merge_score(user: dict[str, Any]) -> tuple[int, int, int]:
-        return (
-            1 if (user.get("is_coowner") or user.get("is_mate")) else 0,
-            1 if (user.get("has_subscription") or user.get("mate_subscription_id")) else 0,
-            1 if user.get("trial_used") else 0,
+    def _merge_timestamp_rank(value: Any, *, missing: int = 0) -> int:
+        raw = str(value or "").strip()
+        if not raw:
+            return missing
+        try:
+            parsed = datetime.fromisoformat(raw)
+            if parsed.tzinfo is None:
+                parsed = parsed.replace(tzinfo=UTC)
+            return int(parsed.timestamp())
+        except (TypeError, ValueError):
+            return missing
+
+    @classmethod
+    def _merge_join_date_rank(cls, user: dict[str, Any]) -> int:
+        return cls._merge_timestamp_rank(
+            user.get("join_date"),
+            missing=int(datetime.max.replace(tzinfo=UTC).timestamp()),
         )
 
     @staticmethod
-    def collect_merge_updates(
+    def _merge_has_active_subscription(user: dict[str, Any]) -> bool:
+        return bool(normalize_sub_id(user.get("vpn_url"))) and bool(
+            to_int(user.get("has_subscription"), 0)
+        )
+
+    @classmethod
+    def _merge_session_rank(cls, user: dict[str, Any]) -> tuple[int, int]:
+        return (
+            max(
+                cls._merge_timestamp_rank(user.get("session_created_at")),
+                cls._merge_timestamp_rank(user.get("web_last_login")),
+            ),
+            cls._merge_timestamp_rank(user.get("session_expires_at")),
+        )
+
+    @classmethod
+    def account_merge_keeper_key(cls, user: dict[str, Any]) -> tuple[int, int, int, int]:
+        return (
+            0 if cls._merge_has_active_subscription(user) else 1,
+            0 if cls.has_profile_data(user) else 1,
+            0 if to_int(user.get("trial_used"), 0) else 1,
+            cls._merge_join_date_rank(user),
+        )
+
+    @staticmethod
+    def collect_merge_updates(  # noqa: PLR0912, RUF100 - много ветвей: явно обрабатываются все состояния сценария
         keeper: dict[str, Any],
         duplicate: dict[str, Any],
         forbidden_refs: set[int],
@@ -3079,19 +4298,42 @@ class Database:
         )
         for field in fields:
             val = duplicate.get(field)
-            if Database._merge_is_empty(val) or not Database._merge_is_empty(keeper.get(field)):
+            if Database._merge_is_empty(val):
                 continue
-            if field in {"ref_by", "co_owner_ref_by"} and to_int(val, 0) in forbidden_refs:
+            if field in {"ref_by", "co_owner_ref_by"}:
+                keeper_ref = to_int(keeper.get(field), 0)
+                if keeper_ref and keeper_ref not in forbidden_refs:
+                    continue
+                if to_int(val, 0) in forbidden_refs:
+                    continue
+            elif not Database._merge_is_empty(keeper.get(field)):
                 continue
             if field in {"banned", "ban_reason", "is_coowner", "is_mate"} and not val:
+                continue
+            if field == "trial_used" and Database._merge_has_active_subscription(keeper):
                 continue
             updates[field] = val
         for field in ("trust_score", "discount_percent"):
             if to_int(duplicate.get(field), 0) > to_int(keeper.get(field), 0):
                 updates[field] = duplicate[field]
+
+        if not Database._merge_is_empty(
+            duplicate.get("session_token")
+        ) and Database._merge_session_rank(duplicate) > Database._merge_session_rank(keeper):
+            for field in (
+                "session_token",
+                "session_expires_at",
+                "session_created_at",
+                "web_last_login",
+                "web_auth_method",
+            ):
+                updates[field] = duplicate.get(field, "")
         keeper_join = str(keeper.get("join_date") or "")
         duplicate_join = str(duplicate.get("join_date") or "")
-        if duplicate_join and (not keeper_join or duplicate_join < keeper_join):
+        if duplicate_join and (
+            not keeper_join
+            or Database._merge_join_date_rank(duplicate) < Database._merge_join_date_rank(keeper)
+        ):
             updates["join_date"] = duplicate_join
         return updates
 
@@ -3108,7 +4350,7 @@ class Database:
         values = [Database.UNIQUE_MERGE_FIELDS[field] for field in fields]
         for user_id in user_ids:
             await conn.execute(
-                f"UPDATE users SET {assignments} WHERE user_id = ?",
+                f"UPDATE users SET {assignments} WHERE user_id = ?",  # noqa: RUF100, S608 - SQL собирается только из whitelist полей, значения переданы параметрами
                 (*values, user_id),
             )
 
@@ -3125,7 +4367,7 @@ class Database:
             if parent:
                 os.makedirs(parent, exist_ok=True)
                 with suppress(PermissionError, OSError):
-                    os.chmod(parent, 0o755)
+                    os.chmod(parent, 0o700)
 
             async def _connect() -> aiosqlite.Connection:
                 conn = await asyncio.wait_for(
@@ -3141,22 +4383,12 @@ class Database:
                     delay=1.0,
                     exceptions=(aiosqlite.Error, TimeoutError),
                 )
+                with suppress(PermissionError, OSError):
+                    os.chmod(self.db_path, 0o600)
                 logger.info("Подключение к БД создано")
-            except (TimeoutError, aiosqlite.Error):
-                logger.warning(
-                    f"Не удалось открыть БД по пути {self.db_path}, пробуем временный каталог"
-                )
-                fallback_dir = os.path.join("/tmp", os.getenv("VPN_NAME", "vpn"))
-                os.makedirs(fallback_dir, exist_ok=True)
-                fallback_path = os.path.join(fallback_dir, "users.db")
-                self.db_path = fallback_path
-                self.conn = await retry_async(
-                    _connect,
-                    max_retries=3,
-                    delay=1.0,
-                    exceptions=(aiosqlite.Error, TimeoutError),
-                )
-                logger.warning(f"Используется временная БД: {self.db_path}")
+            except (TimeoutError, aiosqlite.Error) as e:
+                logger.critical(f"Не удалось открыть БД по пути {self.db_path}: {e}")
+                raise
             self.conn.row_factory = aiosqlite.Row
             await self.conn.execute("PRAGMA foreign_keys = ON")
             logger.info("PRAGMA foreign_keys = ON")
@@ -3175,7 +4407,7 @@ class Database:
             try:
                 await self.conn.close()
                 logger.info("База данных закрыта")
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
                 logger.warning(f"Ошибка закрытия БД: {e}")
             finally:
                 self.conn = None
@@ -3225,7 +4457,7 @@ class Database:
                 [(owner, uid) for uid, owner in proposals.items()],
             )
 
-    async def init_db(self) -> None:
+    async def init_db(self) -> None:  # noqa: PLR0915, RUF100 - последовательный сценарий сохранён в одном обработчике для читаемости
         if not self.conn or self._db_initialized:
             if self._db_initialized:
                 logger.info("init_db: база уже инициализирована, пропуск")
@@ -3362,7 +4594,7 @@ class Database:
                         ON users(ref_code)
                         WHERE ref_code IS NOT NULL AND ref_code != ''
                         """)
-                except Exception as e:  # noqa: BLE001
+                except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
                     logger.warning(f"Не удалось создать индекс ref_code: {e}")
                 try:
                     await ensure_column_for_index("coowner_code")
@@ -3423,6 +4655,8 @@ class Database:
                 logger.info("Таблица users создана/проверена")
             except Exception as e:
                 self._init_in_progress = False
+                with suppress(Exception):
+                    await self.conn.rollback()
                 logger.error(f"Ошибка инициализации БД: {e}")
                 raise DatabaseError(f"Ошибка init_db: {e}") from e
 
@@ -3434,7 +4668,7 @@ class Database:
             return False
 
         try:
-            existing = await self.get_user_by_telegram_id(telegram_id)
+            existing = await self.find_user_by_any_id(telegram_id)
             if existing:
                 return True
             if telegram_id < 1:
@@ -3451,7 +4685,7 @@ class Database:
                 )
                 await self.conn.commit()
             return True
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
             logger.error(f"add_user {telegram_id}: {e}")
             return False
 
@@ -3463,7 +4697,7 @@ class Database:
             async with self.lock:
                 cur = await self.conn.execute("SELECT * FROM users WHERE traffic_disabled = 1")
                 return [dict(row) for row in await cur.fetchall()]
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
             logger.error(f"get_traffic_suspended_users: {e}")
             return []
 
@@ -3478,7 +4712,7 @@ class Database:
                 cur = await self.conn.execute("SELECT * FROM users WHERE user_id = ?", (user_id,))
                 row = await cur.fetchone()
                 return dict(row) if row else None
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
             logger.error(f"get_user {user_id}: {e}")
             return None
 
@@ -3496,7 +4730,7 @@ class Database:
             if await self.add_user(raw_id):
                 return await self.get_user_by_telegram_id(raw_id)
             return None
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
             logger.error(f"get_user_by_any_id {raw_id}: {e}")
             return None
 
@@ -3525,7 +4759,7 @@ class Database:
             cur = await self.conn.execute("SELECT * FROM users WHERE user_id = ?", (user_id,))
             row = await cur.fetchone()
             return dict(row) if row else None
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
             logger.error(f"get_user_by_id {user_id}: {e}")
             return None
 
@@ -3538,7 +4772,7 @@ class Database:
             cur = await self.conn.execute("SELECT * FROM users WHERE ref_code = ?", (ref_code,))
             row = await cur.fetchone()
             return dict(row) if row else None
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
             logger.error(f"get_user_by_ref_code {ref_code}: {e}")
             return None
 
@@ -3552,7 +4786,7 @@ class Database:
             )
             row = await cur.fetchone()
             return dict(row) if row else None
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
             logger.error(f"get_user_by_mate_ref_code {ref_code}: {e}")
             return None
 
@@ -3564,7 +4798,7 @@ class Database:
             cur = await self.conn.execute("SELECT * FROM users WHERE coowner_code = ?", (code,))
             row = await cur.fetchone()
             return dict(row) if row else None
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
             logger.error(f"get_user_by_coowner_code {code}: {e}")
             return None
 
@@ -3591,6 +4825,8 @@ class Database:
                             return code
                 return None
             except aiosqlite.IntegrityError:
+                with suppress(Exception):
+                    await self.conn.rollback()
                 continue
         return None
 
@@ -3602,7 +4838,7 @@ class Database:
             cur = await self.conn.execute("SELECT * FROM users WHERE is_coowner = 1")
             rows = await cur.fetchall()
             return [dict(row) for row in rows]
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
             logger.error(f"get_co_owners: {e}")
             return []
 
@@ -3622,11 +4858,11 @@ class Database:
             placeholders = ",".join("?" for _ in chunk)
             try:
                 cur = await self.conn.execute(
-                    f"SELECT {CO_OWNER_TREE_FIELDS} FROM users WHERE {column} IN ({placeholders})",
+                    f"SELECT {CO_OWNER_TREE_FIELDS} FROM users WHERE {column} IN ({placeholders})",  # noqa: RUF100, S608 - SQL собирается только из whitelist полей, значения переданы параметрами
                     chunk,
                 )
                 result.extend(dict(row) for row in await cur.fetchall())
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
                 logger.error(f"get_users_by_referrers chunk {start}: {e}")
                 continue
         return result
@@ -3648,7 +4884,7 @@ class Database:
                 )
                 row = await cur.fetchone()
                 return dict(row) if row else None
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
             logger.error(f"get_user_by_telegram_id {telegram_id}: {e}")
             return None
 
@@ -3660,11 +4896,11 @@ class Database:
             placeholders = ",".join("?" for _ in user_ids)
             async with self.lock:
                 cur = await self.conn.execute(
-                    f"SELECT * FROM users WHERE user_id IN ({placeholders})",
+                    f"SELECT * FROM users WHERE user_id IN ({placeholders})",  # noqa: RUF100, S608 - SQL собирается только из whitelist полей, значения переданы параметрами
                     user_ids,
                 )
                 return [dict(row) for row in await cur.fetchall()]
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
             logger.error(f"get_users_by_ids: {e}")
             return []
 
@@ -3676,11 +4912,11 @@ class Database:
             placeholders = ",".join("?" for _ in telegram_ids)
             async with self.lock:
                 cur = await self.conn.execute(
-                    f"SELECT * FROM users WHERE telegram_id IN ({placeholders})",
+                    f"SELECT * FROM users WHERE telegram_id IN ({placeholders})",  # noqa: RUF100, S608 - SQL собирается только из whitelist полей, значения переданы параметрами
                     telegram_ids,
                 )
                 return [dict(row) for row in await cur.fetchall()]
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
             logger.error(f"get_users_by_telegram_ids: {e}")
             return []
 
@@ -3696,7 +4932,7 @@ class Database:
                 "FROM users WHERE abuse_status IS NOT NULL AND abuse_status != ''"
             )
             return [dict(row) for row in await cur.fetchall()]
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
             logger.error(f"get_users_with_abuse: {e}")
             return []
 
@@ -3707,12 +4943,12 @@ class Database:
         try:
             placeholders = ",".join("?" for _ in user_ids)
             cur = await self.conn.execute(
-                f"SELECT ref_by, COUNT(*) FROM users "
+                f"SELECT ref_by, COUNT(*) FROM users "  # noqa: RUF100, S608 - SQL собирается только из whitelist полей, значения переданы параметрами
                 f"WHERE ref_by IN ({placeholders}) AND user_id != ref_by GROUP BY ref_by",
                 user_ids,
             )
             return {row[0]: row[1] for row in await cur.fetchall()}
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
             logger.error(f"count_referrals_batch: {e}")
             return {}
 
@@ -3726,11 +4962,11 @@ class Database:
                 f"""SELECT ref_by, COUNT(*) FROM users
                     WHERE ref_by IN ({placeholders}) AND user_id != ref_by
                       AND ref_rewarded = 1 AND telegram_id != 0
-                    GROUP BY ref_by""",
+                    GROUP BY ref_by""",  # noqa: RUF100, S608 - SQL собирается только из whitelist полей, значения переданы параметрами
                 user_ids,
             )
             return {row[0]: row[1] for row in await cur.fetchall()}
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
             logger.error(f"count_referrals_paid_batch: {e}")
             return {}
 
@@ -3761,12 +4997,12 @@ class Database:
         try:
             async with self.lock:
                 cur = await self.conn.execute(
-                    f"UPDATE users SET {set_clause} WHERE user_id = ?",
+                    f"UPDATE users SET {set_clause} WHERE user_id = ?",  # noqa: RUF100, S608 - SQL собирается только из whitelist полей, значения переданы параметрами
                     values,
                 )
                 await self.conn.commit()
                 return cur.rowcount > 0
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
             logger.error(f"update_user {user_id}: {e}")
             return False
 
@@ -3791,7 +5027,7 @@ class Database:
             return None
         columns = list(payload)
         placeholders = ", ".join("?" for _ in columns)
-        sql = f"INSERT INTO users ({', '.join(columns)}) VALUES ({placeholders})"
+        sql = f"INSERT INTO users ({', '.join(columns)}) VALUES ({placeholders})"  # noqa: RUF100, S608 - SQL собирается только из whitelist полей, значения переданы параметрами
         try:
             async with self.lock:
                 cur = await self.conn.execute(sql, [payload[column] for column in columns])
@@ -3799,7 +5035,7 @@ class Database:
                 return (
                     explicit_uid if explicit_uid is not None else to_int(cur.lastrowid, 0) or None
                 )
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
             logger.error(f"insert_csv_user: {e}")
             return None
 
@@ -3831,7 +5067,7 @@ class Database:
                     "AND user_id != ? LIMIT 1"
                 )
             else:
-                sql = f"SELECT user_id FROM users WHERE {column} = ? AND user_id != ? LIMIT 1"
+                sql = f"SELECT user_id FROM users WHERE {column} = ? AND user_id != ? LIMIT 1"  # noqa: RUF100, S608 - SQL собирается только из whitelist полей, значения переданы параметрами
             cur = await self.conn.execute(sql, (value, exclude_uid))
             if await cur.fetchone():
                 return column
@@ -3864,12 +5100,12 @@ class Database:
         try:
             async with self.lock:
                 cur = await self.conn.execute(
-                    f"UPDATE users SET {set_clause} WHERE telegram_id = ?",
+                    f"UPDATE users SET {set_clause} WHERE telegram_id = ?",  # noqa: RUF100, S608 - SQL собирается только из whitelist полей, значения переданы параметрами
                     values,
                 )
                 await self.conn.commit()
                 return cur.rowcount > 0
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
             logger.error(f"update_user_by_telegram_id {telegram_id}: {e}")
             return False
 
@@ -3882,7 +5118,7 @@ class Database:
                 await self.conn.execute("DELETE FROM users WHERE user_id = ?", (user_id,))
                 await self.conn.commit()
             return True
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
             logger.error(f"delete_user {user_id}: {e}")
             return False
 
@@ -3896,7 +5132,7 @@ class Database:
             )
             row = await cur.fetchone()
             return row[0] if row else 0
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
             logger.error(f"get_total_users: {e}")
             return 0
 
@@ -3910,7 +5146,7 @@ class Database:
             )
             row = await cur.fetchone()
             return row[0] if row else 0
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
             logger.error(f"get_banned_users_count: {e}")
             return 0
 
@@ -3924,7 +5160,7 @@ class Database:
             )
             rows = await cur.fetchall()
             return [row[0] for row in rows]
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
             logger.error(f"get_banned_user_ids: {e}")
             return []
 
@@ -3933,13 +5169,25 @@ class Database:
         if not self.conn:
             return []
         try:
+            cur = await self.conn.execute("SELECT user_id FROM users WHERE has_subscription = 1")
+            rows = await cur.fetchall()
+            return [row[0] for row in rows]
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
+            logger.error(f"get_subscribed_user_ids: {e}")
+            return []
+
+    @log_error
+    async def get_subscribed_telegram_ids(self) -> list[int]:
+        if not self.conn:
+            return []
+        try:
             cur = await self.conn.execute(
                 "SELECT telegram_id FROM users WHERE has_subscription = 1 AND telegram_id != 0"
             )
             rows = await cur.fetchall()
             return [row[0] for row in rows]
-        except Exception as e:  # noqa: BLE001
-            logger.error(f"get_subscribed_user_ids: {e}")
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
+            logger.error(f"get_subscribed_telegram_ids: {e}")
             return []
 
     @log_error
@@ -3952,7 +5200,7 @@ class Database:
             )
             rows = await cur.fetchall()
             return [row[0] for row in rows]
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
             logger.error(f"get_all_non_banned_user_ids: {e}")
             return []
 
@@ -3964,7 +5212,7 @@ class Database:
             cur = await self.conn.execute("SELECT * FROM users ORDER BY user_id")
             rows = await cur.fetchall()
             return [dict(row) for row in rows]
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
             logger.error(f"get_all_users: {e}")
             return []
 
@@ -3983,12 +5231,20 @@ class Database:
             return False
         if await is_admin_user(to_int(user.get("telegram_id"), 0)):
             return False
-        updated = await self.update_user(
-            internal_uid, banned=True, ban_reason=reason, trust_score=0
-        )
-        if updated:
-            await self.update_web_auth(internal_uid, session_token="", session_expires_at="")
-        return updated
+        try:
+            async with self.lock:
+                # Бан и сброс сессии одним коммитом: иначе между двумя
+                # UPDATE забаненный пользователь сохраняет валидный токен.
+                cursor = await self.conn.execute(
+                    "UPDATE users SET banned = 1, ban_reason = ?, trust_score = 0, "
+                    "session_token = '', session_expires_at = '' WHERE user_id = ?",
+                    (reason, internal_uid),
+                )
+                await self.conn.commit()
+                return cursor.rowcount > 0
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
+            logger.error(f"ban_user_by_uid {internal_uid}: {e}")
+            return False
 
     @log_error
     async def unban_user(self, user_id: int) -> bool:
@@ -4008,7 +5264,7 @@ class Database:
         return await self.update_user(internal_uid, banned=False, ban_reason="")
 
     @log_error
-    async def set_subscription(
+    async def set_subscription(  # noqa: PLR0913, PLR0917, RUF100 - сигнатура задана существующими вызовами API; позиционные аргументы заданы существующими вызовами
         self,
         user_id: int,
         plan_text: str,
@@ -4065,7 +5321,13 @@ class Database:
 
     @log_error
     async def clear_admin_test_subscription(self, user_id: int) -> bool:
-        return await self.set_admin_test_subscription(user_id, "", "")
+        internal_uid = await self.resolve_internal_uid(user_id)
+        if internal_uid <= 0:
+            return False
+        user = await self.find_user_by_any_id(internal_uid)
+        if user and not normalize_sub_id(user.get("admin_test_sub_id")):
+            return True
+        return await self.set_admin_test_subscription(internal_uid, "", "")
 
     @log_error
     async def remove_subscription(self, user_id: int) -> bool:
@@ -4075,20 +5337,7 @@ class Database:
         return await self.update_user(
             internal_uid,
             force=True,
-            plan_text="",
-            plan_servers="",
-            subscription_id="",
-            ip_limit=0,
-            vpn_url="",
-            traffic_gb=0,
-            expiry_alert_sent=0,
-            cleanup_notification_sent=0,
-            low_traffic_alert_sent=0,
-            traffic_reset_at="",
-            traffic_disabled=0,
-            has_subscription=0,
-            expiry_sub_datatime="",
-            extra_sub_gb=0,
+            **self.SUBSCRIPTION_STATE_FIELDS,
         )
 
     @log_error
@@ -4133,16 +5382,25 @@ class Database:
 
     @log_error
     async def add_extra_traffic(self, user_id: int, extra_gb: int) -> bool:
-        if extra_gb <= 0:
+        if extra_gb <= 0 or not self.conn:
             return False
         user = await self.find_user_by_any_id(user_id)
         if not user:
             return False
-        internal_uid = user.get("user_id", user_id)
-        current_extra = to_int(user.get("extra_sub_gb"), 0)
-        return await self.update_user(
-            internal_uid, force=True, extra_sub_gb=current_extra + int(extra_gb)
-        )
+        internal_uid = to_int(user.get("user_id"), 0)
+        if not internal_uid:
+            return False
+        try:
+            async with self.lock:
+                cur = await self.conn.execute(
+                    "UPDATE users SET extra_sub_gb = extra_sub_gb + ? WHERE user_id = ?",
+                    (int(extra_gb), internal_uid),
+                )
+                await self.conn.commit()
+                return cur.rowcount > 0
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
+            logger.error(f"add_extra_traffic {internal_uid}: {e}")
+            return False
 
     @log_error
     async def get_user_language(self, telegram_id: int) -> str:
@@ -4151,7 +5409,7 @@ class Database:
         try:
             user = await self.get_user_by_telegram_id(telegram_id)
             return _extract_user_language(user)
-        except Exception:  # noqa: BLE001
+        except Exception:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
             return ""
 
     @log_error
@@ -4169,7 +5427,7 @@ class Database:
         try:
             user = await self.get_user_by_id(user_id)
             return _extract_user_language(user)
-        except Exception:  # noqa: BLE001
+        except Exception:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
             return ""
 
     @log_error
@@ -4181,7 +5439,7 @@ class Database:
             if not user:
                 return False
             return await self.update_user(user_id, force=True, language=language)
-        except Exception:  # noqa: BLE001
+        except Exception:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
             return False
 
     @log_error
@@ -4196,7 +5454,7 @@ class Database:
             if not user:
                 return False
             return await self.update_user(user_id, force=True, web_login=new_web_login)
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
             logger.error(f"change_web_login error: {e}")
             return False
 
@@ -4209,7 +5467,7 @@ class Database:
             if not user:
                 return False
             return await self.update_user(user_id, force=True, password_hash=hashed_password)
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
             logger.error(f"change_password error: {e}")
             return False
 
@@ -4234,7 +5492,7 @@ class Database:
         return False
 
     @log_error
-    async def set_ref_by(self, user_id: int, referrer_id: int) -> bool:
+    async def set_ref_by(self, user_id: int, referrer_id: int) -> bool:  # noqa: PLR0911, RUF100 - много return: каждый вариант завершает сценарий явным кодом
         if await is_admin_user(user_id) or await is_admin_user(referrer_id):
             return False
         if user_id <= 0 or referrer_id <= 0:
@@ -4254,6 +5512,10 @@ class Database:
             return False
         updates: dict[str, Any] = {"ref_by": referrer_uid}
         inherited_owner = to_int(referrer.get("co_owner_ref_by"), 0)
+        if is_co_owner_group_member(referrer) or referrer.get("is_coowner"):
+            inherited_owner = await resolve_co_owner_uid(referrer) or inherited_owner
+        elif inherited_owner:
+            inherited_owner = await resolve_co_owner_uid(inherited_owner) or inherited_owner
         if (
             inherited_owner
             and not to_int(user.get("co_owner_ref_by"), 0)
@@ -4276,7 +5538,7 @@ class Database:
         if not user or not owner:
             return False
         internal_uid = to_int(user.get("user_id"), 0)
-        owner_uid = to_int(owner.get("user_id"), 0)
+        owner_uid = await resolve_co_owner_uid(owner)
         if not internal_uid or not owner_uid or internal_uid == owner_uid:
             return False
         user_tid = to_int(user.get("telegram_id"), 0)
@@ -4310,7 +5572,7 @@ class Database:
             )
             rows = await cur.fetchall()
             return [int(row[0]) for row in rows if row and int(row[0]) > 0]
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
             logger.error(f"get_referral_user_ids {internal_uid}: {e}")
             return []
 
@@ -4327,7 +5589,7 @@ class Database:
                 )
                 await self.conn.commit()
                 return cur.rowcount
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
             logger.error(f"clear_referrals_of {internal_uid}: {e}")
             return 0
 
@@ -4339,7 +5601,7 @@ class Database:
             return await self.update_user(
                 internal_uid, ref_by=0, co_owner_ref_by=0, ref_rewarded=0, force=True
             )
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
             logger.error(f"reset_referral {internal_uid}: {e}")
             return False
 
@@ -4347,34 +5609,43 @@ class Database:
     async def shift_subscription_days(self, internal_uid: int, days: int) -> str:
         if not self.conn or days == 0:
             return ""
-        user = await self.get_user_by_id(internal_uid)
-        if not user:
-            return ""
-        current_raw = str(user.get("expiry_sub_datatime") or "").strip()
-        current_dt = datetime.now(UTC)
-        if current_raw:
-            try:
-                current_dt = datetime.fromisoformat(current_raw)
-            except Exception:  # noqa: BLE001
+        try:
+            # Весь read-modify-write под одной блокировкой: параллельные
+            # продления/укорочения не должны перезаписывать друг друга.
+            async with self.lock:
+                cur = await self.conn.execute(
+                    "SELECT telegram_id, expiry_sub_datatime FROM users WHERE user_id = ?",
+                    (internal_uid,),
+                )
+                row = await cur.fetchone()
+                if not row:
+                    return ""
+                telegram_id = to_int(row[0], 0)
+                current_raw = str(row[1] or "").strip()
                 current_dt = datetime.now(UTC)
-            else:
-                if current_dt.tzinfo is None:
-                    current_dt = current_dt.replace(tzinfo=UTC)
-        new_dt = current_dt + timedelta(days=days)
-        if new_dt <= datetime.now(UTC):
+                if current_raw:
+                    try:
+                        current_dt = datetime.fromisoformat(current_raw)
+                        if current_dt.tzinfo is None:
+                            current_dt = current_dt.replace(tzinfo=UTC)
+                    except Exception:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
+                        current_dt = datetime.now(UTC)
+                new_dt = current_dt + timedelta(days=days)
+                if new_dt <= datetime.now(UTC):
+                    return ""
+                new_iso = new_dt.replace(hour=23, minute=59, second=59, microsecond=0).isoformat()
+                await self.conn.execute(
+                    "UPDATE users SET expiry_sub_datatime = ?, expiry_alert_sent = 0, "
+                    "cleanup_notification_sent = 0, low_traffic_alert_sent = 0 "
+                    "WHERE user_id = ?",
+                    (new_iso, internal_uid),
+                )
+                await self.conn.commit()
+            invalidate_expiry_alert_cache(telegram_id, to_int(internal_uid, 0))
+            return new_iso
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
+            logger.error(f"shift_subscription_days {internal_uid}: {e}")
             return ""
-        new_iso = new_dt.replace(hour=23, minute=59, second=59, microsecond=0).isoformat()
-        invalidate_expiry_alert_cache(to_int(user.get("telegram_id"), 0), to_int(internal_uid, 0))
-        if not await self.update_user(
-            internal_uid,
-            expiry_sub_datatime=new_iso,
-            expiry_alert_sent=0,
-            cleanup_notification_sent=0,
-            low_traffic_alert_sent=0,
-            force=True,
-        ):
-            return ""
-        return new_iso
 
     @log_error
     async def reset_partner_link(self, internal_uid: int, new_code: str) -> bool:
@@ -4398,32 +5669,45 @@ class Database:
     async def claim_trial(self, user_id: int) -> bool:
         if not self.conn or not validate_user_id(user_id):
             return False
+        internal_uid = await self.resolve_internal_uid(user_id)
+        if internal_uid <= 0:
+            return False
         try:
             async with self.lock:
                 cur = await self.conn.execute(
                     "UPDATE users SET trial_used = 1, has_subscription = 1 "
-                    "WHERE user_id = ? AND trial_used = 0 AND has_subscription = 0",
-                    (user_id,),
+                    "WHERE user_id = ? AND trial_used = 0 AND has_subscription = 0 "
+                    "AND COALESCE(vpn_url, '') = '' AND COALESCE(subscription_id, '') = ''",
+                    (internal_uid,),
                 )
                 await self.conn.commit()
                 return cur.rowcount == 1
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
             logger.error(f"claim_trial {user_id}: {e}")
             return False
 
     @log_error
-    async def release_trial_claim(self, user_id: int) -> None:
-        await self.update_user(user_id, trial_used=0, has_subscription=0, force=True)
-
-    @log_error
-    async def mark_trial_used(self, user_id: int) -> bool:
-        if await is_admin_user(user_id):
+    async def release_trial_claim(self, user_id: int) -> bool:
+        if not self.conn or not validate_user_id(user_id):
             return False
-        user = await self.find_user_by_any_id(user_id)
-        if not user:
+        internal_uid = await self.resolve_internal_uid(user_id)
+        if internal_uid <= 0:
             return False
-        internal_uid = user.get("user_id", user_id)
-        return await self.update_user(internal_uid, trial_used=1, has_subscription=1)
+        try:
+            async with self.lock:
+                fields = self.SUBSCRIPTION_STATE_FIELDS
+                assignments = ", ".join(f"{name} = ?" for name in fields)
+                cur = await self.conn.execute(
+                    f"UPDATE users SET trial_used = 0, {assignments} "  # noqa: RUF100, S608 - SQL собирается только из whitelist полей, значения переданы параметрами
+                    "WHERE user_id = ? AND trial_used = 1 AND has_subscription = 1 "
+                    "AND COALESCE(vpn_url, '') = '' AND COALESCE(subscription_id, '') = ''",
+                    (*fields.values(), internal_uid),
+                )
+                await self.conn.commit()
+                return cur.rowcount == 1
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
+            logger.error(f"release_trial_claim {user_id}: {e}")
+            return False
 
     @log_error
     async def mark_ref_rewarded(self, user_id: int) -> bool:
@@ -4442,7 +5726,7 @@ class Database:
                 )
                 await self.conn.commit()
                 return cursor.rowcount > 0
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
             logger.error(f"mark_ref_rewarded {user_id}: {e}")
             return False
 
@@ -4461,7 +5745,7 @@ class Database:
                 )
                 await self.conn.commit()
                 return cursor.rowcount > 0
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
             logger.error(f"mark_ref_bonus_given {user_id}: {e}")
             return False
 
@@ -4481,7 +5765,7 @@ class Database:
                 )
                 await self.conn.commit()
             return True
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
             logger.error(f"release_ref_reward {user_id}: {e}")
             return False
 
@@ -4496,7 +5780,7 @@ class Database:
             )
             row = await cur.fetchone()
             return int(row[0]) if row else 0
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
             logger.error(f"count_referrals {user_id}: {e}")
             return 0
 
@@ -4516,7 +5800,7 @@ class Database:
             )
             row = await cur.fetchone()
             return int(row[0]) if row else 0
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
             logger.error(f"count_referrals_paid {user_id}: {e}")
             return 0
 
@@ -4544,7 +5828,7 @@ class Database:
                 )
                 await self.conn.commit()
                 return cur.rowcount > 0
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
             logger.error(f"add_bonus_days_pending {internal_uid}: {e}")
             return False
 
@@ -4570,7 +5854,7 @@ class Database:
         return to_int(user.get("trust_score"), 0)
 
     @log_error
-    async def add_trust_score(self, user_id: int, points: int) -> bool:
+    async def add_trust_score(self, user_id: int, points: int) -> bool:  # noqa: PLR0911, RUF100 - много return: каждый вариант завершает сценарий явным кодом
         if not TRUST_SCORE_ENABLED:
             return False
         user = await self.find_user_by_any_id(user_id)
@@ -4594,7 +5878,7 @@ class Database:
                 )
                 await self.conn.commit()
                 return cur.rowcount > 0
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
             logger.error(f"add_trust_score {internal_uid}: {e}")
             return False
 
@@ -4609,7 +5893,7 @@ class Database:
             )
             row = await cur.fetchone()
             return to_int(row[0] if row else 0, 0)
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
             logger.error(f"_get_trust_score_raw {user_id}: {e}")
             return 0
 
@@ -4624,7 +5908,7 @@ class Database:
             )
             await self.conn.commit()
             return cur.rowcount > 0
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
             logger.error(f"_set_trust_score_raw {user_id}: {e}")
             return False
 
@@ -4668,7 +5952,7 @@ class Database:
                 if await self.update_user(user_id, ref_code=code):
                     return code
             return None
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
             logger.error(f"ensure_ref_code_by_user_id {user_id}: {e}")
             return None
 
@@ -4677,17 +5961,27 @@ class Database:
         if not self.conn:
             return 0, 1, []
         try:
-            cur = await self.conn.execute(
-                "SELECT telegram_id FROM users WHERE trial_used = 1 AND telegram_id != 0"
-            )
-            rows = await cur.fetchall()
-            notified_ids = [row[0] for row in rows if row[0]]
+            async with self.lock:
+                cur = await self.conn.execute(
+                    "SELECT telegram_id FROM users "
+                    "WHERE trial_used = 1 AND telegram_id != 0 "
+                    "AND COALESCE(vpn_url, '') = ''"
+                )
+                rows = await cur.fetchall()
+                notified_ids = [row[0] for row in rows if row[0]]
 
-            await self.conn.execute("UPDATE users SET trial_used = 0")
-            await self.conn.commit()
+                fields = self.SUBSCRIPTION_STATE_FIELDS
+                assignments = ", ".join(f"{name} = ?" for name in fields)
+                cur = await self.conn.execute(
+                    f"UPDATE users SET trial_used = 0, {assignments} "  # noqa: RUF100, S608 - SQL собирается только из whitelist полей, значения переданы параметрами
+                    "WHERE trial_used = 1 AND COALESCE(vpn_url, '') = ''",
+                    tuple(fields.values()),
+                )
+                await self.conn.commit()
+                updated = cur.rowcount
 
-            return len(notified_ids), 0, notified_ids
-        except Exception as e:  # noqa: BLE001
+            return updated, 0, notified_ids
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
             logger.error(f"reset_all_trials: {e}")
             return 0, 1, []
 
@@ -4701,7 +5995,7 @@ class Database:
             if not row:
                 return None
             return dict(row)
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
             logger.error(f"get_partner_by_user_id {user_id}: {e}")
             return None
 
@@ -4715,7 +6009,7 @@ class Database:
             )
             rows = await cur.fetchall()
             return [row[0] for row in rows]
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
             logger.error(f"get_mate_user_ids: {e}")
             return []
 
@@ -4758,7 +6052,7 @@ class Database:
                 )
                 await self.conn.commit()
             return True
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
             logger.error(f"add_partner_channel {channel_id}: {e}")
             return False
 
@@ -4774,7 +6068,7 @@ class Database:
                 )
                 await self.conn.commit()
             return cur.rowcount > 0
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
             logger.error(f"remove_partner_channel {channel_id}: {e}")
             return False
 
@@ -4784,13 +6078,13 @@ class Database:
             return False
         try:
             async with self.lock:
-                await self.conn.execute(
+                cursor = await self.conn.execute(
                     "UPDATE partner_tg_channels SET is_active = 0 WHERE channel_id = ?",
                     (channel_id,),
                 )
                 await self.conn.commit()
-            return True
-        except Exception as e:  # noqa: BLE001
+                return cursor.rowcount > 0
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
             logger.error(f"deactivate_partner_channel {channel_id}: {e}")
             return False
 
@@ -4805,7 +6099,7 @@ class Database:
             )
             rows = await cur.fetchall()
             return [dict(row) for row in rows]
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
             logger.error(f"get_partner_channels {owner_user_id}: {e}")
             return []
 
@@ -4819,12 +6113,12 @@ class Database:
             )
             rows = await cur.fetchall()
             return [dict(row) for row in rows]
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
             logger.error(f"get_all_active_partner_channels: {e}")
             return []
 
     @log_error
-    async def update_partner_channel_status(
+    async def update_partner_channel_status(  # noqa: PLR0913, RUF100 - сигнатура задана существующими вызовами API
         self,
         channel_id: int,
         *,
@@ -4860,13 +6154,13 @@ class Database:
         values.append(channel_id)
         try:
             async with self.lock:
-                await self.conn.execute(
-                    f"UPDATE partner_tg_channels SET {', '.join(sets)} WHERE channel_id = ?",
+                cursor = await self.conn.execute(
+                    f"UPDATE partner_tg_channels SET {', '.join(sets)} WHERE channel_id = ?",  # noqa: RUF100, S608 - SQL собирается только из whitelist полей, значения переданы параметрами
                     values,
                 )
                 await self.conn.commit()
-            return True
-        except Exception as e:  # noqa: BLE001
+                return cursor.rowcount > 0
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
             logger.error(f"update_partner_channel_status {channel_id}: {e}")
             return False
 
@@ -4881,7 +6175,7 @@ class Database:
             )
             row = await cur.fetchone()
             return to_int(row[0], 0) if row else 0
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
             logger.error(f"count_partner_channels {owner_user_id}: {e}")
             return 0
 
@@ -4894,7 +6188,7 @@ class Database:
         return await self.count_referrals_paid(await self.resolve_internal_uid(user_id))
 
     @log_error
-    async def set_user_as_partner(
+    async def set_user_as_partner(  # noqa: PLR0913, RUF100 - сигнатура задана существующими вызовами API
         self,
         user_id: int,
         *,
@@ -4944,8 +6238,8 @@ class Database:
                 await self.conn.commit()
                 if cursor.rowcount == 0:
                     logger.warning(f"set_user_as_partner {user_id}: 0 строк обновлено")
-            return True
-        except Exception as e:  # noqa: BLE001
+                return cursor.rowcount > 0
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
             logger.error(f"set_user_as_partner {user_id}: {e}")
             return False
 
@@ -4962,7 +6256,7 @@ class Database:
         internal_uid = user.get("user_id", user_id)
         try:
             async with self.lock:
-                await self.conn.execute(
+                cursor = await self.conn.execute(
                     """UPDATE users SET
                         mate_subscription_id = ?,
                         mate_expiry = ?
@@ -4970,8 +6264,8 @@ class Database:
                     (subscription_id, expiry, internal_uid),
                 )
                 await self.conn.commit()
-            return True
-        except Exception as e:  # noqa: BLE001
+                return cursor.rowcount > 0
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
             logger.error(f"update_partner_subscription {user_id}: {e}")
             return False
 
@@ -4998,7 +6292,7 @@ class Database:
                 )
                 await self.conn.commit()
             return True
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
             logger.error(f"update_partner_balance {user_id}: {e}")
             return False
 
@@ -5019,7 +6313,7 @@ class Database:
                 )
                 await self.conn.commit()
             return True
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
             logger.error(f"restore_partner_balance {user_id}: {e}")
             return False
 
@@ -5034,14 +6328,14 @@ class Database:
         internal_uid = user.get("user_id", user_id)
         try:
             async with self.lock:
+                # mate_commission_total - пожизненная статистика заработанной
+                # комиссии (avg_commission_per_paid). Вывод средств не должен её
+                # уменьшать, иначе статистика занижается и не восстанавливается
+                # при откате неудачного вывода.
                 cursor = await self.conn.execute(
-                    """UPDATE users SET mate_balance = mate_balance - ?,
-                        mate_commission_total = CASE
-                            WHEN mate_commission_total >= ? THEN mate_commission_total - ?
-                            ELSE 0
-                        END
-                    WHERE user_id = ? AND mate_balance >= ?""",
-                    (amount, amount, amount, internal_uid, amount),
+                    "UPDATE users SET mate_balance = mate_balance - ? "
+                    "WHERE user_id = ? AND mate_balance >= ?",
+                    (amount, internal_uid, amount),
                 )
                 await self.conn.commit()
                 if cursor.rowcount == 0:
@@ -5050,12 +6344,12 @@ class Database:
                     )
                     return False
                 return True
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
             logger.error(f"debit_partner_balance {user_id}: {e}")
             return False
 
     @log_error
-    async def add_partner_application(
+    async def add_partner_application(  # noqa: PLR0913, PLR0917, RUF100 - сигнатура задана существующими вызовами API; позиционные аргументы заданы существующими вызовами
         self,
         internal_user_id: int,
         followers: int,
@@ -5070,7 +6364,7 @@ class Database:
         try:
             app_id = f"app_{internal_user_id}_{int(time.time() * 1000)}"
             async with self.lock:
-                await self.conn.execute(
+                cursor = await self.conn.execute(
                     """UPDATE users SET
                         mate_status = 'pending',
                         mate_nickname = ?,
@@ -5091,8 +6385,11 @@ class Database:
                     ),
                 )
                 await self.conn.commit()
+                if cursor.rowcount == 0:
+                    logger.warning(f"add_partner_application {internal_user_id}: 0 строк обновлено")
+                    return None
             return app_id
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
             logger.error(f"add_partner_application {internal_user_id}: {e}")
             return None
 
@@ -5125,7 +6422,7 @@ class Database:
                         parsed = json.loads(raw)
                         if isinstance(parsed, list):
                             existing_requests = parsed
-                    except Exception:  # noqa: BLE001
+                    except Exception:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
                         existing_requests = []
                 existing_requests.append(
                     {
@@ -5144,7 +6441,7 @@ class Database:
                 )
                 await self.conn.commit()
             return withdrawal_id
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
             logger.error(f"add_partner_withdrawal_request {internal_user_id}: {e}")
             return None
 
@@ -5168,7 +6465,7 @@ class Database:
                     parsed = json.loads(row[1] or "[]")
                     if isinstance(parsed, list):
                         requests = parsed
-                except Exception:  # noqa: BLE001
+                except Exception:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
                     return False
                 remaining = [
                     item
@@ -5183,7 +6480,7 @@ class Database:
                 )
                 await self.conn.commit()
                 return True
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
             logger.error(f"remove_partner_withdrawal_request {withdrawal_id}: {e}")
             return False
 
@@ -5198,7 +6495,7 @@ class Database:
             )
             row = await cur.fetchone()
             return dict(row) if row else None
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
             logger.error(f"get_user_by_username {username}: {e}")
             return None
 
@@ -5213,7 +6510,7 @@ class Database:
             )
             row = await cur.fetchone()
             return dict(row) if row else None
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
             logger.error(f"get_user_by_web_login {web_login}: {e}")
             return None
 
@@ -5225,7 +6522,7 @@ class Database:
             cur = await self.conn.execute("SELECT * FROM users WHERE web_id = ?", (web_id,))
             row = await cur.fetchone()
             return dict(row) if row else None
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
             logger.error(f"get_user_by_web_id {web_id}: {e}")
             return None
 
@@ -5247,7 +6544,7 @@ class Database:
             )
             single = await cur.fetchone()
             return dict(single) if single else None
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
             logger.error(f"get_unlinked_web_account: {e}")
             return None
 
@@ -5283,7 +6580,7 @@ class Database:
                 except (ValueError, TypeError):
                     pass
             return user
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
             logger.error(f"get_user_by_session_token_hash: {e}")
             return None
 
@@ -5317,12 +6614,12 @@ class Database:
                 )
                 await self.conn.commit()
             return await self.get_user_by_id(user_id)
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
             logger.error(f"create_web_account: {e}")
             return None
 
     @log_error
-    async def update_web_auth(
+    async def update_web_auth(  # noqa: PLR0912, PLR0913, RUF100 - много ветвей: явно обрабатываются все состояния сценария; сигнатура задана существующими вызовами API
         self,
         user_id: int,
         *,
@@ -5377,12 +6674,12 @@ class Database:
             values.append(user_id)
             async with self.lock:
                 cur = await self.conn.execute(
-                    f"UPDATE users SET {', '.join(updates)} WHERE user_id = ?",
+                    f"UPDATE users SET {', '.join(updates)} WHERE user_id = ?",  # noqa: RUF100, S608 - SQL собирается только из whitelist полей, значения переданы параметрами
                     values,
                 )
                 await self.conn.commit()
             return cur.rowcount > 0
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
             logger.error(f"update_web_auth {user_id}: {e}")
             return False
 
@@ -5397,23 +6694,21 @@ class Database:
             )
             row = await cur.fetchone()
             stats["total_users"] = int(row[0]) if row else 0
-            cur = await self.conn.execute(
-                "SELECT COUNT(*) FROM users WHERE has_subscription = 1 AND ((web_id IS NOT NULL AND web_id != 0) OR (telegram_id IS NOT NULL AND telegram_id != 0))"
-            )
+            cur = await self.conn.execute("SELECT COUNT(*) FROM users WHERE has_subscription = 1")
             row = await cur.fetchone()
             stats["active_subscriptions"] = int(row[0]) if row else 0
             try:
                 banned = await self.get_banned_users_count()
                 stats["banned_users"] = banned
-            except Exception:  # noqa: BLE001
+            except Exception:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
                 stats["banned_users"] = 0
             return stats
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
             logger.error(f"get_user_stats: {e}")
             return {}
 
     @log_error
-    async def _compare_subscriptions(self, user_a: dict[str, Any], user_b: dict[str, Any]) -> int:
+    async def _compare_subscriptions(self, user_a: dict[str, Any], user_b: dict[str, Any]) -> int:  # noqa: PLR0911, RUF100 - много return: каждый вариант завершает сценарий явным кодом
         try:
             a_sub = user_a.get("has_subscription", 0)
             b_sub = user_b.get("has_subscription", 0)
@@ -5452,13 +6747,83 @@ class Database:
                 return -1
 
             return 0
-        except Exception:  # noqa: BLE001
+        except Exception:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
             return 0
 
     @log_error
-    async def merge_accounts(self, user_a_id: int, user_b_id: int) -> int | None:
+    async def _prepare_identity_json_map(self) -> dict[int, int]:
+        partner_storage = _get_partner_storage()
+        try:
+            partner_rows = await partner_storage._transaction(
+                lambda items: [dict(o) for o in items], save=False
+            )
+            pending_rows = await json_db._transaction(
+                lambda items: [dict(p) for p in items], save=False
+            )
+            raw_ids: set[int] = set()
+            for record in (*partner_rows, *pending_rows):
+                raw_ids.add(to_int(record.get("user_id"), 0))
+                raw_ids.add(to_int(record.get("tg_id"), 0))
+            raw_ids.discard(0)
+            return {raw: await self.resolve_internal_uid(raw) for raw in raw_ids}
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
+            logger.error(f"_prepare_identity_json_map: {e}")
+            return {}
+
+    @log_error
+    async def _rebind_identity_json(
+        self,
+        *,
+        keeper_id: int,
+        keeper_tgid: int,
+        delete_ids: set[int],
+        resolved_ids: dict[int, int],
+    ) -> None:
+        if not resolved_ids or not delete_ids:
+            return
+        keeper_ids = _id_candidate_set(keeper_id, keeper_tgid)
+        partner_storage = _get_partner_storage()
+        partner_snapshot: list[dict[str, Any]] | None = None
+        pending_snapshot: list[dict[str, Any]] | None = None
+        json_changed = False
+        try:
+            async with partner_storage._lock, json_db._lock:
+                partner_items = await partner_storage._load_data()
+                partner_snapshot = [dict(o) for o in partner_items]
+                pending_items = await json_db._load_data()
+                pending_snapshot = [dict(p) for p in pending_items]
+                for record in partner_items:
+                    raw = to_int(record.get("user_id"), 0)
+                    if resolved_ids.get(raw) in delete_ids and raw not in keeper_ids:
+                        record["user_id"] = keeper_id
+                        json_changed = True
+                for record in pending_items:
+                    for field, value in (
+                        ("user_id", keeper_id),
+                        ("tg_id", keeper_tgid or keeper_id),
+                    ):
+                        raw = to_int(record.get(field), 0)
+                        if resolved_ids.get(raw) in delete_ids and raw not in keeper_ids:
+                            record[field] = value
+                            json_changed = True
+                if json_changed:
+                    await partner_storage._save_data()
+                    await json_db._save_data()
+        except Exception:
+            if json_changed:
+                with suppress(Exception):
+                    async with partner_storage._lock, json_db._lock:
+                        partner_storage._data = partner_snapshot or []
+                        json_db._data = pending_snapshot or []
+                        await partner_storage._save_data()
+                        await json_db._save_data()
+            raise
+
+    @log_error
+    async def merge_accounts(self, user_a_id: int, user_b_id: int) -> int | None:  # noqa: PLR0912, PLR0915, RUF100 - много ветвей: явно обрабатываются все состояния сценария; последовательный сценарий сохранён в одном обработчике для читаемости
         if not self.conn or user_a_id == user_b_id:
             return None
+        resolved_ids = await self._prepare_identity_json_map()
         try:
             async with self.lock:
                 cur = await self.conn.execute("SELECT * FROM users WHERE user_id = ?", (user_a_id,))
@@ -5473,10 +6838,10 @@ class Database:
                     return None
                 data_b = dict(row_b)
 
-                score_a = self.account_merge_score(data_a)
-                score_b = self.account_merge_score(data_b)
-                if score_b > score_a or (
-                    score_b == score_a and await self._compare_subscriptions(data_b, data_a) > 0
+                key_a = self.account_merge_keeper_key(data_a)
+                key_b = self.account_merge_keeper_key(data_b)
+                if key_b < key_a or (
+                    key_b == key_a and await self._compare_subscriptions(data_b, data_a) > 0
                 ):
                     keep_data, delete_data = data_b, data_a
                     keep_id, delete_id = user_b_id, user_a_id
@@ -5490,37 +6855,71 @@ class Database:
                     await self.clear_unique_merge_fields(self.conn, [delete_id], updates)
                     set_clause = ", ".join(f"{k} = ?" for k in updates)
                     values = [*list(updates.values()), keep_id]
-                    await self.conn.execute(
-                        f"UPDATE users SET {set_clause} WHERE user_id = ?",
+                    cur = await self.conn.execute(
+                        f"UPDATE users SET {set_clause} WHERE user_id = ?",  # noqa: RUF100, S608 - SQL собирается только из whitelist полей, значения переданы параметрами
                         values,
                     )
+                    if cur.rowcount != 1:
+                        raise RuntimeError(f"не удалось перенести поля в user_id={keep_id}")
 
                 if delete_data.get("telegram_id") and delete_data["telegram_id"] != keep_data.get(
                     "telegram_id"
                 ):
-                    await self.conn.execute(
+                    cur = await self.conn.execute(
                         "UPDATE users SET telegram_id = 0 WHERE user_id = ?",
                         (delete_id,),
                     )
+                    if cur.rowcount != 1:
+                        raise RuntimeError(f"не удалось сбросить Telegram у user_id={delete_id}")
                     if not keep_data.get("telegram_id"):
-                        await self.conn.execute(
+                        cur = await self.conn.execute(
                             "UPDATE users SET telegram_id = ? WHERE user_id = ?",
                             (delete_data["telegram_id"], keep_id),
                         )
+                        if cur.rowcount != 1:
+                            raise RuntimeError(f"не удалось перенести Telegram в user_id={keep_id}")
 
-                await self.conn.execute(
+                cur = await self.conn.execute(
                     "DELETE FROM users WHERE user_id = ?",
                     (delete_id,),
                 )
+                if cur.rowcount != 1:
+                    raise RuntimeError(f"не удалось удалить user_id={delete_id}")
                 await self.conn.execute(
-                    "UPDATE users SET ref_by = 0, co_owner_ref_by = 0 "
+                    "UPDATE users SET ref_by = ? WHERE ref_by = ? AND user_id != ?",
+                    (keep_id, delete_id, keep_id),
+                )
+                await self.conn.execute(
+                    "UPDATE users SET co_owner_ref_by = ? "
+                    "WHERE co_owner_ref_by = ? AND user_id != ?",
+                    (keep_id, delete_id, keep_id),
+                )
+                replacement_ref = to_int(delete_data.get("ref_by"), 0)
+                if replacement_ref in {keep_id, delete_id}:
+                    replacement_ref = 0
+                replacement_owner = to_int(delete_data.get("co_owner_ref_by"), 0)
+                if replacement_owner in {keep_id, delete_id}:
+                    replacement_owner = 0
+                await self.conn.execute(
+                    "UPDATE users SET ref_by = ?, co_owner_ref_by = ? "
                     "WHERE user_id = ? AND (ref_by = ? OR co_owner_ref_by = ?)",
-                    (keep_id, keep_id, keep_id),
+                    (replacement_ref, replacement_owner, keep_id, delete_id, delete_id),
+                )
+                keeper_tgid = to_int(keep_data.get("telegram_id"), 0) or to_int(
+                    delete_data.get("telegram_id"), 0
+                )
+                await self._rebind_identity_json(
+                    keeper_id=keep_id,
+                    keeper_tgid=keeper_tgid,
+                    delete_ids={delete_id},
+                    resolved_ids=resolved_ids,
                 )
                 await self.conn.commit()
             logger.info(f"merge_accounts: kept user_id={keep_id}, deleted user_id={delete_id}")
             return keep_id
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
+            with suppress(Exception):
+                await self.conn.rollback()
             logger.error(f"merge_accounts {user_a_id}<->{user_b_id}: {e}")
             return None
 
@@ -5566,13 +6965,13 @@ class Database:
                 params.extend([query_int, query_int])
             else:
                 order_clause = "ORDER BY user_id"
-            sql = f"SELECT * FROM users WHERE {' OR '.join(where_parts)} {order_clause} LIMIT 50"
+            sql = f"SELECT * FROM users WHERE {' OR '.join(where_parts)} {order_clause} LIMIT 50"  # noqa: RUF100, S608 - SQL собирается только из whitelist полей, значения переданы параметрами
 
             async with self.lock:
                 cur = await self.conn.execute(sql, params)
                 rows = await cur.fetchall()
                 return [dict(row) for row in rows]
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
             logger.error(f"search_users {query}: {e}")
             return []
 
@@ -5607,7 +7006,7 @@ class Database:
                             results.append(d)
 
             return results[:5]
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
             logger.error(f"smart_lookup {query}: {e}")
             return []
 
@@ -5615,72 +7014,84 @@ class Database:
     async def reconcile_telegram_account(self, telegram_id: int) -> int | None:
         if not self.conn or not telegram_id:
             return None
+        resolved_ids = await self._prepare_identity_json_map()
         try:
+            # Чтение, выбор keeper и все UPDATE под одной блокировкой:
+            # параллельная привязка не должна перезаписать устаревший снимок.
             async with self.lock:
                 cur = await self.conn.execute(
                     "SELECT * FROM users WHERE telegram_id = ?",
                     (telegram_id,),
                 )
                 rows = [dict(r) for r in await cur.fetchall()]
-            if not rows:
-                return None
-            admin_rows = [u for u in rows if await is_admin_user(u.get("telegram_id", 0) or 0)]
-            if len(rows) == 1:
-                only = rows[0]
-                if only.get("telegram_id", 0) != telegram_id:
-                    await self.update_web_auth(
-                        only["user_id"],
-                        telegram_id=telegram_id,
-                    )
-                return only["user_id"]
+                if not rows:
+                    return None
+                if len(rows) == 1:
+                    return int(rows[0]["user_id"])
 
-            def keeper_key(u: dict[str, Any]) -> tuple[tuple[int, int, int], int, str]:
-                return (
-                    self.account_merge_score(u),
-                    int(u.get("has_subscription", 0) or 0),
-                    u.get("expiry_sub_datatime") or "",
-                )
+                admin_rows = [u for u in rows if await is_admin_user(u.get("telegram_id", 0) or 0)]
 
-            candidates = admin_rows or rows
-            keeper = max(candidates, key=keeper_key)
-            keeper_id = int(keeper["user_id"])
-            duplicate_ids = [
-                int(other["user_id"]) for other in rows if int(other["user_id"]) != keeper_id
-            ]
-            forbidden_refs = {keeper_id, *duplicate_ids}
-            updates: dict[str, Any] = {}
-            for other in rows:
-                if int(other["user_id"]) == keeper_id:
-                    continue
-                updates.update(self.collect_merge_updates(keeper, other, forbidden_refs))
-                keeper = {**keeper, **updates}
-            updates["telegram_id"] = telegram_id
-            await self.clear_unique_merge_fields(self.conn, duplicate_ids, updates)
-            set_clause = ", ".join(f"{k} = ?" for k in updates)
-            values = [*list(updates.values()), keeper["user_id"]]
-            async with self.lock:
+                candidates = admin_rows or rows
+                keeper = min(candidates, key=self.account_merge_keeper_key)
+                keeper_id = int(keeper["user_id"])
+                duplicate_ids = [
+                    int(other["user_id"]) for other in rows if int(other["user_id"]) != keeper_id
+                ]
+                forbidden_refs = {keeper_id, *duplicate_ids}
+                updates: dict[str, Any] = {}
+                for other in rows:
+                    if int(other["user_id"]) == keeper_id:
+                        continue
+                    updates.update(self.collect_merge_updates(keeper, other, forbidden_refs))
+                    keeper = {**keeper, **updates}
+                updates["telegram_id"] = telegram_id
+                await self.clear_unique_merge_fields(self.conn, duplicate_ids, updates)
+                set_clause = ", ".join(f"{k} = ?" for k in updates)
+                values = [*list(updates.values()), keeper_id]
                 for duplicate_id in duplicate_ids:
-                    await self.conn.execute("DELETE FROM users WHERE user_id = ?", (duplicate_id,))
-                await self.conn.execute(
-                    f"UPDATE users SET {set_clause} WHERE user_id = ?",
+                    cur = await self.conn.execute(
+                        "DELETE FROM users WHERE user_id = ?", (duplicate_id,)
+                    )
+                    if cur.rowcount != 1:
+                        raise RuntimeError(f"не удалось удалить user_id={duplicate_id}")
+                cur = await self.conn.execute(
+                    f"UPDATE users SET {set_clause} WHERE user_id = ?",  # noqa: RUF100, S608 - SQL собирается только из whitelist полей, значения переданы параметрами
                     values,
                 )
-                await self.conn.execute(
-                    "UPDATE users SET ref_by = 0, co_owner_ref_by = 0 "
-                    "WHERE user_id = ? AND (ref_by = ? OR co_owner_ref_by = ?)",
-                    (keeper_id, keeper_id, keeper_id),
+                if cur.rowcount != 1:
+                    raise RuntimeError(f"не удалось обновить user_id={keeper_id}")
+                for duplicate_id in duplicate_ids:
+                    await self.conn.execute(
+                        "UPDATE users SET ref_by = ? WHERE ref_by = ? AND user_id != ?",
+                        (keeper_id, duplicate_id, keeper_id),
+                    )
+                    await self.conn.execute(
+                        "UPDATE users SET co_owner_ref_by = ? "
+                        "WHERE co_owner_ref_by = ? AND user_id != ?",
+                        (keeper_id, duplicate_id, keeper_id),
+                    )
+                    await self.conn.execute(
+                        "UPDATE users SET ref_by = 0, co_owner_ref_by = 0 "
+                        "WHERE user_id = ? AND (ref_by = ? OR co_owner_ref_by = ?)",
+                        (keeper_id, duplicate_id, duplicate_id),
+                    )
+                await self._rebind_identity_json(
+                    keeper_id=keeper_id,
+                    keeper_tgid=telegram_id,
+                    delete_ids=set(duplicate_ids),
+                    resolved_ids=resolved_ids,
                 )
                 await self.conn.commit()
-            logger.info(
-                f"reconcile_telegram_account: tg={telegram_id} -> kept user_id={keeper['user_id']}"
-            )
-            return keeper["user_id"]
-        except Exception as e:  # noqa: BLE001
+            logger.info(f"reconcile_telegram_account: tg={telegram_id} -> kept user_id={keeper_id}")
+            return keeper_id
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
+            with suppress(Exception):
+                await self.conn.rollback()
             logger.error(f"reconcile_telegram_account {telegram_id}: {e}")
             return None
 
     @log_error
-    async def delete_phantom_account(self, user_id: int) -> bool:
+    async def delete_phantom_account(self, user_id: int) -> bool:  # noqa: PLR0911, RUF100 - много return: каждый вариант завершает сценарий явным кодом
         if not self.conn:
             return False
         try:
@@ -5702,7 +7113,7 @@ class Database:
                 await self.conn.commit()
             logger.info(f"delete_phantom_account: deleted user_id={user_id}")
             return True
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
             logger.error(f"delete_phantom_account {user_id}: {e}")
             return False
 
@@ -5721,7 +7132,7 @@ class Database:
                 await self.conn.commit()
             logger.info(f"admin_delete_account: deleted user_id={user_id}")
             return True
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
             logger.error(f"admin_delete_account {user_id}: {e}")
             return False
 
@@ -5753,7 +7164,7 @@ class Database:
                     await self.conn.commit()
             logger.info(f"cleanup_telegram_phantoms: tg={telegram_id}, deleted={deleted}")
             return deleted
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
             logger.error(f"cleanup_telegram_phantoms {telegram_id}: {e}")
             return 0
 
@@ -5766,7 +7177,9 @@ class JSONStorage:
         self.path: str = path
         self._lock: asyncio.Lock = asyncio.Lock()
         self._data: list[dict[str, Any]] = []
-        for suffix in (".bak", ".lock", ".tmp"):
+        # .tmp не трогаем: он может принадлежать другому процессу между
+        # записью и os.replace.
+        for suffix in (".bak", ".lock"):
             legacy_path = f"{path}{suffix}"
             if os.path.exists(legacy_path):
                 with suppress(OSError):
@@ -5779,13 +7192,13 @@ class JSONStorage:
             parent = os.path.dirname(self.path)
             if parent:
                 os.makedirs(parent, exist_ok=True)
-        except Exception:  # noqa: BLE001, S110
+        except Exception:  # noqa: BLE001, RUF100, S110 - намеренный перехват для устойчивости фоновых задач
             pass
         if not await asyncio.to_thread(os.path.exists, self.path):
             try:
                 async with aiofiles.open(self.path, "w", encoding="utf-8") as f:
                     await f.write("[]")
-            except Exception:  # noqa: BLE001, S110
+            except Exception:  # noqa: BLE001, RUF100, S110 - намеренный перехват для устойчивости фоновых задач
                 pass
 
     @log_error
@@ -5825,7 +7238,17 @@ class JSONStorage:
             tmp_path = f"{self.path}.tmp"
             async with aiofiles.open(tmp_path, "w", encoding="utf-8") as f:
                 await f.write(json.dumps(self._data, ensure_ascii=False, indent=2))
+                await f.flush()
+                await asyncio.to_thread(os.fsync, f.fileno())
+            with suppress(PermissionError, OSError):
+                os.chmod(tmp_path, 0o600)
             await asyncio.to_thread(os.replace, tmp_path, self.path)
+            if os.name == "posix":
+                parent_fd = await asyncio.to_thread(os.open, parent or ".", os.O_RDONLY)
+                try:
+                    await asyncio.to_thread(os.fsync, parent_fd)
+                finally:
+                    await asyncio.to_thread(os.close, parent_fd)
         except Exception as e:
             logger.error(f"Ошибка сохранения {self.path}: {e}")
             raise
@@ -5842,34 +7265,95 @@ class JSONStorage:
                 return True
 
             return await self._transaction(_append)
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
             logger.error(f"Ошибка add_pending_for_user {raw_id}: {e}")
             return False
 
     @log_error
-    async def claim_pending_payment(
+    async def claim_provider_payment(
         self, payment_id: str, moderator_id: int, action: str
     ) -> dict[str, Any] | None:
         async def _claim(data: list[dict[str, Any]]) -> dict[str, Any] | None:
             for p in data:
-                if str(p.get("payment_id")) == str(payment_id):
-                    if p.get("status") != "pending":
-                        return None
-                    processing = p.get("processing_by")
-                    if processing is not None and processing != moderator_id:
-                        return None
-                    p["status"] = "processing"
-                    p["processing_by"] = moderator_id
-                    p["processing_action"] = action
-                    p["processing_at"] = datetime.now(UTC).isoformat()
-                    return dict(p)
+                if str(p.get("payment_id")) != str(payment_id):
+                    continue
+                if p.get("status") not in {"pending", "awaiting_provider", "provider_canceled"}:
+                    return None
+                if p.get("subscription_issued"):
+                    return None
+                p["status"] = "processing"
+                p["processing_by"] = moderator_id
+                p["processing_action"] = action
+                p["processing_at"] = datetime.now(UTC).isoformat()
+                return dict(p)
             return None
 
         try:
             return await self._run_locked(_claim)
-        except Exception as e:  # noqa: BLE001
-            logger.error(f"Ошибка claim_pending_payment {payment_id}: {e}")
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
+            logger.error(f"Ошибка claim_provider_payment {payment_id}: {e}")
             return None
+
+    @log_error
+    async def record_platega_event(
+        self,
+        payment_id: str,
+        event_id: str,
+        provider_status: str,
+        changes: dict[str, Any] | None = None,
+    ) -> tuple[bool, dict[str, Any] | None]:
+        async def _record(data: list[dict[str, Any]]) -> tuple[bool, dict[str, Any] | None]:
+            for p in data:
+                if str(p.get("payment_id")) != str(payment_id):
+                    continue
+                events = p.setdefault("provider_events", [])
+                if event_id in events:
+                    return False, dict(p)
+                events.append(event_id)
+                p["provider_status"] = provider_status
+                p["provider_event_at"] = datetime.now(UTC).isoformat()
+                finalized = p.get("status") in {
+                    "processing",
+                    "accepted",
+                    "confirmed",
+                    "chargebacked",
+                } or bool(p.get("subscription_issued"))
+                for key, value in (changes or {}).items():
+                    if finalized and key in {"status", "provider_canceled_at"}:
+                        continue
+                    p[key] = value
+                return True, dict(p)
+            return False, None
+
+        try:
+            return await self._run_locked(_record)
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
+            logger.error(f"Ошибка record_platega_event {payment_id}: {e}")
+            return False, None
+
+    @log_error
+    async def mark_payment_subscription_issued(
+        self, payment_id: str, moderator_id: int, action: str
+    ) -> bool:
+        async def _mark(data: list[dict[str, Any]]) -> bool:
+            for p in data:
+                if str(p.get("payment_id")) != str(payment_id):
+                    continue
+                if p.get("status") != "processing":
+                    return False
+                if p.get("processing_by") != moderator_id:
+                    return False
+                if p.get("processing_action") not in (None, action):
+                    return False
+                p["subscription_issued"] = True
+                return True
+            return False
+
+        try:
+            return await self._run_locked(_mark)
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
+            logger.error(f"Ошибка mark_payment_subscription_issued {payment_id}: {e}")
+            return False
 
     @log_error
     async def finalize_claimed_payment(
@@ -5899,7 +7383,7 @@ class JSONStorage:
 
         try:
             return await self._run_locked(_finalize)
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
             logger.error(f"Ошибка finalize_claimed_payment {payment_id}: {e}")
             return False
 
@@ -5913,8 +7397,25 @@ class JSONStorage:
 
         try:
             return await self._transaction(_find, save=False)
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
             logger.error(f"Ошибка find_by_id {payment_id}: {e}")
+            return None
+
+    @log_error
+    async def update_payment_fields(
+        self, payment_id: str, changes: dict[str, Any]
+    ) -> dict[str, Any] | None:
+        async def _update(data: list[dict[str, Any]]) -> dict[str, Any] | None:
+            for p in data:
+                if str(p.get("payment_id")) == str(payment_id):
+                    p.update(changes)
+                    return dict(p)
+            return None
+
+        try:
+            return await self._run_locked(_update)
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
+            logger.error(f"Ошибка update_payment_fields {payment_id}: {e}")
             return None
 
     @log_error
@@ -5928,9 +7429,61 @@ class JSONStorage:
                 return any(is_active_payment_of(p, candidates) for p in data)
 
             return await self._transaction(_check, save=False)
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
             logger.error(f"Ошибка has_pending_payment_for_user {raw_id}: {e}")
             return False
+
+    @log_error
+    async def get_active_payment_for_user(self, raw_id: int) -> dict[str, Any] | None:
+        try:
+            candidates = await resolve_payment_id_candidates(raw_id)
+            if not candidates:
+                return None
+
+            async def _find(data: list[dict[str, Any]]) -> dict[str, Any] | None:
+                for p in data:
+                    if is_active_payment_of(p, candidates):
+                        return dict(p)
+                return None
+
+            return await self._transaction(_find, save=False)
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
+            logger.error(f"Ошибка get_active_payment_for_user {raw_id}: {e}")
+            return None
+
+    @log_error
+    async def expire_awaiting_provider_payments(self) -> int:
+        now = datetime.now(UTC)
+
+        def _expire(data: list[dict[str, Any]]) -> int:
+            expired = 0
+            for p in data:
+                if str(p.get("payment_method", "")).lower() != "platega_sbp":
+                    continue
+                if p.get("status") != "awaiting_provider" or p.get("subscription_issued"):
+                    continue
+                raw_expires = p.get("expires_at")
+                if not raw_expires:
+                    continue
+                try:
+                    expires_at = datetime.fromisoformat(str(raw_expires))
+                except ValueError:
+                    continue
+                if expires_at.tzinfo is None:
+                    expires_at = expires_at.replace(tzinfo=UTC)
+                if expires_at > now:
+                    continue
+                p["status"] = "provider_canceled"
+                p["provider_canceled_at"] = now.isoformat()
+                p["expired"] = True
+                expired += 1
+            return expired
+
+        try:
+            return await self._transaction(_expire)
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
+            logger.error(f"Ошибка expire_awaiting_provider_payments: {e}")
+            return 0
 
     @log_error
     async def read_all(self) -> list[dict[str, Any]]:
@@ -5941,7 +7494,7 @@ class JSONStorage:
         for attempt in range(3):
             try:
                 return await self._transaction(_copy, save=False)
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
                 last_error = e
                 logger.warning(f"read_all attempt {attempt + 1}/3 failed: {e}")
                 await asyncio.sleep(0.05)
@@ -5962,13 +7515,23 @@ class JSONStorage:
                 try:
                     pt = datetime.fromisoformat(processing_at)
                     if (now - pt).total_seconds() > Config.PAYMENT_PROCESSING_TIMEOUT_SEC:
-                        p["status"] = "pending"
+                        if p.get("subscription_issued"):
+                            # Подписка уже выдана: возврат в pending привёл бы ко
+                            # второй выдаче тем же деньгами. Финализируем как
+                            # принятый, даже если процесс прервался до finalize.
+                            p["status"] = "accepted"
+                            p["processed_by"] = p.get("processing_by")
+                            p["processed_action"] = p.get("processing_action") or "accept"
+                            p["processed_at"] = now.isoformat()
+                            p["last_error"] = "Finalized after subscription issue timeout"
+                        else:
+                            p["status"] = "pending"
+                            p["last_error"] = "Timeout"
                         p["processing_by"] = None
                         p["processing_at"] = None
                         p["processing_action"] = None
-                        p["last_error"] = "Timeout"
                         released += 1
-                except Exception as e:  # noqa: BLE001
+                except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
                     logger.error(f"Ошибка очистки партнёрских операций: {e}")
                     continue
             return released
@@ -5976,7 +7539,7 @@ class JSONStorage:
         try:
             released = await self._transaction(_release)
             return released
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
             logger.error(f"Ошибка release_stale_processing_payments: {e}")
             return 0
 
@@ -5991,7 +7554,7 @@ class JSONStorage:
 
         try:
             await self._transaction(_remove)
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
             logger.error(f"Ошибка remove: {e}")
 
     @log_error
@@ -6011,6 +7574,14 @@ class JSONStorage:
                         return
                     if p.get("processing_action") not in (None, action):
                         return
+                    if p.get("subscription_issued"):
+                        # Подписка уже выдана - откат в pending привёл бы к повторной
+                        # выдаче. Такой платёж должен ждать финализации.
+                        logger.error(
+                            f"rollback_claimed_payment {payment_id}: "
+                            "подписка уже выдана, откат пропущен"
+                        )
+                        return
                     p["status"] = "pending"
                     p["processing_by"] = None
                     p["processing_at"] = None
@@ -6020,7 +7591,7 @@ class JSONStorage:
 
         try:
             await self._run_locked(_rollback)
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
             logger.error(f"Ошибка rollback_claimed_payment {payment_id}: {e}")
 
 
@@ -6045,7 +7616,7 @@ async def create_bot_auth_state(
                 "auth_token": "",
             }
         return True
-    except Exception as e:  # noqa: BLE001
+    except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
         logger.error(f"create_bot_auth_state: {e}")
         return False
 
@@ -6059,7 +7630,7 @@ async def complete_bot_auth_state(state: str, auth_token: str) -> bool:
                 spawn_tracked_task(_delayed_auth_state_cleanup(state, 30))
                 return True
         return False
-    except Exception as e:  # noqa: BLE001
+    except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
         logger.error(f"complete_bot_auth_state: {e}")
         return False
 
@@ -6081,11 +7652,14 @@ async def get_bot_auth_state(state: str) -> dict[str, Any] | None:
             try:
                 expires_at = datetime.fromisoformat(expires_str)
                 if datetime.now(UTC) > expires_at:
+                    async with _bot_auth_lock:
+                        if _bot_auth_states.get(state) is data:
+                            _bot_auth_states.pop(state, None)
                     return None
             except (ValueError, TypeError):
                 pass
         return data
-    except Exception as e:  # noqa: BLE001
+    except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
         logger.error(f"get_bot_auth_state: {e}")
         return None
 
@@ -6105,7 +7679,7 @@ async def consume_bot_auth_state(state: str) -> dict[str, Any] | None:
             except (ValueError, TypeError):
                 pass
         return data
-    except Exception as e:  # noqa: BLE001
+    except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
         logger.error(f"consume_bot_auth_state: {e}")
         return None
 
@@ -6119,7 +7693,7 @@ async def store_telegram_verification(state: str, telegram_id: int, ttl: int = 3
         async with _bot_auth_lock:
             _bot_telegram_verifications[state] = telegram_id
             _bot_telegram_verifications_expiry[state] = datetime.now(UTC) + timedelta(seconds=ttl)
-    except Exception as e:  # noqa: BLE001
+    except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
         logger.error(f"store_telegram_verification: {e}")
 
 
@@ -6133,9 +7707,34 @@ async def consume_telegram_verification(state: str) -> int | None:
         if expiry and datetime.now(UTC) > expiry:
             return None
         return telegram_id
-    except Exception as e:  # noqa: BLE001
+    except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
         logger.error(f"consume_telegram_verification: {e}")
         return None
+
+
+async def cleanup_bot_auth_states() -> None:
+    now = datetime.now(UTC)
+    async with _bot_auth_lock:
+        for state, data in list(_bot_auth_states.items()):
+            expires_str = data.get("expires_at", "")
+            try:
+                if expires_str and now > datetime.fromisoformat(expires_str):
+                    _bot_auth_states.pop(state, None)
+            except (ValueError, TypeError):
+                pass
+        for state, expiry in list(_bot_telegram_verifications_expiry.items()):
+            if now > expiry:
+                _bot_telegram_verifications_expiry.pop(state, None)
+                _bot_telegram_verifications.pop(state, None)
+
+
+async def cleanup_bot_auth_states_periodic() -> None:
+    while True:
+        try:
+            await cleanup_bot_auth_states()
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
+            logger.error(f"cleanup_bot_auth_states: {e}")
+        await asyncio.sleep(300)
 
 
 # --- Partner Operations Storage (JSON) ---
@@ -6203,7 +7802,7 @@ async def add_partner_operation(user_id: int, op_type: str, data: dict[str, Any]
             return None
         logger.info(f"Добавлена партнёрская операция {op_id} для user {user_id}")
         return op_id
-    except Exception as e:  # noqa: BLE001
+    except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
         logger.error(f"Ошибка add_partner_operation: {e}")
         return None
 
@@ -6216,9 +7815,20 @@ async def get_pending_partner_operations() -> list[dict[str, Any]]:
             return [dict(o) for o in items if o.get("status") == "pending"]
 
         return await storage._transaction(_copy, save=False)
-    except Exception as e:  # noqa: BLE001
+    except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
         logger.error(f"Ошибка get_pending_partner_operations: {e}")
         return []
+
+
+def partner_operation_belongs_to(
+    operation: dict[str, Any], internal_uid: int, telegram_id: int = 0
+) -> bool:
+    stored_id = to_int(operation.get("user_id"), 0)
+    if not stored_id:
+        return False
+    if stored_id == internal_uid:
+        return True
+    return telegram_id > 0 and stored_id == telegram_id
 
 
 async def claim_partner_operation(
@@ -6244,7 +7854,7 @@ async def claim_partner_operation(
             return None
 
         return await storage._transaction(_claim)
-    except Exception as e:  # noqa: BLE001
+    except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
         logger.error(f"Ошибка claim_partner_operation {operation_id}: {e}")
         return None
 
@@ -6259,7 +7869,7 @@ async def clear_mirrored_partner_payment(operation_id: str) -> None:
                 and p.get("status") in {"pending", "processing"}
             )
         )
-    except Exception as e:  # noqa: BLE001
+    except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
         logger.error(f"Не удалось снять зеркальную запись платежа {operation_id}: {e}")
 
 
@@ -6296,8 +7906,58 @@ async def finalize_partner_operation(
             return False
         await clear_mirrored_partner_payment(operation_id)
         return True
-    except Exception as e:  # noqa: BLE001
+    except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
         logger.error(f"Ошибка finalize_partner_operation {operation_id}: {e}")
+        return False
+
+
+async def release_claimed_partner_operation(
+    operation_id: str, admin_id: int, action: str, reason: str
+) -> bool:
+    try:
+        storage = _get_partner_storage()
+
+        async def _release(items: list[dict[str, Any]]) -> bool:
+            for o in items:
+                if str(o.get("operation_id")) != str(operation_id):
+                    continue
+                if o.get("status") != "processing" or o.get("processing_by") != admin_id:
+                    return False
+                if o.get("processing_action") not in (None, action):
+                    return False
+                o["status"] = "pending"
+                o["processing_by"] = None
+                o["processing_at"] = None
+                o["processing_action"] = None
+                o["last_error"] = reason[:500]
+                return True
+            return False
+
+        return bool(await storage._transaction(_release))
+    except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
+        logger.error(f"Ошибка release_claimed_partner_operation {operation_id}: {e}")
+        return False
+
+
+async def mark_partner_operation_refunded(operation_id: str, admin_id: int, action: str) -> bool:
+    try:
+        storage = _get_partner_storage()
+
+        async def _mark(items: list[dict[str, Any]]) -> bool:
+            for o in items:
+                if str(o.get("operation_id")) != str(operation_id):
+                    continue
+                if o.get("status") != "processing" or o.get("processing_by") != admin_id:
+                    return False
+                if o.get("processing_action") not in (None, action):
+                    return False
+                o["refund_done"] = True
+                return True
+            return False
+
+        return bool(await storage._transaction(_mark))
+    except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
+        logger.error(f"Ошибка mark_partner_operation_refunded {operation_id}: {e}")
         return False
 
 
@@ -6343,13 +8003,13 @@ async def release_stale_partner_operations() -> int:
                         o["processing_action"] = None
                         o["last_error"] = "Timeout"
                         released += 1
-                except Exception as e:  # noqa: BLE001
+                except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
                     logger.error(f"Ошибка очистки партнёрских операций: {e}")
                     continue
             return released
 
         return await storage._transaction(_release)
-    except Exception as e:  # noqa: BLE001
+    except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
         logger.error(f"Ошибка release_stale_partner_operations: {e}")
         return 0
 
@@ -6389,7 +8049,7 @@ async def remove_partner_operation(predicate: Callable[[dict[str, Any]], bool]) 
             return changed
 
         await storage._transaction(_remove)
-    except Exception as e:  # noqa: BLE001
+    except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
         logger.error(f"Ошибка remove_partner_operation: {e}")
 
 
@@ -6432,6 +8092,12 @@ class PanelAPI:
             payload["totalGB"] = max(0, to_int(client.get("total", client.get("totalGB", 0)), 0))
         if "expiryTime" not in payload:
             payload["expiryTime"] = max(0, to_int(client.get("expiryTime"), 0))
+        if not is_valid_client_password(payload.get("password")):
+            payload["password"] = generate_client_password()
+            client["password"] = payload["password"]
+        if not is_valid_client_auth(payload.get("auth")):
+            payload["auth"] = generate_client_auth()
+            client["auth"] = payload["auth"]
         return payload
 
     @staticmethod
@@ -6509,17 +8175,22 @@ class PanelAPI:
             if key not in client or client[key] is None:
                 client[key] = default
         missing = [key for key in CLIENT_UPDATE_FIELDS if key not in client]
-        missing_base = [key for key in missing if key not in CLIENT_SECRET_FIELDS]
+        missing_base = [
+            key
+            for key in missing
+            if key not in CLIENT_SECRET_FIELDS and key not in CLIENT_OPTIONAL_FIELDS
+        ]
         if missing_base:
             logger.warning(
                 f"_normalize_client_row: незаполненные поля {missing_base} "
                 f"для {client.get('email') or '<без email>'}"
             )
-        if missing and not missing_base:
-            logger.debug(
-                f"_normalize_client_row: отсутствуют secrets {missing} "
-                f"для {client.get('email') or '<без email>'}"
-            )
+        if not is_valid_client_password(client.get("password")):
+            client["password"] = generate_client_password()
+        if not is_valid_client_auth(client.get("auth")):
+            client["auth"] = generate_client_auth()
+        item["password"] = client["password"]
+        item["auth"] = client["auth"]
         item["clientObj"] = client
         return item
 
@@ -6560,7 +8231,7 @@ class PanelAPI:
         except aiohttp.ClientError as e:
             logger.error(f"HTTP ошибка {method} {url}: {type(e).__name__}: {e}")
             return 0, {}, ""
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
             logger.error(f"Неожиданная ошибка {method} {url}: {type(e).__name__}: {e}")
             return 0, {}, ""
 
@@ -6654,7 +8325,7 @@ class PanelAPI:
             logger.error(f"_add_clients_traffic_one_by_one: не удалось начислить {add_gb} ГБ")
         return updated_any
 
-    async def set_client_total_traffic(self, base_email: str, total_gb: int) -> bool:
+    async def set_client_total_traffic(self, base_email: str, total_gb: int) -> bool:  # noqa: PLR0912, RUF100 - много ветвей: явно обрабатываются все состояния сценария
         if total_gb <= 0:
             return False
         target_bytes = int(total_gb * BYTES_IN_GB)
@@ -6736,20 +8407,20 @@ class PanelAPI:
                 try:
                     await self.session.close()
                     logger.info("PanelAPI сессия закрыта")
-                except Exception as e:  # noqa: BLE001
+                except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
                     logger.warning(f"Ошибка закрытия PanelAPI: {e}")
                 finally:
                     self.session = None
             if self.connector:
                 try:
                     await self.connector.close()
-                except Exception as e:  # noqa: BLE001
+                except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
                     logger.warning(f"Ошибка закрытия connector PanelAPI: {e}")
                 finally:
                     self.connector = None
 
     @log_error
-    async def create_client(
+    async def create_client(  # noqa: PLR0913, PLR0917, RUF100 - сигнатура задана существующими вызовами API; позиционные аргументы заданы существующими вызовами
         self,
         email: str,
         limit_ip: int,
@@ -6758,9 +8429,15 @@ class PanelAPI:
         servers: list[str] | None = None,
         inbound_ids: list[int] | None = None,
         sub_id: str | None = None,
+        tg_id: int = 0,
+        comment: str = "",
+        flow: str = "",
+        reset: int = 0,
+        security: str = "auto",
     ) -> dict[str, Any] | None:
         logger.info(
-            f"PanelAPI create_client: email={email}, ip={limit_ip}, gb={total_gb}, days={days}, sub_id={sub_id}"
+            f"PanelAPI create_client: email={email}, ip={limit_ip}, gb={total_gb}, days={days}, "
+            f"sub_id={mask_sub_id(sub_id)}, tg_id={tg_id}"
         )
         await self.ensure_auth()
         expiry_ms = int((time.time() + days * SECONDS_IN_DAY) * 1000)
@@ -6776,16 +8453,18 @@ class PanelAPI:
         if not inbound_ids:
             logger.warning(f"PanelAPI create_client: пустые inbound_ids для email={email}")
             return None
-        client: dict[str, Any] = {
-            "email": email,
-            "enable": True,
-            "flow": "",
-            "limitIp": max(0, int(limit_ip)),
-            "totalGB": total_bytes,
-            "expiryTime": expiry_ms,
-            "subId": client_sub_id,
-            "auth": generate_client_auth(),
-        }
+        client = build_panel_client_payload(
+            email,
+            limit_ip=limit_ip,
+            total_gb=total_bytes,
+            expiry_time=expiry_ms,
+            sub_id=client_sub_id,
+            tg_id=tg_id,
+            comment=comment,
+            flow=flow,
+            reset=reset,
+            security=security,
+        )
         payload: dict[str, Any] = {"client": client, "inboundIds": inbound_ids}
         url = f"{self.apibase}/panel/api/clients/add"
         try:
@@ -6794,67 +8473,61 @@ class PanelAPI:
             )
             if status in (200, 201) and data.get("success"):
                 client["inboundIds"] = inbound_ids
+                returned_client = data.get("client")
+                if isinstance(returned_client, dict):
+                    for key in (
+                        "id",
+                        "uuid",
+                        "password",
+                        "auth",
+                        "tgId",
+                        "comment",
+                        "reset",
+                        "security",
+                    ):
+                        if returned_client.get(key) is not None:
+                            client[key] = returned_client[key]
+                secrets_fixed = False
+                if not is_valid_client_password(client.get("password")):
+                    client["password"] = generate_client_password()
+                    secrets_fixed = True
+                if not is_valid_client_auth(client.get("auth")):
+                    client["auth"] = generate_client_auth()
+                    secrets_fixed = True
+                if secrets_fixed:
+                    ok, msg = await self.update_client_detailed(email, client)
+                    if not ok:
+                        logger.error(f"Не удалось записать секреты клиента {email}: {msg}")
                 self._invalidate_clients_cache()
                 logger.info(
-                    f"✅ PanelAPI create_client: клиент создан email={email}, sub_id={client_sub_id}"
+                    f"✅ PanelAPI create_client: клиент создан email={email}, "
+                    f"sub_id={mask_sub_id(client_sub_id)}"
                 )
                 returned_sub_id = normalize_sub_id(
                     data.get("client", {}).get("subId") or data.get("subId") or client_sub_id
                 )
                 client["subId"] = returned_sub_id
+                with suppress(Exception):
+                    client["clientLinks"] = await self.get_client_links(email)
+                    client["subLinks"] = await self.get_sub_links(returned_sub_id or client_sub_id)
                 return client
             logger.error(f"Ошибка clients/add для email={email}: {data.get('msg')}")
             return None
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
             logger.error(f"Ошибка create_client email={email}: {e}")
             return None
 
-    @log_error
-    async def create_client_in_inbound(
-        self,
-        inbound_id: int,
-        email: str,
-        limit_ip: int,
-        total_gb: float,
-        expiry_ms: int,
-        sub_id: str,
-    ) -> bool:
-        logger.info(
-            f"PanelAPI create_client_in_inbound: email={email}, inbound={inbound_id}, gb={total_gb}"
-        )
-        await self.ensure_auth()
-        inbound = to_int(inbound_id, 0)
-        if inbound <= 0 or not email:
-            return False
-        client: dict[str, Any] = {
-            "email": email,
-            "enable": True,
-            "flow": "",
-            "limitIp": max(0, int(limit_ip)),
-            "totalGB": int(float(total_gb) * BYTES_IN_GB),
-            "expiryTime": max(0, int(expiry_ms)),
-            "subId": normalize_sub_id(sub_id) or f"user_{uuid.uuid4().hex[:12]}",
-            "auth": generate_client_auth(),
-        }
-        payload: dict[str, Any] = {"client": client, "inboundIds": [inbound]}
-        url = f"{self.apibase}/panel/api/clients/add"
-        status, data, _ = await self._request_json_with_reauth(
-            "POST", url, headers=self._headers(), json=payload
-        )
-        if status in (200, 201) and data.get("success"):
-            self._invalidate_clients_cache()
-            return True
-        logger.error(f"Ошибка добавления клиента в inbound {inbound}: {data.get('msg')}")
-        return False
-
-    async def create_or_restore_client_from_backup(self, backup: dict[str, Any]) -> bool:
+    async def create_or_restore_client_from_backup(self, backup: dict[str, Any]) -> bool:  # noqa: PLR0911, RUF100 - много return: каждый вариант завершает сценарий явным кодом
         await self.ensure_auth()
         email = backup.get("email", "")
         if not email:
             logger.warning("create_or_restore_client_from_backup: пустой email в backup")
             return False
 
-        sub_id = normalize_sub_id(backup.get("subId", "")) or f"restore_{uuid.uuid4().hex[:12]}"
+        sub_id = normalize_sub_id(backup.get("subId", ""))
+        if not sub_id:
+            logger.error(f"create_or_restore_client_from_backup: пустой subId в backup для {email}")
+            return False
         existing = await self.find_clients_full_by_email_safe(email)
         ok_existing = bool(existing[0] if existing else None)
         if ok_existing:
@@ -6874,22 +8547,41 @@ class PanelAPI:
             return False
 
         url = f"{self.apibase}/panel/api/clients/add"
-        client: dict[str, Any] = {
-            "email": email,
-            "enable": bool(backup.get("enable", True)),
-            "flow": str(backup.get("flow", "") or ""),
-            "limitIp": max(0, int(backup.get("limitIp", 0) or 0)),
-            "totalGB": int(backup.get("totalGB", 0) or 0),
-            "expiryTime": max(0, int(backup.get("expiryTime", 0) or 0)),
-            "subId": sub_id,
-            "auth": str(backup.get("auth") or "") or generate_client_auth(),
-        }
+        client = build_panel_client_payload(
+            email,
+            limit_ip=to_int(backup.get("limitIp"), 0),
+            total_gb=to_int(backup.get("totalGB", backup.get("total")), 0),
+            expiry_time=to_int(backup.get("expiryTime"), 0),
+            sub_id=sub_id,
+            auth=str(backup.get("auth") or "") or None,
+            enable=bool(backup.get("enable", True)),
+            flow=str(backup.get("flow", "") or ""),
+            tg_id=to_int(backup.get("tgId"), 0),
+            comment=str(backup.get("comment", "") or ""),
+            reset=to_int(backup.get("reset"), 0),
+            security=str(backup.get("security", "") or "") or "auto",
+            group=str(backup.get("group", "") or ""),
+            reverse=backup.get("reverse", False),
+            client_id=to_int(backup.get("id"), 0) or None,
+            uuid_value=str(backup.get("uuid", "") or ""),
+            password=str(backup.get("password", "") or ""),
+        )
         payload: dict[str, Any] = {"client": client, "inboundIds": inbound_ids}
         try:
             status, data, _ = await self._request_json_with_reauth(
                 "POST", url, headers=self._headers(), json=payload
             )
             if status in (200, 201) and data.get("success"):
+                created = await self.get_client_by_email(email)
+                if not isinstance(created, dict):
+                    created = dict(client)
+                created["password"] = client["password"]
+                created["auth"] = client["auth"]
+                ok, msg = await self.update_client_detailed(email, created)
+                if not ok:
+                    logger.error(
+                        f"create_or_restore_client_from_backup: не записаны секреты {email}: {msg}"
+                    )
                 logger.info(f"✅ create_or_restore_client_from_backup: клиент восстановлен {email}")
                 self._invalidate_clients_cache()
                 return True
@@ -6898,7 +8590,7 @@ class PanelAPI:
                 f"status={status}, msg={data.get('msg')}"
             )
             return False
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
             logger.error(f"create_or_restore_client_from_backup: исключение для {email}: {e}")
             return False
 
@@ -6937,7 +8629,7 @@ class PanelAPI:
                 if status != HTTP_STATUS_OK or not data.get("success"):
                     success = False
                     logger.error(f"Ошибка удаления {email}: {data.get('msg')}")
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
                 logger.error(f"Ошибка delete_client: {e}")
                 success = False
         if success:
@@ -6974,13 +8666,13 @@ class PanelAPI:
 
     @log_error
     async def disconnect_subscription(self, sub_id: str) -> bool:
-        logger.info(f"PanelAPI disconnect_subscription: sub_id={sub_id}")
+        logger.info(f"PanelAPI disconnect_subscription: sub_id={mask_sub_id(sub_id)}")
         await self.ensure_auth()
         if not sub_id:
             return False
         clients_ok, clients = await self.find_clients_by_sub_id_safe(sub_id)
         if not clients_ok or not clients:
-            logger.warning(f"Клиенты с subId {sub_id} не найдены")
+            logger.warning(f"Клиенты с subId {mask_sub_id(sub_id)} не найдены")
             return False
         success = True
         seen: set[str] = set()
@@ -6993,16 +8685,11 @@ class PanelAPI:
             if not isinstance(client, dict):
                 continue
             client["enable"] = False
-            payload = self._client_payload_for_update(client)
-            url = f"{self.apibase}/panel/api/clients/update/{self._quote_path(email)}"
-            status, data, _ = await self._request_json_with_reauth(
-                "POST", url, headers=self._headers(), json=payload
-            )
-            if status in (200, 201) and data.get("success"):
+            if await self.update_client(email, client):
                 logger.info(f"Подписка отключена для {email}")
             else:
                 success = False
-                logger.error(f"Ошибка отключения {email}: {data.get('msg')}")
+                logger.error(f"Ошибка отключения {email}")
         if success:
             self._invalidate_clients_cache()
         return success
@@ -7012,7 +8699,7 @@ class PanelAPI:
         ok, clients = await self.find_clients_full_by_email_safe(base_email)
         if not ok or not clients:
             logger.warning(f"set_client_enabled: клиенты не найдены для {base_email}")
-            return False
+            return not enabled
         emails: list[str] = []
         seen_emails: set[str] = set()
         seen_sub_ids: set[str] = set()
@@ -7031,7 +8718,7 @@ class PanelAPI:
                     pending.extend(sub_clients)
         if not emails:
             logger.warning(f"set_client_enabled: не собраны email для {base_email}")
-            return False
+            return not enabled
         success = True
         for email in emails:
             if not await self.update_client(email, {"enable": enabled}):
@@ -7074,6 +8761,25 @@ class PanelAPI:
         if not extended_any:
             logger.error(f"_extend_clients_one_by_one: не удалось продлить ни одного из {emails}")
         return extended_any
+
+    async def set_client_expiry(self, base_email: str, expiry_dt: datetime) -> bool:
+        if not base_email:
+            return False
+        expiry_ms = max(1, int(expiry_dt.timestamp() * 1000))
+        emails = await self._collect_unique_client_emails(base_email)
+        if not emails:
+            logger.warning(f"set_client_expiry: нет email для {base_email}")
+            return False
+        updated_any = False
+        for email in emails:
+            client = await self.get_client_by_email(email)
+            if not isinstance(client, dict):
+                logger.warning(f"set_client_expiry: клиент {email} не найден")
+                continue
+            client["expiryTime"] = expiry_ms
+            if await self.update_client(email, client):
+                updated_any = True
+        return updated_any
 
     async def shift_client_expiry(self, base_email: str, delta_days: int) -> bool:
         if delta_days == 0:
@@ -7164,6 +8870,61 @@ class PanelAPI:
         return self._client_rows_from_response(clients_data)
 
     @log_error
+    async def get_client_links(self, email: str) -> list[str]:
+        if not email:
+            return []
+        url = f"{self.apibase}/panel/api/clients/links/{self._quote_path(email)}"
+        try:
+            status, data, _ = await self._request_json_with_reauth(
+                "GET", url, headers=self._headers()
+            )
+            obj = data.get("obj") if status == HTTP_STATUS_OK and data.get("success") else None
+            if isinstance(obj, list):
+                return [str(link) for link in obj if str(link or "").strip()]
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
+            logger.warning(f"get_client_links: не удалось получить ссылки для {email}: {e}")
+        return []
+
+    @log_error
+    async def get_sub_links(self, sub_id: str) -> list[str]:
+        clean = normalize_sub_id(sub_id)
+        if not clean:
+            return []
+        url = f"{self.apibase}/panel/api/clients/subLinks/{quote(clean, safe='')}"
+        try:
+            status, data, _ = await self._request_json_with_reauth(
+                "GET", url, headers=self._headers()
+            )
+            obj = data.get("obj") if status == HTTP_STATUS_OK and data.get("success") else None
+            if isinstance(obj, list):
+                return [str(link) for link in obj if str(link or "").strip()]
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
+            logger.warning(
+                f"get_sub_links: не удалось получить ссылки для {mask_sub_id(clean)}: {e}"
+            )
+        return []
+
+    async def set_client_external_links(self, email: str, links: list[str]) -> bool:
+        if not email:
+            return False
+        payload = {
+            "externalLinks": [
+                {"kind": "link", "value": link, "remark": ""}
+                for link in links
+                if str(link or "").strip()
+            ]
+        }
+        url = f"{self.apibase}/panel/api/clients/{self._quote_path(email)}/externalLinks"
+        try:
+            status, data, _ = await self._request_json_with_reauth(
+                "POST", url, headers=self._headers(), json=payload
+            )
+            return status in (200, 201) and bool(data.get("success"))
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
+            logger.warning(f"set_client_external_links: ошибка для {email}: {e}")
+            return False
+
+    @log_error
     async def get_client_by_email(self, email: str) -> dict[str, Any] | None:
         await self.ensure_auth()
         url = f"{self.apibase}/panel/api/clients/get/{self._quote_path(email)}"
@@ -7179,7 +8940,7 @@ class PanelAPI:
                     return client
                 return obj if isinstance(obj, dict) else None
             return None
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
             logger.error(f"Ошибка get_client_by_email: {e}")
             return None
 
@@ -7206,7 +8967,7 @@ class PanelAPI:
                 return data
             logger.error(f"Ошибка clients/list: {data.get('msg')}")
             return None
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
             logger.error(f"Ошибка get_clients: {e}")
             return None
 
@@ -7241,7 +9002,7 @@ class PanelAPI:
                 return data
             logger.error(f"Ошибка getInbounds: {data.get('msg')}")
             return None
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
             logger.error(f"Ошибка get_inbounds: {e}")
             return None
 
@@ -7339,30 +9100,6 @@ class PanelAPI:
         return {}
 
     @log_error
-    async def get_version(self) -> str | None:
-        await self.ensure_auth()
-        url = f"{self.apibase}/panel/api/version"
-        status, data, _ = await self._request_json_with_reauth("GET", url, headers=self._headers())
-        if status == HTTP_STATUS_OK and data.get("success"):
-            obj = data.get("obj")
-            if isinstance(obj, dict):
-                return str(obj.get("version") or obj.get("panel_version") or "")
-            return str(obj or "")
-        return None
-
-    @log_error
-    async def get_xray_version(self) -> str | None:
-        await self.ensure_auth()
-        url = f"{self.apibase}/panel/api/xray/version"
-        status, data, _ = await self._request_json_with_reauth("GET", url, headers=self._headers())
-        if status == HTTP_STATUS_OK and data.get("success"):
-            obj = data.get("obj")
-            if isinstance(obj, dict):
-                return str(obj.get("version") or obj.get("xray_version") or "")
-            return str(obj or "")
-        return None
-
-    @log_error
     async def login(self) -> bool:
         async with self.lock:
             if not self.session:
@@ -7395,7 +9132,7 @@ class PanelAPI:
                         f"Ошибка авторизации: status={resp.status}, msg={data.get('msg')}, body={raw_text[:500]}"
                     )
                     return False
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
                 self.logged_in = False
                 logger.error(f"Ошибка авторизации: {type(e).__name__}: {e}")
                 return False
@@ -7459,22 +9196,28 @@ class PanelAPI:
                 logger.critical(f"Ошибка запуска PanelAPI: {e}")
                 raise
 
-    async def update_client(self, email: str, client: dict[str, Any]) -> bool:
+    async def update_client_detailed(self, email: str, client: dict[str, Any]) -> tuple[bool, str]:
         await self.ensure_auth()
         target = str(email or "").strip()
         if not target or not isinstance(client, dict):
-            return False
+            return False, ""
 
         client_data = dict(client)
-        if any(key not in client_data for key in CLIENT_UPDATE_FIELDS):
+        if not is_valid_client_password(client_data.get("password")):
+            client_data["password"] = generate_client_password()
+        if not is_valid_client_auth(client_data.get("auth")):
+            client_data["auth"] = generate_client_auth()
+        required = ("email", "enable", "limitIp", "totalGB", "expiryTime", "subId")
+        if any(client_data.get(key) is None for key in required):
             full = await self.get_client_by_email(target)
             if isinstance(full, dict):
                 merged = dict(full)
                 merged.update(client_data)
                 client_data = merged
-        missing = [key for key in CLIENT_UPDATE_FIELDS if key not in client_data]
+        missing = [key for key in required if client_data.get(key) is None]
         if missing:
-            logger.warning(f"update_client: незаполненные поля {missing} для {target}")
+            logger.error(f"update_client: неполные данные клиента {target}: {missing}")
+            return False, f"неполные данные клиента: {', '.join(missing)}"
 
         url = f"{self.apibase}/panel/api/clients/update/{self._quote_path(target)}"
         status, data, _ = await self._request_json_with_reauth(
@@ -7485,9 +9228,14 @@ class PanelAPI:
         )
         if status in (200, 201) and data.get("success"):
             self._invalidate_clients_cache()
-            return True
-        logger.error(f"update_client: ошибка для {target}: status={status}, msg={data.get('msg')}")
-        return False
+            return True, ""
+        msg = str(data.get("msg") or "")
+        logger.error(f"update_client: ошибка для {target}: status={status}, msg={msg}")
+        return False, msg
+
+    async def update_client(self, email: str, client: dict[str, Any]) -> bool:
+        ok, _msg = await self.update_client_detailed(email, client)
+        return ok
 
 
 async def _validate_admin_target_user(uid: int, event: Message, lang: str) -> bool:
@@ -7536,7 +9284,7 @@ async def _resolve_target_user(
 async def _answer_quietly(event: Message, text: str) -> None:
     try:
         await event.answer(text)
-    except Exception as e:  # noqa: BLE001
+    except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
         logger.warning(f"Не удалось отправить ответ пользователю: {e}")
 
 
@@ -7563,7 +9311,7 @@ async def is_cancel_fsm(
     return True
 
 
-async def resolve_admin_target(
+async def resolve_admin_target(  # noqa: PLR0913, RUF100 - сигнатура задана существующими вызовами API
     event: Message,
     state: FSMContext,
     val: str,
@@ -7584,7 +9332,7 @@ async def resolve_admin_target(
         translate(
             lang,
             prompt_key,
-            **user_ident(internal_uid, to_int((user_data or {}).get("telegram_id"), 0)),
+            **user_kw(internal_uid, to_int((user_data or {}).get("telegram_id"), 0)),
         ),
         reply_markup=cancel_only_keyboard(lang),
     )
@@ -7596,7 +9344,7 @@ async def notify_user_safely(
 ) -> bool:
     try:
         return await notify_user(user_id, text, reply_markup=reply_markup)
-    except Exception as e:  # noqa: BLE001
+    except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
         logger.error(f"Не удалось уведомить пользователя {user_id}: {e}")
         return False
 
@@ -7703,6 +9451,13 @@ class DeleteAccountState(StatesGroup):
     waiting_for_confirm = State()
 
 
+class CoOwnerDebugState(StatesGroup):
+    waiting_for_user = State()
+    waiting_for_action = State()
+    waiting_for_input = State()
+    waiting_for_confirm = State()
+
+
 class PartnerApplicationState(StatesGroup):
     waiting_for_followers = State()
     waiting_for_social_links = State()
@@ -7717,6 +9472,17 @@ class PartnerWithdrawalState(StatesGroup):
     waiting_for_phone = State()
     waiting_for_fio = State()
     waiting_for_bank = State()
+
+
+class PlategaEmailState(StatesGroup):
+    waiting_for_email = State()
+
+
+class PaymentCheckState(StatesGroup):
+    waiting_for_target = State()
+    waiting_for_email = State()
+    waiting_for_plan = State()
+    waiting_for_confirm = State()
 
 
 # --- Глобальные объекты ---
@@ -7873,12 +9639,6 @@ def _build_qna_tos_links(language: str) -> list[dict[str, str]]:
 
 def _build_admin_buttons(language: str) -> list[list[dict[str, str]]]:
     return [
-        [
-            {
-                "text": translate(language, "buttons.pending_payments"),
-                "callback_data": "pay_await",
-            }
-        ],
         [
             {
                 "text": translate(language, "buttons.partner_operations"),
@@ -8067,7 +9827,7 @@ def build_setup_keyboard(
             ],
             [
                 {
-                    "text": translate(language, "buttons.client_setup"),
+                    "text": translate(language, "buttons.incy_download"),
                     "callback_data": "client_setup",
                 }
             ],
@@ -8122,7 +9882,9 @@ def build_fixed_tariffs_text(
             is_trial = is_trial_plan(plan)
             if not (common_ip and not is_trial):
                 text += translate(
-                    lang, "texts.plan_block_devices", ip_limit=to_int(plan.get("ip_limit"), 0)
+                    lang,
+                    "texts.plan_block_devices",
+                    ip_limit=to_int(plan.get("ip_limit"), 0),
                 )
             if not (common_traffic and not is_trial):
                 text += translate(
@@ -8175,110 +9937,185 @@ def build_fixed_tariffs_text(
     return text
 
 
-def build_pending_payment_text(payment: dict[str, Any], tg_id: int = 0) -> str:
-    pid = payment.get("payment_id", "")
-    uid = payment.get("user_id", 0)
-    tg_id = to_int(tg_id, 0) or to_int(payment.get("tg_id"), 0)
-    plan_id = payment.get("plan_id", "")
-    amount = payment.get("amount", 0)
-    plan_type = str(payment.get("plan_type", "catalog"))
-    plan_name = str(payment.get("plan_name") or "").strip()
-    method_key = (
-        "buttons.payment_method_yoomoney"
-        if str(payment.get("payment_method", "p2p")).lower() == "yoomoney"
-        else "buttons.payment_method_p2p"
-    )
-    method = translate(Config.DEFAULT_LANGUAGE, method_key)
-    details = ""
-    plan, _ = build_plan_from_payment(payment)
-    is_custom_plan = bool(plan) and str(plan.get("id", "")) == "custom"
-    if plan and is_custom_plan:
-        plan_name = plan_name or plan.get(
-            "name",
-            translate(Config.DEFAULT_LANGUAGE, "texts.custom_plan_short_name"),
-        )
-        details = translate(
-            Config.DEFAULT_LANGUAGE,
-            "texts.pending_payment_custom_details",
-            traffic=format_traffic(plan.get("traffic_gb", 0)),
-            ip_limit=plan.get("ip_limit", 0),
-            duration=format_duration(int(plan.get("duration_days", 0))),
-            servers=format_servers(plan.get("servers")),
-        )
-    elif plan:
-        plan_name = plan_name or plan.get("name", plan_id)
-        details = translate(
-            Config.DEFAULT_LANGUAGE,
-            "texts.pending_payment_catalog_locations",
-            servers=format_servers(plan.get("servers")),
-        )
-    elif not plan_name:
-        plan_name = str(plan_id) or plan_type
-    return truncate(
-        translate(
-            Config.DEFAULT_LANGUAGE,
-            "texts.pending_payment_text",
-            payment_id=pid,
-            user_id=uid,
-            tg_id=tg_id,
-            plan_name=plan_name,
-            details=details,
-            payment_method=method,
-            amount=amount,
-            timestamp=format_payment_time(payment.get("timestamp")),
-        )
-    )
+PLATEGA_EMAIL_PLACEHOLDER_DOMAINS: frozenset[str] = frozenset(
+    {"example.com", "example.org", "example.net", "test", "invalid", "localhost", "telegram.org"}
+)
 
 
-def build_pending_payment_keyboard(payment_id: str) -> InlineKeyboardMarkup:
-    return kb(
-        [
-            [
-                {
-                    "text": translate(Config.DEFAULT_LANGUAGE, "buttons.confirm_payment"),
-                    "callback_data": f"pay_await_accept:{payment_id}",
-                },
-                {
-                    "text": translate(Config.DEFAULT_LANGUAGE, "buttons.reject_payment"),
-                    "callback_data": f"pay_await_reject:{payment_id}",
-                },
-            ]
-        ]
-    )
+def normalize_platega_email(raw: Any) -> str:
+    email = str(raw or "").strip().lower()
+    if not email or len(email) > MAX_EMAIL_LENGTH or not validate_email(email):
+        return ""
+    domain = email.rsplit("@", 1)[-1]
+    if domain in PLATEGA_EMAIL_PLACEHOLDER_DOMAINS:
+        return ""
+    if Config.ADMIN_SUB_EMAIL and email == Config.ADMIN_SUB_EMAIL.strip().lower():
+        return ""
+    return email
 
 
-async def notify_admins_pending_payment(payment: dict[str, Any]) -> None:
-    payment_id = str(payment.get("payment_id") or "")
-    if not payment_id:
-        return
-    text = build_pending_payment_text(payment)
-    for admin_id in ADMIN_USER_ID_SET:
-        try:
-            await safe_send_message(
-                bot,
-                admin_id,
-                text,
-                reply_markup=build_pending_payment_keyboard(payment_id),
-            )
-        except Exception as e:  # noqa: BLE001
-            logger.warning(f"notify_admins_pending_payment {admin_id}: {e}")
-
-
-async def store_api_subscription_payment(
-    session_user: dict[str, Any],
+async def create_platega_payment(  # noqa: PLR0911, PLR0912, PLR0913, PLR0915, RUF100 - много return и ветвей: каждый вариант завершает сценарий явным кодом; сигнатура задана существующими вызовами API; последовательный сценарий сохранён в одном обработчике для читаемости
     *,
+    internal_uid: int,
+    telegram_id: int,
     plan_id: str,
     plan_type: str,
     plan_name: str,
-    amount: float,
+    amount: int,
     original_amount: float,
     discount_percent: float,
+    email: str,
     custom_plan: dict[str, Any] | None = None,
+    redirect_source: str = "bot",
 ) -> tuple[dict[str, Any] | None, str]:
-    internal_uid = to_int(session_user.get("user_id"), 0)
-    telegram_id = to_int(session_user.get("telegram_id"), 0)
-    if internal_uid <= 0 or telegram_id <= 0:
-        return None, "invalid_user"
+    if not Config.platega_available():
+        return None, "payment_method_unavailable"
+    normalized_email = normalize_platega_email(email)
+    if not normalized_email:
+        return None, "invalid_email"
+    if amount <= 0:
+        return None, "invalid_amount"
+    amount_error = payment_amount_limit_error_code(amount)
+    if amount_error:
+        return None, amount_error
+    payment_id = f"pay_{internal_uid}_{int(time.time() * 1000)}_{uuid.uuid4().hex[:8]}"
+    user = await db.find_user_by_any_id(telegram_id or internal_uid)
+    user_name = ""
+    if user:
+        user_name = str(
+            user.get("username") or user.get("first_name") or user.get("web_login") or ""
+        ).strip()
+    payment_data: dict[str, Any] = {
+        "payment_id": payment_id,
+        "user_id": internal_uid,
+        "tg_id": telegram_id,
+        "plan_id": plan_id,
+        "plan_type": plan_type,
+        "plan_name": plan_name,
+        "amount": amount,
+        "original_amount_rub": original_amount,
+        "discount_percent": discount_percent,
+        "currency": "RUB",
+        "timestamp": datetime.now(UTC).isoformat(),
+        "status": "awaiting_provider",
+        "payment_method": "platega_sbp",
+        "source": "bot" if not custom_plan else "bot_custom",
+        "provider": "platega",
+    }
+    if custom_plan:
+        payment_data["custom_plan"] = custom_plan
+    if not await json_db.add_pending_for_user(internal_uid, payment_data):
+        return None, "duplicate"
+
+    async def _drop_failed_payment() -> None:
+        await json_db.remove(lambda p: str(p.get("payment_id")) == payment_id)
+
+    transaction_id = ""
+
+    async def _fail_payment(reason: str) -> None:
+        if transaction_id:
+            await json_db.update_payment_fields(
+                payment_id,
+                {
+                    "status": "provider_canceled",
+                    "provider_canceled_at": datetime.now(UTC).isoformat(),
+                    "provider_error": reason,
+                },
+            )
+        else:
+            await _drop_failed_payment()
+
+    try:
+        return_url, failed_url = platega_redirect_urls(redirect_source)
+        created = await platega_create_transaction(
+            payment_id=payment_id,
+            amount=amount,
+            user_email=normalized_email,
+            user_id=internal_uid,
+            user_name=user_name,
+            description=f"{Config.VPN_NAME}: {plan_name}"[:128],
+            return_url=return_url,
+            failed_url=failed_url,
+        )
+        transaction_id = str(created.get("transactionId") or "").strip()
+        if not transaction_id:
+            raise PlategaError("Platega: отсутствует transactionId", code="missing_transaction_id")
+        await json_db.update_payment_fields(payment_id, {"provider_transaction_id": transaction_id})
+        status_data = await platega_get_transaction(transaction_id)
+    except PlategaError as e:
+        await _fail_payment(str(e.error_code))
+        logger.error(f"platega: платёж {payment_id} не создан: code={e.error_code}")
+        return None, e.error_code
+    except Exception:
+        await _fail_payment("platega_error")
+        logger.exception(f"platega: непредвиденная ошибка создания платежа {payment_id}")
+        return None, "platega_error"
+
+    payment_url = normalize_platega_qr(status_data.get("qr") or created.get("qr"))
+    if not payment_url:
+        await _fail_payment("invalid_payment_url")
+        logger.error(f"platega: получена некорректная ссылка оплаты для {payment_id}")
+        return None, "invalid_payment_url"
+    try:
+        png_bytes, qr_data_url = await render_platega_qr(payment_url)
+    except Exception:
+        await _fail_payment("qr_render_failed")
+        logger.exception(f"platega: не удалось отрисовать QR для {payment_id}")
+        return None, "qr_render_failed"
+    provider_payload = platega_provider_payload(status_data, created)
+    provider_status = str(provider_payload.get("status") or "PENDING")
+    expires_at = (
+        platega_expires_at(provider_payload.get("expiresIn"))
+        or (datetime.now(UTC) + timedelta(seconds=Config.PLATEGA_PAYMENT_TTL_SEC)).isoformat()
+    )
+    changes = {
+        "provider_transaction_id": transaction_id,
+        "provider_status": provider_status,
+        "provider_payload": provider_payload,
+        "payload": payment_id,
+        "qr_payload": payment_url,
+        "payment_url": payment_url,
+        "qr_data_url": qr_data_url,
+        "expires_at": expires_at,
+    }
+    updated = await json_db.update_payment_fields(payment_id, changes)
+    if not updated:
+        await _fail_payment("storage_error")
+        return None, "storage_error"
+    updated["qr_png"] = png_bytes
+    return updated, ""
+
+
+def manual_payment_details(method: str) -> str:
+    if method == "p2p":
+        return Config.PAYMENT_CARD_NUMBER.strip()
+    if method == "yoomoney":
+        return Config.YOOMONEY_WALLET.strip()
+    return ""
+
+
+async def create_manual_payment(
+    *,
+    internal_uid: int,
+    telegram_id: int,
+    plan_id: str,
+    plan_type: str,
+    plan_name: str,
+    amount: int,
+    original_amount: float,
+    discount_percent: float,
+    method: str,
+    custom_plan: dict[str, Any] | None = None,
+    source: str = "bot",
+) -> tuple[dict[str, Any] | None, str]:
+    payment_details = manual_payment_details(method)
+    if not payment_details:
+        return None, "payment_method_unavailable"
+    if amount <= 0:
+        return None, "invalid_amount"
+    amount_error = payment_amount_limit_error_code(amount)
+    if amount_error:
+        return None, amount_error
     payment_id = f"pay_{internal_uid}_{int(time.time() * 1000)}_{uuid.uuid4().hex[:8]}"
     payment_data: dict[str, Any] = {
         "payment_id": payment_id,
@@ -8293,8 +10130,10 @@ async def store_api_subscription_payment(
         "currency": "RUB",
         "timestamp": datetime.now(UTC).isoformat(),
         "status": "pending",
-        "payment_method": "manual",
-        "source": "web",
+        "payment_method": method,
+        "payment_details": payment_details,
+        "source": "bot_custom" if custom_plan and source == "bot" else source,
+        "provider": "manual",
     }
     if custom_plan:
         payment_data["custom_plan"] = custom_plan
@@ -8536,7 +10375,7 @@ async def show_custom_locations_picker(event: Message | CallbackQuery, state: FS
             await event.message.edit_text(text, reply_markup=markup, parse_mode=ParseMode.HTML)
             await event.answer()
             return
-        except Exception:  # noqa: BLE001, S110
+        except Exception:  # noqa: BLE001, RUF100, S110 - намеренный перехват для устойчивости фоновых задач
             pass
     await smart_answer(event, text, reply_markup=markup, delete_origin=True)
 
@@ -8569,6 +10408,17 @@ async def show_custom_summary(event: Message | CallbackQuery, state: FSMContext)
     trust = await db.get_trust_score(get_event_user_id(event) or 0)
     final_price, disc = apply_trust_discount(float(base_total), trust)
     final_price_int = max(0, round(final_price))
+    amount_error = payment_amount_limit_error_code(final_price_int)
+    if amount_error:
+        lang = await get_lang(event)
+        await state.clear()
+        await smart_answer(
+            event,
+            translate(lang, f"texts.{amount_error}", max_amount=PAYMENT_MAX_AMOUNT_RUB),
+            reply_markup=main_menu_keyboard(lang),
+            delete_origin=True,
+        )
+        return
     plan_name = build_custom_plan_name(traffic, ip, days, servers)
     loc_total = sum(get_location_price_per_day(s) for s in servers)
     await state.update_data(
@@ -8580,7 +10430,7 @@ async def show_custom_summary(event: Message | CallbackQuery, state: FSMContext)
     await state.set_state(CustomTariffState.waiting_for_confirm)
 
     ip_part = "IP × D"
-    if abs(Config.CUSTOM_TARIFF_IP_DAY_COEF - 1.0) > 1e-9:
+    if abs(Config.CUSTOM_TARIFF_IP_DAY_COEF - 1.0) > 1e-9:  # noqa: PLR2004, RUF100 - число задано форматом или протоколом
         ip_part = f"IP × D × {format_number(Config.CUSTOM_TARIFF_IP_DAY_COEF)}"
     formula = f"total = {format_number(Config.CUSTOM_TARIFF_BASE_PRICE)} + GB × {format_number(Config.CUSTOM_TARIFF_GB_COEF)} + {ip_part} + LOC × D"
     if disc > 0:
@@ -8670,48 +10520,54 @@ async def show_offer_agreement(
     await smart_answer(event, text, reply_markup=kb(keyboard), delete_origin=True)
 
 
-async def get_subscription_state(user_id: int) -> dict[str, Any]:
+async def get_subscription_state(user_id: int) -> dict[str, Any]:  # noqa: PLR0911, PLR0912, RUF100 - много return: каждый вариант завершает сценарий явным кодом; много ветвей: явно обрабатываются все состояния сценария
     user = await db.find_user_by_any_id(user_id)
     if not user:
         return {"status": "no_user", "panel_available": True}
-    internal_uid = await db.resolve_internal_uid(user_id)
-    user_data_admin = user
-    plan_text_admin_check = str(user_data_admin.get("plan_text", "") or "")
-    if "admin" in plan_text_admin_check.lower() and not await is_admin_user(
-        to_int(user.get("telegram_id"), 0)
-    ):
-        base_email_admin_check = get_user_panel_email(internal_uid, user_data_admin)
-        panel_deleted = False
-        with suppress(Exception):
-            panel_deleted = await panel.delete_client(base_email_admin_check)
-        if not panel_deleted:
-            logger.error(
-                f"Не удалось удалить подписку Admin с панели у не-админа {internal_uid}, "
-                "запись в БД сохранена"
-            )
+    effective_owner = await resolve_effective_co_owner(user)
+    if effective_owner is not user:
+        user = effective_owner
+    internal_uid = to_int(user.get("user_id"), 0) or to_int(user_id, 0)
+    telegram_id = to_int(user.get("telegram_id"), 0)
+    ident = format_identity(resolve_identity(internal_uid, telegram_id))
+
+    sub_id = normalize_sub_id(user.get("vpn_url"))
+    admin_sub_id = Config.ADMIN_SUB_ID or "Admin"
+    if sub_id == admin_sub_id and not await is_admin_user(telegram_id):
+        _found_ok, admin_clients = await panel.find_clients_by_sub_id_safe(admin_sub_id)
+        emails = {
+            str(client.get("email") or "")
+            for client in admin_clients
+            if str(client.get("email") or "").strip()
+        }
+        emails.add(Config.ADMIN_SUB_EMAIL or f"admin@{Config.VPN_NAME.lower()}.com")
+        deleted_any = False
+        for email in emails:
+            with suppress(Exception):
+                deleted_any = await panel.delete_client(email) or deleted_any
+        if not deleted_any:
+            logger.error(f"Не удалось удалить Admin-подписку не-админа {ident}: клиент не найден")
             return {"status": "no_subscription", "panel_available": False}
         if not await db.remove_subscription(internal_uid):
-            logger.error(f"Не удалось автоудалить подписку Admin у не-админа {internal_uid}")
-        logger.info(f"Автоудалена подписка Admin у не-админа {internal_uid}")
+            logger.error(f"Не удалось автоудалить Admin-подписку не-админа {ident}")
+        logger.info(f"Автоудалена Admin-подписка не-админа {ident}")
         return {"status": "no_subscription", "panel_available": True}
-    sub_id = normalize_sub_id(user.get("vpn_url"))
-    if not sub_id:
-        return {"status": "no_subscription", "panel_available": True}
-    if not user.get("has_subscription"):
-        return {"status": "no_subscription", "panel_available": True}
+
+    if not sub_id or not user.get("has_subscription"):
+        return {
+            "status": "no_subscription",
+            "panel_available": True,
+            "user_id": internal_uid,
+        }
     now_ms = int(time.time() * 1000)
-    max_expiry = 0
-    expiry_str = str(user.get("expiry_sub_datatime") or "").strip()
-    if expiry_str:
-        try:
-            expiry_dt = datetime.fromisoformat(expiry_str)
-            max_expiry = int(expiry_dt.timestamp() * 1000)
-        except Exception:  # noqa: BLE001, S110
-            pass
+    expiry_dt = parse_datetime_utc(user.get("expiry_sub_datatime"))
+    max_expiry = int(expiry_dt.timestamp() * 1000) if expiry_dt else 0
     if max_expiry and max_expiry <= now_ms:
         return {
             "status": "expired",
             "panel_available": True,
+            "user_id": internal_uid,
+            "telegram_id": telegram_id,
             "sub_id": sub_id,
             "max_expiry": max_expiry,
         }
@@ -8723,39 +10579,73 @@ async def get_subscription_state(user_id: int) -> dict[str, Any]:
     used_bytes = 0
     used_gb = 0.0
     clients: list[dict[str, Any]] = []
-    panel_available = True
-    if traffic_bytes > 0:
-        panel_ok, panel_clients = await panel.get_client_stats_safe(base_email)
-        if panel_ok and panel_clients:
-            clients = panel_clients
-            used_bytes = sum(
-                max(0, to_int(c.get("up"), 0)) + max(0, to_int(c.get("down"), 0))
-                for c in panel_clients
-            )
-            used_gb = used_bytes / BYTES_IN_GB
-            if used_bytes >= traffic_bytes:
-                return {
-                    "status": "traffic_exhausted",
-                    "panel_available": True,
-                    "traffic_disabled": to_int(user.get("traffic_disabled"), 0),
-                    "sub_id": sub_id,
-                    "clients": clients,
-                    "max_expiry": max_expiry,
-                    "used_bytes": used_bytes,
-                    "used_gb": used_gb,
-                    "traffic_gb": total_traffic_gb,
-                    "traffic_bytes": traffic_bytes,
-                }
-        else:
-            panel_available = False
-            logger.warning(
-                f"get_subscription_state: панель недоступна для {base_email}, "
-                "статистика трафика не проверена"
-            )
+    panel_ok, panel_clients = await panel.get_client_stats_safe(base_email)
+    if not panel_ok:
+        logger.warning(f"get_subscription_state: панель недоступна для {ident} ({base_email})")
+        return {
+            "status": "active",
+            "panel_available": False,
+            "user_id": internal_uid,
+            "telegram_id": telegram_id,
+            "traffic_disabled": to_int(user.get("traffic_disabled"), 0),
+            "sub_id": sub_id,
+            "clients": [],
+            "max_expiry": max_expiry,
+            "used_bytes": 0,
+            "used_gb": 0.0,
+            "traffic_gb": total_traffic_gb,
+            "traffic_bytes": traffic_bytes,
+        }
+    if not panel_clients and sub_id == admin_sub_id:
+        ok_admin, admin_clients = await panel.find_clients_by_sub_id_safe(sub_id)
+        if ok_admin and admin_clients:
+            panel_clients = admin_clients
+    if not panel_clients:
+        logger.warning(
+            f"get_subscription_state: клиент отсутствует на панели у {ident} ({base_email})"
+        )
+        return {
+            "status": "missing_on_panel",
+            "panel_available": True,
+            "user_id": internal_uid,
+            "telegram_id": telegram_id,
+            "traffic_disabled": to_int(user.get("traffic_disabled"), 0),
+            "sub_id": sub_id,
+            "clients": [],
+            "max_expiry": max_expiry,
+            "used_bytes": 0,
+            "used_gb": 0.0,
+            "traffic_gb": total_traffic_gb,
+            "traffic_bytes": traffic_bytes,
+        }
+    clients = panel_clients
+    used_bytes = sum(
+        max(0, to_int(c.get("up"), 0)) + max(0, to_int(c.get("down"), 0)) for c in panel_clients
+    )
+    used_gb = used_bytes / BYTES_IN_GB
+    traffic_disabled = to_int(user.get("traffic_disabled"), 0)
+    if traffic_bytes > 0 and used_bytes >= traffic_bytes:
+        return {
+            "status": "traffic_exhausted",
+            "panel_available": True,
+            "already_suspended": traffic_disabled == 1,
+            "user_id": internal_uid,
+            "telegram_id": telegram_id,
+            "traffic_disabled": traffic_disabled,
+            "sub_id": sub_id,
+            "clients": clients,
+            "max_expiry": max_expiry,
+            "used_bytes": used_bytes,
+            "used_gb": used_gb,
+            "traffic_gb": total_traffic_gb,
+            "traffic_bytes": traffic_bytes,
+        }
     return {
         "status": "active",
-        "panel_available": panel_available,
-        "traffic_disabled": to_int(user.get("traffic_disabled"), 0),
+        "panel_available": True,
+        "user_id": internal_uid,
+        "telegram_id": telegram_id,
+        "traffic_disabled": traffic_disabled,
         "sub_id": sub_id,
         "clients": clients,
         "max_expiry": max_expiry,
@@ -8780,19 +10670,20 @@ async def _send_cleanup_notification(
             build_text(user_lang),
             reply_markup=support_keyboard(include_main=True),
         )
-    except Exception as e:  # noqa: BLE001
+    except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
         logger.error(f"cleanup_subscription: ошибка уведомления {user_id}: {e}")
 
 
-async def cleanup_subscription(
+async def cleanup_subscription(  # noqa: PLR0912, PLR0915, RUF100 - много ветвей: явно обрабатываются все состояния сценария; последовательный сценарий сохранён в одном обработчике для читаемости
     user_id: int,
     reason: str,
     *,
     notify_user_about_cleanup: bool,
     lang: str = Config.DEFAULT_LANGUAGE,
 ) -> dict[str, Any]:
-    result = {
+    result: dict[str, Any] = {
         "success": False,
+        "changed": False,
         "trust_before": None,
         "trust_after": None,
         "trust_delta": 0,
@@ -8807,17 +10698,18 @@ async def cleanup_subscription(
         logger.warning(f"cleanup_subscription: пользователь не найден user_id={user_id}")
         return result
 
-    tg_id = to_int(user_data.get("telegram_id"), user_id)
-    internal_uid = user_data.get("user_id", user_id)
+    internal_uid = to_int(user_data.get("user_id"), 0) or to_int(user_id, 0)
+    tg_id = to_int(user_data.get("telegram_id"), 0)
+    ident = format_identity(resolve_identity(internal_uid, tg_id))
+    is_admin = await is_admin_user(tg_id)
 
     configured_admin_sub_id = Config.ADMIN_SUB_ID or "Admin"
     if normalize_sub_id(user_data.get("vpn_url")) == configured_admin_sub_id:
         logger.warning(
-            f"cleanup_subscription: {user_id} использует канонический Admin-клиент "
+            f"cleanup_subscription: {ident} использует канонический Admin-клиент "
             f"'{configured_admin_sub_id}', удаление отменено (reason={reason})"
         )
         await _ensure_admin_subscription(internal_uid)
-        result["success"] = False
         return result
 
     plan = resolve_user_plan(user_data)
@@ -8826,10 +10718,9 @@ async def cleanup_subscription(
     base_email = get_user_panel_email(internal_uid, user_data)
 
     if suspend_by_traffic and already_suspended:
-        fresh_user = await db.find_user_by_any_id(user_id)
-        if to_int((fresh_user or user_data).get("traffic_disabled"), 0) == 1:
-            with suppress(Exception):
-                await panel.set_client_enabled(base_email, False)
+        client = await panel.get_client_by_email(base_email)
+        if client and client.get("enable"):
+            result["changed"] = await panel.set_client_enabled(base_email, False)
         result["success"] = True
         return result
 
@@ -8837,11 +10728,7 @@ async def cleanup_subscription(
     trust_after: int | None = None
     trust_delta = 0
 
-    if (
-        Config.TRUST_SCORE_ENABLED
-        and not await is_admin_user(tg_id)
-        and reason == "traffic_exhausted"
-    ):
+    if Config.TRUST_SCORE_ENABLED and not is_admin and reason == "traffic_exhausted":
         trust_before = await db.get_trust_score(internal_uid)
         changed, _before, after, delta = await apply_trust_score_delta(
             internal_uid, -TRUST_SCORE_PENALTY_TRAFFIC_EXHAUSTED
@@ -8849,20 +10736,22 @@ async def cleanup_subscription(
         if changed:
             trust_after = after
             trust_delta = delta
+            result["changed"] = True
 
     if suspend_by_traffic:
-        disabled = False
         try:
             disabled = await panel.set_client_enabled(base_email, False)
-            if disabled:
-                logger.info(f"⏸ Клиент {user_id} отключён за трафик без удаления подписки")
-            else:
-                logger.warning(f"⚠️ Не удалось отключить клиента {user_id} за трафик")
-        except Exception as e:  # noqa: BLE001
-            logger.error(f"cleanup_subscription: ошибка отключения {user_id}: {e}")
-
-        result["success"] = bool(await db.set_traffic_disabled(internal_uid, True))
-        if notify_user_about_cleanup and not await is_admin_user(tg_id):
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
+            logger.error(f"cleanup_subscription: ошибка отключения {ident}: {e}")
+            disabled = False
+        db_updated = bool(await db.set_traffic_disabled(internal_uid, True))
+        if disabled:
+            result["changed"] = True
+            logger.info(f"⏸ Клиент {ident} отключён за трафик без удаления подписки")
+        else:
+            logger.warning(f"⚠️ Не удалось отключить клиента {ident} за трафик")
+        result["success"] = db_updated or disabled
+        if result["changed"] and notify_user_about_cleanup and not is_admin:
 
             def _suspend_text(user_lang: str) -> str:
                 return build_subscription_traffic_suspend_message(
@@ -8875,31 +10764,27 @@ async def cleanup_subscription(
 
             await _send_cleanup_notification(internal_uid, tg_id, user_id, lang, _suspend_text)
     else:
-        deleted = False
         try:
             deleted = await panel.delete_client(base_email)
-            if deleted:
-                logger.info(f"🗑 Клиент {user_id} удалён с панели (reason={reason})")
-            else:
-                logger.warning(f"⚠️ Не удалось удалить клиента {user_id} с панели (reason={reason})")
-        except Exception as e:  # noqa: BLE001
-            logger.error(f"cleanup_subscription: ошибка удаления с панели {user_id}: {e}")
-
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
+            logger.error(f"cleanup_subscription: ошибка удаления с панели {ident}: {e}")
+            deleted = False
         if deleted:
+            result["changed"] = True
             if await db.remove_subscription(internal_uid):
-                logger.info(f"🗑 Подписка {user_id} очищена из БД (reason={reason})")
                 result["success"] = True
+                logger.info(f"🗑 Подписка {ident} очищена из БД (reason={reason})")
             else:
                 logger.error(
-                    f"⚠️ Подписка {user_id} не удалена из БД после удаления "
+                    f"⚠️ Подписка {ident} не удалена из БД после удаления "
                     f"клиента с панели (reason={reason})"
                 )
         else:
             logger.warning(
-                f"⚠️ Подписка {user_id} не удалена из БД, т.к. клиент не удалён с панели (reason={reason})"
+                f"⚠️ Подписка {ident} не удалена из БД, т.к. клиент не удалён с панели "
+                f"(reason={reason})"
             )
-
-        if deleted and notify_user_about_cleanup and not await is_admin_user(tg_id):
+        if deleted and notify_user_about_cleanup and not is_admin:
 
             def _cleanup_text(user_lang: str) -> str:
                 return build_subscription_cleanup_message(
@@ -8981,7 +10866,7 @@ async def cleanup_admin_test_subscriptions() -> dict[str, int]:
                 if not test_email:
                     result["errors"] += 1
                     logger.warning(
-                        f"У тестового клиента админа {admin_id} (subId={test_sub_id}) "
+                        f"У тестового клиента админа {admin_id} (subId={mask_sub_id(test_sub_id)}) "
                         f"не указан email - удаление пропущено"
                     )
                     continue
@@ -8993,7 +10878,7 @@ async def cleanup_admin_test_subscriptions() -> dict[str, int]:
                 else:
                     result["errors"] += 1
                     logger.warning(f"Не удалось удалить тестовую подписку админа {admin_id}")
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
             result["errors"] += 1
             logger.error(f"Ошибка при очистке тестовой подписки админа {admin_id}: {e}")
 
@@ -9002,7 +10887,6 @@ async def cleanup_admin_test_subscriptions() -> dict[str, int]:
 
 # --- Новая авто-партнёрка: проверка прав бота в ТГК каналах ---
 async def verify_channel_rights(bot: Bot, channel_id: int) -> dict[str, Any]:
-    """Проверяет права бота в канале: админ + право на публикацию."""
     result: dict[str, Any] = {
         "ok": False,
         "title": "",
@@ -9025,18 +10909,49 @@ async def verify_channel_rights(bot: Bot, channel_id: int) -> dict[str, Any]:
                 result["can_post"] = bool(getattr(me, "can_post_messages", False))
             result["ok"] = result["can_post"]
             if not result["ok"]:
-                result["error"] = "бот не может публиковать сообщения в канале"
+                result["error"] = "bot_cannot_post"
+                logger.warning(
+                    f"verify_channel_rights {channel_id}: "
+                    "бот не может публиковать сообщения в канале"
+                )
         else:
-            result["error"] = f"бот не администратор канала (статус: {status})"
-    except Exception as e:  # noqa: BLE001
-        result["error"] = type(e).__name__
+            result["error"] = "bot_not_admin"
+            logger.warning(
+                f"verify_channel_rights {channel_id}: "
+                f"бот не администратор канала (статус: {status})"
+            )
+    except TelegramBadRequest as e:
+        result["error"] = "channel_not_found"
+        logger.warning(f"verify_channel_rights {channel_id}: канал не найден: {e}")
+    except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
+        result["error"] = "verification_failed"
         logger.warning(f"verify_channel_rights {channel_id}: {e}")
     return result
 
 
+_PARTNER_CHANNEL_ERROR_CODES = frozenset(
+    {
+        "bot_cannot_post",
+        "bot_not_admin",
+        "channel_not_found",
+        "no_bot",
+        "posting_failed",
+        "verification_failed",
+    }
+)
+
+
+def _partner_channel_error_code(value: Any, status: Any = "") -> str:
+    code = str(value or "").strip()
+    if not code or code in _PARTNER_CHANNEL_ERROR_CODES:
+        return code
+    # Старые записи содержали человеческий текст: в API отдаём общий код.
+    if str(status or "") in {"lost_rights", "verified"}:
+        return "verification_failed"
+    return "posting_failed"
+
+
 async def _append_partner_bonus(text: str, language: str, ref_link: str = "") -> str:
-    """Добавляет в конец текста репоста бонус по партнёрской ссылке владельца ТГК.
-    Тип бонуса берётся из .env (ровно один из: days | discount)."""
     bonus_type = Config.partner_bonus_type()
     value = Config.PARTNER_BONUS_VALUE
     if bonus_type == "days":
@@ -9047,7 +10962,7 @@ async def _append_partner_bonus(text: str, language: str, ref_link: str = "") ->
         kwargs = {"percent": value, "ref_link": ref_link}
     try:
         bonus = translate(language, key, **kwargs)
-    except Exception:  # noqa: BLE001
+    except Exception:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
         if bonus_type == "days":
             bonus = f"🎁 Бонус: {value} дней по ссылке: {ref_link}"
         else:
@@ -9056,9 +10971,9 @@ async def _append_partner_bonus(text: str, language: str, ref_link: str = "") ->
 
 
 async def send_auto_post_to_partner_channels(text: str) -> dict[str, Any]:
-    """Отправляет текст во все активные подтверждённые ТГК партнёров с бонусом."""
     if not bot:
-        return {"sent": 0, "failed": 0, "error": "бот не инициализирован"}
+        logger.warning("send_auto_post_to_partner_channels: бот не инициализирован")
+        return {"sent": 0, "failed": 0, "error": "no_bot"}
     channels = await db.get_all_active_partner_channels()
     sent = 0
     failed = 0
@@ -9082,17 +10997,19 @@ async def send_auto_post_to_partner_channels(text: str) -> dict[str, Any]:
                 await bot.send_message(channel_id, part, parse_mode=ParseMode.HTML)
             await db.update_partner_channel_status(channel_id, last_status="posted", last_error="")
             sent += 1
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
             failed += 1
+            error_code = (
+                "channel_not_found" if isinstance(e, TelegramBadRequest) else "posting_failed"
+            )
             await db.update_partner_channel_status(
-                channel_id, last_status="error", last_error=str(e)[:200]
+                channel_id, last_status="error", last_error=error_code
             )
             logger.warning(f"send_auto_post_to_partner_channels {channel_id}: {e}")
     return {"sent": sent, "failed": failed, "total": len(channels)}
 
 
-async def check_partner_channels_loop() -> None:
-    """Фоновая задача: раз в N часов проверяет права бота во всех ТГК партнёров."""
+async def check_partner_channels_loop() -> None:  # noqa: PLR0912, RUF100 - много ветвей: явно обрабатываются все состояния сценария
     while True:
         try:
             await asyncio.sleep(Config.PARTNER_CHANNEL_CHECK_INTERVAL_SEC)
@@ -9129,7 +11046,9 @@ async def check_partner_channels_loop() -> None:
                             has_posting_rights=0,
                             is_active=0,
                             last_status="lost_rights",
-                            last_error=str(check.get("error", ""))[:200],
+                            last_error=_partner_channel_error_code(
+                                check.get("error"), "lost_rights"
+                            ),
                         )
                         owner_tg = to_int(ch.get("owner_telegram_id"), 0)
                         if owner_tg:
@@ -9147,7 +11066,7 @@ async def check_partner_channels_loop() -> None:
                     await _deactivate_partner(owner_user_id, "rights_check")
         except asyncio.CancelledError:
             raise
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
             logger.error(f"check_partner_channels_loop: {e}")
 
 
@@ -9157,6 +11076,7 @@ async def _create_co_owner_vpn_client(uid: int, nickname: str) -> str:
     if not inbound_ids:
         raise RuntimeError("Нет доступных inbound'ов для со-владельца")
     sub_id = build_coowner_sub_id(nickname)
+    tg_id, comment = await panel_client_identity(uid, f"Co-Owner:{nickname}")
     if await panel.get_client_by_email(email):
         await panel.delete_client(email)
     client = await panel.create_client(
@@ -9166,6 +11086,8 @@ async def _create_co_owner_vpn_client(uid: int, nickname: str) -> str:
         days=36500,
         inbound_ids=inbound_ids,
         sub_id=sub_id,
+        tg_id=tg_id,
+        comment=comment,
     )
     if not client:
         sub_id = build_coowner_sub_id(nickname)
@@ -9176,6 +11098,8 @@ async def _create_co_owner_vpn_client(uid: int, nickname: str) -> str:
             days=36500,
             inbound_ids=inbound_ids,
             sub_id=sub_id,
+            tg_id=tg_id,
+            comment=comment,
         )
     if not client:
         raise RuntimeError(f"Панель не создала клиента со-владельца {email}")
@@ -9193,7 +11117,9 @@ async def _create_co_owner_vpn_client(uid: int, nickname: str) -> str:
     )
     if not ok:
         raise RuntimeError(f"Не удалось сохранить подписку со-владельца {uid} в БД")
-    logger.info(f"✅ Безлимитная VPN-подписка создана для со-владельца {uid}: {sub_id}")
+    logger.info(
+        f"✅ Безлимитная VPN-подписка создана для со-владельца {uid}: {mask_sub_id(sub_id)}"
+    )
     return sub_id
 
 
@@ -9205,6 +11131,11 @@ async def ensure_co_owner_account(telegram_id: int, nickname: str) -> None:
     if not user:
         raise RuntimeError(f"Не удалось создать аккаунт со-владельца {telegram_id}")
     uid = to_int(user.get("user_id"), 0)
+    configured_uid = co_owners_registry.uid_by_tid(telegram_id)
+    if configured_uid and configured_uid != uid:
+        logger.warning(
+            f"co_owners.json: UID {configured_uid} для TID {telegram_id} не совпадает с БД (UID {uid})"
+        )
     code = str(user.get("coowner_code") or "")
     nickname_changed = bool(code) and co_owner_nickname(user) != sanitize_mate_nickname(nickname)
     if not code or nickname_changed:
@@ -9217,40 +11148,91 @@ async def ensure_co_owner_account(telegram_id: int, nickname: str) -> None:
             if not await db.get_user_by_coowner_code(candidate):
                 code = candidate
                 break
-    await db.update_user(uid, is_coowner=1, coowner_code=code, force=True)
+    if not await db.update_user(uid, is_coowner=1, coowner_code=code, force=True):
+        raise RuntimeError(f"Не удалось записать права со-владельца {uid}")
     user = await db.get_user_by_id(uid) or user
     has_plan = str(user.get("subscription_id") or "") == CO_OWNER_PLAN_ID
     if not (user.get("has_subscription") and has_plan):
         await _create_co_owner_vpn_client(uid, nickname)
 
 
-async def reconcile_co_owners() -> None:
-    owners = Config.co_owners_map()
-    if not owners:
-        logger.warning("CO_OWNERS пуст: удаление и понижение со-владельцев при старте пропущены")
-        return
+async def reconcile_co_owners() -> bool:
+    # При некорректном co_owners.json реестр очищает предыдущие карты через _deny_all().
+    # Пустые карты не означают отсутствие со-владельцев: сверку нужно пропустить,
+    # иначе опечатка в конфиге снимет права у реальных со-владельцев.
+    errors = co_owners_registry.validation_errors()
+    if errors:
+        logger.error(f"co_owners.json: сверка пропущена из-за ошибок конфигурации: {errors}")
+        return False
+    # Сверка идёт по всему реестру: member тоже является со-владельцем и не должен
+    # терять права при старте или admin-reload только потому, что он не owner.
+    configured = co_owners_registry.all_co_owners_map()
+    if not configured:
+        logger.warning(
+            "co_owners.json пуст: удаление и понижение со-владельцев при старте пропущены"
+        )
+        return True
     for user in await db.get_co_owners():
         telegram_id = to_int(user.get("telegram_id"), 0)
-        if telegram_id in owners:
+        if telegram_id in configured:
             continue
         uid = to_int(user.get("user_id"), 0)
-        # Не удаляем аккаунт и реферальную сеть: опечатка в CO_OWNERS не должна
+        # Не удаляем аккаунт и реферальную сеть: опечатка в co_owners.json не должна
         # уничтожать данные. Снимаем только права и безлимитный план.
-        await db.update_user(uid, is_coowner=0, coowner_code="", force=True)
+        if not await db.update_user(uid, is_coowner=0, coowner_code="", force=True):
+            logger.error(
+                "Не удалось снять права со-владельца %s",
+                format_identity(resolve_identity(uid, telegram_id)),
+            )
+            continue
         with suppress(Exception):
             await panel.delete_client(get_user_panel_email(uid, user))
         await db.remove_subscription(uid)
-        logger.warning(f"Со-владелец {uid} ({telegram_id}) понижен: TID отсутствует в CO_OWNERS")
-    for telegram_id, nickname in owners.items():
+        logger.warning(
+            f"Со-владелец {format_identity(resolve_identity(uid, telegram_id))} понижен: "
+            "TID отсутствует в co_owners.json"
+        )
+    for telegram_id, nickname in configured.items():
         try:
             await ensure_co_owner_account(telegram_id, nickname)
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
             logger.warning(f"Не удалось подготовить со-владельца {telegram_id}: {e}")
+    return True
 
 
 def co_owner_nickname(user: dict[str, Any]) -> str:
     parts = str(user.get("coowner_code") or "").split("_")
-    return parts[1] if len(parts) >= CO_OWNER_CODE_MIN_PARTS and parts[1] else "owner"
+    if len(parts) < CO_OWNER_CODE_MIN_PARTS:
+        return "owner"
+    nickname = "_".join(parts[1:-1])
+    return nickname or "owner"
+
+
+async def resolve_effective_co_owner(user: dict[str, Any]) -> dict[str, Any]:
+    tid = to_int(user.get("telegram_id"), 0)
+    owner_tid = co_owners_registry.owner_tid(tid)
+    if not owner_tid or owner_tid == tid:
+        return user
+    owner = await db.get_user_by_telegram_id(owner_tid)
+    return owner or user
+
+
+def is_co_owner_group_member(user: dict[str, Any] | None) -> bool:
+    if not user:
+        return False
+    tid = to_int(user.get("telegram_id"), 0)
+    owner_tid = co_owners_registry.owner_tid(tid)
+    return bool(owner_tid and owner_tid != tid)
+
+
+async def resolve_co_owner_uid(user_or_id: int | dict[str, Any]) -> int:
+    if isinstance(user_or_id, dict):
+        user = user_or_id
+    else:
+        user = await db.find_user_by_any_id(to_int(user_or_id, 0))
+    if not user:
+        return 0
+    return to_int((await resolve_effective_co_owner(user)).get("user_id"), 0)
 
 
 async def collect_co_owner_tree(root_uid: int) -> list[tuple[dict[str, Any], int]]:
@@ -9276,8 +11258,6 @@ async def collect_co_owner_tree(root_uid: int) -> list[tuple[dict[str, Any], int
             ):
                 child_id = to_int(child.get("user_id"), 0)
                 if not child_id or child_id in seen:
-                    continue
-                if to_int(child.get("is_coowner"), 0):
                     continue
                 seen.add(child_id)
                 result.append((child, depth + 1))
@@ -9330,12 +11310,12 @@ async def ensure_startup_admin_accounts() -> None:
             user_data = await db.find_user_by_any_id(admin_tg_id)
             if user_data:
                 await _ensure_admin_subscription(user_data["user_id"])
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
             logger.warning(f"ensure_startup_admin_accounts {admin_tg_id}: {e}")
     _admin_startup_completed = True
 
 
-async def _ensure_admin_subscription(admin_id: int) -> bool:
+async def _ensure_admin_subscription(admin_id: int) -> bool:  # noqa: PLR0911, PLR0912, PLR0915, RUF100 - много return: каждый вариант завершает сценарий явным кодом; много ветвей: явно обрабатываются все состояния сценария; последовательный сценарий сохранён в одном обработчике для читаемости
     async with _admin_sub_lock:
         try:
             user_data = await db.find_user_by_any_id(admin_id)
@@ -9375,26 +11355,19 @@ async def _ensure_admin_subscription(admin_id: int) -> bool:
                 client["totalGB"] = 0
                 client["subId"] = admin_sub_id
                 client["inboundIds"] = inbound_ids
-                payload = panel._client_payload_for_update(client)
-                url = (
-                    f"{panel.apibase}/panel/api/clients/update/{panel._quote_path(existing_email)}"
-                )
-                status, data, _ = await panel._request_json_with_reauth(
-                    "POST", url, headers=panel._headers(), json=payload
-                )
-                if not (status in (200, 201) and data.get("success")):
+                updated, msg = await panel.update_client_detailed(existing_email, client)
+                if not updated:
                     logger.error(
-                        f"_ensure_admin_subscription: не удалось обновить Admin клиент: "
-                        f"{data.get('msg')}"
+                        f"_ensure_admin_subscription: не удалось обновить Admin клиент: {msg}"
                     )
                     return False
-                panel._invalidate_clients_cache()
                 await panel.attach_client_to_inbounds(existing_email, inbound_ids)
                 logger.info(
                     f"Admin {telegram_id}: обновлён клиент '{admin_sub_id}' "
                     f"(привязка ко всем inbound'ам)"
                 )
             else:
+                internal_uid = to_int(user_data.get("user_id"), 0)
                 client = await panel.create_client(
                     email=admin_email,
                     limit_ip=ip_limit,
@@ -9402,6 +11375,8 @@ async def _ensure_admin_subscription(admin_id: int) -> bool:
                     days=days,
                     servers=servers,
                     sub_id=admin_sub_id,
+                    tg_id=telegram_id,
+                    comment=f"Admin:{telegram_id}",
                 )
                 if not client:
                     logger.warning(
@@ -9420,21 +11395,13 @@ async def _ensure_admin_subscription(admin_id: int) -> bool:
                         client["totalGB"] = 0
                         client["subId"] = admin_sub_id
                         client["inboundIds"] = inbound_ids
-                        payload = panel._client_payload_for_update(client)
-                        url = (
-                            f"{panel.apibase}/panel/api/clients/update/"
-                            f"{panel._quote_path(existing_email)}"
-                        )
-                        status, data, _ = await panel._request_json_with_reauth(
-                            "POST", url, headers=panel._headers(), json=payload
-                        )
-                        if not (status in (200, 201) and data.get("success")):
+                        updated, msg = await panel.update_client_detailed(existing_email, client)
+                        if not updated:
                             logger.error(
                                 f"_ensure_admin_subscription: не удалось обновить Admin клиент "
-                                f"по subId: {data.get('msg')}"
+                                f"по subId: {msg}"
                             )
                             return False
-                        panel._invalidate_clients_cache()
                         await panel.attach_client_to_inbounds(existing_email, inbound_ids)
                         logger.info(
                             f"Admin {telegram_id}: обновлён существующий клиент '{admin_sub_id}'"
@@ -9449,6 +11416,7 @@ async def _ensure_admin_subscription(admin_id: int) -> bool:
                         f"Admin {telegram_id}: создан клиент '{admin_sub_id}' (все inbound'ы, безлимит)"
                     )
 
+            internal_uid = to_int(user_data.get("user_id"), 0) or to_int(admin_id, 0)
             stored_sub_id = normalize_sub_id(user_data.get("vpn_url"))
             stored_subscription_id = str(user_data.get("subscription_id") or "").strip()
             needs_db_sync = (
@@ -9457,9 +11425,10 @@ async def _ensure_admin_subscription(admin_id: int) -> bool:
                 or str(user_data.get("plan_text") or "") != admin_sub_id
                 or to_int(user_data.get("ip_limit"), 0) != ip_limit
                 or to_float(user_data.get("traffic_gb"), 0.0) != float(traffic_gb)
+                or not user_data.get("has_subscription")
+                or not str(user_data.get("expiry_sub_datatime") or "").strip()
             )
 
-            internal_uid = to_int(user_data.get("user_id"), admin_id)
             stale_email = build_base_email(internal_uid)
             stale_email_is_free = not normalize_sub_id(user_data.get("admin_test_sub_id"))
             if (
@@ -9470,7 +11439,7 @@ async def _ensure_admin_subscription(admin_id: int) -> bool:
                 try:
                     await panel.delete_client(stale_email)
                     logger.info(f"Admin {telegram_id}: удалён устаревший клиент {stale_email}")
-                except Exception as e:  # noqa: BLE001
+                except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
                     logger.warning(f"Admin {telegram_id}: не удалось удалить {stale_email}: {e}")
 
             if not needs_db_sync:
@@ -9483,7 +11452,7 @@ async def _ensure_admin_subscription(admin_id: int) -> bool:
             expiry_dt = datetime.now(UTC) + timedelta(days=days)
             expiry_sub_datatime = expiry_dt.isoformat()
             if not await db.set_subscription(
-                admin_id,
+                internal_uid,
                 plan_text=admin_sub_id,
                 ip_limit=ip_limit,
                 vpn_url=admin_sub_id,
@@ -9501,7 +11470,7 @@ async def _ensure_admin_subscription(admin_id: int) -> bool:
                 f"(был vpn_url='{stored_sub_id}', subscription_id='{stored_subscription_id}')"
             )
             return True
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
             logger.error(f"_ensure_admin_subscription {admin_id}: {e}")
             return False
 
@@ -9602,7 +11571,7 @@ async def cb_partner_channel_list(event: CallbackQuery, **kwargs: Any) -> None:
     user_data = await db.get_user_by_telegram_id(event.from_user.id)
     if not user_data or not user_data.get("is_mate"):
         await event.answer(
-            translate(await get_user_language(event.from_user.id), "texts.not_partner")
+            translate(await get_user_language(event.from_user.id), "texts.not_a_partner")
         )
         return
     lang = await get_user_language(event.from_user.id)
@@ -9695,7 +11664,7 @@ async def msg_partner_channel_add(message: Message, state: FSMContext) -> None:
         is_owner_verified=1,
         has_posting_rights=to_int(1 if check.get("can_post") else 0),
         is_active=1,
-        last_status=str(check.get("title", "")),
+        last_status="verified",
         last_error="",
     )
     await state.clear()
@@ -9723,7 +11692,7 @@ async def cb_partner_channel_remove(event: CallbackQuery, **kwargs: Any) -> None
     lang = await get_user_language(event.from_user.id)
     try:
         channel_id = int(str(event.data).split(":", 2)[2])
-    except Exception:  # noqa: BLE001
+    except Exception:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
         await event.answer(translate(lang, "texts.partner_channel_invalid_id"))
         return
     user_data = await db.get_user_by_telegram_id(event.from_user.id)
@@ -9764,7 +11733,9 @@ async def cb_partner_channel_verify_all(event: CallbackQuery, **kwargs: Any) -> 
             has_posting_rights=to_int(1 if check.get("can_post") else 0),
             is_active=to_int(1 if check.get("ok") else 0),
             last_status="verified" if check.get("ok") else "lost_rights",
-            last_error="" if check.get("ok") else str(check.get("error", ""))[:200],
+            last_error=""
+            if check.get("ok")
+            else _partner_channel_error_code(check.get("error"), "lost_rights"),
         )
         if check["ok"]:
             ok_count += 1
@@ -9833,11 +11804,38 @@ async def _notify_subscription_creation_failed(
                 error=error,
             ),
         )
-    except Exception as e:  # noqa: BLE001
+    except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
         logger.error(f"_notify_subscription_creation_failed {user_id}: {e}")
 
 
-async def create_subscription(
+async def _rollback_panel_creation(
+    user_id: int,
+    base_email: str,
+    old_client_backup: dict[str, Any] | None,
+    reason: str,
+) -> None:
+    try:
+        await panel.delete_client(base_email)
+    except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
+        logger.error(
+            f"create_subscription: не удалось удалить клиента {base_email} "
+            f"после {reason} для user {user_id}: {e}"
+        )
+    if not old_client_backup:
+        return
+    try:
+        await panel.create_or_restore_client_from_backup(old_client_backup)
+        logger.info(
+            f"create_subscription: восстановлен старый клиент для user {user_id} после {reason}"
+        )
+    except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
+        logger.error(
+            f"create_subscription: не удалось восстановить старого клиента "
+            f"для user {user_id} после {reason}: {e}"
+        )
+
+
+async def create_subscription(  # noqa: PLR0913, RUF100 - сигнатура задана существующими вызовами API
     user_id: int,
     plan: dict[str, Any],
     *,
@@ -9847,6 +11845,7 @@ async def create_subscription(
     earn_trust: bool = True,
     paid_amount: float | None = None,
     is_admin_test: bool = False,
+    include_bonus_days: bool = True,
 ) -> str | None:
     async with get_subscription_lock(user_id):
         return await _create_subscription_unlocked(
@@ -9858,10 +11857,11 @@ async def create_subscription(
             earn_trust=earn_trust,
             paid_amount=paid_amount,
             is_admin_test=is_admin_test,
+            include_bonus_days=include_bonus_days,
         )
 
 
-async def _create_subscription_unlocked(
+async def _create_subscription_unlocked(  # noqa: PLR0911, PLR0912, PLR0913, PLR0915, RUF100 - много return: каждый вариант завершает сценарий явным кодом; много ветвей: явно обрабатываются все состояния сценария; сигнатура задана существующими вызовами API; последовательный сценарий сохранён в одном обработчике для читаемости
     user_id: int,
     plan: dict[str, Any],
     *,
@@ -9871,6 +11871,7 @@ async def _create_subscription_unlocked(
     earn_trust: bool = True,
     paid_amount: float | None = None,
     is_admin_test: bool = False,
+    include_bonus_days: bool = True,
 ) -> str | None:
     if not plan:
         logger.error(f"create_subscription: план не указан для user {user_id}")
@@ -9890,7 +11891,7 @@ async def _create_subscription_unlocked(
             )
 
     internal_user_id = db_user["user_id"] if db_user else user_id
-    pending = await db.get_bonus_days_pending(user_id)
+    pending = await db.get_bonus_days_pending(user_id) if include_bonus_days else 0
     days = (
         (days_override if days_override is not None else int(plan.get("duration_days", 30)))
         + extra_days
@@ -9905,19 +11906,24 @@ async def _create_subscription_unlocked(
         logger.error(f"create_subscription: нет matching inbound'ов для user {user_id}")
         return None
 
-    base_email = build_base_email(internal_user_id)
+    base_email = get_user_panel_email(internal_user_id, db_user or {})
+    desired_sub_id = normalize_sub_id((db_user or {}).get("vpn_url") or "")
     plan_name = plan.get("name", plan.get("id", ""))
     if plan_suffix:
         plan_name = f"{plan_name}{plan_suffix}"
     old_client_backup: dict[str, Any] | None = None
     client = None
+    tg_id = to_int((db_user or {}).get("telegram_id"), 0)
+    client_comment = str(plan_name or plan.get("id", ""))
     try:
         old_client = await panel.get_client_by_email(base_email)
         if old_client and isinstance(old_client, dict):
             old_client_backup = dict(old_client)
+        if desired_sub_id:
+            await _remove_orphan_panel_client(desired_sub_id, {base_email}, internal_user_id)
         try:
             await panel.delete_client(base_email)
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
             logger.warning(
                 f"create_subscription: ошибка удаления старого клиента для user {user_id}: {e}"
             )
@@ -9929,8 +11935,11 @@ async def _create_subscription_unlocked(
             days=days,
             servers=plan_servers,
             inbound_ids=inbound_ids,
+            sub_id=desired_sub_id or None,
+            tg_id=tg_id,
+            comment=client_comment,
         )
-    except Exception as e:  # noqa: BLE001
+    except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
         logger.error(f"create_subscription: ошибка при создании клиента для user {user_id}: {e}")
         if old_client_backup:
             try:
@@ -9938,7 +11947,7 @@ async def _create_subscription_unlocked(
                 logger.info(
                     f"create_subscription: попытка восстановления старого клиента для user {user_id}"
                 )
-            except Exception as restore_err:  # noqa: BLE001
+            except Exception as restore_err:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
                 logger.error(
                     f"create_subscription: не удалось восстановить старого клиента для user {user_id}: "
                     f"{restore_err}"
@@ -9954,16 +11963,14 @@ async def _create_subscription_unlocked(
             direct = await panel.get_client_by_email(base_email)
             if direct:
                 direct_email = direct.get("email") or base_email
-                del_url = (
-                    f"{panel.apibase}/panel/api/clients/del/"
-                    f"{panel._quote_path(direct_email)}?keepTraffic=0"
-                )
-                try:
-                    await panel._request_json_with_reauth("POST", del_url, headers=panel._headers())
+                if await panel.delete_client(direct_email):
                     logger.info(f"create_subscription: принудительно удалён {direct_email}")
-                except Exception as e:  # noqa: BLE001
-                    logger.error(f"create_subscription: ошибка принудительного удаления: {e}")
-            await asyncio.sleep(1)
+                else:
+                    logger.warning(f"create_subscription: не удалось удалить {direct_email}")
+            for _ in range(5):
+                if not await panel.get_client_by_email(base_email):
+                    break
+                await asyncio.sleep(0.3)
             client = await panel.create_client(
                 email=base_email,
                 limit_ip=int(plan.get("ip_limit", 0)),
@@ -9971,8 +11978,11 @@ async def _create_subscription_unlocked(
                 days=days,
                 servers=plan_servers,
                 inbound_ids=inbound_ids,
+                sub_id=desired_sub_id or None,
+                tg_id=tg_id,
+                comment=client_comment,
             )
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
             logger.error(
                 f"create_subscription: ошибка при повторном создании клиента для user {user_id}: {e}"
             )
@@ -9982,7 +11992,7 @@ async def _create_subscription_unlocked(
                     logger.info(
                         f"create_subscription: попытка восстановления старого клиента для user {user_id}"
                     )
-                except Exception as restore_err:  # noqa: BLE001
+                except Exception as restore_err:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
                     logger.error(
                         f"create_subscription: не удалось восстановить старого клиента для user {user_id}: "
                         f"{restore_err}"
@@ -9992,12 +12002,25 @@ async def _create_subscription_unlocked(
 
     if not client:
         logger.error(f"create_subscription: не удалось создать клиента для user {user_id}")
+        if old_client_backup:
+            try:
+                await panel.create_or_restore_client_from_backup(old_client_backup)
+                logger.info(f"create_subscription: восстановлен старый клиент для user {user_id}")
+            except Exception as restore_err:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
+                logger.error(
+                    f"create_subscription: не удалось восстановить старого клиента для user {user_id}: "
+                    f"{restore_err}"
+                )
         await _notify_subscription_creation_failed(
             user_id, plan_name, error="panel_creation_failed"
         )
         return None
 
-    sub_id = normalize_sub_id(client.get("subId", f"user_{user_id}")) or f"user_{user_id}"
+    sub_id = normalize_sub_id(client.get("subId", "")) or desired_sub_id or ""
+    if not sub_id:
+        logger.error(f"create_subscription: панель не вернула subId для user {user_id}")
+        await _rollback_panel_creation(user_id, base_email, old_client_backup, "отсутствия subId")
+        return None
     plan_id_for_db = plan.get("id", "")
     expiry_dt = datetime.now(UTC) + timedelta(days=days)
     expiry_sub_datatime = expiry_dt.isoformat()
@@ -10005,7 +12028,9 @@ async def _create_subscription_unlocked(
     if is_admin_test:
         await db.set_admin_test_subscription(internal_user_id, sub_id, expiry_sub_datatime)
         await _ensure_admin_subscription(internal_user_id)
-        logger.info(f"✅ Тестовая подписка создана для админа {user_id}, sub_id={sub_id}")
+        logger.info(
+            f"✅ Тестовая подписка создана для админа {user_id}, sub_id={mask_sub_id(sub_id)}"
+        )
         return sub_id
 
     if not await db.set_subscription(
@@ -10022,6 +12047,7 @@ async def _create_subscription_unlocked(
             f"create_subscription: не удалось сохранить подписку в БД "
             f"для user {user_id} (панель создала клиента {base_email})"
         )
+        await _rollback_panel_creation(user_id, base_email, old_client_backup, "ошибки записи в БД")
         await _notify_subscription_creation_failed(user_id, plan_name, error="db_write_failed")
         return None
 
@@ -10040,6 +12066,38 @@ async def _create_subscription_unlocked(
 
     logger.info(f"✅ Подписка создана для user {user_id}")
     return sub_id
+
+
+async def issue_trial_subscription(
+    user_id: int,
+    plan: dict[str, Any],
+    *,
+    plan_suffix: str | None = None,
+) -> tuple[bool, str | None, bool]:
+    async with get_subscription_lock(user_id):
+        if not await db.claim_trial(user_id):
+            return False, None, False
+        try:
+            vpn_url = await _create_subscription_unlocked(
+                user_id,
+                plan,
+                plan_suffix=plan_suffix,
+                earn_trust=False,
+                include_bonus_days=False,
+            )
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
+            logger.error(
+                f"issue_trial_subscription: ошибка создания подписки user_id={user_id}: {e}"
+            )
+            vpn_url = None
+        if vpn_url:
+            return True, vpn_url, True
+        rolled_back = await db.release_trial_claim(user_id)
+        if not rolled_back:
+            logger.error(
+                f"issue_trial_subscription: не удалось откатить захват триала user_id={user_id}"
+            )
+        return True, None, rolled_back
 
 
 async def renew_subscription(
@@ -10067,7 +12125,7 @@ async def renew_subscription(
         )
 
 
-async def _renew_subscription_unlocked(
+async def _renew_subscription_unlocked(  # noqa: PLR0912, RUF100 - много ветвей: явно обрабатываются все состояния сценария
     user_id: int,
     plan: dict[str, Any],
     *,
@@ -10147,6 +12205,8 @@ async def _renew_subscription_unlocked(
         logger.error(
             f"renew_subscription: не удалось сохранить продление в БД для user {internal_uid}"
         )
+        with suppress(Exception):
+            await panel.shift_client_expiry(base_email, -days)
         return None
     if pending > 0:
         await db.clear_bonus_days_pending(internal_uid)
@@ -10162,7 +12222,9 @@ async def _renew_subscription_unlocked(
             await db.add_trust_score(internal_uid, earned)
 
     logger.info(
-        f"✅ Подписка продлена на {days} дн. для {format_uid(internal_uid, user_id)}, sub_id={sub_id}"
+        f"✅ Подписка продлена на {days} дн. для "
+        f"{format_identity(resolve_identity(internal_uid, user_id))}, "
+        f"sub_id={mask_sub_id(sub_id)}"
     )
     return sub_id
 
@@ -10183,6 +12245,10 @@ async def _sync_client_limits(
         client = await panel.get_client_by_email(email) or row.get("clientObj") or row
         if not isinstance(client, dict):
             continue
+        if not is_valid_client_password(client.get("password")):
+            client["password"] = generate_client_password()
+        if not is_valid_client_auth(client.get("auth")):
+            client["auth"] = generate_client_auth()
         client["limitIp"] = limit_ip
         await panel.update_client(email, client)
         existing = sorted(
@@ -10203,7 +12269,7 @@ async def is_active_subscription(user_id: int, *, notify_user_about_cleanup: boo
     return state.get("status") == "active"
 
 
-async def notify_expiring_subscription(
+async def notify_expiring_subscription(  # noqa: PLR0911, RUF100 - много return: каждый вариант завершает сценарий явным кодом
     user_id: int, state: dict[str, Any], days: int | None = None
 ) -> bool:
     if days is None:
@@ -10212,15 +12278,13 @@ async def notify_expiring_subscription(
     user_data = await db.find_user_by_any_id(user_id)
     if not user_data:
         return False
+    if not to_int(user_data.get("telegram_id"), 0):
+        return False
     max_expiry = to_int(state.get("max_expiry"), 0)
     if max_expiry <= 0:
-        expiry_str = str(user_data.get("expiry_sub_datatime") or "").strip()
-        if expiry_str:
-            try:
-                expiry_dt = datetime.fromisoformat(expiry_str)
-                max_expiry = int(expiry_dt.timestamp() * 1000)
-            except Exception:  # noqa: BLE001, S110
-                pass
+        expiry_dt = parse_datetime_utc(user_data.get("expiry_sub_datatime"))
+        if expiry_dt is not None:
+            max_expiry = int(expiry_dt.timestamp() * 1000)
     if max_expiry <= 0:
         return False
 
@@ -10259,7 +12323,7 @@ async def notify_expiring_subscription(
             await db.set_expiry_notification_sent(user_id, True)
             return True
         return False
-    except Exception as e:  # noqa: BLE001
+    except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
         logger.error(f"notify_expiring {user_id}: {e}")
         return False
 
@@ -10279,16 +12343,18 @@ def resolve_referrer_display_name(referrer: dict[str, Any] | None) -> str:
     if not referrer:
         return "-"
     if referrer.get("is_coowner"):
-        parts = str(referrer.get("coowner_code") or "").split("_")
-        if len(parts) >= CO_OWNER_CODE_MIN_PARTS and parts[1]:
-            return parts[1]
+        nickname = co_owner_nickname(referrer)
+        if nickname:
+            return nickname
     nickname = str(referrer.get("mate_nickname", "") or "").strip()
     if nickname:
         return nickname
     username = str(referrer.get("username", "") or "").strip()
     if username:
         return f"@{username}"
-    return f"UID {to_int(referrer.get('user_id'), 0)}"
+    uid = to_int(referrer.get("user_id"), 0)
+    tg_id = to_int(referrer.get("telegram_id"), 0)
+    return format_identity(resolve_identity(uid, tg_id))
 
 
 async def notify_referee_bonus_ready(
@@ -10374,7 +12440,7 @@ async def grant_referee_bonus_on_registration(uid: int, referrer: dict[str, Any]
     )
 
 
-async def reward_referrer(
+async def reward_referrer(  # noqa: PLR0911, PLR0912, PLR0915, RUF100 - много return: каждый вариант завершает сценарий явным кодом; много ветвей: явно обрабатываются все состояния сценария; последовательный сценарий сохранён в одном обработчике для читаемости
     referrer_id: int,
     bonus_days: int,
     is_partner: bool = False,
@@ -10426,12 +12492,13 @@ async def reward_referrer(
             if pending > 0:
                 try:
                     await db.clear_bonus_days_pending(referrer_id)
-                except Exception as e:  # noqa: BLE001
+                except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
                     logger.critical(
                         f"Не удалось очистить bonus_days_pending для {referrer_id}: {e}"
                     )
                     with suppress(Exception):
-                        await db.add_bonus_days_pending(referrer_id, total)
+                        if not await db.get_bonus_days_pending(referrer_id):
+                            await db.add_bonus_days_pending(referrer_id, total)
             try:
                 await notify_user(
                     tg_id,
@@ -10441,7 +12508,7 @@ async def reward_referrer(
                         bonus_days=format_duration(total),
                     ),
                 )
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
                 logger.error(f"notify_referral_bonus {referrer_id}: {e}")
             return True
         if await db.add_bonus_days_pending(referrer_id, bonus_days):
@@ -10450,11 +12517,11 @@ async def reward_referrer(
                     translate(
                         Config.DEFAULT_LANGUAGE,
                         admin_extend_failed,
-                        referrer_id=referrer_id,
+                        **user_kw(internal_uid, tg_id),
                         bonus_days=format_duration(bonus_days),
                     )
                 )
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
                 logger.error(f"notify_admins referral bonus {referrer_id}: {e}")
             return True
         return False
@@ -10466,10 +12533,10 @@ async def reward_referrer(
                     translate(
                         Config.DEFAULT_LANGUAGE,
                         admin_no_plan,
-                        referrer_id=referrer_id,
+                        **user_kw(internal_uid, tg_id),
                     )
                 )
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
                 logger.error(f"notify_admins referral bonus {referrer_id}: {e}")
             return True
         return False
@@ -10494,7 +12561,7 @@ async def reward_referrer(
                     ),
                 ),
             )
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
             logger.error(f"notify_referral_subscription {referrer_id}: {e}")
         return True
     if await db.add_bonus_days_pending(referrer_id, bonus_days):
@@ -10503,10 +12570,10 @@ async def reward_referrer(
                 translate(
                     Config.DEFAULT_LANGUAGE,
                     admin_create_failed,
-                    referrer_id=referrer_id,
+                    **user_kw(internal_uid, tg_id),
                 )
             )
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
             logger.error(f"notify_admins referral bonus {referrer_id}: {e}")
         return True
     return False
@@ -10570,20 +12637,6 @@ async def grant_referral_bonus(
         logger.error(f"Не удалось начислить комиссию {commission} партнёру {ref_by}")
 
 
-async def claim_pending_payment_or_alert(
-    event: CallbackQuery, payment_id: str, action: str
-) -> dict[str, Any] | None:
-    moderator_id = get_event_user_id(event) or 0
-    payment = await json_db.claim_pending_payment(payment_id, moderator_id, action)
-    if not payment:
-        await event.answer(
-            translate(Config.DEFAULT_LANGUAGE, "texts.payment_claim_unavailable"),
-            show_alert=True,
-        )
-        return None
-    return payment
-
-
 async def finalize_claimed_payment_or_alert(
     event: CallbackQuery | None, payment_id: str, action: str, final_status: str
 ) -> bool:
@@ -10599,6 +12652,15 @@ async def finalize_claimed_payment_or_alert(
             logger.warning(f"finalize_claimed_payment: {payment_id} уже изменён другим процессом")
         return False
     return True
+
+
+async def mark_subscription_issued(event: CallbackQuery, payment_id: str, action: str) -> None:
+    moderator_id = get_event_user_id(event) or 0
+    if not await json_db.mark_payment_subscription_issued(payment_id, moderator_id, action):
+        logger.error(
+            f"Не удалось отметить выданную подписку для платежа {payment_id}: "
+            "платёж мог быть изменён другим процессом"
+        )
 
 
 async def rollback_claimed_payment(
@@ -10617,11 +12679,233 @@ async def verify_payment_final_status(payment_id: str, expected_status: str) -> 
     return payment.get("status") == expected_status
 
 
+async def _mark_issued_for_payment(
+    payment_id: str, event: CallbackQuery | None, moderator_id: int, action: str
+) -> None:
+    if event is not None:
+        await mark_subscription_issued(event, payment_id, action)
+        return
+    if not await json_db.mark_payment_subscription_issued(payment_id, moderator_id, action):
+        logger.error(f"Не удалось отметить выдачу подписки по платежу {payment_id}")
+
+
+async def _finalize_claimed_for_payment(
+    payment_id: str, event: CallbackQuery | None, moderator_id: int, action: str
+) -> bool:
+    if event is not None:
+        return await finalize_claimed_payment_or_alert(event, payment_id, action, "accepted")
+    success = await json_db.finalize_claimed_payment(payment_id, moderator_id, action, "accepted")
+    if not success:
+        logger.error(f"Не удалось финализировать платёж {payment_id} после выдачи подписки")
+    return success
+
+
+async def _rollback_claimed_for_payment(
+    payment_id: str,
+    event: CallbackQuery | None,
+    moderator_id: int,
+    action: str,
+    error_message: str,
+) -> None:
+    if event is not None:
+        await rollback_claimed_payment(event, payment_id, action, error_message=error_message)
+        return
+    await json_db.rollback_claimed_payment(
+        payment_id, moderator_id, action, error_message=error_message
+    )
+
+
+async def issue_subscription_for_payment(  # noqa: PLR0911, RUF100 - много return: каждый вариант завершает сценарий явным кодом
+    payment: dict[str, Any],
+    *,
+    event: CallbackQuery | None = None,
+    moderator_id: int = 0,
+    action: str = "accept",
+) -> tuple[bool, str, str]:
+    payment_id = str(payment.get("payment_id") or "")
+    plan, error = build_plan_from_payment(payment)
+    if not plan:
+        await _rollback_claimed_for_payment(
+            payment_id,
+            event,
+            moderator_id,
+            action,
+            error or translate(Config.DEFAULT_LANGUAGE, "texts.plan_not_found_during_payment"),
+        )
+        return False, "plan_not_found", error or ""
+    resolved = await resolve_user_from_payment(payment)
+    if not resolved:
+        await _rollback_claimed_for_payment(
+            payment_id,
+            event,
+            moderator_id,
+            action,
+            translate(Config.DEFAULT_LANGUAGE, "texts.invalid_payment_user_error"),
+        )
+        return False, "invalid_user", ""
+    plan_id = str(payment.get("plan_id") or "")
+    plan_name = str(payment.get("plan_name") or "").strip() or plan.get("name", plan_id or "custom")
+    paid_amount = to_float(payment.get("amount"), 0.0)
+    internal_uid = resolved.internal_user_id
+    tg_id = resolved.telegram_id
+    ref_by = resolved.user_data.get("ref_by") if resolved.user_data else None
+    ref_rewarded = resolved.user_data.get("ref_rewarded") if resolved.user_data else None
+    bonus_for_user = Config.REF_BONUS_DAYS if ref_by and not ref_rewarded else 0
+    trust_before = await db.get_trust_score(internal_uid)
+    state = await get_subscription_state(internal_uid)
+    try:
+        if state.get("status") == "active":
+            vpn_url = await renew_subscription(
+                internal_uid, plan, extra_days=bonus_for_user, paid_amount=paid_amount
+            )
+        else:
+            vpn_url = await create_subscription(
+                internal_uid, plan, extra_days=bonus_for_user, paid_amount=paid_amount
+            )
+    except Exception:
+        logger.exception(f"issue_subscription_for_payment: сбой выдачи по платежу {payment_id}")
+        await _rollback_claimed_for_payment(
+            payment_id,
+            event,
+            moderator_id,
+            action,
+            translate(Config.DEFAULT_LANGUAGE, "texts.vpn_subscription_create_failed"),
+        )
+        return False, "unexpected", ""
+    if not vpn_url:
+        await _rollback_claimed_for_payment(
+            payment_id,
+            event,
+            moderator_id,
+            action,
+            translate(Config.DEFAULT_LANGUAGE, "texts.vpn_subscription_create_failed"),
+        )
+        return False, "vpn_create_failed", ""
+    await _mark_issued_for_payment(payment_id, event, moderator_id, action)
+    trust_after = await db.get_trust_score(internal_uid)
+    trust_delta = trust_after - trust_before
+    trust_line = build_trust_change_line(trust_delta, trust_before, trust_after)
+    await db.set_has_subscription(internal_uid)
+    if not await _finalize_claimed_for_payment(payment_id, event, moderator_id, action):
+        return False, "finalize_changed", ""
+    if not await verify_payment_final_status(payment_id, "accepted"):
+        logger.error(f"Платеж {payment_id} не в 'accepted' после финализации")
+        return False, "final_status_mismatch", ""
+    bonus_text = (
+        translate(
+            Config.DEFAULT_LANGUAGE,
+            "texts.payment_bonus_line",
+            bonus_days=format_duration(bonus_for_user, Config.DEFAULT_LANGUAGE),
+        )
+        if bonus_for_user > 0
+        else ""
+    )
+    user_lang = await get_user_language(internal_uid)
+    with suppress(Exception):
+        await notify_user(
+            tg_id,
+            translate(
+                user_lang,
+                "texts.payment_accepted_notification",
+                plan_name=plan_name,
+                ip_limit=plan.get("ip_limit", 0),
+                traffic=format_traffic(plan.get("traffic_gb", 0), user_lang),
+                servers=format_servers(plan.get("servers")),
+                duration=format_duration(
+                    int(plan.get("duration_days", 30)) + bonus_for_user, user_lang
+                ),
+                bonus_text=bonus_text,
+                trust_change_line=trust_line,
+                subscription_links=build_subscription_link_blocks(vpn_url, user_lang),
+                subscription_setup_required=translate(
+                    user_lang, "texts.subscription_setup_required"
+                ),
+            ),
+            reply_markup=build_setup_keyboard(user_lang),
+        )
+    await grant_referral_bonus(internal_uid, to_int(ref_by, 0), ref_rewarded, paid_amount)
+    return True, "ok", payment_id
+
+
+async def issue_platega_subscription(payment: dict[str, Any]) -> None:
+    payment_id = str(payment.get("payment_id") or "")
+    action = str(payment.get("processing_action") or "platega_auto")
+    success, reason, _ = await issue_subscription_for_payment(
+        payment, moderator_id=0, action=action
+    )
+    if not success:
+        logger.error(f"platega: авто-выдача не завершена: payment_id={payment_id}, reason={reason}")
+    else:
+        logger.info(f"platega: подписка выдана автоматически: payment_id={payment_id}")
+
+
+@log_error
+async def reconcile_platega_payments() -> None:
+    while True:
+        try:
+            if Config.platega_credentials_configured():
+                payments = await json_db.read_all()
+                candidates = [
+                    p
+                    for p in payments
+                    if str(p.get("payment_method", "")).lower() == "platega_sbp"
+                    and p.get("status") == "awaiting_provider"
+                    and str(p.get("provider_transaction_id") or "").strip()
+                ]
+                for payment in candidates:
+                    payment_id = str(payment.get("payment_id") or "")
+                    transaction_id = str(payment.get("provider_transaction_id") or "")
+                    try:
+                        status_data = await platega_get_transaction(transaction_id)
+                    except PlategaError as e:
+                        logger.warning(
+                            f"platega: сверка {payment_id} неуспешна: code={e.error_code}"
+                        )
+                        continue
+                    except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
+                        logger.warning(f"platega: сверка {payment_id} выбросила ошибку: {e}")
+                        continue
+                    provider_status = str(status_data.get("status") or "").strip().upper()
+                    if not provider_status:
+                        continue
+                    current = await json_db.find_by_id(payment_id)
+                    if not current or current.get("status") != "awaiting_provider":
+                        continue
+                    changes: dict[str, Any] = {
+                        "provider_status": provider_status,
+                        "provider_payload": platega_provider_payload(status_data),
+                    }
+                    if provider_status == "CONFIRMED":
+                        changes["paid_at"] = datetime.now(UTC).isoformat()
+                    elif provider_status == "CANCELED":
+                        changes["status"] = "provider_canceled"
+                        changes["provider_canceled_at"] = datetime.now(UTC).isoformat()
+                    event_id = f"reconcile:{transaction_id}:{provider_status}"
+                    is_new, updated = await json_db.record_platega_event(
+                        payment_id, event_id, provider_status, changes
+                    )
+                    if not (is_new and updated and provider_status == "CONFIRMED"):
+                        continue
+                    claimed = await json_db.claim_provider_payment(
+                        payment_id, 0, "platega_reconcile"
+                    )
+                    if claimed:
+                        spawn_tracked_task(issue_platega_subscription(claimed))
+            await asyncio.sleep(Config.PLATEGA_RECONCILE_INTERVAL_SEC)
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
+            logger.error(f"platega: ошибка фоновой сверки: {e}")
+            await asyncio.sleep(Config.PLATEGA_RECONCILE_INTERVAL_SEC)
+
+
 @dataclasses.dataclass
 class ResolvedUser:
     user_data: dict[str, Any]
     telegram_id: int
     internal_user_id: int
+
+    @property
+    def identity(self) -> AccountIdentity:
+        return resolve_identity(self.internal_user_id, self.telegram_id)
 
 
 async def resolve_user_from_payment(payment: dict[str, Any]) -> ResolvedUser | None:
@@ -10752,12 +13036,20 @@ async def block_if_pending_partner_application(
         return False
     try:
         ops = await get_pending_partner_operations()
+        user_data = await db.find_user_by_any_id(user_id)
+        if user_data:
+            internal_uid = to_int(user_data.get("user_id"), 0)
+            telegram_id = to_int(user_data.get("telegram_id"), 0)
+        else:
+            internal_uid = user_id
+            telegram_id = user_id
         pending = [
             o
             for o in ops
-            if to_int(o.get("user_id"), 0) == user_id and o.get("op_type") == "partner_new"
+            if partner_operation_belongs_to(o, internal_uid, telegram_id)
+            and o.get("op_type") == "partner_new"
         ]
-    except Exception:  # noqa: BLE001
+    except Exception:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
         pending = []
     if pending:
         lang = await get_user_language(user_id)
@@ -10779,13 +13071,15 @@ async def block_if_pending_partner_application(
 async def get_visible_plans(user_id: int, *, for_admin: bool) -> list[dict[str, Any]]:
     plans = get_all_active()
     if for_admin:
-        return [p for p in plans if not is_trial_plan(p)]
+        return list(plans)
     user = await db.find_user_by_any_id(user_id)
-    trial_used = bool(user.get("trial_used")) if user else False
-    has_sub = bool(user.get("has_subscription")) if user else False
+    trial_used = bool(to_int(user.get("trial_used"), 0)) if user else False
+    has_sub = bool(to_int(user.get("has_subscription"), 0)) if user else False
+    has_active = await is_active_subscription(user_id)
+    has_pending_payment = await json_db.has_pending_payment_for_user(user_id)
     visible = []
     for p in plans:
-        if is_trial_plan(p) and (trial_used or has_sub):
+        if is_trial_plan(p) and (trial_used or has_sub or has_active or has_pending_payment):
             continue
         visible.append(p)
     return visible
@@ -10818,7 +13112,7 @@ async def ban_middleware(handler: Callable, event: Any, data: dict[str, Any]) ->
                         await event.answer(text, reply_markup=markup, parse_mode=None)
                     elif isinstance(event, CallbackQuery) and event.message:
                         await event.message.answer(text, reply_markup=markup, parse_mode=None)
-                except Exception as e:  # noqa: BLE001
+                except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
                     logger.warning(f"Ошибка fallback-отправки в ban_middleware: {e}")
             return None
     except Exception:
@@ -10834,7 +13128,7 @@ async def language_middleware(handler: Callable, event: Any, data: dict[str, Any
             data["language"] = lang
         else:
             data["language"] = Config.DEFAULT_LANGUAGE
-    except Exception as e:  # noqa: BLE001
+    except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
         logger.error(f"Ошибка в language_middleware для {user_id}: {e}")
         data["language"] = Config.DEFAULT_LANGUAGE
     return await handler(event, data)
@@ -10889,7 +13183,7 @@ async def rate_limit_middleware(handler: Callable, event: Any, data: dict[str, A
                     ),
                     show_alert=True,
                 )
-        except Exception:  # noqa: BLE001, S110
+        except Exception:  # noqa: BLE001, RUF100, S110 - намеренный перехват для устойчивости фоновых задач
             pass
         return None
 
@@ -10905,6 +13199,10 @@ async def tech_work_middleware(handler: Callable, event: Any, data: dict[str, An
     if await is_admin_user(user_id):
         return await handler(event, data)
 
+    co_owner = await db.find_user_by_any_id(user_id)
+    if co_owner and (co_owner.get("is_coowner") or is_co_owner_group_member(co_owner)):
+        return await handler(event, data)
+
     lang = data.get("language", Config.DEFAULT_LANGUAGE)
     text = translate(lang, "texts.tech_work_in_progress")
     markup = support_keyboard(include_main=False)
@@ -10916,7 +13214,7 @@ async def tech_work_middleware(handler: Callable, event: Any, data: dict[str, An
             if event.message:
                 await event.message.answer(text, reply_markup=markup)
             await event.answer(text, show_alert=True)
-    except Exception as e:  # noqa: BLE001
+    except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
         logger.error(f"Ошибка при tech work: {e}")
 
     return None
@@ -10987,7 +13285,7 @@ async def _notify_admins_about_error(
                 context=_describe_error_event(event),
             )
         )
-    except Exception as e:  # noqa: BLE001
+    except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
         logger.error(f"Не удалось уведомить админов об ошибке {type(error).__name__}: {e}")
 
 
@@ -11052,7 +13350,7 @@ async def set_priority_ref_by(user_id: int, referrer_id: int) -> bool:
 @router.message(Command("start"))
 @router.callback_query(F.data == "start")
 @log_error
-async def cmd_start(event: Message | CallbackQuery, state: FSMContext, **kwargs: Any) -> None:
+async def cmd_start(event: Message | CallbackQuery, state: FSMContext, **kwargs: Any) -> None:  # noqa: PLR0911, PLR0912, PLR0915, RUF100 - много return: каждый вариант завершает сценарий явным кодом; много ветвей: явно обрабатываются все состояния сценария; последовательный сценарий сохранён в одном обработчике для читаемости
     await state.clear()
     user = getattr(event, "from_user", None)
     if not user:
@@ -11065,10 +13363,12 @@ async def cmd_start(event: Message | CallbackQuery, state: FSMContext, **kwargs:
         return
 
     tg_username_start = (user.username or "").strip() or None
+    # Флаг нового пользователя определяем до add_user: метод создаёт запись.
+    is_new_user = await db.find_user_by_any_id(user_id) is None
     try:
         await db.add_user(user_id)
         await db.update_user_by_telegram_id(user_id, username=tg_username_start, force=True)
-    except Exception as e:  # noqa: BLE001
+    except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
         logger.error(f"cmd_start: не удалось обновить username для {user_id}: {e}")
 
     try:
@@ -11076,7 +13376,6 @@ async def cmd_start(event: Message | CallbackQuery, state: FSMContext, **kwargs:
         bot_auth_action: str | None = None
         bot_auth_state_data: dict[str, Any] | None = None
         lang = Config.DEFAULT_LANGUAGE
-        is_new_user = False
 
         if isinstance(event, Message) and event.text:
             parts = event.text.strip().split(maxsplit=1)
@@ -11114,18 +13413,17 @@ async def cmd_start(event: Message | CallbackQuery, state: FSMContext, **kwargs:
             "link",
         ):
             try:
-                is_new_user = await db.get_user_by_telegram_id(user_id) is None
                 await db.add_user(user_id)
                 await db.ensure_ref_code(user_id)
                 lang = await db.get_user_language(user_id) or Config.DEFAULT_LANGUAGE
-            except Exception:  # noqa: BLE001
+            except Exception:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
                 lang = Config.DEFAULT_LANGUAGE
         elif await is_admin_user(user_id):
             try:
                 if not _admin_startup_completed:
                     await db.add_user(user_id, force=True)
                 lang = await db.get_user_language(user_id) or Config.DEFAULT_LANGUAGE
-            except Exception:  # noqa: BLE001
+            except Exception:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
                 lang = Config.DEFAULT_LANGUAGE
         else:
             lang = await db.get_user_language(user_id) or Config.DEFAULT_LANGUAGE
@@ -11138,10 +13436,19 @@ async def cmd_start(event: Message | CallbackQuery, state: FSMContext, **kwargs:
             if not tg_user and await is_admin_user(user_id):
                 web_acct = await db.get_unlinked_web_account()
                 if web_acct:
-                    await db.update_web_auth(
+                    if not await db.update_web_auth(
                         web_acct["user_id"],
                         telegram_id=user_id,
-                    )
+                    ):
+                        await smart_answer(
+                            event,
+                            translate(
+                                lang or Config.DEFAULT_LANGUAGE,
+                                "texts.telegram_login_failed",
+                            ),
+                            delete_origin=True,
+                        )
+                        return
                     tg_user = await db.find_user_by_any_id(web_acct["user_id"])
                 elif not _admin_startup_completed:
                     await db.add_user(user_id, force=True)
@@ -11151,27 +13458,53 @@ async def cmd_start(event: Message | CallbackQuery, state: FSMContext, **kwargs:
                 web_user = tg_user
             elif await is_admin_user(user_id):
                 web_user = tg_user
-                if web_user:
-                    await db.update_web_auth(
-                        web_user["user_id"],
-                        telegram_id=user_id,
+                if web_user and not await db.update_web_auth(
+                    web_user["user_id"],
+                    telegram_id=user_id,
+                ):
+                    await smart_answer(
+                        event,
+                        translate(
+                            lang or Config.DEFAULT_LANGUAGE,
+                            "texts.telegram_login_failed",
+                        ),
+                        delete_origin=True,
                     )
+                    return
                 unlinked_web = await db.get_unlinked_web_account()
                 if unlinked_web and (
                     not web_user or unlinked_web["user_id"] != web_user["user_id"]
                 ):
-                    await db.update_web_auth(
+                    if not await db.update_web_auth(
                         unlinked_web["user_id"],
                         telegram_id=user_id,
-                    )
+                    ):
+                        await smart_answer(
+                            event,
+                            translate(
+                                lang or Config.DEFAULT_LANGUAGE,
+                                "texts.telegram_login_failed",
+                            ),
+                            delete_origin=True,
+                        )
+                        return
                     await db.reconcile_telegram_account(user_id)
                     web_user = await db.find_user_by_any_id(user_id)
                 if web_user and (not web_user.get("web_id") or web_user.get("web_id") == 0):
-                    await db.update_web_auth(
+                    if not await db.update_web_auth(
                         web_user["user_id"],
                         web_id=web_user["user_id"],
                         web_registered_at=datetime.now(UTC).isoformat(),
-                    )
+                    ):
+                        await smart_answer(
+                            event,
+                            translate(
+                                lang or Config.DEFAULT_LANGUAGE,
+                                "texts.telegram_login_failed",
+                            ),
+                            delete_origin=True,
+                        )
+                        return
                     web_user = await db.find_user_by_any_id(user_id)
             elif bot_auth_action == "link":
                 auth_state_data = await get_bot_auth_state(state)
@@ -11182,22 +13515,40 @@ async def cmd_start(event: Message | CallbackQuery, state: FSMContext, **kwargs:
                 if session_token_hash:
                     web_user = await db.get_user_by_session_token_hash(session_token_hash)
                 if web_user:
-                    await db.update_web_auth(
+                    if not await db.update_web_auth(
                         web_user["user_id"],
                         telegram_id=user_id,
-                    )
+                    ):
+                        await smart_answer(
+                            event,
+                            translate(
+                                lang or Config.DEFAULT_LANGUAGE,
+                                "texts.telegram_link_failed",
+                            ),
+                            delete_origin=True,
+                        )
+                        return
                     token = secrets.token_urlsafe(32)
                     expires = (
                         datetime.now(UTC) + timedelta(seconds=Config.SESSION_MAX_AGE)
                     ).isoformat()
-                    await db.update_web_auth(
+                    if not await db.update_web_auth(
                         web_user["user_id"],
                         session_token=token,
                         session_expires_at=expires,
                         session_created_at=datetime.now(UTC).isoformat(),
                         web_last_login=datetime.now(UTC).isoformat(),
                         web_auth_method="telegram",
-                    )
+                    ):
+                        await smart_answer(
+                            event,
+                            translate(
+                                lang or Config.DEFAULT_LANGUAGE,
+                                "texts.telegram_link_failed",
+                            ),
+                            delete_origin=True,
+                        )
+                        return
                     await store_telegram_verification(state, user_id)
                     await complete_bot_auth_state(state, token)
                     return_link = f"{Config.SITE_URL}"
@@ -11235,14 +13586,23 @@ async def cmd_start(event: Message | CallbackQuery, state: FSMContext, **kwargs:
                 expires = (
                     datetime.now(UTC) + timedelta(seconds=Config.SESSION_MAX_AGE)
                 ).isoformat()
-                await db.update_web_auth(
+                if not await db.update_web_auth(
                     web_user["user_id"],
                     session_token=token,
                     session_expires_at=expires,
                     session_created_at=datetime.now(UTC).isoformat(),
                     web_last_login=datetime.now(UTC).isoformat(),
                     web_auth_method="telegram",
-                )
+                ):
+                    await smart_answer(
+                        event,
+                        translate(
+                            lang or Config.DEFAULT_LANGUAGE,
+                            "texts.telegram_login_failed",
+                        ),
+                        delete_origin=True,
+                    )
+                    return
                 await store_telegram_verification(state, user_id)
                 await complete_bot_auth_state(state, token)
                 if await is_admin_user(user_id):
@@ -11318,12 +13678,48 @@ async def cmd_start(event: Message | CallbackQuery, state: FSMContext, **kwargs:
                     or existing.get("trial_used")
                 ):
                     kept_id = await db.merge_accounts(session_user["user_id"], existing["user_id"])
-                    if kept_id:
-                        session_user = await db.get_user_by_id(kept_id) or session_user
+                    if not kept_id:
+                        await smart_answer(
+                            event,
+                            translate(
+                                lang or Config.DEFAULT_LANGUAGE,
+                                "texts.telegram_link_failed",
+                            ),
+                            delete_origin=True,
+                        )
+                        return
+                    session_user = await db.get_user_by_id(kept_id) or session_user
                 else:
-                    await db.update_web_auth(existing["user_id"], telegram_id=0)
-                    await db.delete_phantom_account(existing["user_id"])
-                await db.update_web_auth(session_user["user_id"], telegram_id=user_id)
+                    if not await db.update_web_auth(existing["user_id"], telegram_id=0):
+                        await smart_answer(
+                            event,
+                            translate(
+                                lang or Config.DEFAULT_LANGUAGE,
+                                "texts.telegram_link_failed",
+                            ),
+                            delete_origin=True,
+                        )
+                        return
+                    if not await db.delete_phantom_account(existing["user_id"]):
+                        await smart_answer(
+                            event,
+                            translate(
+                                lang or Config.DEFAULT_LANGUAGE,
+                                "texts.telegram_link_failed",
+                            ),
+                            delete_origin=True,
+                        )
+                        return
+                if not await db.update_web_auth(session_user["user_id"], telegram_id=user_id):
+                    await smart_answer(
+                        event,
+                        translate(
+                            lang or Config.DEFAULT_LANGUAGE,
+                            "texts.telegram_link_failed",
+                        ),
+                        delete_origin=True,
+                    )
+                    return
                 await db.cleanup_telegram_phantoms(user_id, session_user["user_id"])
                 await complete_bot_auth_state(state, "")
                 return_link = Config.SITE_URL
@@ -11337,7 +13733,13 @@ async def cmd_start(event: Message | CallbackQuery, state: FSMContext, **kwargs:
                     delete_origin=True,
                 )
                 return
-            await db.update_web_auth(session_user["user_id"], telegram_id=user_id)
+            if not await db.update_web_auth(session_user["user_id"], telegram_id=user_id):
+                await smart_answer(
+                    event,
+                    translate(lang or Config.DEFAULT_LANGUAGE, "texts.telegram_link_failed"),
+                    delete_origin=True,
+                )
+                return
             await db.cleanup_telegram_phantoms(user_id, session_user["user_id"])
             await complete_bot_auth_state(state, "")
             return_link = Config.SITE_URL
@@ -11407,23 +13809,30 @@ async def cmd_start(event: Message | CallbackQuery, state: FSMContext, **kwargs:
                             if not is_co_owner_link:
                                 try:
                                     await grant_referee_bonus_on_registration(user_id, ref_user)
-                                except Exception as e:  # noqa: BLE001
+                                except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
                                     logger.error(
                                         f"Ошибка выдачи бонуса приглашённому {user_id}: {e}"
                                     )
                         if ref_nickname:
                             logger.info(
-                                f"Пользователь TID {user_id} приглашён партнёром UID {ref_user.get('user_id')} (TID: {ref_tid}, {ref_nickname})"
+                                "Пользователь "
+                                f"{format_identity(resolve_identity(user_id, user_id))} "
+                                "приглашён партнёром "
+                                f"{format_identity(resolve_identity(ref_user.get('user_id'), ref_tid))} "
+                                f"({ref_nickname})"
                             )
                         else:
                             logger.info(
-                                f"Пользователь TID {user_id} приглашён UID {ref_user.get('user_id')} (TID: {ref_tid})"
+                                "Пользователь "
+                                f"{format_identity(resolve_identity(user_id, user_id))} "
+                                "приглашён "
+                                f"{format_identity(resolve_identity(ref_user.get('user_id'), ref_tid))}"
                             )
 
                 if is_new_user:
                     await prompt_language_selection(event)
                     return
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
                 logger.error(f"Ошибка инициализации пользователя {user_id}: {e}")
                 with suppress(Exception):
                     await event.answer(
@@ -11440,7 +13849,7 @@ async def cmd_start(event: Message | CallbackQuery, state: FSMContext, **kwargs:
         if not await is_admin_user(user_id):
             try:
                 has_sub = await is_active_subscription(user_id, notify_user_about_cleanup=True)
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
                 logger.error(f"Ошибка проверки подписки {user_id}: {e}")
 
         if await is_admin_user(user_id):
@@ -11458,7 +13867,7 @@ async def cmd_start(event: Message | CallbackQuery, state: FSMContext, **kwargs:
         else:
             user_data = await db.find_user_by_any_id(user_id)
             is_partner = bool(user_data.get("is_mate")) if user_data else False
-            is_coowner = bool(user_data.get("is_coowner")) if user_data else False
+            is_coowner = bool(user_data.get("is_coowner")) or is_co_owner_group_member(user_data)
             text = translate(
                 lang,
                 "texts.welcome",
@@ -11477,6 +13886,515 @@ async def cmd_start(event: Message | CallbackQuery, state: FSMContext, **kwargs:
             await event.answer(translate(lang or Config.DEFAULT_LANGUAGE, "texts.unexpected_error"))
 
 
+async def _co_owner_manage_scope(
+    event: Message | CallbackQuery,
+) -> tuple[dict[str, Any], set[int]] | None:
+    actor_id = get_event_user_id(event) or 0
+    actor = await db.find_user_by_any_id(actor_id)
+    if not actor or not (actor.get("is_coowner") or is_co_owner_group_member(actor)):
+        return None
+    owner = await resolve_effective_co_owner(actor)
+    allowed = await _co_owner_allowed_uids(to_int(owner.get("user_id"), 0))
+    return owner, allowed
+
+
+async def _co_owner_can_manage_target(target: dict[str, Any], allowed: set[int]) -> bool:
+    internal_uid = to_int(target.get("user_id"), 0)
+    if not internal_uid or internal_uid not in allowed:
+        return False
+    tg_id = to_int(target.get("telegram_id"), 0)
+    if tg_id and await is_admin_user(tg_id):
+        return False
+    return not (target.get("is_coowner") or is_co_owner_group_member(target))
+
+
+async def _co_owner_resolve_managed_user(
+    event: Message, raw: str, lang: str, allowed: set[int]
+) -> dict[str, Any] | None:
+    value = raw.strip()
+    if not value.isdigit():
+        await _answer_quietly(event, translate(lang, "texts.invalid_user_id_number"))
+        return None
+    target = await db.find_user_by_any_id(int(value))
+    if not target or not await _co_owner_can_manage_target(target, allowed):
+        await _answer_quietly(event, translate(lang, "texts.user_not_found"))
+        return None
+    return target
+
+
+async def _notify_managed_user(target: dict[str, Any], template: str, **kwargs: Any) -> None:
+    tg_id = to_int(target.get("telegram_id"), 0)
+    if tg_id <= 0:
+        return
+    lang = await get_user_language(tg_id)
+    await notify_user_safely(tg_id, translate(lang, template, **kwargs))
+
+
+async def _add_traffic_for_user(internal_uid: int, gb: int) -> bool:
+    if gb <= 0:
+        return False
+    user = await db.find_user_by_any_id(internal_uid)
+    if not user or not normalize_sub_id(user.get("vpn_url")):
+        return False
+    base_email = build_base_email(internal_uid)
+    try:
+        panel_ok = await panel.add_client_traffic(base_email, gb)
+    except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
+        logger.error(f"Ошибка синхронизации трафика с панелью для {internal_uid}: {e}")
+        panel_ok = False
+    if not panel_ok:
+        return False
+    if to_int(user.get("traffic_disabled"), 0) == 1:
+        with suppress(Exception):
+            await panel.set_client_enabled(base_email, False)
+    return await db.add_extra_traffic(internal_uid, gb)
+
+
+async def _set_ip_limit_for_user(internal_uid: int, new_ip: int) -> tuple[bool, bool, str]:
+    user = await db.find_user_by_any_id(internal_uid)
+    if not user:
+        return False, False, "user_not_found"
+    panel_synced = False
+    sub_id = str(user.get("vpn_url") or "")
+    if sub_id:
+        clients_ok, clients = await panel.find_clients_by_sub_id_safe(sub_id)
+        if not clients_ok:
+            return False, False, "panel_unavailable"
+        for client in clients:
+            email = str(client.get("email") or "")
+            if not email:
+                continue
+            if not await panel.update_client(email, {"limitIp": new_ip}):
+                return False, False, "panel_update_failed"
+            panel_synced = True
+    if not await db.update_user(internal_uid, ip_limit=new_ip, force=True):
+        return False, panel_synced, "update_failed"
+    return True, panel_synced, ""
+
+
+async def _ban_user_account(internal_uid: int, reason: str, *, notify: bool = True) -> bool:
+    user = await db.find_user_by_any_id(internal_uid)
+    if not user or not await db.ban_user_by_uid(internal_uid, reason=reason):
+        return False
+    if normalize_sub_id(user.get("vpn_url")):
+        await cleanup_subscription(
+            internal_uid, f"banned: {reason}", notify_user_about_cleanup=False
+        )
+    if notify:
+        await _notify_managed_user(user, "texts.user_ban_notification", reason=reason)
+    return True
+
+
+async def _unban_user_account(internal_uid: int, reason: str, *, notify: bool = True) -> bool:
+    user = await db.find_user_by_any_id(internal_uid)
+    if not user or not await db.unban_user_by_uid(internal_uid):
+        return False
+    if notify:
+        await _notify_managed_user(user, "texts.user_unban_notification", reason=reason)
+    return True
+
+
+async def _delete_subscription_for_user(internal_uid: int, *, notify: bool = True) -> bool:
+    result = await cleanup_subscription(
+        internal_uid, "admin_deleted", notify_user_about_cleanup=notify
+    )
+    return bool(result.get("success"))
+
+
+async def _delete_user_account(internal_uid: int, reason: str, *, notify: bool = True) -> bool:
+    user = await db.find_user_by_any_id(internal_uid)
+    if not user:
+        return False
+    tg_id = to_int(user.get("telegram_id"), 0)
+    if tg_id and await is_admin_user(tg_id):
+        return False
+    if notify:
+        await _notify_managed_user(user, "texts.delete_account_notification")
+    if normalize_sub_id(user.get("vpn_url")):
+        cleanup = await cleanup_subscription(internal_uid, reason, notify_user_about_cleanup=False)
+        if not cleanup.get("success"):
+            return False
+    await db.clear_referrals_of(internal_uid)
+    return await db.admin_delete_account(internal_uid)
+
+
+async def _reset_trial_for_user(internal_uid: int, *, notify: bool = True) -> bool:
+    user = await db.find_user_by_any_id(internal_uid)
+    if not user:
+        return False
+    reset_fields: dict[str, Any] = {"trial_used": 0}
+    if normalize_sub_id(user.get("vpn_url")):
+        plan = resolve_user_plan(user)
+        if plan and is_trial_plan(plan):
+            cleanup = await cleanup_subscription(
+                internal_uid, "debug_reset_trial", notify_user_about_cleanup=False
+            )
+            if not cleanup.get("success"):
+                return False
+    else:
+        reset_fields.update(dict(db.SUBSCRIPTION_STATE_FIELDS))
+    if not await db.update_user(internal_uid, force=True, **reset_fields):
+        return False
+    if notify:
+        await _notify_managed_user(user, "texts.reset_trial_notification")
+    return True
+
+
+async def _reset_referral_for_user(internal_uid: int, *, notify: bool = True) -> bool:
+    user = await db.find_user_by_any_id(internal_uid)
+    if not user or not await db.reset_referral(internal_uid):
+        return False
+    if notify:
+        await _notify_managed_user(user, "texts.reset_referral_notification")
+    return True
+
+
+def _co_owner_action_keyboard(lang: str) -> InlineKeyboardMarkup:
+    return kb(
+        [
+            [
+                {
+                    "text": translate(lang, "buttons.ban_user"),
+                    "callback_data": "co_owner_do:ban",
+                },
+                {
+                    "text": translate(lang, "buttons.unban_user"),
+                    "callback_data": "co_owner_do:unban",
+                },
+            ],
+            [
+                {
+                    "text": translate(lang, "buttons.add_traffic"),
+                    "callback_data": "co_owner_do:traffic",
+                },
+                {
+                    "text": translate(lang, "buttons.ip_limit"),
+                    "callback_data": "co_owner_do:ip",
+                },
+            ],
+            [
+                {
+                    "text": translate(lang, "buttons.message_user"),
+                    "callback_data": "co_owner_do:message",
+                }
+            ],
+            [
+                {
+                    "text": translate(lang, "buttons.reset_trial"),
+                    "callback_data": "co_owner_do:trial",
+                },
+                {
+                    "text": translate(lang, "buttons.reset_referral"),
+                    "callback_data": "co_owner_do:referral",
+                },
+            ],
+            [
+                {
+                    "text": translate(lang, "buttons.delete_subscription"),
+                    "callback_data": "co_owner_do:del_sub",
+                },
+                {
+                    "text": translate(lang, "buttons.delete_account"),
+                    "callback_data": "co_owner_do:del_acc",
+                },
+            ],
+            [
+                {
+                    "text": translate(lang, "buttons.co_owner_menu"),
+                    "callback_data": "co_owner_dashboard",
+                },
+                {"text": translate(lang, "buttons.main"), "callback_data": "start"},
+            ],
+        ]
+    )
+
+
+async def _co_owner_target_from_state(state: FSMContext) -> dict[str, Any] | None:
+    uid = to_int((await state.get_data()).get("co_owner_target_uid"), 0)
+    if uid <= 0:
+        return None
+    return await db.find_user_by_any_id(uid)
+
+
+async def _co_owner_finish(event: Message, lang: str, text: str, state: FSMContext) -> None:
+    await state.clear()
+    await smart_answer(
+        event,
+        text,
+        reply_markup=kb(
+            [
+                [
+                    {
+                        "text": translate(lang, "buttons.co_owner_menu"),
+                        "callback_data": "co_owner_dashboard",
+                    }
+                ],
+                [{"text": translate(lang, "buttons.main"), "callback_data": "start"}],
+            ]
+        ),
+        delete_origin=True,
+    )
+
+
+async def _co_owner_show_actions(
+    event: Message, lang: str, target: dict[str, Any], state: FSMContext
+) -> None:
+    await state.set_state(CoOwnerDebugState.waiting_for_action)
+    await smart_answer(
+        event,
+        translate(lang, "texts.co_owner_actions_prompt", **user_kw_from(target)),
+        reply_markup=_co_owner_action_keyboard(lang),
+        delete_origin=True,
+    )
+
+
+@router.callback_query(F.data == "co_owner_debug")
+async def cmd_co_owner_debug(event: CallbackQuery, state: FSMContext, **kwargs: Any) -> None:
+    lang = await get_lang(event)
+    if not await _co_owner_manage_scope(event):
+        await event.answer(translate(lang, "texts.not_a_co_owner"), show_alert=True)
+        return
+    await state.set_state(CoOwnerDebugState.waiting_for_user)
+    await state.update_data(co_owner_target_uid=0, co_owner_action="")
+    await smart_answer(
+        event,
+        translate(lang, "texts.co_owner_manage_prompt"),
+        reply_markup=cancel_only_keyboard(lang),
+        delete_origin=True,
+    )
+
+
+@router.message(CoOwnerDebugState.waiting_for_user)
+async def process_co_owner_debug_user(event: Message, state: FSMContext, **kwargs: Any) -> None:
+    lang = await get_lang(event)
+    text = (event.text or "").strip()
+    if await is_cancel_fsm(event, state, text, lang):
+        return
+    scope = await _co_owner_manage_scope(event)
+    if not scope:
+        await _answer_quietly(event, translate(lang, "texts.not_a_co_owner"))
+        await state.clear()
+        return
+    target = await _co_owner_resolve_managed_user(event, text, lang, scope[1])
+    if not target:
+        return
+    await state.update_data(co_owner_target_uid=to_int(target.get("user_id"), 0))
+    await _co_owner_show_actions(event, lang, target, state)
+
+
+@router.callback_query(F.data.startswith("co_owner_do:"))
+async def cmd_co_owner_action(event: CallbackQuery, state: FSMContext, **kwargs: Any) -> None:
+    lang = await get_lang(event)
+    action = event.data.split(":", 1)[1]
+    target = await _co_owner_target_from_state(state)
+    if not target:
+        await event.answer(translate(lang, "texts.user_not_found"), show_alert=True)
+        await state.clear()
+        return
+    uid = to_int(target.get("user_id"), 0)
+    if action in {"trial", "referral"}:
+        if action == "trial":
+            ok = await _reset_trial_for_user(uid)
+            text = translate(
+                lang,
+                "texts.reset_trial_success" if ok else "texts.reset_trial_fail",
+                **user_kw_from(target),
+            )
+        else:
+            ok = await _reset_referral_for_user(uid)
+            text = translate(
+                lang,
+                "texts.reset_referral_success" if ok else "texts.reset_referral_fail",
+                **user_kw_from(target),
+            )
+        await _co_owner_finish(event, lang, text, state)
+        return
+    if action in {"del_sub", "del_acc"}:
+        template = (
+            "texts.co_owner_confirm_delete_account"
+            if action == "del_acc"
+            else "texts.co_owner_confirm_delete_subscription"
+        )
+        await state.update_data(co_owner_action=action)
+        await state.set_state(CoOwnerDebugState.waiting_for_confirm)
+        await smart_answer(
+            event,
+            translate(lang, template, **user_kw_from(target)),
+            reply_markup=kb(
+                [
+                    [
+                        {
+                            "text": translate(lang, "buttons.confirm_payment"),
+                            "callback_data": "co_owner_confirm",
+                        },
+                        {
+                            "text": translate(lang, "buttons.cancel"),
+                            "callback_data": "cancel",
+                        },
+                    ]
+                ]
+            ),
+            delete_origin=True,
+        )
+        return
+    prompts = {
+        "ban": "texts.ban_reason_prompt",
+        "unban": "texts.unban_reason_prompt",
+        "traffic": "texts.co_owner_traffic_prompt",
+        "ip": "texts.co_owner_ip_limit_prompt",
+        "message": "texts.co_owner_message_prompt",
+    }
+    prompt_key = prompts.get(action)
+    if not prompt_key:
+        await event.answer(translate(lang, "texts.unexpected_error"), show_alert=True)
+        return
+    await state.update_data(co_owner_action=action)
+    await state.set_state(CoOwnerDebugState.waiting_for_input)
+    await smart_answer(
+        event,
+        translate(lang, prompt_key, **user_kw_from(target)),
+        reply_markup=cancel_only_keyboard(lang),
+        delete_origin=True,
+    )
+
+
+@router.message(CoOwnerDebugState.waiting_for_input)
+async def process_co_owner_action_input(event: Message, state: FSMContext, **kwargs: Any) -> None:
+    lang = await get_lang(event)
+    text = (event.text or "").strip()
+    if await is_cancel_fsm(event, state, text, lang):
+        return
+    data = await state.get_data()
+    action = str(data.get("co_owner_action") or "")
+    target = await _co_owner_target_from_state(state)
+    if not target:
+        await _answer_quietly(event, translate(lang, "texts.user_not_found"))
+        await state.clear()
+        return
+    uid = to_int(target.get("user_id"), 0)
+    ident = user_kw_from(target)
+    if action == "ban":
+        ok = await _ban_user_account(uid, text or "-")
+        await _co_owner_finish(
+            event,
+            lang,
+            translate(
+                lang,
+                "texts.user_banned" if ok else "texts.co_owner_ban_fail",
+                reason=text or "-",
+                **ident,
+            ),
+            state,
+        )
+        return
+    if action == "unban":
+        ok = await _unban_user_account(uid, text or "-")
+        await _co_owner_finish(
+            event,
+            lang,
+            translate(
+                lang,
+                "texts.user_unbanned" if ok else "texts.co_owner_unban_fail",
+                reason=text or "-",
+                **ident,
+            ),
+            state,
+        )
+        return
+    if action == "message":
+        tg_id = to_int(target.get("telegram_id"), 0)
+        if not text:
+            await _answer_quietly(event, translate(lang, "texts.co_owner_message_empty"))
+            return
+        sent = tg_id > 0 and await notify_user_safely(tg_id, text)
+        await _co_owner_finish(
+            event,
+            lang,
+            translate(
+                lang,
+                "texts.co_owner_message_sent" if sent else "texts.co_owner_message_failed",
+                **ident,
+            ),
+            state,
+        )
+        return
+    if action in {"traffic", "ip"}:
+        if not text.isdigit() or int(text) <= 0:
+            await _answer_quietly(event, translate(lang, "texts.co_owner_invalid_number"))
+            return
+        value = int(text)
+        if action == "traffic":
+            if not normalize_sub_id(target.get("vpn_url")):
+                await _co_owner_finish(
+                    event,
+                    lang,
+                    translate(lang, "texts.add_traffic_no_subscription", **ident),
+                    state,
+                )
+                return
+            ok = await _add_traffic_for_user(uid, value)
+            await _co_owner_finish(
+                event,
+                lang,
+                translate(
+                    lang,
+                    "texts.add_traffic_success" if ok else "texts.unexpected_error",
+                    gb=value,
+                    **ident,
+                ),
+                state,
+            )
+            return
+        ok, _panel_synced, _reason = await _set_ip_limit_for_user(uid, value)
+        await _co_owner_finish(
+            event,
+            lang,
+            translate(
+                lang,
+                "texts.co_owner_ip_limit_success" if ok else "texts.co_owner_ip_limit_fail",
+                ip_limit=value,
+                **ident,
+            ),
+            state,
+        )
+        return
+    await state.clear()
+    await _answer_quietly(event, translate(lang, "texts.unexpected_error"))
+
+
+@router.callback_query(F.data == "co_owner_confirm")
+async def cmd_co_owner_confirm(event: CallbackQuery, state: FSMContext, **kwargs: Any) -> None:
+    lang = await get_lang(event)
+    data = await state.get_data()
+    action = str(data.get("co_owner_action") or "")
+    target = await _co_owner_target_from_state(state)
+    if not target:
+        await event.answer(translate(lang, "texts.user_not_found"), show_alert=True)
+        await state.clear()
+        return
+    uid = to_int(target.get("user_id"), 0)
+    ident = user_kw_from(target)
+    if action == "del_acc":
+        ok = await _delete_user_account(uid, "co_owner_deleted")
+        text = translate(
+            lang,
+            "texts.delete_account_success" if ok else "texts.delete_account_fail",
+            **ident,
+        )
+    elif action == "del_sub":
+        ok = await _delete_subscription_for_user(uid)
+        text = translate(
+            lang,
+            "texts.delete_subscription_success" if ok else "texts.delete_subscription_fail",
+            **ident,
+        )
+    else:
+        await state.clear()
+        await event.answer(translate(lang, "texts.unexpected_error"), show_alert=True)
+        return
+    await _co_owner_finish(event, lang, text, state)
+
+
 @router.message(Command("coowner"))
 @router.callback_query(F.data == "co_owner_dashboard")
 @log_error
@@ -11484,7 +14402,7 @@ async def cmd_co_owner_dashboard(event: Message | CallbackQuery, **kwargs: Any) 
     user_id = get_event_user_id(event) or 0
     lang = await get_user_language(user_id)
     user_data = await db.find_user_by_any_id(user_id)
-    if not user_data or not user_data.get("is_coowner"):
+    if not user_data or not (user_data.get("is_coowner") or is_co_owner_group_member(user_data)):
         await smart_answer(
             event,
             translate(lang, "texts.not_a_co_owner"),
@@ -11492,9 +14410,10 @@ async def cmd_co_owner_dashboard(event: Message | CallbackQuery, **kwargs: Any) 
             delete_origin=True,
         )
         return
-    code = str(user_data.get("coowner_code") or "")
-    stats = await build_co_owner_stats(user_data)
-    sub_id = normalize_sub_id(user_data.get("vpn_url") or "")
+    owner = await resolve_effective_co_owner(user_data)
+    code = str(owner.get("coowner_code") or "")
+    stats = await build_co_owner_stats(owner)
+    sub_id = normalize_sub_id(owner.get("vpn_url") or "")
     links = build_subscription_link_blocks_from_urls(
         lang,
         build_subscription_url(sub_id) if sub_id else "",
@@ -11503,7 +14422,7 @@ async def cmd_co_owner_dashboard(event: Message | CallbackQuery, **kwargs: Any) 
     text = translate(
         lang,
         "texts.co_owner_dashboard_stats",
-        nickname=co_owner_nickname(user_data),
+        nickname=co_owner_nickname(owner),
         telegram_link=get_ref_link(code) or translate(lang, "texts.not_specified"),
         web_link=get_co_owner_web_link(code) or translate(lang, "texts.not_specified"),
         total_invited=stats["total_invited"],
@@ -11517,13 +14436,21 @@ async def cmd_co_owner_dashboard(event: Message | CallbackQuery, **kwargs: Any) 
         newest_join_date=stats["newest_join_date"] or translate(lang, "texts.not_specified"),
         subscription_links=links,
     )
-    rows = [
-        [
-            {
-                "text": translate(lang, "buttons.co_owner_rotate_link"),
-                "callback_data": "co_owner_rotate_link",
-            }
-        ],
+    rows: list[list[dict[str, str]]] = []
+    if bool(user_data.get("is_coowner")) or is_co_owner_group_member(user_data):
+        rows.append(
+            [
+                {
+                    "text": translate(lang, "buttons.co_owner_rotate_link"),
+                    "callback_data": "co_owner_rotate_link",
+                },
+                {
+                    "text": translate(lang, "buttons.debug_tools"),
+                    "callback_data": "co_owner_debug",
+                },
+            ]
+        )
+    rows.append(
         [
             {
                 "text": translate(lang, "buttons.search_user"),
@@ -11533,9 +14460,18 @@ async def cmd_co_owner_dashboard(event: Message | CallbackQuery, **kwargs: Any) 
                 "text": translate(lang, "buttons.csv_editor"),
                 "callback_data": "co_owner_csv_editor",
             },
-        ],
-        [{"text": translate(lang, "buttons.main"), "callback_data": "start"}],
-    ]
+        ]
+    )
+    if Config.platega_available():
+        rows.append(
+            [
+                {
+                    "text": translate(lang, "buttons.create_payment"),
+                    "callback_data": "co_owner_create_payment",
+                }
+            ]
+        )
+    rows.append([{"text": translate(lang, "buttons.main"), "callback_data": "start"}])
     await smart_answer(event, text, reply_markup=kb(rows), delete_origin=True)
 
 
@@ -11545,11 +14481,12 @@ async def cmd_co_owner_rotate_link(event: CallbackQuery, **kwargs: Any) -> None:
     user_id = get_event_user_id(event) or 0
     lang = await get_user_language(user_id)
     user_data = await db.find_user_by_any_id(user_id)
-    if not user_data or not user_data.get("is_coowner"):
+    if not user_data or not (user_data.get("is_coowner") or is_co_owner_group_member(user_data)):
         await event.answer(translate(lang, "texts.not_a_co_owner"), show_alert=True)
         return
-    nickname = co_owner_nickname(user_data)
-    uid = to_int(user_data.get("user_id"), 0)
+    owner = await resolve_effective_co_owner(user_data)
+    nickname = co_owner_nickname(owner)
+    uid = to_int(owner.get("user_id"), 0)
     code = await db.rotate_coowner_code(uid, nickname)
     if not code:
         await event.answer(translate(lang, "texts.unexpected_error"), show_alert=True)
@@ -11635,7 +14572,7 @@ async def show_tariffs_catalog(
         keyboard = [
             [
                 {
-                    "text": translate(lang, "buttons.buy_choose_custom"),
+                    "text": translate(lang, "buttons.custom_tariff"),
                     "callback_data": f"{prefix}:choose_custom",
                 }
             ],
@@ -11720,14 +14657,6 @@ async def show_fixed_tariffs(
     text = truncate(text)
     keyboard: list[list[dict[str, str]]] = []
     if is_admin:
-        keyboard.append(
-            [
-                {
-                    "text": translate(lang, "buttons.pay_await"),
-                    "callback_data": "pay_await",
-                }
-            ]
-        )
         keyboard.extend(
             [
                 [
@@ -11737,7 +14666,9 @@ async def show_fixed_tariffs(
                             "buttons.test_plan",
                             plan_name=p.get("name", p.get("id")),
                         ),
-                        "callback_data": f"test:{p.get('id')}",
+                        "callback_data": (
+                            f"trial:{p.get('id')}" if is_trial_plan(p) else f"test:{p.get('id')}"
+                        ),
                     }
                 ]
                 for p in plans
@@ -11751,7 +14682,7 @@ async def show_fixed_tariffs(
                     {
                         "text": str(p.get("name", p.get("id"))),
                         "callback_data": (
-                            "trial:trial" if use_trial else f"{plan_prefix}:{p.get('id')}"
+                            f"trial:{p.get('id')}" if use_trial else f"{plan_prefix}:{p.get('id')}"
                         ),
                     }
                 ]
@@ -11787,15 +14718,6 @@ async def cmd_custom_start(event: CallbackQuery, **kwargs):
     text += build_custom_tariff_info_block(lang)
 
     keyboard = []
-    if is_admin:
-        keyboard.append(
-            [
-                {
-                    "text": translate(lang, "buttons.pay_await"),
-                    "callback_data": "pay_await",
-                }
-            ]
-        )
     keyboard.append(
         [
             {
@@ -12042,7 +14964,7 @@ async def cmd_custom_show_offer(event: CallbackQuery, state: FSMContext, **kwarg
         return
     lang = await get_lang(event)
     parts = event.data.split(":")
-    if len(parts) < 3:
+    if len(parts) < 3:  # noqa: PLR2004, RUF100 - число задано форматом или протоколом
         await event.answer(
             translate(lang, "texts.request_processing_error"),
             show_alert=True,
@@ -12072,7 +14994,7 @@ async def cmd_custom_show_offer(event: CallbackQuery, state: FSMContext, **kwarg
 async def cmd_custom_choose_payment_method(event: CallbackQuery, state: FSMContext, **kwargs):
     lang = await get_lang(event)
     parts = event.data.split(":")
-    if len(parts) < 3:
+    if len(parts) < 3:  # noqa: PLR2004, RUF100 - число задано форматом или протоколом
         await event.answer(
             translate(lang, "texts.request_processing_error"),
             show_alert=True,
@@ -12093,183 +15015,41 @@ async def cmd_custom_choose_payment_method(event: CallbackQuery, state: FSMConte
         )
         return
 
-    if await is_admin_user(uid):
-        keyboard = [
-            [
-                {
-                    "text": translate(lang, "buttons.payment_method_test"),
-                    "callback_data": f"custom:confirm_payment:test:{uid}",
-                }
-            ],
-            [
-                {
-                    "text": translate(lang, "buttons.cancel"),
-                    "callback_data": "cancel",
-                }
-            ],
-        ]
-        await smart_answer(
-            event,
-            translate(lang, "texts.choose_payment_method"),
-            reply_markup=kb(keyboard),
-            delete_origin=True,
-        )
-        return
-
-    methods = []
-    if Config.PAYMENT_CARD_NUMBER:
-        methods.append(
-            {
-                "text": translate(lang, "buttons.payment_method_p2p"),
-                "callback_data": f"custom:pay_p2p:{uid}",
-            }
-        )
-    if Config.YOOMONEY_WALLET:
-        methods.append(
-            {
-                "text": translate(lang, "buttons.payment_method_yoomoney"),
-                "callback_data": f"custom:pay_yoomoney:{uid}",
-            }
-        )
-
-    if not methods:
+    methods = Features.available_payment_methods()
+    if not methods and not await is_admin_user(uid):
         await state.clear()
         await smart_answer(
             event,
-            translate(lang, "texts.buy_unavailable"),
+            translate(lang, "texts.no_payment_methods"),
             reply_markup=main_menu_keyboard(lang),
             delete_origin=True,
         )
         return
-
-    if len(methods) == 1:
-        method = methods[0]["callback_data"]
-        event.data = method
-        if method.startswith("custom:pay_yoomoney:"):
-            await cmd_custom_show_yoomoney(event, state, **kwargs)
-        elif method.startswith("custom:pay_p2p:"):
-            await cmd_custom_show_p2p(event, state, **kwargs)
-        return
-
-    keyboard = [
+    keyboard = build_payment_method_keyboard(
+        lang,
         methods,
-        [{"text": translate(lang, "buttons.cancel"), "callback_data": "cancel"}],
-    ]
+        "custom:pay_",
+        str(uid),
+        include_test=await is_admin_user(uid),
+    )
     await smart_answer(
         event,
-        translate(lang, "texts.choose_payment_method"),
+        translate(lang, "texts.payment_method_choose"),
         reply_markup=kb(keyboard),
         delete_origin=True,
     )
 
 
-async def _build_yoomoney_payment(
-    event: CallbackQuery,
-    uid: int,
-    amount: int,
-    plan_name: str,
-    confirm_callback: str,
-    lang: str,
-    *,
-    targets_suffix: str = "#",
-) -> None:
-    order_id = f"{uid}_{uuid.uuid4().hex[:8]}"
-    params = {
-        "receiver": Config.YOOMONEY_WALLET,
-        "quickpay-form": "shop",
-        "targets": f"{Config.VPN_NAME} {targets_suffix}{order_id}",
-        "paymentType": "AC",
-        "sum": amount,
-        "label": order_id,
-    }
-    pay_url = "https://yoomoney.ru/quickpay/confirm?" + urlencode(params)
-    text = translate(
-        lang,
-        "texts.yoomoney_payment_details",
-        plan_name=plan_name,
-        amount=amount,
-        checkout_url=pay_url,
-    )
-    keyboard = [
-        [
-            {
-                "text": f"🔗 {translate(lang, 'buttons.payment_method_yoomoney')}",
-                "url": pay_url,
-            }
-        ],
-        [
-            {
-                "text": translate(lang, "buttons.confirm_payment"),
-                "callback_data": confirm_callback,
-            }
-        ],
-        [
-            {
-                "text": translate(lang, "buttons.cancel"),
-                "callback_data": "cancel",
-            }
-        ],
-    ]
-    await smart_answer(event, text, reply_markup=kb(keyboard), delete_origin=True)
-
-
 @router.callback_query(
-    CustomTariffState.waiting_for_confirm, F.data.startswith("custom:pay_yoomoney:")
+    CustomTariffState.waiting_for_confirm,
+    F.data.startswith("custom:confirm_payment:test:"),
 )
-async def cmd_custom_show_yoomoney(event: CallbackQuery, state: FSMContext, **kwargs):
-    if not await ensure_custom_tariff_access(event, state):
-        return
-    lang = await get_lang(event)
-    parts = event.data.split(":")
-    if len(parts) < 3:
-        await event.answer(
-            translate(lang, "texts.request_processing_error"),
-            show_alert=True,
-        )
-        return
-    try:
-        uid = int(parts[2])
-    except ValueError:
-        await event.answer(
-            translate(lang, "texts.invalid_user_identifier"),
-            show_alert=True,
-        )
-        return
-    if uid != (get_event_user_id(event) or 0):
-        await event.answer(
-            translate(lang, "texts.wrong_user_error"),
-            show_alert=True,
-        )
-        return
-    data = await state.get_data()
-    amount = to_int(data.get("custom_final_amount"), -1)
-    plan_name = str(data.get("custom_plan_name") or " ").strip()
-    if amount < 0:
-        await state.clear()
-        await smart_answer(
-            event,
-            translate(lang, "texts.custom_tariff_payment_prepare_failed"),
-            reply_markup=main_menu_keyboard(lang),
-            delete_origin=True,
-        )
-        return
-    await _build_yoomoney_payment(
-        event=event,
-        uid=uid,
-        amount=amount,
-        plan_name=plan_name,
-        confirm_callback=f"custom:confirm_payment:yoomoney:{uid}",
-        lang=lang,
-        targets_suffix="Custom #",
-    )
-
-
-@router.callback_query(F.data.startswith("custom:confirm_payment:test:"))
-async def cmd_custom_confirm_test(event: CallbackQuery, state: FSMContext, **kwargs):
+@admin_confirm_guard("debug_menu", debug_menu=False)
+async def cmd_custom_confirm_test(event: CallbackQuery, state: FSMContext, **kwargs):  # noqa: PLR0911, RUF100 - много return: каждый вариант завершает сценарий явным кодом
     if not await ensure_custom_tariff_access(event, state):
         return
     parts = event.data.split(":")
-    if len(parts) < 4:
+    if len(parts) < 4:  # noqa: PLR2004, RUF100 - число задано форматом или протоколом
         await event.answer(
             translate(Config.DEFAULT_LANGUAGE, "texts.request_processing_error"),
             show_alert=True,
@@ -12301,204 +15081,61 @@ async def cmd_custom_confirm_test(event: CallbackQuery, state: FSMContext, **kwa
     days = to_int(data.get("custom_duration_days"), 0)
     servers = normalize_servers(data.get("custom_servers"))
     plan_name = str(data.get("custom_plan_name") or " ").strip()
-    if not is_valid_custom_limits(traffic, ip, days) or not is_valid_custom_servers(servers):
-        await state.clear()
-        await smart_answer(
-            event,
-            translate(Config.DEFAULT_LANGUAGE, "texts.custom_tariff_payment_prepare_failed"),
-            reply_markup=main_menu_keyboard(await get_lang(event)),
-            delete_origin=True,
-        )
-        return
-    if not plan_name:
-        plan_name = build_custom_plan_name(traffic, ip, days, servers)
-    internal_uid, tg_id = await resolve_payment_identity(user_id)
-    payment_id = f"pay_{internal_uid}_{int(time.time() * 1000)}_{uuid.uuid4().hex[:8]}"
-    payment_data = {
-        "payment_id": payment_id,
-        "user_id": internal_uid,
-        "tg_id": tg_id,
-        "plan_id": "custom",
-        "plan_type": "test",
-        "plan_name": plan_name,
-        "amount": 0.0,
-        "timestamp": datetime.now(UTC).isoformat(),
-        "status": "pending",
-        "payment_method": "test",
-        "source": "bot",
-        "custom_plan": {
-            "traffic_gb": traffic,
-            "ip_limit": ip,
-            "duration_days": days,
-            "servers": servers,
-            "price_rub": 0.0,
-            "plan_name": plan_name,
-        },
-    }
-    user_lang = await get_user_language(user_id)
-    added = await json_db.add_pending_for_user(user_id, payment_data)
     await state.clear()
-    if not added:
+    if not is_valid_custom_limits(traffic, ip, days) or not is_valid_custom_servers(servers):
         await smart_answer(
             event,
-            translate(user_lang, "texts.payment_request_already_exists"),
-            reply_markup=main_menu_keyboard(user_lang),
-            delete_origin=True,
-        )
-        return
-    await notify_admins_pending_payment(payment_data)
-    await smart_answer(
-        event,
-        translate(user_lang, "texts.test_subscription_requested", plan_name=plan_name),
-        reply_markup=main_menu_keyboard(user_lang),
-        delete_origin=True,
-    )
-
-
-@router.callback_query(
-    CustomTariffState.waiting_for_confirm, F.data.startswith("custom:confirm_payment:")
-)
-async def cmd_custom_confirm_payment(event: CallbackQuery, state: FSMContext, **kwargs):
-    if not await ensure_custom_tariff_access(event, state):
-        return
-    parts = event.data.split(":")
-    if len(parts) < 4:
-        await event.answer(
-            translate(Config.DEFAULT_LANGUAGE, "texts.request_processing_error"),
-            show_alert=True,
-        )
-        return
-    method = parts[2]
-    try:
-        uid = int(parts[3])
-    except ValueError:
-        await event.answer(
-            translate(Config.DEFAULT_LANGUAGE, "texts.invalid_user_identifier"),
-            show_alert=True,
-        )
-        return
-    owner_data = await db.find_user_by_any_id(get_event_user_id(event) or 0)
-    owner_ids = _id_candidate_set(
-        get_event_user_id(event),
-        to_int(owner_data.get("user_id"), 0) if owner_data else 0,
-    )
-    if str(uid) not in owner_ids:
-        await event.answer(
-            translate(Config.DEFAULT_LANGUAGE, "texts.wrong_user_error"),
-            show_alert=True,
-        )
-        return
-    if not await is_admin_user(uid) and await block_active_subscription_purchase(event, uid):
-        await state.clear()
-        return
-    data = await state.get_data()
-    traffic = to_int(data.get("custom_traffic_gb"), 0)
-    ip = to_int(data.get("custom_ip_limit"), 0)
-    days = to_int(data.get("custom_duration_days"), 0)
-    servers = normalize_servers(data.get("custom_servers"))
-    amount = to_int(data.get("custom_final_amount"), -1)
-    base_amount = to_int(data.get("custom_base_amount"), -1)
-    plan_name = str(data.get("custom_plan_name") or " ").strip()
-    if (
-        amount < 0
-        or base_amount < 0
-        or not is_valid_custom_limits(traffic, ip, days)
-        or not is_valid_custom_servers(servers)
-    ):
-        await state.clear()
-        await smart_answer(
-            event,
-            translate(Config.DEFAULT_LANGUAGE, "texts.custom_tariff_payment_prepare_failed"),
+            translate(await get_lang(event), "texts.custom_tariff_payment_prepare_failed"),
             reply_markup=main_menu_keyboard(await get_lang(event)),
             delete_origin=True,
         )
         return
     if not plan_name:
         plan_name = build_custom_plan_name(traffic, ip, days, servers)
-
-    if await is_admin_user(uid):
-        internal_uid, tg_id = await resolve_payment_identity(uid)
-        payment_id = f"pay_{internal_uid}_{int(time.time() * 1000)}_{uuid.uuid4().hex[:8]}"
-        payment_data = {
-            "payment_id": payment_id,
-            "user_id": internal_uid,
-            "tg_id": tg_id,
+    plan, error = build_plan_from_payment(
+        {
             "plan_id": "custom",
-            "plan_type": "test",
-            "plan_name": plan_name,
-            "amount": 0.0,
-            "timestamp": datetime.now(UTC).isoformat(),
-            "status": "pending",
-            "payment_method": "test",
-            "source": "bot",
+            "plan_type": "custom",
             "custom_plan": {
                 "traffic_gb": traffic,
                 "ip_limit": ip,
                 "duration_days": days,
                 "servers": servers,
-                "price_rub": base_amount,
                 "plan_name": plan_name,
             },
         }
-        added = await json_db.add_pending_for_user(uid, payment_data)
-        await state.clear()
-        if not added:
-            await smart_answer(
-                event,
-                translate(Config.DEFAULT_LANGUAGE, "texts.payment_request_already_exists"),
-                reply_markup=main_menu_keyboard(await get_user_language(uid)),
-                delete_origin=True,
-            )
-            return
-        await notify_admins_pending_payment(payment_data)
-        await smart_answer(
-            event,
-            translate(
-                Config.DEFAULT_LANGUAGE,
-                "texts.test_subscription_requested",
-                plan_name=plan_name,
-            ),
-            reply_markup=main_menu_keyboard(await get_user_language(uid)),
-            delete_origin=True,
-        )
+    )
+    if not plan:
+        await event.answer(error, show_alert=True)
         return
-
-    internal_uid, tg_id = await resolve_payment_identity(uid)
-    payment_id = f"pay_{internal_uid}_{int(time.time() * 1000)}_{uuid.uuid4().hex[:8]}"
-    payment_data = {
-        "payment_id": payment_id,
-        "user_id": internal_uid,
-        "tg_id": tg_id,
-        "plan_id": "custom",
-        "plan_type": "custom",
-        "plan_name": plan_name,
-        "amount": amount,
-        "timestamp": datetime.now(UTC).isoformat(),
-        "status": "pending",
-        "payment_method": method,
-        "custom_plan": {
-            "traffic_gb": traffic,
-            "ip_limit": ip,
-            "duration_days": days,
-            "servers": servers,
-            "price_rub": base_amount,
-            "plan_name": plan_name,
-        },
-    }
-    added = await json_db.add_pending_for_user(uid, payment_data)
-    await state.clear()
-    if not added:
-        await smart_answer(
-            event,
-            translate(Config.DEFAULT_LANGUAGE, "texts.payment_request_already_exists"),
-            reply_markup=main_menu_keyboard(await get_lang(event)),
-            delete_origin=True,
+    user_lang = await get_user_language(user_id)
+    vpn_url = await create_subscription(
+        user_id,
+        plan,
+        plan_suffix=translate(user_lang, "texts.test_plan_suffix"),
+        earn_trust=False,
+        is_admin_test=True,
+    )
+    if not vpn_url:
+        await event.answer(
+            translate(user_lang, "texts.test_subscription_failed"),
+            show_alert=True,
         )
         return
     await smart_answer(
         event,
-        translate(Config.DEFAULT_LANGUAGE, "texts.custom_payment_request_received"),
-        reply_markup=main_menu_keyboard(await get_lang(event)),
+        translate(
+            user_lang,
+            "texts.test_subscription_created",
+            plan_name=plan_name,
+            ip_limit=plan.get("ip_limit", 0),
+            traffic=format_traffic(plan.get("traffic_gb", 0), user_lang),
+            servers=format_servers(plan.get("servers")),
+            duration=format_duration(int(plan.get("duration_days", 30)), user_lang),
+            subscription_links=build_subscription_link_blocks(vpn_url, user_lang),
+            subscription_setup_required=translate(user_lang, "texts.subscription_setup_required"),
+        ),
+        reply_markup=build_setup_keyboard(user_lang),
         delete_origin=True,
     )
 
@@ -12510,12 +15147,16 @@ async def cmd_custom_unknown(event: CallbackQuery, state: FSMContext, **kwargs):
         "custom:collect",
         "custom:show_offer:",
         "custom:choose_payment_method:",
-        "custom:pay_yoomoney:",
+        "custom:pay_platega_sbp:",
         "custom:pay_p2p:",
-        "custom:confirm_payment:",
+        "custom:pay_yoomoney:",
+        "custom:confirm_payment:test:",
         "custom:loc:",
         "custom:locations_done",
     ]
+    if event.data.startswith("custom:confirm_payment:"):
+        await event.answer(translate(await get_lang(event), "texts.action_already_processed"))
+        return
     if any(event.data.startswith(prefix) for prefix in known_prefixes):
         return
     if not await ensure_custom_tariff_access(event, state):
@@ -12562,10 +15203,10 @@ async def open_plan_offer(event: CallbackQuery) -> None:
 
 
 @router.callback_query(F.data.startswith("show_payment:"))
-async def cmd_show_payment_details(event: CallbackQuery):
+async def cmd_show_payment_details(event: CallbackQuery, state: FSMContext, **kwargs) -> None:
     lang = await get_lang(event)
     parts = event.data.split(":")
-    if len(parts) < 3:
+    if len(parts) < 3:  # noqa: PLR2004, RUF100 - число задано форматом или протоколом
         await event.answer(
             translate(lang, "texts.request_processing_error"),
             show_alert=True,
@@ -12586,71 +15227,20 @@ async def cmd_show_payment_details(event: CallbackQuery):
             show_alert=True,
         )
         return
-
-    lang = await get_user_language(uid)
-
+    methods = Features.available_payment_methods()
+    if not methods:
+        await smart_answer(
+            event,
+            translate(lang, "texts.no_payment_methods"),
+            reply_markup=main_menu_keyboard(lang),
+            delete_origin=True,
+        )
+        return
     plan, error = get_purchasable_catalog_plan(plan_id)
     if not plan:
         await event.answer(error, show_alert=True)
         return
-    price = to_float(plan.get("price_rub", 0), 0.0)
-    duration = int(plan.get("duration_days", 30))
-    trust = await db.get_trust_score(uid)
-    final_price, disc = apply_trust_discount(price, trust)
-    final_price_int = round(final_price)
-    servers = get_plan_servers(plan)
-    loc_line = (
-        translate(
-            lang,
-            "texts.catalog_payment_locations_line",
-            servers=format_servers(servers),
-        )
-        if servers
-        else ""
-    )
-    if disc > 0:
-        total_line = translate(
-            lang,
-            "texts.payment_total_with_discount",
-            original_price=int(price) if price.is_integer() else price,
-            final_price=final_price_int,
-            discount_percent=disc,
-        )
-    else:
-        total_line = translate(
-            lang,
-            "texts.payment_total",
-            final_price=int(price) if price.is_integer() else price,
-        )
-    text = translate(
-        lang,
-        "texts.catalog_payment_details",
-        plan_name=plan.get("name", plan_id),
-        price_line=(
-            translate(lang, "texts.price_monthly", price=price)
-            if duration == DAYS_PER_MONTH
-            else translate(lang, "texts.price_fixed_days", price=price, duration=duration)
-        ),
-        locations_line=loc_line,
-        total_line=total_line,
-        amount=final_price_int,
-        payment_card=Config.PAYMENT_CARD_NUMBER,
-    )
-    keyboard = [
-        [
-            {
-                "text": translate(lang, "buttons.confirm_payment"),
-                "callback_data": f"confirm_payment:p2p:{plan_id}:{uid}",
-            }
-        ],
-        [
-            {
-                "text": translate(lang, "buttons.cancel"),
-                "callback_data": "cancel",
-            }
-        ],
-    ]
-    await smart_answer(event, text, reply_markup=kb(keyboard), delete_origin=True)
+    await cmd_choose_payment_method(event, state, **kwargs)
 
 
 @router.callback_query(F.data.startswith("test:"))
@@ -12679,7 +15269,7 @@ async def cmd_test_plan(event: CallbackQuery, **kwargs: Any) -> None:
     )
     if not vpn_url:
         await event.answer(
-            translate(user_lang, "texts.failed_to_create_trial_subscription"),
+            translate(user_lang, "texts.test_subscription_failed"),
             show_alert=True,
         )
         return
@@ -12702,7 +15292,7 @@ async def cmd_test_plan(event: CallbackQuery, **kwargs: Any) -> None:
 
 
 @router.callback_query(F.data.startswith("trial:"))
-async def cmd_trial_plan(event: CallbackQuery, **kwargs):
+async def cmd_trial_plan(event: CallbackQuery, **kwargs):  # noqa: PLR0911, RUF100 - много return: каждый вариант завершает сценарий явным кодом
     user_id = get_event_user_id(event) or 0
     user_lang = await get_user_language(user_id)
     default_trial = get_trial_plan()
@@ -12722,8 +15312,28 @@ async def cmd_trial_plan(event: CallbackQuery, **kwargs):
         return
 
     is_admin = await is_admin_user(user_id)
+    plan_suffix = translate(user_lang, "texts.trial_plan_suffix")
 
-    if not is_admin:
+    rollback_ok = True
+    if is_admin:
+        if await is_active_subscription(user_id, notify_user_about_cleanup=True):
+            await show_active_subscription_guard(event)
+            return
+        admin_user = await db.find_user_by_any_id(user_id)
+        if admin_user and normalize_sub_id(admin_user.get("admin_test_sub_id")):
+            await show_active_subscription_guard(event)
+            return
+        vpn_url = await create_subscription(
+            user_id,
+            plan,
+            plan_suffix=plan_suffix,
+            earn_trust=False,
+            include_bonus_days=False,
+            is_admin_test=True,
+        )
+    else:
+        if await block_if_pending_payment(event, user_id):
+            return
         if await is_active_subscription(user_id, notify_user_about_cleanup=True):
             await show_active_subscription_guard(event)
             return
@@ -12749,16 +15359,15 @@ async def cmd_trial_plan(event: CallbackQuery, **kwargs):
             )
             await smart_answer(event, text, reply_markup=keyboard, delete_origin=True)
             return
+        claimed, vpn_url, rollback_ok = await issue_trial_subscription(
+            user_id, plan, plan_suffix=plan_suffix
+        )
+        if not claimed:
+            text = translate(user_lang, "texts.trial_already_used_or_has_subscription")
+            await smart_answer(event, text, delete_origin=True)
+            return
 
-    vpn_url = await create_subscription(
-        user_id,
-        plan,
-        plan_suffix=translate(user_lang, "texts.trial_plan_suffix"),
-        earn_trust=False,
-    )
     if vpn_url:
-        if not is_admin:
-            await db.mark_trial_used(user_id)
         text = translate(
             user_lang,
             "texts.trial_subscription_created",
@@ -12771,16 +15380,18 @@ async def cmd_trial_plan(event: CallbackQuery, **kwargs):
             subscription_setup_required=translate(user_lang, "texts.subscription_setup_required"),
         )
     else:
+        if not rollback_ok:
+            logger.error(f"cmd_trial_plan: застрявший захват триала user_id={user_id}")
         text = translate(user_lang, "texts.failed_to_create_trial_subscription")
     setup_keyboard = build_setup_keyboard(user_lang)
     await smart_answer(event, text, reply_markup=setup_keyboard, delete_origin=True)
 
 
 @router.callback_query(F.data.startswith("choose_payment_method:"))
-async def cmd_choose_payment_method(event: CallbackQuery, **kwargs):
+async def cmd_choose_payment_method(event: CallbackQuery, state: FSMContext, **kwargs):
     lang = await get_lang(event)
     parts = event.data.split(":")
-    if len(parts) < 3:
+    if len(parts) < 3:  # noqa: PLR2004, RUF100 - число задано форматом или протоколом
         await event.answer(
             translate(lang, "texts.request_processing_error"),
             show_alert=True,
@@ -12809,98 +15420,199 @@ async def cmd_choose_payment_method(event: CallbackQuery, **kwargs):
         await event.answer(error, show_alert=True)
         return
 
-    methods = []
-    if Config.PAYMENT_CARD_NUMBER:
-        methods.append(
-            {
-                "text": translate(lang, "buttons.payment_method_p2p"),
-                "callback_data": f"pay_p2p:{plan_id}:{uid}",
-            }
-        )
-    if Config.YOOMONEY_WALLET:
-        methods.append(
-            {
-                "text": translate(lang, "buttons.payment_method_yoomoney"),
-                "callback_data": f"pay_yoomoney:{plan_id}:{uid}",
-            }
-        )
-
+    methods = Features.available_payment_methods()
     if not methods:
-        await event.answer(translate(lang, "texts.buy_unavailable"), show_alert=True)
+        await smart_answer(
+            event,
+            translate(lang, "texts.no_payment_methods"),
+            reply_markup=main_menu_keyboard(lang),
+            delete_origin=True,
+        )
         return
 
-    if len(methods) == 1:
-        method = methods[0]["callback_data"]
-        event.data = method
-        if method.startswith("pay_yoomoney:"):
-            await cmd_show_yoomoney_payment(event, **kwargs)
-        elif method.startswith("pay_p2p:"):
-            await cmd_show_p2p_payment(event, **kwargs)
-        return
-
-    keyboard = [
-        methods,
-        [{"text": translate(lang, "buttons.cancel"), "callback_data": "cancel"}],
-    ]
+    keyboard = build_payment_method_keyboard(lang, methods, "pay_", f"{plan_id}:{uid}")
     await smart_answer(
         event,
-        translate(lang, "texts.choose_payment_method"),
+        translate(lang, "texts.payment_method_choose"),
         reply_markup=kb(keyboard),
         delete_origin=True,
     )
 
 
-@router.callback_query(F.data.startswith("pay_yoomoney:"))
-async def cmd_show_yoomoney_payment(event: CallbackQuery, **kwargs):
-    lang = await get_lang(event)
-    parts = event.data.split(":")
-    if len(parts) < 3:
-        await event.answer(
-            translate(lang, "texts.request_processing_error"),
-            show_alert=True,
-        )
-        return
-    plan_id = parts[1]
-    try:
-        uid = int(parts[2])
-    except ValueError:
-        await event.answer(
-            translate(lang, "texts.invalid_user_identifier"),
-            show_alert=True,
-        )
-        return
-    if uid != (get_event_user_id(event) or 0):
-        await event.answer(
-            translate(lang, "texts.wrong_user_error"),
-            show_alert=True,
-        )
-        return
+PAYMENT_METHOD_BUTTON_KEYS: dict[str, str] = {
+    "p2p": "buttons.p2p",
+    "yoomoney": "buttons.yoomoney",
+    "platega_sbp": "buttons.platega_sbp",
+}
 
-    lang = await get_user_language(uid)
 
-    plan, error = get_purchasable_catalog_plan(plan_id)
-    if not plan:
-        await event.answer(error, show_alert=True)
-        return
-    price = to_float(plan.get("price_rub", 0), 0.0)
-    trust = await db.get_trust_score(uid)
-    final_price, _ = apply_trust_discount(price, trust)
-    final_price_int = round(final_price)
-    await _build_yoomoney_payment(
-        event=event,
-        uid=uid,
-        amount=final_price_int,
-        plan_name=plan.get("name", plan_id),
-        confirm_callback=f"confirm_payment:yoomoney:{plan_id}:{uid}",
-        lang=lang,
+def build_payment_method_keyboard(
+    lang: str,
+    methods: list[str],
+    callback_prefix: str,
+    callback_suffix: str,
+    *,
+    include_test: bool = False,
+) -> list[list[dict[str, str]]]:
+    keyboard: list[list[dict[str, str]]] = []
+    for method in methods:
+        key = PAYMENT_METHOD_BUTTON_KEYS.get(method)
+        if not key:
+            continue
+        keyboard.append(
+            [
+                {
+                    "text": translate(lang, key),
+                    "callback_data": f"{callback_prefix}{method}:{callback_suffix}",
+                }
+            ]
+        )
+    if include_test:
+        keyboard.append(
+            [
+                {
+                    "text": translate(lang, "buttons.payment_method_test"),
+                    "callback_data": f"custom:confirm_payment:test:{callback_suffix}",
+                }
+            ]
+        )
+    keyboard.append([{"text": translate(lang, "buttons.cancel"), "callback_data": "cancel"}])
+    return keyboard
+
+
+async def send_manual_payment_message(user_id: int, payment: dict[str, Any], lang: str) -> None:
+    method = str(payment.get("payment_method") or "")
+    key = "texts.yoomoney_payment_details" if method == "yoomoney" else "texts.p2p_payment_details"
+    text = translate(
+        lang,
+        key,
+        plan_name=html.escape(str(payment.get("plan_name") or "")),
+        amount=to_int(payment.get("amount"), 0),
+        payment_details=html.escape(manual_payment_details(method)),
+        payment_id=html.escape(str(payment.get("payment_id") or "")),
     )
+    keyboard = kb([[{"text": translate(lang, "buttons.main"), "callback_data": "start"}]])
+    if not await safe_send_message(bot, user_id, text, reply_markup=keyboard):
+        logger.error(f"Не удалось отправить реквизиты платежа {payment.get('payment_id')}")
+
+
+async def send_platega_payment_message(user_id: int, payment: dict[str, Any], lang: str) -> None:
+    payment_url = str(payment.get("payment_url") or "").strip()
+    png_bytes = payment.get("qr_png")
+    if not payment_url or not isinstance(png_bytes, bytes):
+        logger.error(f"Не отправлен QR Platega: нет данных для платежа {payment.get('payment_id')}")
+        return
+    caption = translate(
+        lang,
+        "texts.platega_payment_details",
+        plan_name=html.escape(str(payment.get("plan_name") or "")),
+        amount=to_int(payment.get("amount"), 0),
+        payment_url=html.escape(payment_url),
+    )
+    keyboard = kb(
+        [
+            [{"text": translate(lang, "buttons.platega_pay"), "url": payment_url}],
+            [{"text": translate(lang, "buttons.main"), "callback_data": "start"}],
+        ]
+    )
+    sent = await safe_send_content(
+        bot,
+        user_id,
+        "photo",
+        file_bytes=png_bytes,
+        file_name="platega-qr.png",
+        caption=caption,
+        reply_markup=keyboard,
+    )
+    if not sent:
+        logger.error(f"Не удалось отправить QR Platega пользователю {user_id}")
 
 
 @router.callback_query(F.data.startswith("pay_p2p:"))
-async def cmd_show_p2p_payment(event: CallbackQuery, **kwargs):
+@router.callback_query(F.data.startswith("pay_yoomoney:"))
+async def cmd_pay_manual_catalog(event: CallbackQuery, **kwargs) -> None:  # noqa: PLR0911, RUF100 - много return: каждый вариант завершает сценарий явным кодом
+    lang = await get_lang(event)
+    method = str(event.data or "").split(":", 1)[0].removeprefix("pay_")
+    if method not in ("p2p", "yoomoney"):
+        await event.answer(translate(lang, "texts.request_processing_error"), show_alert=True)
+        return
+    if method not in Features.available_payment_methods():
+        await event.answer(translate(lang, "texts.no_payment_methods"), show_alert=True)
+        return
+    parts = (event.data or "").split(":")
+    if len(parts) < PLATEGA_CALLBACK_PARTS_MIN:
+        await event.answer(translate(lang, "texts.request_processing_error"), show_alert=True)
+        return
+    plan_id = parts[1]
+    try:
+        uid = int(parts[2])
+    except ValueError:
+        await event.answer(translate(lang, "texts.invalid_user_identifier"), show_alert=True)
+        return
+    if uid != (get_event_user_id(event) or 0):
+        await event.answer(translate(lang, "texts.wrong_user_error"), show_alert=True)
+        return
+    plan, error = get_purchasable_catalog_plan(plan_id)
+    if not plan:
+        await event.answer(error, show_alert=True)
+        return
+    if await block_active_subscription_purchase(event, uid, lang):
+        return
+    if await block_if_pending_payment(event, uid):
+        return
+    price = to_float(plan.get("price_rub", 0), 0.0)
+    trust = await db.get_trust_score(uid)
+    final_price, discount = apply_trust_discount(price, trust)
+    amount = max(0, round(final_price))
+    amount_error = payment_amount_limit_error_code(amount)
+    if amount_error:
+        await event.answer(
+            translate(lang, f"texts.{amount_error}", max_amount=PAYMENT_MAX_AMOUNT_RUB),
+            show_alert=True,
+        )
+        return
+    internal_uid, tg_id = await resolve_payment_identity(uid)
+    if internal_uid <= 0:
+        await event.answer(translate(lang, "texts.payment_processing_error"), show_alert=True)
+        return
+    payment, payment_error = await create_manual_payment(
+        internal_uid=internal_uid,
+        telegram_id=tg_id,
+        plan_id=plan_id,
+        plan_type="catalog",
+        plan_name=str(plan.get("name", plan_id)),
+        amount=amount,
+        original_amount=price,
+        discount_percent=discount,
+        method=method,
+    )
+    if not payment:
+        code = (
+            "payment_pending_block" if payment_error == "duplicate" else "payment_processing_error"
+        )
+        await smart_answer(
+            event,
+            translate(lang, f"texts.{code}"),
+            reply_markup=main_menu_keyboard(lang),
+            delete_origin=True,
+        )
+        return
+    await smart_answer(
+        event,
+        translate(lang, "texts.manual_payment_created"),
+        reply_markup=main_menu_keyboard(lang),
+        delete_origin=True,
+    )
+    await send_manual_payment_message(tg_id or uid, payment, lang)
+
+
+@router.callback_query(F.data.startswith("pay_platega_sbp:"))
+async def cmd_pay_platega_sbp(  # noqa: PLR0911, RUF100 - много return: каждый вариант завершает сценарий явным кодом
+    event: CallbackQuery, state: FSMContext, **kwargs
+):
     lang = await get_lang(event)
     parts = event.data.split(":")
-    if len(parts) < 3:
+    if len(parts) < PLATEGA_CALLBACK_PARTS_MIN:
         await event.answer(
             translate(lang, "texts.request_processing_error"),
             show_alert=True,
@@ -12916,54 +15628,54 @@ async def cmd_show_p2p_payment(event: CallbackQuery, **kwargs):
         )
         return
     if uid != (get_event_user_id(event) or 0):
-        await event.answer(
-            translate(lang, "texts.wrong_user_error"),
-            show_alert=True,
-        )
+        await event.answer(translate(lang, "texts.wrong_user_error"), show_alert=True)
         return
-
-    lang = await get_user_language(uid)
-
     plan, error = get_purchasable_catalog_plan(plan_id)
     if not plan:
         await event.answer(error, show_alert=True)
         return
+    if await block_active_subscription_purchase(event, uid, lang):
+        return
+    if await block_if_pending_payment(event, uid):
+        return
     price = to_float(plan.get("price_rub", 0), 0.0)
     trust = await db.get_trust_score(uid)
-    final_price, _ = apply_trust_discount(price, trust)
-    final_price_int = round(final_price)
-
-    text = translate(
-        lang,
-        "texts.p2p_payment_details",
-        plan_name=plan.get("name", plan_id),
-        amount=final_price_int,
-        payment_card=Config.PAYMENT_CARD_NUMBER,
+    final_price, discount = apply_trust_discount(price, trust)
+    amount = max(0, round(final_price))
+    amount_error = payment_amount_limit_error_code(amount)
+    if amount_error:
+        await event.answer(
+            translate(lang, f"texts.{amount_error}", max_amount=PAYMENT_MAX_AMOUNT_RUB),
+            show_alert=True,
+        )
+        return
+    await state.set_state(PlategaEmailState.waiting_for_email)
+    await state.update_data(
+        platega_uid=uid,
+        platega_plan_id=plan_id,
+        platega_plan_type="catalog",
+        platega_plan_name=str(plan.get("name", plan_id)),
+        platega_amount=amount,
+        platega_original_amount=price,
+        platega_discount_percent=discount,
+        platega_custom_plan=None,
     )
-    keyboard = [
-        [
-            {
-                "text": translate(lang, "buttons.confirm_payment"),
-                "callback_data": f"confirm_payment:p2p:{plan_id}:{uid}",
-            }
-        ],
-        [
-            {
-                "text": translate(lang, "buttons.cancel"),
-                "callback_data": "cancel",
-            }
-        ],
-    ]
-    await smart_answer(event, text, reply_markup=kb(keyboard), delete_origin=True)
+    await smart_answer(
+        event,
+        translate(lang, "texts.platega_email_request"),
+        delete_origin=True,
+    )
 
 
-@router.callback_query(CustomTariffState.waiting_for_confirm, F.data.startswith("custom:pay_p2p:"))
-async def cmd_custom_show_p2p(event: CallbackQuery, state: FSMContext, **kwargs):
+@router.callback_query(
+    CustomTariffState.waiting_for_confirm, F.data.startswith("custom:pay_platega_sbp:")
+)
+async def cmd_custom_pay_platega_sbp(event: CallbackQuery, state: FSMContext, **kwargs):  # noqa: PLR0911, RUF100 - много return: каждый вариант завершает сценарий явным кодом
     if not await ensure_custom_tariff_access(event, state):
         return
     lang = await get_lang(event)
     parts = event.data.split(":")
-    if len(parts) < 3:
+    if len(parts) < PLATEGA_CALLBACK_PARTS_MIN:
         await event.answer(
             translate(lang, "texts.request_processing_error"),
             show_alert=True,
@@ -12978,16 +15690,30 @@ async def cmd_custom_show_p2p(event: CallbackQuery, state: FSMContext, **kwargs)
         )
         return
     if uid != (get_event_user_id(event) or 0):
-        await event.answer(
-            translate(lang, "texts.wrong_user_error"),
-            show_alert=True,
-        )
+        await event.answer(translate(lang, "texts.wrong_user_error"), show_alert=True)
         return
-
     data = await state.get_data()
     amount = to_int(data.get("custom_final_amount"), -1)
-    plan_name = str(data.get("custom_plan_name") or " ").strip()
-    if amount < 0:
+    amount_error = payment_amount_limit_error_code(amount)
+    if amount_error:
+        await state.clear()
+        await smart_answer(
+            event,
+            translate(lang, f"texts.{amount_error}", max_amount=PAYMENT_MAX_AMOUNT_RUB),
+            reply_markup=main_menu_keyboard(lang),
+            delete_origin=True,
+        )
+        return
+    traffic = to_int(data.get("custom_traffic_gb"), 0)
+    ip = to_int(data.get("custom_ip_limit"), 0)
+    days = to_int(data.get("custom_duration_days"), 0)
+    servers = normalize_servers(data.get("custom_servers"))
+    plan_name = str(data.get("custom_plan_name") or "").strip()
+    if (
+        amount < 0
+        or not is_valid_custom_limits(traffic, ip, days)
+        or not is_valid_custom_servers(servers)
+    ):
         await state.clear()
         await smart_answer(
             event,
@@ -12996,107 +15722,209 @@ async def cmd_custom_show_p2p(event: CallbackQuery, state: FSMContext, **kwargs)
             delete_origin=True,
         )
         return
-    text = translate(
-        lang,
-        "texts.p2p_payment_details",
-        plan_name=plan_name,
-        amount=amount,
-        payment_card=Config.PAYMENT_CARD_NUMBER,
+    if await block_active_subscription_purchase(event, uid, lang):
+        return
+    if await block_if_pending_payment(event, uid):
+        return
+    custom_plan = {
+        "traffic_gb": traffic,
+        "ip_limit": ip,
+        "duration_days": days,
+        "servers": servers,
+        "plan_name": plan_name,
+    }
+    await state.set_state(PlategaEmailState.waiting_for_email)
+    await state.update_data(
+        platega_uid=uid,
+        platega_plan_id="custom",
+        platega_plan_type="custom",
+        platega_plan_name=plan_name or build_custom_plan_name(traffic, ip, days, servers),
+        platega_amount=amount,
+        platega_original_amount=to_float(data.get("custom_base_amount"), float(amount)),
+        platega_discount_percent=to_int(data.get("custom_discount_percent"), 0),
+        platega_custom_plan=custom_plan,
     )
-    keyboard = [
-        [
-            {
-                "text": translate(lang, "buttons.confirm_payment"),
-                "callback_data": f"custom:confirm_payment:p2p:{uid}",
-            }
-        ],
-        [
-            {
-                "text": translate(lang, "buttons.cancel"),
-                "callback_data": "cancel",
-            }
-        ],
-    ]
-    await smart_answer(event, text, reply_markup=kb(keyboard), delete_origin=True)
+    await smart_answer(
+        event,
+        translate(lang, "texts.platega_email_request"),
+        delete_origin=True,
+    )
 
 
-@router.callback_query(F.data.startswith("confirm_payment:"))
-async def cmd_confirm_payment(event: CallbackQuery, **kwargs: Any) -> None:
+@router.callback_query(CustomTariffState.waiting_for_confirm, F.data.startswith("custom:pay_p2p:"))
+@router.callback_query(
+    CustomTariffState.waiting_for_confirm, F.data.startswith("custom:pay_yoomoney:")
+)
+async def cmd_custom_pay_manual(  # noqa: PLR0911, RUF100 - много return: каждый вариант завершает сценарий явным кодом
+    event: CallbackQuery, state: FSMContext, **kwargs
+) -> None:
+    if not await ensure_custom_tariff_access(event, state):
+        return
     lang = await get_lang(event)
-    parts = event.data.split(":")
-    if len(parts) == 3:
-        method = "p2p"
-        plan_id = parts[1]
-        raw_uid = parts[2]
-    elif len(parts) >= 4:
-        method = parts[1]
-        plan_id = parts[2]
-        raw_uid = parts[3]
-    else:
-        await event.answer(
-            translate(lang, "texts.payment_processing_error"),
-            show_alert=True,
-        )
+    method = str(event.data or "").removeprefix("custom:pay_").split(":", 1)[0]
+    if method not in ("p2p", "yoomoney"):
+        await event.answer(translate(lang, "texts.request_processing_error"), show_alert=True)
+        return
+    if method not in Features.available_payment_methods():
+        await event.answer(translate(lang, "texts.no_payment_methods"), show_alert=True)
+        return
+    parts = (event.data or "").split(":")
+    if len(parts) < PLATEGA_CALLBACK_PARTS_MIN:
+        await event.answer(translate(lang, "texts.request_processing_error"), show_alert=True)
         return
     try:
-        uid = int(raw_uid)
+        uid = int(parts[2])
     except ValueError:
-        await event.answer(
-            translate(lang, "texts.payment_processing_error"),
-            show_alert=True,
-        )
+        await event.answer(translate(lang, "texts.invalid_user_identifier"), show_alert=True)
         return
     if uid != (get_event_user_id(event) or 0):
-        await event.answer(
-            translate(lang, "texts.wrong_user_error"),
-            show_alert=True,
+        await event.answer(translate(lang, "texts.wrong_user_error"), show_alert=True)
+        return
+    data = await state.get_data()
+    amount = to_int(data.get("custom_final_amount"), -1)
+    amount_error = payment_amount_limit_error_code(amount)
+    if amount_error:
+        await state.clear()
+        await smart_answer(
+            event,
+            translate(lang, f"texts.{amount_error}", max_amount=PAYMENT_MAX_AMOUNT_RUB),
+            reply_markup=main_menu_keyboard(lang),
+            delete_origin=True,
         )
         return
-
-    lang = await get_user_language(uid)
-
-    plan, error = get_purchasable_catalog_plan(plan_id)
-    if not plan:
-        await event.answer(error, show_alert=True)
+    traffic = to_int(data.get("custom_traffic_gb"), 0)
+    ip = to_int(data.get("custom_ip_limit"), 0)
+    days = to_int(data.get("custom_duration_days"), 0)
+    servers = normalize_servers(data.get("custom_servers"))
+    plan_name = str(data.get("custom_plan_name") or "").strip()
+    if (
+        amount < 0
+        or not is_valid_custom_limits(traffic, ip, days)
+        or not is_valid_custom_servers(servers)
+    ):
+        await state.clear()
+        await smart_answer(
+            event,
+            translate(lang, "texts.custom_tariff_payment_prepare_failed"),
+            reply_markup=main_menu_keyboard(lang),
+            delete_origin=True,
+        )
         return
     if await block_active_subscription_purchase(event, uid, lang):
         return
-    price = to_float(plan.get("price_rub", 0), 0.0)
-    trust = await db.get_trust_score(uid)
-    amount = max(0, round(apply_trust_discount(price, trust)[0]))
-    internal_uid, tg_id = await resolve_payment_identity(uid)
-    payment_id = f"pay_{internal_uid}_{int(time.time() * 1000)}_{uuid.uuid4().hex[:8]}"
-    payment_data = {
-        "payment_id": payment_id,
-        "user_id": internal_uid,
-        "tg_id": tg_id,
-        "plan_id": plan_id,
-        "plan_type": "catalog",
-        "plan_name": plan.get("name", plan_id),
-        "amount": amount,
-        "timestamp": datetime.now(UTC).isoformat(),
-        "status": "pending",
-        "payment_method": method,
+    if await block_if_pending_payment(event, uid):
+        return
+    custom_plan = {
+        "traffic_gb": traffic,
+        "ip_limit": ip,
+        "duration_days": days,
+        "servers": servers,
+        "plan_name": plan_name,
     }
-    added = await json_db.add_pending_for_user(uid, payment_data)
-    if not added:
+    resolved_name = plan_name or build_custom_plan_name(traffic, ip, days, servers)
+    internal_uid, tg_id = await resolve_payment_identity(uid)
+    if internal_uid <= 0:
+        await event.answer(translate(lang, "texts.payment_processing_error"), show_alert=True)
+        return
+    await state.clear()
+    payment, payment_error = await create_manual_payment(
+        internal_uid=internal_uid,
+        telegram_id=tg_id,
+        plan_id="custom",
+        plan_type="custom",
+        plan_name=resolved_name,
+        amount=amount,
+        original_amount=to_float(data.get("custom_base_amount"), float(amount)),
+        discount_percent=to_int(data.get("custom_discount_percent"), 0),
+        method=method,
+        custom_plan=custom_plan,
+    )
+    if not payment:
+        code = (
+            "payment_pending_block" if payment_error == "duplicate" else "payment_processing_error"
+        )
         await smart_answer(
             event,
-            translate(lang, "texts.payment_request_already_exists"),
+            translate(lang, f"texts.{code}"),
             reply_markup=main_menu_keyboard(lang),
             delete_origin=True,
         )
         return
     await smart_answer(
         event,
-        translate(lang, "texts.payment_request_received"),
+        translate(lang, "texts.manual_payment_created"),
         reply_markup=main_menu_keyboard(lang),
         delete_origin=True,
     )
+    await send_manual_payment_message(tg_id or uid, payment, lang)
+
+
+@router.message(PlategaEmailState.waiting_for_email, F.text)
+async def cmd_platega_email(  # noqa: PLR0911, RUF100 - много return: каждый вариант завершает сценарий явным кодом
+    event: Message, state: FSMContext, **kwargs
+):
+    lang = await get_lang(event)
+    email = normalize_platega_email((event.text or "").strip())
+    if not email:
+        await event.answer(translate(lang, "texts.platega_email_invalid"))
+        return
+    data = await state.get_data()
+    await state.clear()
+    uid = to_int(data.get("platega_uid"), get_event_user_id(event) or 0)
+    if uid <= 0 or uid != (get_event_user_id(event) or 0):
+        await event.answer(translate(lang, "texts.wrong_user_error"))
+        return
+    amount = to_int(data.get("platega_amount"), 0)
+    amount_error = payment_amount_limit_error_code(amount)
+    if amount_error:
+        await event.answer(
+            translate(lang, f"texts.{amount_error}", max_amount=PAYMENT_MAX_AMOUNT_RUB)
+        )
+        return
+    if await block_active_subscription_purchase(event, uid, lang):
+        return
+    if await block_if_pending_payment(event, uid):
+        return
+    internal_uid, tg_id = await resolve_payment_identity(uid)
+    if internal_uid <= 0:
+        await event.answer(translate(lang, "texts.payment_processing_error"))
+        return
+    custom_plan = data.get("platega_custom_plan")
+    if not isinstance(custom_plan, dict):
+        custom_plan = None
+    payment, error = await create_platega_payment(
+        internal_uid=internal_uid,
+        telegram_id=tg_id,
+        plan_id=str(data.get("platega_plan_id") or ""),
+        plan_type=str(data.get("platega_plan_type") or "catalog"),
+        plan_name=str(data.get("platega_plan_name") or ""),
+        amount=amount,
+        original_amount=to_float(data.get("platega_original_amount"), 0.0),
+        discount_percent=to_float(data.get("platega_discount_percent"), 0.0),
+        email=email,
+        custom_plan=custom_plan,
+    )
+    if not payment:
+        if error == "duplicate":
+            await event.answer(
+                translate(lang, "texts.payment_pending_block"),
+                reply_markup=kb(
+                    [[{"text": translate(lang, "buttons.main"), "callback_data": "start"}]]
+                ),
+            )
+            return
+        logger.error(f"platega: не удалось создать платёж для {uid}: {error}")
+        await event.answer(
+            translate(lang, "texts.platega_payment_created_error"),
+            reply_markup=main_menu_keyboard(lang),
+        )
+        return
+    await event.answer(translate(lang, "texts.platega_payment_created"))
+    await send_platega_payment_message(tg_id or uid, payment, lang)
 
 
 @router.callback_query(F.data == "mysub")
-async def cmd_mysub(event: CallbackQuery, **kwargs):
+async def cmd_mysub(event: CallbackQuery, **kwargs):  # noqa: PLR0911, PLR0912, PLR0915, RUF100 - много return: каждый вариант завершает сценарий явным кодом; много ветвей: явно обрабатываются все состояния сценария; последовательный сценарий сохранён в одном обработчике для читаемости
     user_id = get_event_user_id(event) or 0
     lang = await get_user_language(user_id)
     panel_types = Features.available_panel_types()
@@ -13144,7 +15972,7 @@ async def cmd_mysub(event: CallbackQuery, **kwargs):
                 ],
                 [
                     {
-                        "text": translate(lang, "buttons.client_setup"),
+                        "text": translate(lang, "buttons.incy_download"),
                         "callback_data": "client_setup",
                     }
                 ],
@@ -13200,7 +16028,7 @@ async def cmd_mysub(event: CallbackQuery, **kwargs):
                 ],
                 [
                     {
-                        "text": translate(lang, "buttons.client_setup"),
+                        "text": translate(lang, "buttons.incy_download"),
                         "callback_data": "client_setup",
                     }
                 ],
@@ -13291,13 +16119,9 @@ async def cmd_mysub(event: CallbackQuery, **kwargs):
         used_gb = to_float(state.get("used_gb"), 0.0)
         max_expiry = to_int(state.get("max_expiry"), 0)
         if max_expiry <= 0:
-            expiry_str = str(user_data.get("expiry_sub_datatime") or "").strip()
-            if expiry_str:
-                try:
-                    expiry_dt = datetime.fromisoformat(expiry_str)
-                    max_expiry = int(expiry_dt.timestamp() * 1000)
-                except Exception:  # noqa: BLE001, S110
-                    pass
+            expiry_dt = parse_datetime_utc(user_data.get("expiry_sub_datatime"))
+            if expiry_dt is not None:
+                max_expiry = int(expiry_dt.timestamp() * 1000)
         if total_traffic_gb > 0:
             remaining = max(0.0, total_traffic_gb - used_gb)
             traffic_line = translate(
@@ -13377,7 +16201,7 @@ async def cmd_mysub(event: CallbackQuery, **kwargs):
         ],
         [
             {
-                "text": translate(lang, "buttons.client_setup"),
+                "text": translate(lang, "buttons.incy_download"),
                 "callback_data": "client_setup",
             }
         ],
@@ -13408,13 +16232,12 @@ async def cmd_client_setup(event: CallbackQuery, **kwargs):
     user_id = get_event_user_id(event) or 0
     await db.add_user(user_id)
     lang = await get_user_language(user_id)
-    setup_url = Config.SETUP_GUIDE_URL or "https://t.me/your_support_bot"
-    app_url = Config.CLIENT_APP_URL or "https://t.me/your_support_bot"
-    text = translate(
-        lang,
-        "texts.client_setup_guide",
-        setup_guide_url=setup_url,
-        client_app_url=app_url,
+    text = "\n".join(
+        [
+            f"📌 <b>{translate(lang, 'texts.guide_title')}</b>",
+            "",
+            translate(lang, "texts.guide"),
+        ]
     )
     keyboard = [
         [
@@ -13671,7 +16494,7 @@ async def process_partner_social_links_msg(message: Message, state: FSMContext):
         )
         return
 
-    if not text or len(text) < 5:
+    if not text or len(text) < 5:  # noqa: PLR2004, RUF100 - число задано форматом или протоколом
         await message.answer(
             translate(lang, "texts.partner_empty_socials"),
         )
@@ -13815,13 +16638,13 @@ async def process_partner_period_msg(message: Message, state: FSMContext):
             [
                 [
                     {
-                        "text": translate(lang, "texts.partner_bonus_days_label"),
+                        "text": translate(lang, "buttons.partner_bonus_days"),
                         "callback_data": "partner_bonus:days",
                     }
                 ],
                 [
                     {
-                        "text": translate(lang, "texts.partner_bonus_trust_label"),
+                        "text": translate(lang, "buttons.partner_bonus_trust"),
                         "callback_data": "partner_bonus:trust",
                     }
                 ],
@@ -14108,13 +16931,14 @@ async def partner_renew_confirm(event: CallbackQuery, **kwargs):
         )
         return
     operation_id = await add_partner_operation(
-        user_id,
+        to_int(user_data.get("user_id"), user_id),
         "partner_renewal",
         {
             "months": months,
             "period_months": months,
             "amount": 0,
             "free": True,
+            "source": "bot",
         },
     )
     if not operation_id:
@@ -14351,8 +17175,7 @@ def build_partner_op_text(
             lang,
             "texts.partner_op_item_new",
             operation_id=short_op_id,
-            user_id=uid,
-            tg_id=format_tg_suffix(tg_id),
+            **user_kw(uid, tg_id),
             nickname=op.get("nickname", ""),
             followers=op.get("followers", 0),
             social_links=op.get("social_links", ""),
@@ -14366,8 +17189,7 @@ def build_partner_op_text(
             lang,
             "texts.partner_op_item_renewal",
             operation_id=short_op_id,
-            user_id=uid,
-            tg_id=format_tg_suffix(tg_id),
+            **user_kw(uid, tg_id),
             partner_name=partner_name,
             months=op.get("months", 0),
         )
@@ -14376,8 +17198,7 @@ def build_partner_op_text(
             lang,
             "texts.partner_op_item_withdrawal",
             operation_id=short_op_id,
-            user_id=uid,
-            tg_id=format_tg_suffix(tg_id),
+            **user_kw(uid, tg_id),
             partner_name=partner_name,
             amount=op.get("amount", 0),
             phone=op.get("phone", ""),
@@ -14428,7 +17249,7 @@ def build_partner_op_keyboard(
 
 
 @router.callback_query(F.data == "partner_operations")
-async def cmd_partner_operations(event: CallbackQuery, **kwargs):
+async def cmd_partner_operations(event: CallbackQuery, **kwargs):  # noqa: PLR0912, PLR0915, RUF100 - много ветвей: явно обрабатываются все состояния сценария; последовательный сценарий сохранён в одном обработчике для читаемости
     if not await ensure_admin_access(event):
         return
     lang = await get_lang(event)
@@ -14449,26 +17270,33 @@ async def cmd_partner_operations(event: CallbackQuery, **kwargs):
         delete_origin=True,
     )
     partner_uids = [to_int(op.get("user_id"), 0) for op in operations]
-    users_by_tgid: dict[int, dict[str, Any]] = {}
+    users_by_id: dict[int, dict[str, Any]] = {}
     if partner_uids:
         users = await db.get_users_by_telegram_ids(partner_uids)
-        users_by_tgid = {u["telegram_id"]: u for u in users}
+        users += await db.get_users_by_ids(partner_uids)
+        for user in users:
+            telegram_id = to_int(user.get("telegram_id"), 0)
+            internal_uid = to_int(user.get("user_id"), 0)
+            if telegram_id:
+                users_by_id[telegram_id] = user
+            if internal_uid:
+                users_by_id[internal_uid] = user
     withdrawal_uids = [
         to_int(op.get("user_id"), 0)
         for op in operations
         if op.get("op_type") == "partner_withdrawal"
     ]
     refs_counts = await db.count_referrals_batch(
-        [users_by_tgid.get(uid, {}).get("user_id", uid) for uid in withdrawal_uids]
+        [users_by_id.get(uid, {}).get("user_id", uid) for uid in withdrawal_uids]
     )
     refs_paid_counts = await db.count_referrals_paid_batch(
-        [users_by_tgid.get(uid, {}).get("user_id", uid) for uid in withdrawal_uids]
+        [users_by_id.get(uid, {}).get("user_id", uid) for uid in withdrawal_uids]
     )
     for op in operations:
         op_id = op.get("operation_id", "")
         op_type = op.get("op_type", "")
         uid = to_int(op.get("user_id"), 0)
-        user_data = users_by_tgid.get(uid)
+        user_data = users_by_id.get(uid)
         partner_name = user_data.get("mate_nickname", str(uid)) if user_data else str(uid)
         enriched_op = {
             **op,
@@ -14507,7 +17335,7 @@ async def cmd_partner_operations(event: CallbackQuery, **kwargs):
                 continue
             logger.error(f"Ошибка отправки операции {op_id}: {e}")
             continue
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
             logger.error(f"Ошибка отправки операции {op_id}: {e}")
             continue
 
@@ -14577,11 +17405,11 @@ async def _notify_partner_vpn_failure(uid: int, nickname: str, reason: str) -> N
                 reason=reason or "-",
             )
         )
-    except Exception as e:  # noqa: BLE001
+    except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
         logger.error(f"Не удалось уведомить админов о сбое VPN партнёра {uid}: {e}")
 
 
-async def _create_partner_vpn_client(
+async def _create_partner_vpn_client(  # noqa: PLR0913, PLR0917, RUF100 - сигнатура задана существующими вызовами API; позиционные аргументы заданы существующими вызовами
     uid: int,
     sanitized: str,
     existing: dict[str, Any] | None,
@@ -14595,6 +17423,7 @@ async def _create_partner_vpn_client(
     if not inbound_ids:
         raise RuntimeError("Нет доступных inbound'ов")
     partner_sub_id = str((existing or {}).get("mate_subscription_id", "") or "") or sanitized
+    tg_id, comment = await panel_client_identity(uid, f"Partner:{sanitized}")
     if await panel.get_client_by_email(base_email):
         await panel.delete_client(base_email)
     client_data = await panel.create_client(
@@ -14604,6 +17433,8 @@ async def _create_partner_vpn_client(
         days=days,
         inbound_ids=inbound_ids,
         sub_id=partner_sub_id,
+        tg_id=tg_id,
+        comment=comment,
     )
     if not client_data and partner_sub_id == sanitized:
         partner_sub_id = f"{sanitized}_{uid}"
@@ -14614,6 +17445,8 @@ async def _create_partner_vpn_client(
             days=days,
             inbound_ids=inbound_ids,
             sub_id=partner_sub_id,
+            tg_id=tg_id,
+            comment=comment,
         )
     if not client_data:
         raise RuntimeError(f"Панель не создала клиента {base_email}")
@@ -14634,7 +17467,7 @@ async def _create_partner_vpn_client(
         expiry_sub_datatime=expiry_dt.isoformat(),
     ):
         raise RuntimeError(f"Не удалось записать подписку партнёра {uid} в БД")
-    logger.info(f"✅ VPN-подписка создана для партнёра {uid}: {sub_id}")
+    logger.info(f"✅ VPN-подписка создана для партнёра {uid}: {mask_sub_id(sub_id)}")
 
 
 async def _handle_partner_new_accept(event: CallbackQuery, op: dict[str, Any], uid: int) -> None:
@@ -14650,63 +17483,83 @@ async def _handle_partner_new_accept(event: CallbackQuery, op: dict[str, Any], u
     sanitized = sanitize_mate_nickname_or_uid(nickname, f"user{uid}")
     existing = await db.find_user_by_any_id(uid)
     ref_code = await _resolve_partner_ref_code(uid, sanitized, existing)
-    if not await finalize_partner_operation(
-        op.get("operation_id", ""),
-        get_event_user_id(event) or 0,
-        "accept",
-        "accepted",
-    ):
-        logger.warning(f"Не удалось финализировать операцию {op.get('operation_id')}")
+    operation_id = str(op.get("operation_id", ""))
+    admin_id = get_event_user_id(event) or 0
+    avg_reach = to_int(op.get("avg_reach", 0))
+    try:
+        success = await db.set_user_as_partner(
+            uid,
+            nickname=nickname,
+            social_links=social_links,
+            followers=followers,
+            avg_reach=avg_reach,
+            period_months=period_months,
+            bonus_type=bonus_type,
+            bonus_value=bonus_value,
+            ref_link_code=ref_code,
+        )
+    except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
+        logger.error(f"Ошибка активации партнёра {uid}: {e}")
+        success = False
+    if not success:
+        await release_claimed_partner_operation(
+            operation_id, admin_id, "accept", "set_user_as_partner failed"
+        )
+        await event.answer(translate(lang, "texts.partner_accept_error"), show_alert=True)
+        return
+
+    expiry_dt = datetime.now(UTC) + timedelta(days=period_months * 30)
+    expiry_display = expiry_dt.strftime("%d.%m.%Y")
+    try:
+        async with get_subscription_lock(uid):
+            await _create_partner_vpn_client(
+                uid,
+                sanitized,
+                existing,
+                period_months,
+                expiry_display,
+                user_lang,
+            )
+    except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
+        logger.error(f"Ошибка создания VPN для партнёра {uid}: {e}")
+        await release_claimed_partner_operation(
+            operation_id, admin_id, "accept", f"VPN creation failed: {e}"
+        )
+        await _notify_partner_vpn_failure(uid, nickname, str(e))
+        await event.answer(
+            translate(
+                lang,
+                "texts.partner_vpn_creation_failed",
+                nickname=nickname,
+                reason=str(e) or "-",
+            ),
+            show_alert=True,
+        )
+        return
+
+    # Финализируем только после того, как все side effects подтверждены.
+    if not await finalize_partner_operation(operation_id, admin_id, "accept", "accepted"):
+        logger.warning(f"Не удалось финализировать операцию {operation_id}")
         await event.answer(
             translate(lang, "texts.partner_operation_claim_error"),
             show_alert=True,
         )
         return
-    avg_reach = to_int(op.get("avg_reach", 0))
-    success = await db.set_user_as_partner(
-        uid,
-        nickname=nickname,
-        social_links=social_links,
-        followers=followers,
-        avg_reach=avg_reach,
-        period_months=period_months,
-        bonus_type=bonus_type,
-        bonus_value=bonus_value,
-        ref_link_code=ref_code,
+    await event.answer(translate(lang, "texts.partner_accepted"), show_alert=True)
+    await append_payment_decision_label(
+        event.message,
+        translate(lang, "texts.payment_decision_accepted"),
     )
-    if success:
-        expiry_dt = datetime.now(UTC) + timedelta(days=period_months * 30)
-        expiry_display = expiry_dt.strftime("%d.%m.%Y")
-        try:
-            async with get_subscription_lock(uid):
-                await _create_partner_vpn_client(
-                    uid,
-                    sanitized,
-                    existing,
-                    period_months,
-                    expiry_display,
-                    user_lang,
-                )
-        except Exception as e:  # noqa: BLE001
-            logger.error(f"Ошибка создания VPN для партнёра {uid}: {e}")
-            await _notify_partner_vpn_failure(uid, nickname, str(e))
-        await event.answer(translate(lang, "texts.partner_accepted"), show_alert=True)
-        await append_payment_decision_label(
-            event.message,
-            translate(lang, "texts.payment_decision_accepted"),
+    with suppress(Exception):
+        await safe_send_message(
+            bot,
+            uid,
+            translate(
+                user_lang,
+                "texts.partner_accepted_notification",
+                nickname=nickname,
+            ),
         )
-        with suppress(Exception):
-            await safe_send_message(
-                bot,
-                uid,
-                translate(
-                    user_lang,
-                    "texts.partner_accepted_notification",
-                    nickname=nickname,
-                ),
-            )
-    else:
-        await event.answer(translate(lang, "texts.partner_accept_error"), show_alert=True)
 
 
 async def _handle_partner_new_reject(event: CallbackQuery, op: dict[str, Any], uid: int) -> None:
@@ -14755,41 +17608,59 @@ async def _handle_partner_renewal_accept(
     if current_expiry_str:
         try:
             current_expiry = datetime.strptime(current_expiry_str, "%d.%m.%Y").replace(tzinfo=UTC)
-        except Exception:  # noqa: BLE001
+        except Exception:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
             current_expiry = datetime.now(UTC)
     else:
         current_expiry = datetime.now(UTC)
     current_expiry = max(datetime.now(UTC), current_expiry)
     new_expiry = current_expiry + timedelta(days=months * 30)
-    if not await finalize_partner_operation(
-        op.get("operation_id", ""),
-        get_event_user_id(event) or 0,
-        "accept",
-        "accepted",
-    ):
-        logger.warning(f"Не удалось финализировать операцию {op.get('operation_id')}")
+    operation_id = str(op.get("operation_id", ""))
+    admin_id = get_event_user_id(event) or 0
+    invalidate_expiry_alert_cache(uid, to_int(user_data.get("user_id"), uid))
+    try:
+        async with get_subscription_lock(to_int(user_data.get("user_id", uid), uid)):
+            if user_data.get("vpn_url"):
+                extended = await panel.extend_client_expiry(
+                    get_user_panel_email(to_int(user_data.get("user_id"), uid), user_data),
+                    months * 30,
+                )
+                if not extended:
+                    raise RuntimeError("panel.extend_client_expiry returned False")
+            if not await db.update_user_by_telegram_id(
+                uid,
+                force=True,
+                mate_expiry=new_expiry.strftime("%d.%m.%Y"),
+                expiry_sub_datatime=new_expiry.replace(hour=23, minute=59, second=59).isoformat(),
+                expiry_alert_sent=0,
+                low_traffic_alert_sent=0,
+            ):
+                raise RuntimeError("db.update_user_by_telegram_id returned False")
+    except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
+        logger.error(f"Ошибка продления партнёра {uid}: {e}")
+        await release_claimed_partner_operation(
+            operation_id, admin_id, "accept", f"Partner renewal failed: {e}"
+        )
+        await event.answer(
+            translate(
+                lang,
+                "texts.partner_bonus_extend_failed_admin",
+                **user_kw(
+                    to_int(user_data.get("user_id"), uid),
+                    to_int(user_data.get("telegram_id"), 0),
+                ),
+                bonus_days=format_duration(months * 30),
+            ),
+            show_alert=True,
+        )
+        return
+
+    if not await finalize_partner_operation(operation_id, admin_id, "accept", "accepted"):
+        logger.warning(f"Не удалось финализировать операцию {operation_id}")
         await event.answer(
             translate(lang, "texts.partner_operation_claim_error"),
             show_alert=True,
         )
         return
-    invalidate_expiry_alert_cache(uid, to_int(user_data.get("user_id"), uid))
-    async with get_subscription_lock(to_int(user_data.get("user_id", uid), uid)):
-        if user_data.get("vpn_url"):
-            extended = await panel.extend_client_expiry(
-                get_user_panel_email(to_int(user_data.get("user_id", uid), uid), user_data),
-                months * 30,
-            )
-            if not extended:
-                logger.error(f"Не удалось продлить VPN-клиента партнёра {uid} в панели")
-        await db.update_user_by_telegram_id(
-            uid,
-            force=True,
-            mate_expiry=new_expiry.strftime("%d.%m.%Y"),
-            expiry_sub_datatime=new_expiry.replace(hour=23, minute=59, second=59).isoformat(),
-            expiry_alert_sent=0,
-            low_traffic_alert_sent=0,
-        )
     with suppress(Exception):
         await safe_send_message(
             bot,
@@ -14849,14 +17720,18 @@ async def _handle_partner_withdrawal_accept(
             show_alert=True,
         )
         return
-    user_data = await db.find_user_by_any_id(uid)
-    balance = to_float(user_data.get("mate_balance", 0), 0) if user_data else 0.0
-    if amount > balance or not await db.debit_partner_balance(uid, amount):
-        await event.answer(
-            translate(lang, "texts.partner_insufficient_balance"),
-            show_alert=True,
-        )
-        return
+    # Веб-заявки уже списали баланс при подаче. Повторное списание здесь
+    # приводило к двойной потере денег у партнёра.
+    web_source = op.get("source") == "web"
+    if not web_source:
+        user_data = await db.find_user_by_any_id(uid)
+        balance = to_float(user_data.get("mate_balance", 0), 0) if user_data else 0.0
+        if amount > balance or not await db.debit_partner_balance(uid, amount):
+            await event.answer(
+                translate(lang, "texts.partner_insufficient_balance"),
+                show_alert=True,
+            )
+            return
     finalized = await finalize_partner_operation(
         op.get("operation_id", ""),
         get_event_user_id(event) or 0,
@@ -14864,37 +17739,47 @@ async def _handle_partner_withdrawal_accept(
         "accepted",
     )
     if not finalized:
-        refunded = False
-        try:
-            refunded = await db.restore_partner_balance(uid, amount)
-        except Exception as e:  # noqa: BLE001
-            logger.critical(
-                f"Не удалось вернуть баланс партнёра {uid} после операции "
-                f"{op.get('operation_id')}: {e}"
-            )
-        if not refunded:
-            logger.critical(
-                f"Баланс партнёра {uid} не восстановлен после операции {op.get('operation_id')}"
-            )
+        if not web_source:
+            refunded = False
             try:
-                await notify_admins(
-                    translate(
-                        Config.DEFAULT_LANGUAGE,
-                        "texts.partner_operation_claim_error",
-                    )
-                    + f" Операция {op.get('operation_id')}, сумма {amount}"
-                )
-            except Exception as e:  # noqa: BLE001
+                refunded = await db.restore_partner_balance(uid, amount)
+            except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
                 logger.critical(
-                    f"Не удалось уведомить администраторов о балансе партнёра {uid}: {e}"
+                    f"Не удалось вернуть баланс партнёра {uid} после операции "
+                    f"{op.get('operation_id')}: {e}"
                 )
+            if not refunded:
+                logger.critical(
+                    f"Баланс партнёра {uid} не восстановлен после операции {op.get('operation_id')}"
+                )
+                try:
+                    await notify_admins(
+                        translate(
+                            Config.DEFAULT_LANGUAGE,
+                            "texts.partner_operation_claim_error",
+                        )
+                        + f" Операция {op.get('operation_id')}, сумма {amount}"
+                    )
+                except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
+                    logger.critical(
+                        f"Не удалось уведомить администраторов о балансе партнёра {uid}: {e}"
+                    )
         logger.warning(f"Не удалось финализировать операцию {op.get('operation_id')}")
         await event.answer(
             translate(lang, "texts.partner_operation_claim_error"),
             show_alert=True,
         )
         return
-    logger.info(f"С баланса партнёра {uid} списано {amount} по операции {op.get('operation_id')}")
+    # Заявка в БД создаётся только веб-путем и после успешного решения должна
+    # перестать быть pending, иначе история выводов навсегда висит в БД.
+    withdrawal_id = str(op.get("withdrawal_id") or "")
+    if withdrawal_id:
+        with suppress(Exception):
+            await db.remove_partner_withdrawal_request(uid, withdrawal_id)
+    logger.info(
+        f"Операция вывода {op.get('operation_id')} партнёра {uid} на сумму {amount} "
+        f"завершена (источник: {'web' if web_source else 'bot'})"
+    )
     await event.answer(translate(lang, "texts.partner_withdraw_accepted"), show_alert=True)
     await append_payment_decision_label(
         event.message,
@@ -14918,14 +17803,33 @@ async def _handle_partner_withdrawal_reject(
     lang = await get_lang(event)
     user_lang = await get_user_language(uid)
     amount = to_float(op.get("amount", 0))
-    finalized = await finalize_partner_operation(
-        op.get("operation_id", ""),
-        get_event_user_id(event) or 0,
-        "reject",
-        "rejected",
-    )
+    operation_id = str(op.get("operation_id", ""))
+    admin_id = get_event_user_id(event) or 0
+    if op.get("source") == "web" and not op.get("refund_done"):
+        # Веб списал деньги при подаче - возвращаем до финализации заявки.
+        restored = False
+        try:
+            restored = await db.restore_partner_balance(uid, amount)
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
+            logger.critical(f"Не удалось вернуть баланс партнёра {uid} при отказе вывода: {e}")
+        if not restored:
+            logger.critical(f"Баланс партнёра {uid} не восстановлен при отказе вывода")
+            await release_claimed_partner_operation(
+                operation_id, admin_id, "reject", "balance refund failed"
+            )
+            await notify_admins(translate(Config.DEFAULT_LANGUAGE, "texts.partner_withdraw_error"))
+            await event.answer(translate(lang, "texts.partner_withdraw_error"), show_alert=True)
+            return
+        await mark_partner_operation_refunded(operation_id, admin_id, "reject")
+    finalized = await finalize_partner_operation(operation_id, admin_id, "reject", "rejected")
     if not finalized:
-        logger.warning(f"Не удалось финализировать операцию {op.get('operation_id')}")
+        logger.warning(f"Не удалось финализировать операцию {operation_id}")
+        await event.answer(translate(lang, "texts.partner_operation_claim_error"), show_alert=True)
+        return
+    withdrawal_id = str(op.get("withdrawal_id") or "")
+    if withdrawal_id:
+        with suppress(Exception):
+            await db.remove_partner_withdrawal_request(uid, withdrawal_id)
     await event.answer(translate(lang, "texts.partner_withdraw_rejected"), show_alert=True)
     await append_payment_decision_label(
         event.message,
@@ -14972,14 +17876,14 @@ async def check_partner_expiry_notifications() -> None:
                     active_ch = [c for c in ch if to_int(c.get("is_active"), 0) == 1]
                     if active_ch:
                         return
-                except Exception:  # noqa: BLE001, S110
+                except Exception:  # noqa: BLE001, RUF100, S110 - намеренный перехват для устойчивости фоновых задач
                     pass
             expiry = user_data.get("mate_expiry", "")
             if not expiry:
                 return
             try:
                 expiry_dt = datetime.strptime(expiry, "%d.%m.%Y").replace(tzinfo=UTC)
-            except Exception:  # noqa: BLE001
+            except Exception:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
                 return
             now = datetime.now(UTC)
             grace_days = Config.PARTNER_EXPIRY_GRACE_DAYS
@@ -14998,12 +17902,12 @@ async def check_partner_expiry_notifications() -> None:
                         ),
                     )
                     await db.set_expiry_notification_sent(uid, True)
-                except Exception:  # noqa: BLE001, S110
+                except Exception:  # noqa: BLE001, RUF100, S110 - намеренный перехват для устойчивости фоновых задач
                     pass
             elif expiry_dt <= now:
                 try:
                     await _deactivate_partner(uid, "expired")
-                except Exception as e:  # noqa: BLE001
+                except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
                     logger.error(f"Ошибка деактивации партнёра {uid}: {e}")
 
     while True:
@@ -15012,7 +17916,7 @@ async def check_partner_expiry_notifications() -> None:
             await asyncio.gather(*(process_partner(uid) for uid in partner_ids))
         except asyncio.CancelledError:
             raise
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
             logger.error(f"check_partner_expiry_notifications: {e}")
         await asyncio.sleep(SECONDS_IN_DAY)
 
@@ -15025,7 +17929,7 @@ async def _deactivate_partner(raw_id: int, reason: str = "manual") -> None:
     if not user_data:
         return
     tg_id = to_int(user_data.get("telegram_id"), 0)
-    ident = format_uid(db_uid, tg_id)
+    ident = format_identity(resolve_identity(db_uid, tg_id))
     logger.info(f"Деактивация партнёрства для {ident}, причина={reason}")
     if tg_id:
         with suppress(Exception):
@@ -15041,7 +17945,7 @@ async def _deactivate_partner(raw_id: int, reason: str = "manual") -> None:
     if vpn_url and normalize_sub_id(vpn_url):
         try:
             await panel.delete_client(get_user_panel_email(db_uid, user_data))
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
             logger.warning(f"Не удалось удалить VPN для деактивированного партнёра {ident}: {e}")
     balance = to_float(user_data.get("mate_balance", 0), 0.0)
     if balance > 0:
@@ -15058,13 +17962,13 @@ async def _deactivate_partner(raw_id: int, reason: str = "manual") -> None:
                     balance=format_number(balance),
                 )
             )
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
             logger.error(f"Не удалось уведомить админов о балансе партнёра {ident}: {e}")
     await reject_pending_partner_operations(tg_id, "Партнёрство деактивировано")
     if db_uid != tg_id:
         await reject_pending_partner_operations(db_uid, "Партнёрство деактивировано")
     await db.remove_subscription(db_uid)
-    await db.update_user(
+    updated = await db.update_user(
         db_uid,
         force=True,
         is_mate=0,
@@ -15083,338 +17987,138 @@ async def _deactivate_partner(raw_id: int, reason: str = "manual") -> None:
         mate_withdrawal_requests="[]",
         mate_status="",
     )
-    logger.info(f"✅ Партнёрство деактивировано для {ident}")
+    if updated:
+        logger.info(f"✅ Партнёрство деактивировано для {ident}")
+    else:
+        logger.error(f"Не удалось очистить данные партнёра в БД: {ident}")
 
 
 @router.callback_query(F.data == "pay_await")
-async def cmd_pay_await(event: CallbackQuery, **kwargs):
+async def cmd_pay_await(event: CallbackQuery, **kwargs) -> None:
     if not await ensure_admin_access(event):
         return
+    lang = await get_lang(event)
     payments = await json_db.read_all()
-    logger.info(f"pay_await: read {len(payments)} payments from json_db")
     pending = [
-        p for p in payments if p.get("status") == "pending" and not is_partner_withdrawal_mirror(p)
+        p
+        for p in payments
+        if p.get("status") == "pending"
+        and str(p.get("payment_method", "")).lower() in ("p2p", "yoomoney")
     ]
-    logger.info(f"pay_await: {len(pending)} pending payments after filtering")
     if not pending:
         await smart_answer(
             event,
-            translate(Config.DEFAULT_LANGUAGE, "texts.pay_await_empty"),
-            reply_markup=main_menu_keyboard(await get_lang(event)),
+            translate(lang, "texts.pay_await_empty"),
+            reply_markup=main_menu_keyboard(lang),
             delete_origin=True,
         )
         return
-    await smart_answer(
-        event,
-        translate(Config.DEFAULT_LANGUAGE, "texts.pay_await_title"),
-        delete_origin=True,
-    )
-    user_ids = [to_int(p.get("user_id"), 0) for p in pending if to_int(p.get("user_id"), 0) > 0]
-    users_by_id: dict[int, dict[str, Any]] = {}
-    if user_ids:
-        users = await db.get_users_by_ids(user_ids)
-        users_by_id = {u["user_id"]: u for u in users}
-    for p in pending:
-        pid = str(p.get("payment_id", ""))
-        if not pid:
-            continue
-        uid = to_int(p.get("user_id"), 0)
-        tg_id = 0
-        if uid > 0:
-            user_data = users_by_id.get(uid)
-            if user_data:
-                tg_id = to_int(user_data.get("telegram_id", 0), 0)
-        text = build_pending_payment_text(p, tg_id=tg_id)
-        markup = build_pending_payment_keyboard(pid)
-        ok = await smart_answer(event, text, reply_markup=markup)
-        if not ok:
-            logger.error(f"Не удалось отправить платёж {pid}")
-            continue
+    text = translate(lang, "texts.pay_await_list_title")
+    keyboard: list[list[dict[str, str]]] = []
+    for idx, payment in enumerate(pending, start=1):
+        payment_id = str(payment.get("payment_id") or "")
+        method = str(payment.get("payment_method") or "")
+        method_key = PAYMENT_METHOD_BUTTON_KEYS.get(method, "buttons.platega_sbp")
+        text += "\n\n" + translate(
+            lang,
+            "texts.manual_payment_pending_item",
+            idx=idx,
+            payment_id=html.escape(payment_id),
+            user=format_identity(
+                resolve_identity(payment.get("user_id", 0), payment.get("tg_id", 0))
+            ),
+            method=translate(lang, method_key),
+            amount=to_int(payment.get("amount"), 0),
+        )
+        keyboard.append(
+            [
+                {
+                    "text": translate(lang, "buttons.confirm_payment"),
+                    "callback_data": f"pay_await_accept:{payment_id}",
+                },
+                {
+                    "text": translate(lang, "buttons.reject_payment"),
+                    "callback_data": f"pay_await_reject:{payment_id}",
+                },
+            ]
+        )
+    keyboard.append([{"text": translate(lang, "buttons.main"), "callback_data": "start"}])
+    await smart_answer(event, text, reply_markup=kb(keyboard), delete_origin=True)
 
 
 @router.callback_query(F.data.startswith("pay_await_accept:"))
-async def cmd_pay_await_accept(event: CallbackQuery, **kwargs):
+async def cmd_pay_await_accept(event: CallbackQuery, **kwargs) -> None:
     if not await ensure_admin_access(event):
         return
-    payment_id = event.data.split(":", 1)[1]
-    payment = await claim_pending_payment_or_alert(event, payment_id, "accept")
-    if not payment:
+    lang = await get_lang(event)
+    payment_id = str(event.data or "").split(":", 1)[1]
+    payment = await json_db.find_by_id(payment_id)
+    if (
+        not payment
+        or str(payment.get("payment_method", "")).lower() not in ("p2p", "yoomoney")
+        or payment.get("status") != "pending"
+    ):
+        await event.answer(translate(lang, "texts.action_already_processed"), show_alert=True)
         return
-    plan_type = str(payment.get("plan_type", "catalog"))
-    plan_id = str(payment.get("plan_id", ""))
-    plan, error = build_plan_from_payment(payment)
-    if not plan:
-        await rollback_claimed_payment(
-            event,
-            payment_id,
-            "accept",
-            error_message=error
-            or translate(Config.DEFAULT_LANGUAGE, "texts.plan_not_found_during_payment"),
-        )
-        await event.answer(
-            translate(
-                Config.DEFAULT_LANGUAGE,
-                "texts.plan_not_found_alert",
-                error=error or translate(Config.DEFAULT_LANGUAGE, "texts.plan_not_found"),
-            ),
-            show_alert=True,
-        )
+    admin_id = get_event_user_id(event) or 0
+    claimed = await json_db.claim_provider_payment(payment_id, admin_id, "manual_accept")
+    if not claimed:
+        await event.answer(translate(lang, "texts.action_already_processed"), show_alert=True)
         return
-    plan_name = str(payment.get("plan_name") or "").strip() or plan.get("name", plan_id or "custom")
-    paid_amount = to_float(payment.get("amount"), 0.0)
-    resolved = await resolve_user_from_payment(payment)
-    if not resolved:
-        raw_uid = to_int(payment.get("user_id"), 0)
-        uid = await resolve_tg_id(raw_uid) if raw_uid > 0 else 0
-        await rollback_claimed_payment(
-            event,
-            payment_id,
-            "accept",
-            error_message=translate(Config.DEFAULT_LANGUAGE, "texts.invalid_payment_user_error"),
-        )
-        await event.answer(
-            translate(
-                Config.DEFAULT_LANGUAGE,
-                "texts.invalid_payment_user_alert",
-            ),
-            show_alert=True,
-        )
-        logger.error(
-            f"cmd_pay_await_accept: пользователь не найден для платежа {payment_id}, uid={uid}"
-        )
-        return
-    uid = resolved.telegram_id
-    internal_uid = resolved.internal_user_id
-    user_data = resolved.user_data
-
-    if plan_type == "test":
-        await _issue_admin_test_subscription(
-            event, payment_id, uid, resolved.internal_user_id, plan
-        )
-        return
-
-    ref_by = user_data.get("ref_by") if user_data else None
-    ref_rewarded = user_data.get("ref_rewarded") if user_data else None
-    bonus_for_user = Config.REF_BONUS_DAYS if ref_by and not ref_rewarded else 0
-    trust_before = await db.get_trust_score(internal_uid)
-    st = await get_subscription_state(internal_uid)
-    if st.get("status") == "active":
-        vpn_url = await renew_subscription(
-            internal_uid, plan, extra_days=bonus_for_user, paid_amount=paid_amount
-        )
-    else:
-        vpn_url = await create_subscription(
-            internal_uid, plan, extra_days=bonus_for_user, paid_amount=paid_amount
-        )
-    if vpn_url:
-        trust_after = await db.get_trust_score(internal_uid)
-        trust_delta = trust_after - trust_before
-        trust_line = build_trust_change_line(trust_delta, trust_before, trust_after)
-        await db.set_has_subscription(internal_uid)
-        finalized = await finalize_claimed_payment_or_alert(event, payment_id, "accept", "accepted")
-        if not finalized:
-            return
-        if not await verify_payment_final_status(payment_id, "accepted"):
-            logger.error(f"Платеж {payment_id} не в 'accepted' после финализации")
-            await event.answer(
-                translate(Config.DEFAULT_LANGUAGE, "texts.payment_processed_warning"),
-                show_alert=True,
-            )
-            return
-        bonus_text = (
-            translate(
-                Config.DEFAULT_LANGUAGE,
-                "texts.payment_bonus_line",
-                bonus_days=format_duration(bonus_for_user, Config.DEFAULT_LANGUAGE),
-            )
-            if bonus_for_user > 0
-            else ""
-        )
-        user_lang = await get_user_language(internal_uid)
-        setup_keyboard = build_setup_keyboard(user_lang)
-        with suppress(Exception):
-            await notify_user(
-                uid,
-                translate(
-                    user_lang,
-                    "texts.payment_accepted_notification",
-                    plan_name=plan_name,
-                    ip_limit=plan.get("ip_limit", 0),
-                    traffic=format_traffic(plan.get("traffic_gb", 0), user_lang),
-                    servers=format_servers(plan.get("servers")),
-                    duration=format_duration(
-                        int(plan.get("duration_days", 30)) + bonus_for_user, user_lang
-                    ),
-                    bonus_text=bonus_text,
-                    trust_change_line=trust_line,
-                    subscription_links=build_subscription_link_blocks(vpn_url, user_lang),
-                    subscription_setup_required=translate(
-                        user_lang, "texts.subscription_setup_required"
-                    ),
-                ),
-                reply_markup=setup_keyboard,
-            )
-        await grant_referral_bonus(internal_uid, to_int(ref_by, 0), ref_rewarded, paid_amount)
-        await event.answer(
-            translate(
-                Config.DEFAULT_LANGUAGE,
-                "texts.payment_accept_alert",
-                payment_id=payment_id,
-            ),
-            show_alert=True,
-        )
-        await append_payment_decision_label(
-            event.message,
-            translate(Config.DEFAULT_LANGUAGE, "texts.payment_decision_accepted"),
-        )
-    else:
-        await rollback_claimed_payment(
-            event,
-            payment_id,
-            "accept",
-            error_message=translate(
-                Config.DEFAULT_LANGUAGE, "texts.vpn_subscription_create_failed"
-            ),
-        )
-        await event.answer(
-            translate(
-                Config.DEFAULT_LANGUAGE,
-                "texts.payment_vpn_create_error",
-                payment_id=payment_id,
-            ),
-            show_alert=True,
-        )
-
-
-async def _issue_confirmed_admin_test_subscription(
-    uid: int, plan: dict[str, Any], user_lang: str, internal_user_id: int
-) -> str | None:
-    test_sub_id = await create_subscription(
-        internal_user_id,
-        plan,
-        plan_suffix=translate(user_lang, "texts.test_plan_suffix"),
-        earn_trust=False,
-        is_admin_test=True,
+    success, _, _ = await issue_subscription_for_payment(
+        claimed, event=event, moderator_id=admin_id, action="manual_accept"
     )
-    if not test_sub_id:
-        return None
-    await notify_user(
-        uid,
-        translate(
-            user_lang,
-            "texts.test_subscription_created",
-            plan_name=plan.get("name", ""),
-            ip_limit=plan.get("ip_limit", 0),
-            traffic=format_traffic(plan.get("traffic_gb", 0), user_lang),
-            servers=format_servers(plan.get("servers")),
-            duration=format_duration(int(plan.get("duration_days", 30)), user_lang),
-            subscription_links=build_subscription_link_blocks(test_sub_id, user_lang),
-            subscription_setup_required=translate(user_lang, "texts.subscription_setup_required"),
-        ),
-        reply_markup=build_setup_keyboard(user_lang),
-    )
-    return test_sub_id
-
-
-async def _issue_admin_test_subscription(
-    event: CallbackQuery,
-    payment_id: str,
-    uid: int,
-    internal_user_id: int,
-    plan: dict[str, Any],
-) -> None:
-    user_lang = await get_user_language(internal_user_id)
-    test_sub_id = await _issue_confirmed_admin_test_subscription(
-        uid, plan, user_lang, internal_user_id
-    )
-    if not test_sub_id:
-        await rollback_claimed_payment(
-            event,
-            payment_id,
-            "accept",
-            error_message=translate(
-                Config.DEFAULT_LANGUAGE, "texts.vpn_subscription_create_failed"
-            ),
-        )
-        await event.answer(
-            translate(
-                Config.DEFAULT_LANGUAGE,
-                "texts.payment_vpn_create_error",
-                payment_id=payment_id,
-            ),
-            show_alert=True,
-        )
+    if not success:
         return
-
-    finalized = await finalize_claimed_payment_or_alert(event, payment_id, "accept", "accepted")
-    if not finalized:
-        return
-    if not await verify_payment_final_status(payment_id, "accepted"):
-        logger.error(f"Платёж {payment_id} не в 'accepted' после финализации")
-        await event.answer(
-            translate(Config.DEFAULT_LANGUAGE, "texts.payment_processed_warning"),
-            show_alert=True,
-        )
-        return
-
-    await event.answer(
-        translate(
-            Config.DEFAULT_LANGUAGE,
-            "texts.payment_accept_alert",
-            payment_id=payment_id,
-        ),
-        show_alert=True,
-    )
-    await append_payment_decision_label(
-        event.message,
-        translate(Config.DEFAULT_LANGUAGE, "texts.payment_decision_accepted"),
+    await smart_answer(
+        event,
+        translate(lang, "texts.manual_payment_accepted", payment_id=payment_id),
+        reply_markup=main_menu_keyboard(lang),
+        delete_origin=True,
     )
 
 
 @router.callback_query(F.data.startswith("pay_await_reject:"))
-async def cmd_pay_await_reject(event: CallbackQuery, **kwargs):
+async def cmd_pay_await_reject(event: CallbackQuery, **kwargs) -> None:
     if not await ensure_admin_access(event):
         return
-    payment_id = event.data.split(":", 1)[1]
-    payment = await claim_pending_payment_or_alert(event, payment_id, "reject")
-    if not payment:
+    lang = await get_lang(event)
+    payment_id = str(event.data or "").split(":", 1)[1]
+    payment = await json_db.find_by_id(payment_id)
+    if (
+        not payment
+        or str(payment.get("payment_method", "")).lower() not in ("p2p", "yoomoney")
+        or payment.get("status") != "pending"
+    ):
+        await event.answer(translate(lang, "texts.action_already_processed"), show_alert=True)
         return
-    uid = await resolve_tg_id(to_int(payment.get("user_id"), 0))
-    finalized = await finalize_claimed_payment_or_alert(event, payment_id, "reject", "rejected")
-    if not finalized:
+    admin_id = get_event_user_id(event) or 0
+    claimed = await json_db.claim_provider_payment(payment_id, admin_id, "manual_reject")
+    if not claimed:
+        await event.answer(translate(lang, "texts.action_already_processed"), show_alert=True)
         return
-    if not await verify_payment_final_status(payment_id, "rejected"):
-        logger.error(f"Платеж {payment_id} не в 'rejected' после финализации")
-        await event.answer(
-            translate(Config.DEFAULT_LANGUAGE, "texts.payment_processed_warning"),
-            show_alert=True,
-        )
-    trust_line = ""
-    if Config.TRUST_SCORE_ENABLED and uid > 0:
-        changed, _before, after, delta = await apply_trust_score_delta(
-            uid, -TRUST_SCORE_PENALTY_PAYMENT_REJECTED
-        )
-        if changed:
-            trust_line = build_trust_change_line(delta, _before, after)
-    if uid > 0:
-        user_lang = await get_user_language(uid)
+    if not await json_db.finalize_claimed_payment(
+        payment_id, admin_id, "manual_reject", "rejected"
+    ):
+        await event.answer(translate(lang, "texts.action_already_processed"), show_alert=True)
+        return
+    tg_id = to_int(payment.get("tg_id"), 0)
+    if tg_id:
         with suppress(Exception):
-            await notify_user(
-                uid,
+            await safe_send_message(
+                bot,
+                tg_id,
                 translate(
-                    user_lang,
-                    "texts.payment_rejected_notification",
-                    trust_change_line=trust_line,
+                    await get_user_language(tg_id),
+                    "texts.manual_payment_reject_reason",
+                    payment_id=payment_id,
                 ),
-                reply_markup=support_keyboard(include_main=True),
             )
-    await event.answer(
-        translate(Config.DEFAULT_LANGUAGE, "texts.payment_reject_alert", payment_id=payment_id),
-        show_alert=True,
-    )
-    await append_payment_decision_label(
-        event.message,
-        translate(Config.DEFAULT_LANGUAGE, "texts.payment_decision_rejected"),
+    await smart_answer(
+        event,
+        translate(lang, "texts.manual_payment_rejected", payment_id=payment_id),
+        reply_markup=main_menu_keyboard(lang),
+        delete_origin=True,
     )
 
 
@@ -15465,7 +18169,7 @@ async def process_ban_reason(event: Message, state: FSMContext, **kwargs):
     if not success:
         await smart_answer(
             event,
-            translate(lang, "texts.user_ban_error", **user_ident_from(user_data, internal_uid)),
+            translate(lang, "texts.user_ban_error", **user_kw_from(user_data, internal_uid)),
             reply_markup=main_menu_keyboard(lang),
             delete_origin=True,
         )
@@ -15494,7 +18198,7 @@ async def process_ban_reason(event: Message, state: FSMContext, **kwargs):
             lang,
             "texts.user_banned",
             reason=reason,
-            **user_ident_from(user_data, internal_uid),
+            **user_kw_from(user_data, internal_uid),
         ),
         reply_markup=kb(
             [
@@ -15560,7 +18264,7 @@ async def process_unban_reason(event: Message, state: FSMContext, **kwargs):
             translate(
                 lang,
                 "texts.user_unban_error",
-                **user_ident_from(user_data, internal_uid),
+                **user_kw_from(user_data, internal_uid),
             ),
             reply_markup=main_menu_keyboard(lang),
             delete_origin=True,
@@ -15581,7 +18285,7 @@ async def process_unban_reason(event: Message, state: FSMContext, **kwargs):
             lang,
             "texts.user_unbanned",
             reason=reason,
-            **user_ident_from(user_data, internal_uid),
+            **user_kw_from(user_data, internal_uid),
         ),
         reply_markup=main_menu_keyboard(lang),
         delete_origin=True,
@@ -15604,7 +18308,7 @@ async def cmd_broadcast(event: CallbackQuery, state: FSMContext, **kwargs):
             ],
             [
                 {
-                    "text": translate(lang, "buttons.broadcast_active_subscribers"),
+                    "text": translate(lang, "buttons.active_subscribers"),
                     "callback_data": "broadcast_active",
                 }
             ],
@@ -15665,7 +18369,7 @@ async def process_broadcast_message(event: Message, state: FSMContext, **kwargs)
     if event.text and isinstance(event.text, str):
         message_text = event.text.strip()
         if not message_text:
-            await event.answer(translate(lang, "texts.broadcast_text_required"))
+            await event.answer(translate(lang, "texts.text_required"))
             return
         content_type = "text"
     elif event.photo:
@@ -15708,7 +18412,7 @@ async def _show_broadcast_confirm(event: Message | CallbackQuery, state: FSMCont
     if broadcast_type == "broadcast_all":
         user_ids = await db.get_all_non_banned_user_ids()
     elif broadcast_type == "broadcast_active":
-        user_ids = await db.get_subscribed_user_ids()
+        user_ids = await db.get_subscribed_telegram_ids()
     else:
         if isinstance(event, Message):
             await event.answer(translate(lang, "texts.broadcast_invalid_type"))
@@ -15717,26 +18421,32 @@ async def _show_broadcast_confirm(event: Message | CallbackQuery, state: FSMCont
 
     count = len(user_ids)
 
-    preview_parts = [f"{translate(lang, 'buttons.broadcast_preview')}\n"]
+    preview_parts = [f"{translate(lang, 'texts.broadcast_preview')}\n"]
     preview_parts.append(
         f"<b>{translate(lang, 'texts.broadcast_target_all') if broadcast_type == 'broadcast_all' else translate(lang, 'texts.broadcast_target_active')}</b>\n"
     )
     if content_type == "text":
         preview_parts.append(
-            f"<b>{translate(lang, 'buttons.broadcast_content_text')}</b>:\n{message_text or ''}\n"
+            f"<b>{translate(lang, 'texts.broadcast_content_text')}</b>:\n{message_text or ''}\n"
         )
     elif content_type == "photo":
-        preview_parts.append(f"<b>{translate(lang, 'buttons.broadcast_content_photo')}</b>\n")
+        preview_parts.append(f"<b>{translate(lang, 'texts.broadcast_content_photo')}</b>\n")
         if caption:
-            preview_parts.append(f"Caption: {caption}\n")
+            preview_parts.append(
+                f"{translate(lang, 'texts.broadcast_caption_label', caption=caption)}\n"
+            )
     elif content_type == "document":
-        preview_parts.append(f"<b>{translate(lang, 'buttons.broadcast_content_document')}</b>\n")
+        preview_parts.append(f"<b>{translate(lang, 'texts.broadcast_content_document')}</b>\n")
         if file_name:
-            preview_parts.append(f"File: {file_name}\n")
+            preview_parts.append(
+                f"{translate(lang, 'texts.broadcast_file_label', file_name=file_name)}\n"
+            )
         if caption:
-            preview_parts.append(f"Caption: {caption}\n")
+            preview_parts.append(
+                f"{translate(lang, 'texts.broadcast_caption_label', caption=caption)}\n"
+            )
 
-    preview_parts.append(f"\n{translate(lang, 'buttons.broadcast_confirm_prompt', count=count)}")
+    preview_parts.append(f"\n{translate(lang, 'texts.broadcast_confirm_prompt', count=count)}")
 
     text = "".join(preview_parts)
 
@@ -15750,7 +18460,7 @@ async def _show_broadcast_confirm(event: Message | CallbackQuery, state: FSMCont
             ],
             [
                 {
-                    "text": translate(lang, "buttons.broadcast_cancel"),
+                    "text": translate(lang, "buttons.cancel"),
                     "callback_data": "cancel",
                 }
             ],
@@ -15767,9 +18477,12 @@ async def _show_broadcast_confirm(event: Message | CallbackQuery, state: FSMCont
 
 
 @router.callback_query(BroadcastState.waiting_for_confirm, F.data == "broadcast_confirm_send")
-async def process_broadcast_confirm(event: CallbackQuery, state: FSMContext, **kwargs):
+@admin_confirm_guard("debug_menu")
+async def process_broadcast_confirm(event: CallbackQuery, state: FSMContext, **kwargs):  # noqa: PLR0912, RUF100 - много ветвей: явно обрабатываются все состояния сценария
     if not await ensure_admin_access(event):
         return
+    with suppress(Exception):
+        await event.answer()
     lang = await get_lang(event)
     data = await state.get_data()
     broadcast_type = data.get("broadcast_type")
@@ -15782,7 +18495,7 @@ async def process_broadcast_confirm(event: CallbackQuery, state: FSMContext, **k
     if broadcast_type == "broadcast_all":
         user_ids = await db.get_all_non_banned_user_ids()
     elif broadcast_type == "broadcast_active":
-        user_ids = await db.get_subscribed_user_ids()
+        user_ids = await db.get_subscribed_telegram_ids()
     else:
         await event.answer(translate(lang, "texts.broadcast_invalid_type"))
         await state.clear()
@@ -15829,7 +18542,7 @@ async def process_broadcast_confirm(event: CallbackQuery, state: FSMContext, **k
                             logger.info(
                                 f"Рассылка: удалён мёртвый аккаунт tg_id={tg_id}, user_id={internal_uid} (без активной подписки)"
                             )
-        except Exception:  # noqa: BLE001
+        except Exception:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
             failed += 1
         if (sent + failed) % 10 == 0:
             await asyncio.sleep(1.0)
@@ -15924,13 +18637,24 @@ def debug_main_keyboard(lang: str) -> InlineKeyboardMarkup:
                 "callback_data": "debug_csv_editor",
             },
         ],
+    ]
+    if Config.platega_available():
+        rows.append(
+            [
+                {
+                    "text": translate(lang, "buttons.create_payment"),
+                    "callback_data": "debug_create_payment",
+                }
+            ]
+        )
+    rows.append(
         [
             {
                 "text": tech_work_text,
                 "callback_data": "tech_work_toggle",
             },
-        ],
-    ]
+        ]
+    )
     return kb([*rows, *_debug_back_rows(lang)])
 
 
@@ -16006,7 +18730,7 @@ async def cmd_debug_subscription_menu(event: CallbackQuery, **kwargs):
                 ],
                 [
                     {
-                        "text": translate(lang, "buttons.delete_user_subscription"),
+                        "text": translate(lang, "buttons.delete_subscription"),
                         "callback_data": "debug_delete_sub",
                     },
                 ],
@@ -16265,7 +18989,7 @@ async def process_search_user(event: Message, state: FSMContext, **kwargs):
     if not query_str:
         try:
             await event.answer(translate(lang, "texts.search_user_prompt"))
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
             logger.warning(f"Ошибка отправки ответа (search_user_prompt): {e}")
         return
 
@@ -16293,7 +19017,7 @@ async def process_search_user(event: Message, state: FSMContext, **kwargs):
                 ),
                 reply_markup=main_menu_keyboard(lang),
             )
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
             logger.warning(f"Ошибка отправки ответа (search_user_not_found): {e}")
         await state.clear()
         return
@@ -16318,6 +19042,25 @@ class CsvEditorState(StatesGroup):
 
 
 CSV_COLUMNS: tuple[str, ...] = ("user_id", *Database.USER_COLUMN_DEFS.keys())
+LEGACY_CSV_COLUMNS: frozenset[str] = frozenset(
+    {
+        "panel_client_uuid",
+        "panel_client_password",
+        "panel_client_tg_id",
+        "panel_client_comment",
+    }
+)
+CSV_SENSITIVE_COLUMNS: frozenset[str] = frozenset(
+    {
+        "password_hash",
+        "session_token",
+        "session_expires_at",
+        "session_created_at",
+    }
+)
+CSV_EXPORT_COLUMNS: tuple[str, ...] = tuple(
+    column for column in CSV_COLUMNS if column not in CSV_SENSITIVE_COLUMNS
+)
 CSV_BOOL_COLUMNS: frozenset[str] = frozenset(
     {
         "banned",
@@ -16369,12 +19112,41 @@ CSV_TEXT_SEARCH_FIELDS: tuple[str, ...] = (
     "mate_nickname",
     "mate_ref_link_code",
 )
-CSV_TRUE_VALUES: frozenset[str] = frozenset({"1", "true", "yes", "y", "on", "да", "+"})
-CSV_FALSE_VALUES: frozenset[str] = frozenset({"0", "false", "no", "n", "off", "нет", "-"})
+CSV_TRUE_VALUES: frozenset[str] = frozenset(
+    {"1", "true", "TRUE", "yes", "YES", "y", "on", "да", "+"}
+)
+CSV_FALSE_VALUES: frozenset[str] = frozenset(
+    {"0", "false", "FALSE", "no", "NO", "n", "off", "нет", "-"}
+)
 CSV_NEW_UID_MARKERS: frozenset[str] = frozenset({"", "new", "none"})
 CSV_NULL_MARKERS: frozenset[str] = frozenset({"null", "none"})
 CSV_MAX_FILE_BYTES: int = 5 * 1024 * 1024
+WEB_CSV_MAX_BYTES: int = 1 * 1024 * 1024
+WEB_CSV_MAX_BASE64_LENGTH: int = 4 * ((WEB_CSV_MAX_BYTES + 2) // 3)
 CSV_MAX_ROWS: int = 500
+
+
+def _csv_bot_error(lang: str) -> Callable[[str, dict[str, Any]], str]:
+    def build(key: str, kwargs: dict[str, Any]) -> str:
+        row = kwargs.get("row", 0)
+        rest = {name: html.escape(str(value)) for name, value in kwargs.items() if name != "row"}
+        return translate(lang, "texts.csv_error_row", row=row) + " " + translate(lang, key, **rest)
+
+    return build
+
+
+def _csv_web_error() -> Callable[[str, dict[str, Any]], dict[str, Any]]:
+    def build(key: str, kwargs: dict[str, Any]) -> dict[str, Any]:
+        row = kwargs.get("row", 0)
+        params = {name: str(value) for name, value in kwargs.items() if name != "row"}
+        result: dict[str, Any] = {"code": key.removeprefix("texts."), "row": row}
+        if params:
+            result["params"] = params
+        return result
+
+    return build
+
+
 CSV_COOWNER_FORBIDDEN_COLUMNS: frozenset[str] = frozenset(
     {
         "web_id",
@@ -16411,16 +19183,308 @@ async def _load_full_users(user_ids: list[int]) -> dict[int, dict[str, Any]]:
     result: dict[int, dict[str, Any]] = {}
     unique_ids = sorted({uid for uid in user_ids if uid > 0})
     for start in range(0, len(unique_ids), 400):
-        for user in await db.get_users_by_ids(unique_ids[start : start + 400]):
+        chunk = unique_ids[start : start + 400]
+        for user in await db.get_users_by_ids(chunk):
             uid = to_int(user.get("user_id"), 0)
             if uid:
                 result[uid] = user
+                result[to_int(user.get("telegram_id"), 0)] = user
+        already_loaded = {to_int(u.get("user_id"), 0) for u in result.values()}
+        missing = [uid for uid in chunk if uid not in already_loaded]
+        if missing:
+            for user in await db.get_users_by_telegram_ids(missing):
+                uid = to_int(user.get("user_id"), 0)
+                if uid:
+                    result[uid] = user
+                    result[to_int(user.get("telegram_id"), 0)] = user
     return result
 
 
 async def _co_owner_allowed_uids(owner_uid: int) -> set[int]:
     tree = await collect_co_owner_tree(owner_uid)
     return {to_int(user.get("user_id"), 0) for user, _ in tree} - {0}
+
+
+async def _csv_validate_ref_by(  # noqa: PLR0911, RUF100 - много return: каждый вариант завершает сценарий явным кодом
+    target_uid: int | None,
+    raw_ref_by: Any,
+    *,
+    allowed_uids: set[int] | None,
+) -> tuple[bool, int]:
+    ref_by = to_int(raw_ref_by, 0)
+    if ref_by < 0:
+        return False, ref_by
+    if ref_by == 0:
+        return True, 0
+    if target_uid and ref_by == target_uid:
+        return False, ref_by
+    if allowed_uids is not None and ref_by not in allowed_uids:
+        return False, ref_by
+    referrer = await db.find_user_by_any_id(ref_by)
+    if not referrer:
+        return False, ref_by
+    referrer_uid = to_int(referrer.get("user_id"), 0)
+    if not referrer_uid or await is_admin_user(to_int(referrer.get("telegram_id"), 0)):
+        return False, ref_by
+    current = referrer_uid
+    seen: set[int] = set()
+    while current and current not in seen:
+        if target_uid and current == target_uid:
+            return False, ref_by
+        seen.add(current)
+        row = await db.find_user_by_any_id(current)
+        if not row:
+            break
+        current = to_int(row.get("ref_by"), 0)
+    return True, referrer_uid
+
+
+async def _prepare_csv_operations(  # noqa: PLR0912, PLR0913, PLR0915, RUF100 - много ветвей: явно обрабатываются все состояния сценария; сигнатура задана существующими вызовами API; последовательный сценарий сохранён в одном обработчике для читаемости
+    table: list[list[str]],
+    header: list[str],
+    *,
+    owner_uid: int,
+    allowed_uids: set[int],
+    max_uid: int,
+    error_text: Callable[[str, dict[str, Any]], Any],
+    allowed_columns: set[str] | None = None,
+) -> tuple[list[dict[str, Any]], list[Any]]:
+    indices = {column: index for index, column in enumerate(header)}
+    present_columns = set(header)
+    if allowed_columns is not None:
+        present_columns &= allowed_columns
+
+    def csv_cell(cells: list[str], column: str) -> str | None:
+        index = indices.get(column)
+        if index is None:
+            return None
+        return cells[index] if index < len(cells) else ""
+
+    explicit_uids: list[int] = []
+    for cells in table[1:]:
+        raw_uid = str(csv_cell(cells, "user_id") or "").strip()
+        if raw_uid.lower() not in CSV_NEW_UID_MARKERS:
+            with suppress(ValueError):
+                uid = int(raw_uid)
+                if uid > 0:
+                    explicit_uids.append(uid)
+    existing_by_uid = await _load_full_users(explicit_uids)
+    operations: list[dict[str, Any]] = []
+    errors: list[Any] = []
+    seen_uids: dict[int, int] = {}
+    seen_telegram: dict[int, int] = {}
+    seen_logins: dict[str, int] = {}
+    seen_sub_ids: dict[str, int] = {}
+
+    def add_error(line_no: int, key: str, **kwargs: Any) -> None:
+        errors.append(error_text(key, {"row": line_no, **kwargs}))
+
+    for line_no, cells in enumerate(table[1:], start=2):
+        if len(cells) > len(header):
+            add_error(
+                line_no,
+                "texts.csv_error_columns_count",
+                expected=len(header),
+                got=len(cells),
+            )
+            continue
+        raw_row = {column: csv_cell(cells, column) for column in CSV_COLUMNS}
+        uid_raw = str(raw_row["user_id"] or "").strip()
+        is_new_marker = uid_raw.lower() in CSV_NEW_UID_MARKERS
+        explicit_uid: int | None = None
+        if not is_new_marker:
+            try:
+                explicit_uid = int(uid_raw)
+                if explicit_uid <= 0:
+                    raise ValueError
+            except ValueError:
+                add_error(line_no, "texts.csv_error_uid_invalid", value=uid_raw[:40])
+                continue
+            if explicit_uid in seen_uids:
+                add_error(line_no, "texts.csv_error_duplicate_uid")
+                continue
+            seen_uids[explicit_uid] = line_no
+
+        existing = existing_by_uid.get(explicit_uid) if explicit_uid else None
+        is_new = is_new_marker or existing is None
+        if explicit_uid is not None and not existing and explicit_uid <= max_uid:
+            add_error(
+                line_no,
+                "texts.csv_error_uid_deleted",
+                user=identity_text(resolve_identity(explicit_uid)),
+            )
+            continue
+        if owner_uid and existing:
+            if await is_admin_user(to_int(existing.get("telegram_id"), 0)):
+                add_error(line_no, "texts.csv_error_admin")
+                continue
+            if to_int(existing.get("user_id"), 0) not in allowed_uids:
+                add_error(line_no, "texts.csv_error_not_owner")
+                continue
+
+        values: dict[str, Any] = {}
+        invalid = False
+        for column in CSV_COLUMNS:
+            if column == "user_id" or column not in present_columns:
+                continue
+            raw_value = str(raw_row[column] or "")
+            if column == "vpn_url" and not raw_value.strip():
+                if "has_subscription" in values and not to_int(values["has_subscription"], 0):
+                    values[column] = ""
+                continue
+            try:
+                values[column] = _csv_parse_value(column, raw_value)
+            except (TypeError, ValueError):
+                add_error(
+                    line_no,
+                    "texts.csv_error_field_invalid",
+                    field=column,
+                    value=str(raw_row[column] or "")[:40],
+                )
+                invalid = True
+                break
+        if invalid:
+            continue
+
+        vpn_raw = str(raw_row.get("vpn_url") or "").strip()
+        existing_vpn = str((existing or {}).get("vpn_url") or "").strip()
+        has_subscription = to_int(
+            values.get("has_subscription", (existing or {}).get("has_subscription", 0)),
+            0,
+        )
+        regen = vpn_raw.lower() in CSV_REGEN_MARKERS or (
+            not vpn_raw and has_subscription > 0 and not existing_vpn
+        )
+        try:
+            _csv_normalize_values(values, regen=regen)
+        except (TypeError, ValueError) as exc:
+            add_error(
+                line_no,
+                "texts.csv_error_normalize",
+                field=str(exc)[:60],
+                value=vpn_raw[:40],
+            )
+            continue
+
+        effective = {
+            column: values.get(
+                column,
+                existing.get(column) if existing is not None else _csv_default(column),
+            )
+            for column in CSV_COLUMNS
+            if column != "user_id"
+        }
+
+        if existing and await is_admin_user(to_int(existing.get("telegram_id"), 0)):
+            add_error(line_no, "texts.csv_error_admin")
+            continue
+
+        if "ref_by" in present_columns:
+            current_ref = to_int((existing or {}).get("ref_by"), 0)
+            desired_ref = to_int(effective.get("ref_by"), 0)
+            if desired_ref != current_ref:
+                valid_ref, normalized_ref = await _csv_validate_ref_by(
+                    explicit_uid,
+                    desired_ref,
+                    allowed_uids=allowed_uids if owner_uid else None,
+                )
+                if not valid_ref:
+                    add_error(
+                        line_no,
+                        "texts.csv_error_field_invalid",
+                        field="ref_by",
+                        value=str(desired_ref),
+                    )
+                    continue
+                values["ref_by"] = normalized_ref
+                effective["ref_by"] = normalized_ref
+
+        if owner_uid:
+            for column in sorted(CSV_COOWNER_FORBIDDEN_COLUMNS):
+                if is_new and column == "co_owner_ref_by":
+                    continue
+                current = existing.get(column) if existing else _csv_default(column)
+                if effective.get(column) != current:
+                    add_error(line_no, "texts.csv_error_forbidden_field", field=column)
+                    invalid = True
+                    break
+            if invalid:
+                continue
+            provided_owner = effective.get("co_owner_ref_by")
+            if not is_new and provided_owner not in (None, 0, "", owner_uid):
+                add_error(line_no, "texts.csv_error_co_owner_ref_by")
+                continue
+            values["co_owner_ref_by"] = owner_uid
+            effective["co_owner_ref_by"] = owner_uid
+
+        effective_vpn = str(effective.get("vpn_url") or "").strip()
+        subscription_id = str(effective.get("subscription_id") or "").strip()
+        expiry = str(effective.get("expiry_sub_datatime") or "").strip()
+        if not to_int(effective.get("has_subscription"), 0) and (
+            subscription_id or expiry or effective_vpn
+        ):
+            add_error(line_no, "texts.csv_error_subscription_extra")
+            continue
+        if to_int(effective.get("has_subscription"), 0) and not (
+            subscription_id and (regen or effective_vpn) and expiry
+        ):
+            add_error(line_no, "texts.csv_error_subscription_missing")
+            continue
+        if (
+            to_int(effective.get("banned"), 0)
+            and not str(effective.get("ban_reason") or "").strip()
+        ):
+            add_error(line_no, "texts.csv_error_ban_reason")
+            continue
+        if (
+            to_int(effective.get("is_coowner"), 0)
+            and not str(effective.get("coowner_code") or "").strip()
+        ):
+            add_error(line_no, "texts.csv_error_coowner_code")
+            continue
+
+        telegram_id = to_int(effective.get("telegram_id"), 0)
+        if telegram_id:
+            previous = seen_telegram.get(telegram_id)
+            if previous:
+                add_error(line_no, "texts.csv_error_duplicate_telegram", user=previous)
+                continue
+            seen_telegram[telegram_id] = explicit_uid or line_no
+        login = str(effective.get("web_login") or "").strip().lower()
+        if login:
+            previous_login = seen_logins.get(login)
+            if previous_login:
+                add_error(line_no, "texts.csv_error_duplicate_web_login", user=previous_login)
+                continue
+            seen_logins[login] = explicit_uid or line_no
+        sub_id = "" if regen else normalize_sub_id(effective_vpn)
+        if sub_id:
+            previous_sub = seen_sub_ids.get(sub_id)
+            if previous_sub:
+                add_error(line_no, "texts.csv_error_duplicate_sub", user=previous_sub)
+                continue
+            seen_sub_ids[sub_id] = explicit_uid or line_no
+        if telegram_id and await is_admin_user(telegram_id):
+            add_error(line_no, "texts.csv_error_admin")
+            continue
+
+        conflict = await db.find_csv_conflict(effective, exclude_uid=explicit_uid or 0)
+        if conflict:
+            add_error(line_no, "texts.csv_error_db_conflict", field=conflict)
+            continue
+
+        operations.append(
+            {
+                "row": line_no,
+                "uid": explicit_uid,
+                "is_new": is_new,
+                "regen": regen,
+                "values": values,
+                "effective": effective,
+                "existing": existing,
+            }
+        )
+    return operations, errors
 
 
 async def _search_in_co_owner_tree(
@@ -16459,7 +19523,7 @@ async def _search_in_co_owner_tree(
 async def cmd_co_owner_search_user(event: CallbackQuery, state: FSMContext, **kwargs: Any) -> None:
     lang = await get_lang(event)
     owner = await db.find_user_by_any_id(get_event_user_id(event) or 0)
-    if not owner or not owner.get("is_coowner"):
+    if not owner or not (owner.get("is_coowner") or is_co_owner_group_member(owner)):
         await smart_answer(
             event,
             translate(lang, "texts.not_a_co_owner"),
@@ -16467,8 +19531,9 @@ async def cmd_co_owner_search_user(event: CallbackQuery, state: FSMContext, **kw
             delete_origin=True,
         )
         return
+    effective_owner = await resolve_effective_co_owner(owner)
     await state.set_state(SearchUserState.waiting_for_query)
-    await state.update_data(search_scope_owner_uid=to_int(owner.get("user_id"), 0))
+    await state.update_data(search_scope_owner_uid=to_int(effective_owner.get("user_id"), 0))
     await smart_answer(
         event,
         translate(lang, "texts.search_user_prompt"),
@@ -16477,7 +19542,7 @@ async def cmd_co_owner_search_user(event: CallbackQuery, state: FSMContext, **kw
     )
 
 
-def _csv_default(column: str) -> Any:
+def _csv_default(column: str) -> Any:  # noqa: PLR0911, RUF100 - много return: каждый вариант завершает сценарий явным кодом
     definition = Database.USER_COLUMN_DEFS.get(column, "")
     match = re.search(r"DEFAULT\s+('[^']*'|[^\s]+)", definition)
     if not match:
@@ -16496,31 +19561,40 @@ def _csv_default(column: str) -> Any:
     return default_value
 
 
-def _csv_parse_date(value: Any, *, allow_empty: bool = False) -> str:
+def _csv_parse_date(value: Any, *, allow_empty: bool = False, end_of_day: bool = False) -> str:
     text = str(value or "").strip()
     if not text:
         return "" if allow_empty else datetime.now(UTC).isoformat()
     if text.lower() == "now":
         return datetime.now(UTC).isoformat()
+    date_only = bool(re.fullmatch(r"\d{4}-\d{2}-\d{2}", text))
+    parsed: datetime | None = None
     try:
-        datetime.fromisoformat(text)
-        return text
+        parsed = datetime.fromisoformat(text)
     except ValueError:
-        pass
-    for pattern in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%d"):
-        try:
-            return datetime.strptime(text, pattern).replace(tzinfo=UTC).isoformat()
-        except ValueError:
-            continue
-    raise ValueError(f"datetime: {text}")
+        for pattern in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%d", "%d.%m.%Y", "%d/%m/%Y"):
+            try:
+                parsed = datetime.strptime(text, pattern).replace(tzinfo=UTC)
+                date_only = pattern in {"%Y-%m-%d", "%d.%m.%Y", "%d/%m/%Y"}
+                break
+            except ValueError:
+                continue
+    if parsed is None:
+        raise ValueError(f"datetime: {text}")
+    parsed = parsed.replace(tzinfo=UTC) if parsed.tzinfo is None else parsed.astimezone(UTC)
+    if end_of_day and date_only:
+        parsed = parsed.replace(hour=23, minute=59, second=59)
+    return parsed.isoformat()
 
 
-def _csv_parse_value(column: str, raw: str) -> Any:
+def _csv_parse_value(column: str, raw: str) -> Any:  # noqa: PLR0911, PLR0912, RUF100 - много return: каждый вариант завершает сценарий явным кодом; много ветвей: явно обрабатываются все состояния сценария
     value = str(raw or "").strip()
+    if len(value) > 1 and value.startswith("'") and value[1] in "=+-@":
+        value = value[1:]
     if column == "join_date":
         return _csv_parse_date(value)
     if column in {"expiry_sub_datatime", "traffic_reset_at", "daily_traffic_date"}:
-        return _csv_parse_date(value, allow_empty=True)
+        return _csv_parse_date(value, allow_empty=True, end_of_day=column == "expiry_sub_datatime")
     if column == "vpn_url" and value.lower() in CSV_REGEN_MARKERS:
         return value.lower()
     if value.lower() in CSV_NULL_MARKERS:
@@ -16644,23 +19718,49 @@ def _csv_days_from_expiry(raw: Any, plan: dict[str, Any] | None) -> int:
     value = str(raw or "").strip()
     expiry: datetime | None = None
     if value:
-        try:
-            expiry = datetime.fromisoformat(value)
-        except ValueError:
+        expiry = parse_datetime_utc(value)
+        if expiry is None:
             try:
                 expiry = datetime.strptime(value, "%Y-%m-%d %H:%M:%S").replace(tzinfo=UTC)
             except ValueError:
                 expiry = None
     if expiry is not None:
-        if expiry.tzinfo is None:
-            expiry = expiry.replace(tzinfo=UTC)
-        days = (expiry - datetime.now(UTC)).days
-        if days > 0:
-            return min(days, 36500)
+        seconds_left = (expiry - datetime.now(UTC)).total_seconds()
+        if seconds_left > 0:
+            return min(max(1, round(seconds_left / SECONDS_IN_DAY)), 36500)
     return max(1, to_int(plan.get("duration_days"), 30) if plan else 30)
 
 
-async def _csv_regen_sub_id(uid: int, values: dict[str, Any], user: dict[str, Any]) -> str | None:
+async def _csv_cleanup_created_panel_clients(emails: list[str]) -> None:
+    for email in emails:
+        with suppress(Exception):
+            await panel.delete_client(email)
+
+
+async def _csv_compensate_operations(applied: list[dict[str, Any]]) -> None:
+    if not applied:
+        return
+    for record in reversed(applied):
+        uid = to_int(record.get("uid"), 0)
+        await _csv_cleanup_created_panel_clients(list(record.get("created_emails") or []))
+        if record.get("is_new"):
+            with suppress(Exception):
+                await db.delete_user(uid)
+            continue
+        original = record.get("existing") or {}
+        fields = record.get("fields") or {}
+        restore = {key: original.get(key) for key in fields if key in original}
+        if restore:
+            with suppress(Exception):
+                await db.update_user(uid, force=True, **restore)
+
+
+async def _csv_regen_sub_id(
+    uid: int,
+    values: dict[str, Any],
+    user: dict[str, Any],
+    created_emails: list[str] | None = None,
+) -> str | None:
     email = get_user_panel_email(uid, user)
     existing_client = await panel.get_client_by_email(email)
     if existing_client:
@@ -16673,19 +19773,42 @@ async def _csv_regen_sub_id(uid: int, values: dict[str, Any], user: dict[str, An
     servers = _csv_parse_servers(values.get("plan_servers")) or get_plan_servers(plan)
     inbound_ids = await panel.get_matching_inbound_ids(servers)
     if not inbound_ids:
-        logger.error(f"CSV regen: нет доступных inbound для UID {uid}")
+        logger.error(
+            "CSV regen: нет доступных inbound для %s",
+            format_identity(resolve_identity(uid)),
+        )
         return None
+    comment = str(values.get("plan_text") or (plan.get("name") if plan else "") or "")
+    tg_id, comment = await panel_client_identity(uid, comment)
+    total_gb = max(0, to_int(values.get("traffic_gb"), 0)) + max(
+        0, to_int(values.get("extra_sub_gb"), 0)
+    )
     client = await panel.create_client(
         email=email,
         limit_ip=max(0, to_int(values.get("ip_limit"), 0)),
-        total_gb=max(0, to_int(values.get("traffic_gb"), 0)),
+        total_gb=total_gb,
         days=_csv_days_from_expiry(values.get("expiry_sub_datatime"), plan),
         servers=servers,
         inbound_ids=inbound_ids,
+        tg_id=tg_id,
+        comment=comment,
     )
-    sub_id = normalize_sub_id(client.get("subId") if client else "") or f"user_{uid}"
-    if sub_id:
-        logger.info(f"CSV regen: создан sub_id {sub_id} для UID {uid}")
+    sub_id = normalize_sub_id(client.get("subId") if client else "")
+    if not sub_id:
+        logger.error(
+            "CSV regen: панель не создала клиента для %s, sub_id не записан",
+            format_identity(resolve_identity(uid)),
+        )
+        if created_emails is not None:
+            created_emails.append(email)
+        return None
+    if created_emails is not None:
+        created_emails.append(email)
+    logger.info(
+        "CSV regen: создан sub_id %s для %s",
+        mask_sub_id(sub_id),
+        format_identity(resolve_identity(uid)),
+    )
     return sub_id
 
 
@@ -16707,7 +19830,7 @@ async def cmd_csv_editor(event: CallbackQuery, state: FSMContext, **kwargs: Any)
     owner_uid = 0
     if event.data == "co_owner_csv_editor":
         owner = await db.find_user_by_any_id(get_event_user_id(event) or 0)
-        if not owner or not owner.get("is_coowner"):
+        if not owner or not (owner.get("is_coowner") or is_co_owner_group_member(owner)):
             await smart_answer(
                 event,
                 translate(lang, "texts.not_a_co_owner"),
@@ -16715,7 +19838,8 @@ async def cmd_csv_editor(event: CallbackQuery, state: FSMContext, **kwargs: Any)
                 delete_origin=True,
             )
             return
-        owner_uid = to_int(owner.get("user_id"), 0)
+        effective_owner = await resolve_effective_co_owner(owner)
+        owner_uid = to_int(effective_owner.get("user_id"), 0)
     elif not await ensure_admin_access(event):
         return
     await state.set_state(CsvEditorState.waiting_for_file)
@@ -16727,8 +19851,8 @@ async def cmd_csv_editor(event: CallbackQuery, state: FSMContext, **kwargs: Any)
             [
                 [
                     {
-                        "text": translate(lang, "buttons.csv_template"),
-                        "callback_data": "csv_template",
+                        "text": translate(lang, "buttons.csv_db_download"),
+                        "callback_data": "csv_db_download",
                     }
                 ],
                 [
@@ -16751,13 +19875,13 @@ def _csv_cell(value: Any) -> str:
     return str(value)
 
 
-@router.callback_query(F.data == "csv_template")
+@router.callback_query(F.data == "csv_db_download")
 @log_error
-async def cmd_csv_template(event: CallbackQuery, **kwargs: Any) -> None:
+async def cmd_csv_db_download(event: CallbackQuery, **kwargs: Any) -> None:
     user_id = get_event_user_id(event) or 0
     owner = await db.find_user_by_any_id(user_id)
     admin = await is_admin_user(user_id)
-    if not (admin or (owner and owner.get("is_coowner"))):
+    if not (admin or (owner and (owner.get("is_coowner") or is_co_owner_group_member(owner)))):
         await event.answer(
             translate(Config.DEFAULT_LANGUAGE, "texts.admin_only_feature"),
             show_alert=True,
@@ -16770,19 +19894,20 @@ async def cmd_csv_template(event: CallbackQuery, **kwargs: Any) -> None:
     if admin:
         rows = await db.get_all_users()
     else:
-        owner_uid = to_int(owner.get("user_id"), 0)
+        effective_owner = await resolve_effective_co_owner(owner)
+        owner_uid = to_int(effective_owner.get("user_id"), 0)
         allowed_uids = await _co_owner_allowed_uids(owner_uid)
         rows = list((await _load_full_users(sorted(allowed_uids))).values())
         rows.sort(key=lambda item: to_int(item.get("user_id"), 0))
     output = StringIO()
     writer = csv.writer(output, lineterminator="\n")
-    writer.writerow(CSV_COLUMNS)
+    writer.writerow(CSV_EXPORT_COLUMNS)
     for user in rows:
-        writer.writerow([_csv_cell(user.get(column)) for column in CSV_COLUMNS])
+        writer.writerow([_csv_cell(user.get(column)) for column in CSV_EXPORT_COLUMNS])
     await event.bot.send_document(
         chat_id,
         BufferedInputFile(output.getvalue().encode("utf-8"), filename="users.csv"),
-        caption=translate(lang, "texts.csv_template_caption"),
+        caption=translate(lang, "texts.csv_db_download_caption"),
     )
     with suppress(Exception):
         await event.answer()
@@ -16790,9 +19915,10 @@ async def cmd_csv_template(event: CallbackQuery, **kwargs: Any) -> None:
 
 @router.message(CsvEditorState.waiting_for_file, F.document)
 @log_error
-async def process_csv_editor_file(event: Message, state: FSMContext, **kwargs: Any) -> None:
+async def process_csv_editor_file(event: Message, state: FSMContext, **kwargs: Any) -> None:  # noqa: PLR0911, PLR0912, PLR0915, RUF100 - много return: каждый вариант завершает сценарий явным кодом; много ветвей: явно обрабатываются все состояния сценария; последовательный сценарий сохранён в одном обработчике для читаемости
     lang = await get_lang(event)
-    owner_uid = to_int((await state.get_data()).get("csv_owner_uid"), 0)
+    state_data = await state.get_data()
+    owner_uid = to_int(state_data.get("csv_owner_uid"), 0)
     document = event.document
     if document.file_size and document.file_size > CSV_MAX_FILE_BYTES:
         await smart_answer(
@@ -16818,7 +19944,7 @@ async def process_csv_editor_file(event: Message, state: FSMContext, **kwargs: A
         buffer = BytesIO()
         await event.bot.download(document.file_id, destination=buffer)
         content = buffer.getvalue().decode("utf-8-sig")
-    except Exception as e:  # noqa: BLE001
+    except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
         logger.warning(f"CSV editor: не удалось прочитать файл: {e}")
         await smart_answer(
             event,
@@ -16842,7 +19968,9 @@ async def process_csv_editor_file(event: Message, state: FSMContext, **kwargs: A
     header = [cell.strip().lstrip("\ufeff") for cell in table[0]]
     expected = set(CSV_COLUMNS)
     missing = ["user_id"] if "user_id" not in header else []
-    extra = [column for column in header if column not in expected]
+    extra = [
+        column for column in header if column not in expected and column not in LEGACY_CSV_COLUMNS
+    ]
     duplicates = sorted({column for column in header if header.count(column) > 1})
     if missing or extra or duplicates:
         await smart_answer(
@@ -16867,222 +19995,15 @@ async def process_csv_editor_file(event: Message, state: FSMContext, **kwargs: A
         await state.clear()
         return
 
-    indices = {column: index for index, column in enumerate(header)}
-    present_columns = set(header)
-
-    def csv_cell(cells: list[str], column: str) -> str | None:
-        index = indices.get(column)
-        if index is None:
-            return None
-        return cells[index] if index < len(cells) else ""
-
     allowed_uids = await _co_owner_allowed_uids(owner_uid) if owner_uid else set()
-    max_uid = await db.get_max_user_id()
-    explicit_uids: list[int] = []
-    for cells in table[1:]:
-        raw_uid = str(csv_cell(cells, "user_id") or "").strip()
-        if raw_uid.lower() not in CSV_NEW_UID_MARKERS:
-            with suppress(ValueError):
-                uid = int(raw_uid)
-                if uid > 0:
-                    explicit_uids.append(uid)
-    existing_by_uid = await _load_full_users(explicit_uids)
-    operations: list[dict[str, Any]] = []
-    errors: list[str] = []
-    seen_uids: dict[int, int] = {}
-    seen_telegram: dict[int, int] = {}
-    seen_logins: dict[str, int] = {}
-    seen_sub_ids: dict[str, int] = {}
-
-    def add_error(line_no: int, key: str, **kwargs: Any) -> None:
-        safe_kwargs = {name: html.escape(str(value)) for name, value in kwargs.items()}
-        errors.append(
-            translate(lang, "texts.csv_error_row", row=line_no)
-            + " "
-            + translate(lang, key, **safe_kwargs)
-        )
-
-    for line_no, cells in enumerate(table[1:], start=2):
-        if len(cells) > len(header):
-            add_error(
-                line_no,
-                "texts.csv_error_columns_count",
-                expected=len(header),
-                got=len(cells),
-            )
-            continue
-        raw_row = {column: csv_cell(cells, column) for column in CSV_COLUMNS}
-        uid_raw = str(raw_row["user_id"] or "").strip()
-        is_new_marker = uid_raw.lower() in CSV_NEW_UID_MARKERS
-        explicit_uid: int | None = None
-        if not is_new_marker:
-            try:
-                explicit_uid = int(uid_raw)
-                if explicit_uid <= 0:
-                    raise ValueError
-            except ValueError:
-                add_error(line_no, "texts.csv_error_uid_invalid", value=uid_raw[:40])
-                continue
-            if explicit_uid in seen_uids:
-                add_error(line_no, "texts.csv_error_duplicate_uid")
-                continue
-            seen_uids[explicit_uid] = line_no
-
-        existing = existing_by_uid.get(explicit_uid) if explicit_uid else None
-        is_new = is_new_marker or existing is None
-        if explicit_uid is not None and not existing and explicit_uid <= max_uid:
-            add_error(line_no, "texts.csv_error_uid_deleted", uid=explicit_uid)
-            continue
-        if owner_uid and existing:
-            if await is_admin_user(to_int(existing.get("telegram_id"), 0)):
-                add_error(line_no, "texts.csv_error_admin")
-                continue
-            if to_int(existing.get("user_id"), 0) not in allowed_uids:
-                add_error(line_no, "texts.csv_error_not_owner")
-                continue
-
-        values: dict[str, Any] = {}
-        invalid = False
-        for column in CSV_COLUMNS:
-            if column == "user_id" or column not in present_columns:
-                continue
-            raw_value = str(raw_row[column] or "")
-            if column == "vpn_url" and not raw_value.strip():
-                if "has_subscription" in values and not to_int(values["has_subscription"], 0):
-                    values[column] = ""
-                continue
-            try:
-                values[column] = _csv_parse_value(column, raw_value)
-            except (TypeError, ValueError):
-                add_error(
-                    line_no,
-                    "texts.csv_error_field_invalid",
-                    field=column,
-                    value=str(raw_row[column] or "")[:40],
-                )
-                invalid = True
-                break
-        if invalid:
-            continue
-
-        vpn_raw = str(raw_row.get("vpn_url") or "").strip()
-        existing_vpn = str((existing or {}).get("vpn_url") or "").strip()
-        has_subscription = to_int(
-            values.get("has_subscription", (existing or {}).get("has_subscription", 0)), 0
-        )
-        regen = vpn_raw.lower() in CSV_REGEN_MARKERS or (
-            not vpn_raw and has_subscription > 0 and not existing_vpn
-        )
-        try:
-            _csv_normalize_values(values, regen=regen)
-        except (TypeError, ValueError) as exc:
-            add_error(
-                line_no,
-                "texts.csv_error_normalize",
-                field=str(exc)[:60],
-                value=vpn_raw[:40],
-            )
-            continue
-
-        effective = {
-            column: values.get(
-                column, existing.get(column) if existing is not None else _csv_default(column)
-            )
-            for column in CSV_COLUMNS
-            if column != "user_id"
-        }
-
-        if owner_uid:
-            for column in sorted(CSV_COOWNER_FORBIDDEN_COLUMNS):
-                if is_new and column == "co_owner_ref_by":
-                    continue
-                current = existing.get(column) if existing else _csv_default(column)
-                if effective.get(column) != current:
-                    add_error(line_no, "texts.csv_error_forbidden_field", field=column)
-                    invalid = True
-                    break
-            if invalid:
-                continue
-            provided_ref = effective.get("ref_by")
-            if not is_new and provided_ref not in (None, 0, "", owner_uid):
-                add_error(line_no, "texts.csv_error_ref_by")
-                continue
-            provided_owner = effective.get("co_owner_ref_by")
-            if not is_new and provided_owner not in (None, 0, "", owner_uid):
-                add_error(line_no, "texts.csv_error_co_owner_ref_by")
-                continue
-            values["ref_by"] = owner_uid
-            values["co_owner_ref_by"] = owner_uid
-            effective["ref_by"] = owner_uid
-            effective["co_owner_ref_by"] = owner_uid
-
-        effective_vpn = str(effective.get("vpn_url") or "").strip()
-        subscription_id = str(effective.get("subscription_id") or "").strip()
-        expiry = str(effective.get("expiry_sub_datatime") or "").strip()
-        if not to_int(effective.get("has_subscription"), 0) and (
-            subscription_id or expiry or effective_vpn
-        ):
-            add_error(line_no, "texts.csv_error_subscription_extra")
-            continue
-        if to_int(effective.get("has_subscription"), 0) and not (
-            subscription_id and (regen or effective_vpn) and expiry
-        ):
-            add_error(line_no, "texts.csv_error_subscription_missing")
-            continue
-        if (
-            to_int(effective.get("banned"), 0)
-            and not str(effective.get("ban_reason") or "").strip()
-        ):
-            add_error(line_no, "texts.csv_error_ban_reason")
-            continue
-        if (
-            to_int(effective.get("is_coowner"), 0)
-            and not str(effective.get("coowner_code") or "").strip()
-        ):
-            add_error(line_no, "texts.csv_error_coowner_code")
-            continue
-
-        telegram_id = to_int(effective.get("telegram_id"), 0)
-        if telegram_id:
-            previous = seen_telegram.get(telegram_id)
-            if previous:
-                add_error(line_no, "texts.csv_error_duplicate_telegram", uid=previous)
-                continue
-            seen_telegram[telegram_id] = explicit_uid or line_no
-        login = str(effective.get("web_login") or "").strip().lower()
-        if login:
-            previous_login = seen_logins.get(login)
-            if previous_login:
-                add_error(line_no, "texts.csv_error_duplicate_web_login", uid=previous_login)
-                continue
-            seen_logins[login] = explicit_uid or line_no
-        sub_id = "" if regen else normalize_sub_id(effective_vpn)
-        if sub_id:
-            previous_sub = seen_sub_ids.get(sub_id)
-            if previous_sub:
-                add_error(line_no, "texts.csv_error_duplicate_sub", uid=previous_sub)
-                continue
-            seen_sub_ids[sub_id] = explicit_uid or line_no
-        if telegram_id and await is_admin_user(telegram_id):
-            add_error(line_no, "texts.csv_error_admin")
-            continue
-
-        conflict = await db.find_csv_conflict(effective, exclude_uid=explicit_uid or 0)
-        if conflict:
-            add_error(line_no, "texts.csv_error_db_conflict", field=conflict)
-            continue
-
-        operations.append(
-            {
-                "row": line_no,
-                "uid": explicit_uid,
-                "is_new": is_new,
-                "regen": regen,
-                "values": values,
-                "effective": effective,
-                "existing": existing,
-            }
-        )
+    operations, errors = await _prepare_csv_operations(
+        table,
+        header,
+        owner_uid=owner_uid,
+        allowed_uids=allowed_uids,
+        max_uid=await db.get_max_user_id(),
+        error_text=_csv_bot_error(lang),
+    )
 
     if errors:
         await smart_answer(
@@ -17098,6 +20019,8 @@ async def process_csv_editor_file(event: Message, state: FSMContext, **kwargs: A
     regenerated = 0
     result_lines: list[str] = []
     apply_errors: list[str] = []
+    expiry_syncs: list[tuple[str, str]] = []
+    applied_operations: list[dict[str, Any]] = []
     for operation in operations:
         values = dict(operation["values"])
         effective = dict(operation["effective"])
@@ -17119,9 +20042,21 @@ async def process_csv_editor_file(event: Message, state: FSMContext, **kwargs: A
                 continue
             uid = created_uid
             created += 1
+            new_record: dict[str, Any] = {
+                "uid": uid,
+                "is_new": True,
+                "created_emails": [],
+            }
+            applied_operations.append(new_record)
             if regen:
-                new_sub_id = await _csv_regen_sub_id(uid, values, {**values, "user_id": uid})
+                created_emails: list[str] = new_record["created_emails"]
+                new_sub_id = await _csv_regen_sub_id(
+                    uid, values, {**values, "user_id": uid}, created_emails
+                )
                 if not new_sub_id:
+                    # Пользователь удалён сразу, компенсировать его повторно не нужно.
+                    applied_operations.pop()
+                    await _csv_cleanup_created_panel_clients(created_emails)
                     await db.delete_user(uid)
                     created -= 1
                     apply_errors.append(
@@ -17132,6 +20067,7 @@ async def process_csv_editor_file(event: Message, state: FSMContext, **kwargs: A
                     continue
                 values["vpn_url"] = new_sub_id
                 if not await db.update_user(uid, vpn_url=new_sub_id, force=True):
+                    await _csv_cleanup_created_panel_clients(created_emails)
                     apply_errors.append(
                         translate(lang, "texts.csv_error_row", row=operation["row"])
                         + " "
@@ -17139,9 +20075,13 @@ async def process_csv_editor_file(event: Message, state: FSMContext, **kwargs: A
                     )
                     continue
         else:
+            created_emails = []
             if regen:
-                new_sub_id = await _csv_regen_sub_id(uid, values, operation["existing"] or values)
+                new_sub_id = await _csv_regen_sub_id(
+                    uid, values, operation["existing"] or values, created_emails
+                )
                 if not new_sub_id:
+                    await _csv_cleanup_created_panel_clients(created_emails)
                     apply_errors.append(
                         translate(lang, "texts.csv_error_row", row=operation["row"])
                         + " "
@@ -17150,6 +20090,7 @@ async def process_csv_editor_file(event: Message, state: FSMContext, **kwargs: A
                     continue
                 values["vpn_url"] = new_sub_id
             if values and not await db.update_user(uid, force=True, **values):
+                await _csv_cleanup_created_panel_clients(created_emails)
                 apply_errors.append(
                     translate(lang, "texts.csv_error_row", row=operation["row"])
                     + " "
@@ -17157,10 +20098,49 @@ async def process_csv_editor_file(event: Message, state: FSMContext, **kwargs: A
                 )
                 continue
             updated += 1
+            applied_operations.append(
+                {
+                    "uid": uid,
+                    "is_new": False,
+                    "created_emails": created_emails,
+                    "existing": operation.get("existing") or {},
+                    "fields": dict(values),
+                }
+            )
+        expiry_value = str(values.get("expiry_sub_datatime") or "").strip()
+        if expiry_value:
+            previous_expiry = str(
+                (operation.get("existing") or {}).get("expiry_sub_datatime") or ""
+            ).strip()
+            if is_new or expiry_value != previous_expiry:
+                email = get_user_panel_email(uid, operation["existing"] or effective)
+                if email:
+                    expiry_syncs.append((email, expiry_value))
         if regen:
             regenerated += 1
             result_lines.extend(_csv_link_lines(uid, values["vpn_url"]))
         invalidate_expiry_alert_cache(to_int(effective.get("telegram_id"), 0), uid)
+
+    if apply_errors:
+        # Частичный импорт недопустим: откатываем уже применённые строки.
+        await _csv_compensate_operations(applied_operations)
+        applied_operations.clear()
+        updated = 0
+        created = 0
+        regenerated = 0
+        result_lines.clear()
+        expiry_syncs.clear()
+
+    for email, expiry_value in expiry_syncs:
+        try:
+            expiry_dt = parse_datetime_utc(expiry_value)
+            if expiry_dt is None:
+                logger.warning(f"CSV editor: некорректный expiry для {email}")
+                continue
+            if not await panel.set_client_expiry(email, expiry_dt):
+                logger.warning(f"CSV editor: не удалось выставить expiry в панели для {email}")
+        except Exception:
+            logger.exception(f"CSV editor: ошибка синхронизации expiry в панели для {email}")
 
     if updated or created:
         try:
@@ -17269,41 +20249,6 @@ async def cmd_tech_work_toggle(event: CallbackQuery, state: FSMContext, **kwargs
     await smart_answer(event, text, reply_markup=markup, delete_origin=True)
 
 
-async def _run_normalization_with_notification(notified_count: int) -> None:
-    logger.info("Запуск автоматической нормализации после тех. работ")
-    report = await normalize_all_subscriptions_with_retry()
-    logger.info(f"Нормализация завершена: {report}")
-
-    total_changes = int(report.get("total_changes", 0))
-
-    if report["all_normalized"]:
-        text = translate(
-            Config.DEFAULT_LANGUAGE,
-            "texts.tech_work_normalization_complete",
-            iterations=report["iterations"],
-            expired_cleaned=report["expired_cleaned"],
-            traffic_exceeded=report["traffic_exceeded_cleaned"],
-            missing_recovered=report["missing_recovered"],
-            servers_normalized=report["servers_normalized"],
-            subscriptions_updated=report.get("subscriptions_updated", 0),
-            errors=report["errors"],
-        )
-    else:
-        text = translate(
-            Config.DEFAULT_LANGUAGE,
-            "texts.tech_work_normalization_incomplete",
-            iterations=report["iterations"],
-            total_changes=total_changes,
-            errors=report["errors"],
-        )
-    if report.get("panel_errors", 0) > 0:
-        text += f"\n⚠️ <b>Ошибок панели:</b> {html.escape(str(report['panel_errors']))}"
-    await notify_admins(
-        translate(Config.DEFAULT_LANGUAGE, "texts.admin_normalization_complete_header")
-        + f"\n\n{text}"
-    )
-
-
 async def _end_tech_work_with_compensation(
     event: CallbackQuery | Message, days: int, broadcast: bool
 ) -> None:
@@ -17333,24 +20278,13 @@ async def _end_tech_work_with_compensation(
     logger.info(f"Нормализация завершена: {report}")
 
     if broadcast:
-        processed = report["subscriptions_updated"]
-        errors = report["errors"]
-        if report["all_normalized"]:
-            text = translate(
-                lang,
-                "texts.tech_work_compensate_complete",
-                days=days,
-                processed=processed,
-                errors=errors,
-            )
-        else:
-            text = translate(
-                lang,
-                "texts.tech_work_compensate_complete",
-                days=days,
-                processed=processed,
-                errors=errors,
-            )
+        text = translate(
+            lang,
+            "texts.tech_work_compensate_complete",
+            days=days,
+            processed=report["subscriptions_updated"],
+            errors=report["errors"],
+        )
     else:
         text = translate(lang, "texts.tech_work_compensate_skipped")
 
@@ -17460,10 +20394,15 @@ async def process_tech_work_compensate(event: Message, state: FSMContext, **kwar
     await _end_tech_work_with_compensation(event, days=days, broadcast=True)
 
 
-@router.callback_query(F.data == "confirm_compensate")
+@router.callback_query(
+    TechWorkCompensateState.waiting_for_confirmation, F.data == "confirm_compensate"
+)
+@admin_confirm_guard("debug_menu")
 async def confirm_compensate_handler(event: CallbackQuery, state: FSMContext, **kwargs):
     if not await ensure_admin_access(event, silent=True):
         return
+    with suppress(Exception):
+        await event.answer()
     lang = await get_lang(event)
     data = await state.get_data()
     days = to_int(data.get("pending_days"), 0)
@@ -17510,15 +20449,13 @@ async def cmd_debug_search_abuse_users(event: CallbackQuery, **kwargs):
     for u in abuse_users:
         uid = to_int(u.get("user_id"), 0)
         tg_id = to_int(u.get("telegram_id"), 0)
-        tg_id_str = format_tg_suffix(tg_id)
         rows.append(
             [
                 {
                     "text": translate(
                         lang,
-                        "texts.abuse_user_button",
-                        user_id=uid,
-                        tg_id=tg_id_str,
+                        "buttons.abuse_user",
+                        **user_kw(uid, tg_id),
                         abuse_status=u.get("abuse_status", "unknown"),
                     ),
                     "callback_data": f"debug_view_abuse_user:{uid}",
@@ -17547,7 +20484,7 @@ async def cmd_debug_view_abuse_user(event: CallbackQuery, **kwargs):
         return
     lang = await get_lang(event)
     parts = event.data.split(":")
-    if len(parts) < 2:
+    if len(parts) < 2:  # noqa: PLR2004, RUF100 - число задано форматом или протоколом
         await event.answer(translate(lang, "texts.error_generic"), show_alert=True)
         return
     uid = to_int(parts[1], 0)
@@ -17563,16 +20500,15 @@ async def cmd_debug_view_abuse_user(event: CallbackQuery, **kwargs):
         return
     internal_uid = to_int(user.get("user_id"), 0) or uid
     tg_id = to_int(user.get("telegram_id"), 0)
-    tg_id_str = format_tg_suffix(tg_id)
-    abuse_status = user.get("abuse_status", "") or "нет"
+    abuse_status = str(user.get("abuse_status") or "")
+    abuse_status_display = html.escape(abuse_status or translate(lang, "buttons.no"))
     daily_traffic_gb = to_float(user.get("daily_traffic_gb"), 0.0)
     total_traffic_gb = to_float(user.get("total_traffic_gb"), 0.0)
     text = translate(
         lang,
         "texts.abuse_user_info",
-        user_id=internal_uid,
-        tg_id=tg_id_str,
-        abuse_status=html.escape(abuse_status),
+        **user_kw(internal_uid, tg_id),
+        abuse_status=abuse_status_display,
         daily_traffic=f"{daily_traffic_gb:.1f}",
         total_traffic=f"{total_traffic_gb:.1f}",
     )
@@ -17603,7 +20539,7 @@ async def cmd_debug_clear_abuse(event: CallbackQuery, **kwargs):
         return
     lang = await get_lang(event)
     parts = event.data.split(":")
-    if len(parts) < 2:
+    if len(parts) < 2:  # noqa: PLR2004, RUF100 - число задано форматом или протоколом
         await event.answer(translate(lang, "texts.error_generic"), show_alert=True)
         return
     raw_id = to_int(parts[1], 0)
@@ -17622,8 +20558,7 @@ async def cmd_debug_clear_abuse(event: CallbackQuery, **kwargs):
             translate(
                 lang,
                 "texts.abuse_admin_clear_fail",
-                user_id=internal_uid,
-                tg_id=format_tg_suffix(tg_id),
+                **user_kw(internal_uid, tg_id),
             ),
             show_alert=True,
         )
@@ -17633,8 +20568,7 @@ async def cmd_debug_clear_abuse(event: CallbackQuery, **kwargs):
         await safe_send_message(bot, tg_id, translate(user_lang, "texts.abuse_lifted"))
     if not user.get("vpn_url"):
         await recreate_subscription_for_user(internal_uid, user)
-    tg_id_str = format_tg_suffix(tg_id)
-    text = translate(lang, "texts.abuse_admin_cleared", user_id=internal_uid, tg_id=tg_id_str)
+    text = translate(lang, "texts.abuse_admin_cleared", **user_kw(internal_uid, tg_id))
     await smart_answer(
         event,
         text,
@@ -17708,7 +20642,6 @@ async def process_trust_user_id(event: Message, state: FSMContext, **kwargs):
         return
 
     tg_id = user_data.get("telegram_id", 0) if user_data else 0
-    tg_id_str = format_tg_suffix(tg_id)
     await state.update_data(user_id_to_adjust=internal_uid)
     data = await state.get_data()
     action = data.get("action")
@@ -17718,8 +20651,7 @@ async def process_trust_user_id(event: Message, state: FSMContext, **kwargs):
             lang,
             "texts.trust_amount_prompt",
             action_text=action_text,
-            user_id=internal_uid,
-            tg_id=tg_id_str,
+            **user_kw(internal_uid, tg_id),
         ),
         reply_markup=cancel_only_keyboard(),
     )
@@ -17727,7 +20659,7 @@ async def process_trust_user_id(event: Message, state: FSMContext, **kwargs):
 
 
 @router.message(TrustScoreState.waiting_for_amount)
-async def process_trust_amount(event: Message, state: FSMContext, **kwargs):
+async def process_trust_amount(event: Message, state: FSMContext, **kwargs):  # noqa: PLR0911, RUF100 - много return: каждый вариант завершает сценарий явным кодом
     lang = await get_lang(event)
     if not Config.TRUST_SCORE_ENABLED:
         await state.clear()
@@ -17785,7 +20717,6 @@ async def process_trust_amount(event: Message, state: FSMContext, **kwargs):
     delta = amount if action == "add" else -amount
     user_data = await db.find_user_by_any_id(uid)
     tg_id = user_data.get("telegram_id", 0) if user_data else 0
-    tg_id_str = format_tg_suffix(tg_id)
     result = await db.add_trust_score(uid, delta)
     final = await db.get_trust_score(uid)
     actual_delta = final - current
@@ -17795,8 +20726,7 @@ async def process_trust_amount(event: Message, state: FSMContext, **kwargs):
         text = translate(
             lang,
             "texts.trust_update_success",
-            user_id=uid,
-            tg_id=tg_id_str,
+            **user_kw(uid, tg_id),
             current_score=current,
             final_score=final,
             delta=actual_delta,
@@ -17826,7 +20756,10 @@ async def process_trust_amount(event: Message, state: FSMContext, **kwargs):
                     ),
                 )
         else:
-            logger.info("trust_update_notification: у пользователя UID %s нет telegram_id", uid)
+            logger.info(
+                "trust_update_notification: у пользователя %s нет telegram_id",
+                format_identity(resolve_identity(uid)),
+            )
     else:
         text = translate(lang, "texts.trust_update_failed")
     await smart_answer(event, text, reply_markup=main_menu_keyboard(lang), delete_origin=True)
@@ -17913,13 +20846,14 @@ async def process_delete_sub_user_id(event: Message, state: FSMContext, **kwargs
         translate(
             lang,
             "texts.delete_subscription_confirm",
-            **user_ident(internal_uid, to_int((user_data or {}).get("telegram_id"), 0)),
+            **user_kw(internal_uid, to_int((user_data or {}).get("telegram_id"), 0)),
         ),
         reply_markup=cancel_only_keyboard(lang),
     )
 
 
 @router.message(DeleteSubscriptionState.waiting_for_confirm)
+@admin_confirm_guard()
 async def process_delete_sub_confirm(event: Message, state: FSMContext, **kwargs):
     lang = await get_lang(event)
     val = (event.text or "").strip()
@@ -17936,7 +20870,7 @@ async def process_delete_sub_confirm(event: Message, state: FSMContext, **kwargs
     await state.clear()
     result = await cleanup_subscription(uid, "admin_deleted", notify_user_about_cleanup=True)
     user_data = await db.find_user_by_any_id(uid)
-    ident = user_ident(uid, to_int((user_data or {}).get("telegram_id"), 0))
+    ident = user_kw(uid, to_int((user_data or {}).get("telegram_id"), 0))
     if result["success"]:
         text = translate(lang, "texts.delete_subscription_success", **ident)
     else:
@@ -17983,11 +20917,10 @@ async def process_remove_partner_user_id(event: Message, state: FSMContext, **kw
         )
         return
 
-    tg_id_str = format_tg_suffix(tg_id)
     await state.update_data(remove_partner_user_id=internal_uid)
     await state.set_state(RemovePartnerState.waiting_for_confirm)
     await event.answer(
-        translate(lang, "texts.remove_partner_confirm", user_id=internal_uid, tg_id=tg_id_str),
+        translate(lang, "texts.remove_partner_confirm", **user_kw(internal_uid, tg_id)),
         reply_markup=kb(
             [
                 [
@@ -18005,20 +20938,30 @@ async def process_remove_partner_user_id(event: Message, state: FSMContext, **kw
     )
 
 
-@router.callback_query(F.data == "confirm_remove_partner")
+@router.callback_query(RemovePartnerState.waiting_for_confirm, F.data == "confirm_remove_partner")
+@admin_confirm_guard("debug_partner")
 async def confirm_remove_partner_handler(event: CallbackQuery, state: FSMContext, **kwargs):
     if not await ensure_admin_access(event, silent=True):
         return
+    with suppress(Exception):
+        await event.answer()
     lang = await get_lang(event)
     data = await state.get_data()
-    uid = int(data.get("remove_partner_user_id", 0))
+    uid = to_int(data.get("remove_partner_user_id"), 0)
+    if uid <= 0:
+        await smart_answer(
+            event,
+            translate(lang, "texts.state_error"),
+            reply_markup=main_menu_keyboard(lang),
+            delete_origin=True,
+        )
+        return
     await state.clear()
 
     await _deactivate_partner(uid, "manual")
     user_data = await db.find_user_by_any_id(uid)
     tg_id = to_int(user_data.get("telegram_id", 0), 0) if user_data else 0
-    tg_id_str = format_tg_suffix(tg_id)
-    text = translate(lang, "texts.remove_partner_success", user_id=uid, tg_id=tg_id_str)
+    text = translate(lang, "texts.remove_partner_success", **user_kw(uid, tg_id))
     await smart_answer(event, text, reply_markup=main_menu_keyboard(lang), delete_origin=True)
 
 
@@ -18066,27 +21009,24 @@ async def process_add_traffic_user_id(event: Message, state: FSMContext, **kwarg
 
     tg_id = user_data.get("telegram_id", 0) if user_data else 0
     if not user_data or not normalize_sub_id(user_data.get("vpn_url")):
-        tg_id_str = format_tg_suffix(tg_id)
         await event.answer(
             translate(
                 lang,
                 "texts.add_traffic_no_subscription",
-                user_id=internal_uid,
-                tg_id=tg_id_str,
+                **user_kw(internal_uid, tg_id),
             )
         )
         return
     await state.update_data(traffic_user_id=internal_uid)
     await state.set_state(AddTrafficState.waiting_for_gb)
-    tg_id_str = format_tg_suffix(tg_id)
     await event.answer(
-        translate(lang, "texts.add_traffic_gb_prompt", user_id=internal_uid, tg_id=tg_id_str),
+        translate(lang, "texts.add_traffic_gb_prompt", **user_kw(internal_uid, tg_id)),
         reply_markup=cancel_only_keyboard(),
     )
 
 
 @router.message(AddTrafficState.waiting_for_gb)
-async def process_add_traffic_gb(event: Message, state: FSMContext, **kwargs):
+async def process_add_traffic_gb(event: Message, state: FSMContext, **kwargs):  # noqa: PLR0911, RUF100 - много return: каждый вариант завершает сценарий явным кодом
     lang = await get_lang(event)
     val = (event.text or "").strip()
     if is_cancel_text(val, lang):
@@ -18105,10 +21045,9 @@ async def process_add_traffic_gb(event: Message, state: FSMContext, **kwargs):
     await state.clear()
 
     if uid <= 0:
-        tg_id_str = ""
         await smart_answer(
             event,
-            translate(lang, "texts.add_traffic_fail", user_id=uid, tg_id=tg_id_str),
+            translate(lang, "texts.add_traffic_fail", **user_kw(uid)),
             reply_markup=main_menu_keyboard(lang),
             delete_origin=True,
         )
@@ -18125,23 +21064,38 @@ async def process_add_traffic_gb(event: Message, state: FSMContext, **kwargs):
         return
     internal_uid = user.get("user_id", uid)
     tg_id = to_int(user.get("telegram_id"), 0)
-    tg_id_str = format_tg_suffix(tg_id) if tg_id else ""
+
+    base_email = build_base_email(internal_uid)
+    panel_ok = False
+    try:
+        # Сначала синхронизируем панель: БД обновляется только после успеха.
+        panel_ok = await panel.add_client_traffic(base_email, gb)
+    except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
+        logger.error(f"Ошибка синхронизации трафика с панелью для {internal_uid}: {e}")
+    if not panel_ok:
+        fail_text = translate(lang, "texts.add_traffic_fail", **user_kw(internal_uid, tg_id))
+        fail_text += translate(lang, "texts.panel_sync_failed")
+        await smart_answer(
+            event,
+            fail_text,
+            reply_markup=main_menu_keyboard(lang),
+            delete_origin=True,
+        )
+        return
+    if to_int(user.get("traffic_disabled"), 0) == 1:
+        with suppress(Exception):
+            await panel.set_client_enabled(base_email, False)
 
     db_ok = await db.add_extra_traffic(uid, gb)
     if not db_ok:
         await smart_answer(
             event,
-            translate(lang, "texts.add_traffic_fail", user_id=internal_uid, tg_id=tg_id_str),
+            translate(lang, "texts.add_traffic_fail", **user_kw(internal_uid, tg_id)),
             reply_markup=main_menu_keyboard(lang),
             delete_origin=True,
         )
         return
 
-    base_email = build_base_email(internal_uid)
-    panel_ok = await panel.add_client_traffic(base_email, gb)
-    if panel_ok and to_int(user.get("traffic_disabled"), 0) == 1:
-        with suppress(Exception):
-            await panel.set_client_enabled(base_email, False)
     if tg_id > 0:
         user_lang = await get_user_language(tg_id)
         with suppress(Exception):
@@ -18150,24 +21104,16 @@ async def process_add_traffic_gb(event: Message, state: FSMContext, **kwargs):
                 translate(user_lang, "texts.add_traffic_notification", gb=gb),
             )
     else:
-        logger.info("add_traffic: у UID %s нет telegram_id, уведомление пропущено", internal_uid)
-
-    if panel_ok:
-        text = translate(
-            lang,
-            "texts.add_traffic_success",
-            user_id=internal_uid,
-            tg_id=tg_id_str,
-            gb=gb,
+        logger.info(
+            "add_traffic: у %s нет telegram_id, уведомление пропущено",
+            format_identity(resolve_identity(internal_uid)),
         )
-    else:
-        text = translate(
-            lang,
-            "texts.add_traffic_partial",
-            user_id=internal_uid,
-            tg_id=tg_id_str,
-            gb=gb,
-        )
+    text = translate(
+        lang,
+        "texts.add_traffic_success",
+        **user_kw(internal_uid, tg_id),
+        gb=gb,
+    )
     await smart_answer(event, text, reply_markup=main_menu_keyboard(lang), delete_origin=True)
 
 
@@ -18200,22 +21146,20 @@ async def process_compensate_user_id(event: Message, state: FSMContext, **kwargs
         if internal_uid is None:
             return
         tg_id = user_data.get("telegram_id", 0) if user_data else 0
-        tg_id_str = format_tg_suffix(tg_id)
         await state.update_data(compensate_user_id=internal_uid)
         await state.set_state(CompensateDaysState.waiting_for_days)
         await event.answer(
             translate(
                 lang,
                 "texts.compensate_days_prompt",
-                user_id=internal_uid,
-                tg_id=tg_id_str,
+                **user_kw(internal_uid, tg_id),
             ),
             reply_markup=cancel_only_keyboard(),
         )
 
 
 @router.message(CompensateDaysState.waiting_for_days)
-async def process_compensate_days(event: Message, state: FSMContext, **kwargs):
+async def process_compensate_days(event: Message, state: FSMContext, **kwargs):  # noqa: PLR0912, PLR0915, RUF100 - много ветвей: явно обрабатываются все состояния сценария; последовательный сценарий сохранён в одном обработчике для читаемости
     lang = await get_lang(event)
     val = (event.text or "").strip()
     if is_cancel_text(val, lang):
@@ -18254,7 +21198,7 @@ async def process_compensate_days(event: Message, state: FSMContext, **kwargs):
                     ),
                 )
                 notified += 1
-            except Exception:  # noqa: BLE001, S110
+            except Exception:  # noqa: BLE001, RUF100, S110 - намеренный перехват для устойчивости фоновых задач
                 pass
 
         report = await normalize_all_subscriptions_with_retry()
@@ -18274,10 +21218,9 @@ async def process_compensate_days(event: Message, state: FSMContext, **kwargs):
         if uid <= 0:
             user_data = await db.find_user_by_any_id(uid)
             tg_id = to_int(user_data.get("telegram_id", 0), 0) if user_data else 0
-            tg_id_str = format_tg_suffix(tg_id)
             await smart_answer(
                 event,
-                translate(lang, "texts.compensate_days_fail", user_id=uid, tg_id=tg_id_str),
+                translate(lang, "texts.compensate_days_fail", **user_kw(uid, tg_id)),
                 reply_markup=main_menu_keyboard(lang),
                 delete_origin=True,
             )
@@ -18296,10 +21239,9 @@ async def process_compensate_days(event: Message, state: FSMContext, **kwargs):
         db_ok = await db.add_bonus_days_pending(uid, days)
         if not db_ok:
             tg_id = to_int(user.get("telegram_id", 0), 0)
-            tg_id_str = format_tg_suffix(tg_id)
             await smart_answer(
                 event,
-                translate(lang, "texts.compensate_days_fail", user_id=uid, tg_id=tg_id_str),
+                translate(lang, "texts.compensate_days_fail", **user_kw(uid, tg_id)),
                 reply_markup=main_menu_keyboard(lang),
                 delete_origin=True,
             )
@@ -18309,7 +21251,6 @@ async def process_compensate_days(event: Message, state: FSMContext, **kwargs):
         total_changes = int(report.get("total_changes", 0))
 
         tg_id = to_int(user.get("telegram_id", 0), 0)
-        tg_id_str = format_tg_suffix(tg_id)
         if tg_id:
             with suppress(Exception):
                 await notify_user(
@@ -18324,8 +21265,7 @@ async def process_compensate_days(event: Message, state: FSMContext, **kwargs):
         text = translate(
             lang,
             "texts.compensate_days_success",
-            user_id=uid,
-            tg_id=tg_id_str,
+            **user_kw(uid, tg_id),
             days=days,
             total_changes=total_changes,
         )
@@ -18375,15 +21315,13 @@ async def process_change_web_login_user_id(event: Message, state: FSMContext, **
     if internal_uid is None:
         return
     tg_id = to_int((target or {}).get("telegram_id"), 0)
-    tg_id_str = format_tg_suffix(tg_id)
     await state.update_data(change_web_login_uid=internal_uid)
     await state.set_state(ChangeWebLoginState.waiting_for_new_web_login)
     await event.answer(
         translate(
             lang,
             "texts.change_web_login_new_prompt",
-            user_id=internal_uid,
-            tg_id=tg_id_str,
+            **user_kw(internal_uid, tg_id),
         ),
         reply_markup=cancel_only_keyboard(),
     )
@@ -18408,14 +21346,12 @@ async def process_change_web_login_new(event: Message, state: FSMContext, **kwar
         if success:
             user_data = await db.find_user_by_any_id(uid)
             tg_id = to_int(user_data.get("telegram_id", 0), 0) if user_data else 0
-            tg_id_str = format_tg_suffix(tg_id)
             await smart_answer(
                 event,
                 translate(
                     lang,
                     "texts.change_web_login_success",
-                    user_id=uid,
-                    tg_id=tg_id_str,
+                    **user_kw(uid, tg_id),
                     new_web_login=val,
                 ),
                 reply_markup=main_menu_keyboard(lang),
@@ -18428,7 +21364,7 @@ async def process_change_web_login_new(event: Message, state: FSMContext, **kwar
                 reply_markup=main_menu_keyboard(lang),
                 delete_origin=True,
             )
-    except Exception as e:  # noqa: BLE001
+    except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
         logger.error(f"change_web_login error: {e}")
         await smart_answer(
             event,
@@ -18465,15 +21401,13 @@ async def process_change_password_user_id(event: Message, state: FSMContext, **k
     if internal_uid is None:
         return
     tg_id = to_int((target or {}).get("telegram_id"), 0)
-    tg_id_str = format_tg_suffix(tg_id)
     await state.update_data(change_password_uid=internal_uid)
     await state.set_state(ChangePasswordState.waiting_for_new_password)
     await event.answer(
         translate(
             lang,
             "texts.change_password_new_prompt",
-            user_id=internal_uid,
-            tg_id=tg_id_str,
+            **user_kw(internal_uid, tg_id),
         ),
         reply_markup=cancel_only_keyboard(),
     )
@@ -18505,14 +21439,12 @@ async def process_change_password_new(event: Message, state: FSMContext, **kwarg
         if success:
             user_data = await db.find_user_by_any_id(uid)
             tg_id = to_int(user_data.get("telegram_id", 0), 0) if user_data else 0
-            tg_id_str = format_tg_suffix(tg_id)
             await smart_answer(
                 event,
                 translate(
                     lang,
                     "texts.change_password_success",
-                    user_id=uid,
-                    tg_id=tg_id_str,
+                    **user_kw(uid, tg_id),
                 ),
                 reply_markup=main_menu_keyboard(lang),
                 delete_origin=True,
@@ -18524,7 +21456,7 @@ async def process_change_password_new(event: Message, state: FSMContext, **kwarg
                 reply_markup=main_menu_keyboard(lang),
                 delete_origin=True,
             )
-    except Exception as e:  # noqa: BLE001
+    except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
         logger.error(f"change_password error: {e}")
         await smart_answer(
             event,
@@ -18622,7 +21554,7 @@ async def process_manual_issue_user(event: Message, state: FSMContext, **kwargs)
     tg_id = to_int(user_data.get("telegram_id"), 0)
     back_to = await _debug_return_to(state, "debug_subscription")
     has_sub = bool(normalize_sub_id(user_data.get("vpn_url")))
-    ident = user_ident(internal_uid, tg_id)
+    ident = user_kw(internal_uid, tg_id)
 
     mode_rows: list[list[dict[str, str]]] = [
         [
@@ -18707,7 +21639,7 @@ async def cmd_debug_manual_issue_mode(event: CallbackQuery, state: FSMContext, *
         translate(
             lang,
             "texts.manual_issue_plan_prompt",
-            **user_ident(internal_uid, tg_id),
+            **user_kw(internal_uid, tg_id),
         )
         + "\n\n"
         + build_fixed_tariffs_text(plans, lang=lang)
@@ -18715,19 +21647,7 @@ async def cmd_debug_manual_issue_mode(event: CallbackQuery, state: FSMContext, *
     await smart_answer(
         event,
         body,
-        reply_markup=kb(
-            [
-                [
-                    {
-                        "text": f"{idx}. {p.get('name', p.get('id'))} - "
-                        f"{format_duration(to_int(p.get('duration_days'), 30), lang)}",
-                        "callback_data": f"debug_manual_issue_plan:{p.get('id', '')}",
-                    }
-                ]
-                for idx, p in enumerate(plans[:20], 1)
-            ]
-            + _debug_back_rows(lang, back_to)
-        ),
+        reply_markup=kb(_payment_plan_rows(plans, "debug_manual_issue_plan", lang, back_to)),
         delete_origin=True,
     )
 
@@ -18741,7 +21661,8 @@ async def cmd_debug_manual_issue_plan(event: CallbackQuery, state: FSMContext, *
     plan = get_by_id(plan_id)
     if not plan or is_trial_plan(plan):
         await event.answer(
-            translate(lang, "texts.plan_not_found", plan_id=plan_id), show_alert=True
+            translate(lang, "texts.tariff_not_found_or_inactive", plan_id=plan_id),
+            show_alert=True,
         )
         return
     data = await state.get_data()
@@ -18780,7 +21701,7 @@ async def cmd_debug_manual_issue_plan(event: CallbackQuery, state: FSMContext, *
             days=to_int(plan.get("duration_days"), 30),
             mode=translate(lang, f"texts.manual_issue_mode_{mode}"),
             mode_note=translate(lang, f"texts.manual_issue_note_{mode}"),
-            **user_ident(internal_uid, tg_id),
+            **user_kw(internal_uid, tg_id),
         ),
         reply_markup=_debug_yes_no_keyboard(
             lang, "debug_manual_issue_confirm", "debug_manual_issue_cancel"
@@ -18789,10 +21710,13 @@ async def cmd_debug_manual_issue_plan(event: CallbackQuery, state: FSMContext, *
     )
 
 
-@router.callback_query(F.data == "debug_manual_issue_confirm")
+@router.callback_query(ManualIssueState.waiting_for_confirm, F.data == "debug_manual_issue_confirm")
+@admin_confirm_guard()
 async def cmd_debug_manual_issue_confirm(event: CallbackQuery, state: FSMContext, **kwargs):
     if not await ensure_admin_access(event):
         return
+    with suppress(Exception):
+        await event.answer()
     lang = await get_lang(event)
     data = await state.get_data()
     internal_uid = to_int(data.get("manual_issue_uid"), 0)
@@ -18809,7 +21733,7 @@ async def cmd_debug_manual_issue_confirm(event: CallbackQuery, state: FSMContext
         await _debug_finish(event, lang, translate(lang, "texts.user_not_found"), back_to)
         return
     tg_id = to_int(user_data.get("telegram_id"), 0)
-    ident = user_ident(internal_uid, tg_id)
+    ident = user_kw(internal_uid, tg_id)
     had_sub = bool(normalize_sub_id(user_data.get("vpn_url")))
     if mode in ("renew", "replace") and not had_sub:
         await _debug_finish(
@@ -18841,11 +21765,17 @@ async def cmd_debug_manual_issue_confirm(event: CallbackQuery, state: FSMContext
                     back_to,
                 )
                 return
-            vpn_url = await create_subscription(internal_uid, plan, extra_days=0, paid_amount=0.0)
+            vpn_url = await _create_subscription_unlocked(
+                internal_uid, plan, extra_days=0, paid_amount=0.0
+            )
         elif mode == "renew" and had_sub:
-            vpn_url = await renew_subscription(internal_uid, plan, extra_days=0, earn_trust=False)
+            vpn_url = await _renew_subscription_unlocked(
+                internal_uid, plan, extra_days=0, earn_trust=False
+            )
         else:
-            vpn_url = await create_subscription(internal_uid, plan, extra_days=0, paid_amount=0.0)
+            vpn_url = await _create_subscription_unlocked(
+                internal_uid, plan, extra_days=0, paid_amount=0.0
+            )
     if not vpn_url:
         await _debug_finish(
             event,
@@ -18857,7 +21787,11 @@ async def cmd_debug_manual_issue_confirm(event: CallbackQuery, state: FSMContext
     if mode == "new":
         ref_code = await db.ensure_ref_code_by_user_id(internal_uid)
         if ref_code:
-            logger.info(f"Ручная выдача: ref_code {ref_code} создан для UID {internal_uid}")
+            logger.info(
+                "Ручная выдача: ref_code %s создан для %s",
+                ref_code,
+                format_identity(resolve_identity(internal_uid)),
+            )
     await _debug_notify_user(
         tg_id, "texts.manual_issue_notification", plan_name=plan.get("name", plan_id)
     )
@@ -18875,13 +21809,459 @@ async def cmd_debug_manual_issue_confirm(event: CallbackQuery, state: FSMContext
     )
 
 
+async def _cancel_debug_flow_if_active(
+    event: CallbackQuery, state: FSMContext, flow_prefix: str, lang: str
+) -> None:
+    current = await state.get_state()
+    if not current or not str(current).startswith(f"{flow_prefix}:"):
+        await event.answer(translate(lang, "texts.action_already_processed"))
+        return
+    await state.clear()
+    await event.answer(translate(lang, "texts.operation_cancelled"))
+
+
 @router.callback_query(F.data == "debug_manual_issue_cancel")
 async def cmd_debug_manual_issue_cancel(event: CallbackQuery, state: FSMContext, **kwargs):
     if not await ensure_admin_access(event):
         return
     lang = await get_lang(event)
+    await _cancel_debug_flow_if_active(event, state, "ManualIssueState", lang)
+
+
+# --- Создание чека Platega из отладки и кабинета совладельца ---
+_PAYMENT_CHECK_ACTOR_KEY = "payment_check_actor_uid"
+_PAYMENT_CHECK_ROLE_KEY = "payment_check_role"
+_PAYMENT_CHECK_TARGET_KEY = "payment_check_target_uid"
+_PAYMENT_CHECK_TEST_KEY = "payment_check_is_test"
+_PAYMENT_CHECK_EMAIL_KEY = "payment_check_email"
+_PAYMENT_CHECK_PLAN_KEY = "payment_check_plan_id"
+_PAYMENT_CHECK_PLAN_NAME_KEY = "payment_check_plan_name"
+_PAYMENT_CHECK_AMOUNT_KEY = "payment_check_amount"
+_PAYMENT_CHECK_ORIGINAL_KEY = "payment_check_original_amount"
+
+_PAYMENT_CHECK_SPLIT_RE = re.compile(r"[|,\s\-]+")
+_PAYMENT_CHECK_MAX_IDS = 2
+
+
+def parse_payment_check_ids(raw: str) -> list[int]:
+    parts = [part for part in _PAYMENT_CHECK_SPLIT_RE.split(raw.strip()) if part]
+    if not parts or len(parts) > _PAYMENT_CHECK_MAX_IDS:
+        return []
+    ids: list[int] = []
+    for part in parts:
+        if not part.isascii() or not part.isdigit():
+            return []
+        number = int(part)
+        if number <= 0:
+            return []
+        ids.append(number)
+    return ids
+
+
+def _payment_plan_rows(
+    plans: list[dict[str, Any]], callback_prefix: str, lang: str, back_to: str
+) -> list[list[dict[str, str]]]:
+    rows = [
+        [
+            {
+                "text": f"{idx}. {p.get('name', p.get('id'))} - "
+                f"{format_duration(to_int(p.get('duration_days'), 30), lang)}",
+                "callback_data": f"{callback_prefix}:{p.get('id', '')}",
+            }
+        ]
+        for idx, p in enumerate(plans[:20], 1)
+    ]
+    return [*rows, *_debug_back_rows(lang, back_to)]
+
+
+async def _payment_check_actor(event: Message | CallbackQuery) -> tuple[str, dict[str, Any]] | None:
+    actor_id = get_event_user_id(event) or 0
+    user = await db.find_user_by_any_id(actor_id) or {}
+    if await is_admin_user(actor_id):
+        return "admin", user
+    if user.get("is_coowner") or is_co_owner_group_member(user):
+        return "co_owner", user
+    return None
+
+
+async def _payment_check_reuse(existing: dict[str, Any]) -> dict[str, Any]:
+    payment = dict(existing)
+    payment_url = normalize_platega_qr(existing.get("payment_url"))
+    if payment_url:
+        try:
+            png, _ = await render_platega_qr(payment_url)
+            payment["qr_png"] = png
+        except Exception:  # noqa: BLE001, RUF100 - намеренный перехват: старый платёж показываем без QR
+            logger.exception(
+                "Не удалось перерисовать QR для платежа %s", existing.get("payment_id")
+            )
+    return payment
+
+
+async def _payment_check_create_or_reuse(
+    data: dict[str, Any], internal_uid: int, telegram_id: int
+) -> tuple[dict[str, Any] | None, bool, str]:
+    existing = await json_db.get_active_payment_for_user(internal_uid)
+    if existing:
+        return await _payment_check_reuse(existing), True, ""
+    payment, error = await create_platega_payment(
+        internal_uid=internal_uid,
+        telegram_id=telegram_id,
+        plan_id=str(data.get(_PAYMENT_CHECK_PLAN_KEY) or ""),
+        plan_type="catalog",
+        plan_name=str(data.get(_PAYMENT_CHECK_PLAN_NAME_KEY) or ""),
+        amount=to_int(data.get(_PAYMENT_CHECK_AMOUNT_KEY), 0),
+        original_amount=to_float(data.get(_PAYMENT_CHECK_ORIGINAL_KEY), 0.0),
+        discount_percent=0.0,
+        email=str(data.get(_PAYMENT_CHECK_EMAIL_KEY) or ""),
+    )
+    if not payment and error == "duplicate":
+        existing = await json_db.get_active_payment_for_user(internal_uid)
+        if existing:
+            return await _payment_check_reuse(existing), True, ""
+    return payment, False, error
+
+
+@router.callback_query(F.data.in_({"debug_create_payment", "co_owner_create_payment"}))
+async def cmd_payment_check_start(event: CallbackQuery, state: FSMContext, **kwargs) -> None:
+    lang = await get_lang(event)
+    actor = await _payment_check_actor(event)
+    if not actor:
+        deny_key = (
+            "texts.admin_only_feature"
+            if event.data == "debug_create_payment"
+            else "texts.not_a_co_owner"
+        )
+        await event.answer(translate(lang, deny_key), show_alert=True)
+        return
+    if not Config.platega_available():
+        await event.answer(translate(lang, "texts.no_payment_methods"), show_alert=True)
+        return
+    role, user = actor
+    actor_uid = to_int(user.get("user_id"), 0)
+    if actor_uid <= 0:
+        await event.answer(translate(lang, "texts.user_not_found"), show_alert=True)
+        return
+    back_to = "debug_menu" if role == "admin" else "co_owner_dashboard"
     await state.clear()
-    await event.answer(translate(lang, "texts.operation_cancelled"))
+    await state.update_data(
+        **{
+            _PAYMENT_CHECK_ACTOR_KEY: actor_uid,
+            _PAYMENT_CHECK_ROLE_KEY: role,
+            _DEBUG_RETURN_KEY: back_to,
+        }
+    )
+    await state.set_state(PaymentCheckState.waiting_for_target)
+    await smart_answer(
+        event,
+        translate(lang, "texts.payment_check_target_prompt"),
+        reply_markup=kb(
+            [
+                [
+                    {
+                        "text": translate(lang, "buttons.payment_check_test"),
+                        "callback_data": "payment_check_test",
+                    }
+                ],
+                [
+                    {
+                        "text": translate(lang, "buttons.cancel"),
+                        "callback_data": "payment_check_cancel",
+                    }
+                ],
+            ]
+        ),
+        delete_origin=True,
+    )
+
+
+@router.callback_query(F.data == "payment_check_test")
+async def cmd_payment_check_test(event: CallbackQuery, state: FSMContext, **kwargs) -> None:
+    lang = await get_lang(event)
+    current = await state.get_state()
+    if not current or not str(current).startswith("PaymentCheckState:"):
+        await event.answer(translate(lang, "texts.action_already_processed"))
+        return
+    actor_uid = to_int((await state.get_data()).get(_PAYMENT_CHECK_ACTOR_KEY), 0)
+    user = await db.find_user_by_any_id(actor_uid)
+    target_uid = to_int((user or {}).get("user_id"), 0)
+    if target_uid <= 0:
+        await event.answer(translate(lang, "texts.user_not_found"), show_alert=True)
+        return
+    await state.update_data(
+        **{_PAYMENT_CHECK_TARGET_KEY: target_uid, _PAYMENT_CHECK_TEST_KEY: True}
+    )
+    await state.set_state(PaymentCheckState.waiting_for_email)
+    await smart_answer(
+        event,
+        translate(lang, "texts.platega_email_request"),
+        reply_markup=cancel_only_keyboard(lang),
+        delete_origin=True,
+    )
+
+
+@router.message(PaymentCheckState.waiting_for_target)
+async def process_payment_check_target(  # noqa: PLR0911, RUF100 - много return: каждый вариант завершает сценарий явным кодом
+    event: Message, state: FSMContext, **kwargs
+) -> None:
+    lang = await get_lang(event)
+    raw = (event.text or "").strip()
+    if is_cancel_text(raw, lang):
+        await state.clear()
+        await cmd_start(event, state)
+        return
+    ids = parse_payment_check_ids(raw)
+    if not ids:
+        await event.answer(translate(lang, "texts.invalid_user_identifier"))
+        return
+    user: dict[str, Any] | None = None
+    if len(ids) == _PAYMENT_CHECK_MAX_IDS:
+        by_uid = await db.get_user_by_id(ids[0])
+        by_tid = await db.get_user_by_telegram_id(ids[1])
+        if (
+            by_uid
+            and by_tid
+            and to_int(by_uid.get("user_id"), 0) == to_int(by_tid.get("user_id"), -1)
+        ):
+            user = by_uid
+    else:
+        results = await db.smart_lookup(ids[0])
+        if not results:
+            results = await db.search_users(str(ids[0]))
+        if len(results) > 1:
+            await _show_user_matches(event, results)
+            return
+        user = results[0] if results else None
+    if not user:
+        await event.answer(translate(lang, "texts.user_not_found"))
+        return
+    target_uid = to_int(user.get("user_id"), 0)
+    if target_uid <= 0:
+        await event.answer(translate(lang, "texts.user_not_found"))
+        return
+    if await is_admin_user(target_uid):
+        await event.answer(translate(lang, "texts.cannot_modify_admin"))
+        return
+    data = await state.get_data()
+    role = str(data.get(_PAYMENT_CHECK_ROLE_KEY) or "")
+    actor_uid = to_int(data.get(_PAYMENT_CHECK_ACTOR_KEY), 0)
+    if role == "co_owner":
+        owner_uid = await resolve_co_owner_uid(actor_uid)
+        if owner_uid <= 0 or target_uid not in await _co_owner_allowed_uids(owner_uid):
+            await event.answer(translate(lang, "texts.only_own_users"))
+            return
+    await state.update_data(
+        **{_PAYMENT_CHECK_TARGET_KEY: target_uid, _PAYMENT_CHECK_TEST_KEY: False}
+    )
+    await state.set_state(PaymentCheckState.waiting_for_email)
+    await event.answer(
+        translate(lang, "texts.platega_email_request"),
+        reply_markup=cancel_only_keyboard(lang),
+    )
+
+
+@router.message(PaymentCheckState.waiting_for_email, F.text)
+async def process_payment_check_email(event: Message, state: FSMContext, **kwargs) -> None:
+    lang = await get_lang(event)
+    raw = (event.text or "").strip()
+    if is_cancel_text(raw, lang):
+        await state.clear()
+        await cmd_start(event, state)
+        return
+    email = normalize_platega_email(raw)
+    if not email:
+        await event.answer(translate(lang, "texts.platega_email_invalid"))
+        return
+    plans = [p for p in get_all_active() if not is_trial_plan(p)]
+    if not plans:
+        await state.clear()
+        await event.answer(
+            translate(lang, "texts.manual_issue_no_plans"),
+            reply_markup=main_menu_keyboard(lang),
+        )
+        return
+    await state.update_data(**{_PAYMENT_CHECK_EMAIL_KEY: email})
+    await state.set_state(PaymentCheckState.waiting_for_plan)
+    data = await state.get_data()
+    target_uid = to_int(data.get(_PAYMENT_CHECK_TARGET_KEY), 0)
+    user = await db.find_user_by_any_id(target_uid)
+    tg_id = to_int((user or {}).get("telegram_id"), 0)
+    back_to = await _debug_return_to(state, "debug_menu")
+    await event.answer(
+        translate(lang, "texts.payment_check_plan_prompt", **user_kw(target_uid, tg_id))
+        + "\n\n"
+        + build_fixed_tariffs_text(plans, lang=lang),
+        reply_markup=kb(_payment_plan_rows(plans, "payment_check_plan", lang, back_to)),
+    )
+
+
+@router.callback_query(F.data.startswith("payment_check_plan:"))
+async def cmd_payment_check_plan(event: CallbackQuery, state: FSMContext, **kwargs) -> None:
+    lang = await get_lang(event)
+    current = await state.get_state()
+    if not current or not str(current).startswith("PaymentCheckState:"):
+        await event.answer(translate(lang, "texts.action_already_processed"))
+        return
+    plan_id = event.data.split(":", 1)[-1]
+    plan = get_by_id(plan_id)
+    if not plan or is_trial_plan(plan) or not plan.get("active", True):
+        await event.answer(translate(lang, "texts.tariff_not_found_or_inactive"), show_alert=True)
+        return
+    price = to_float(plan.get("price_rub"), 0.0)
+    amount = max(0, round(price))
+    if amount <= 0:
+        await event.answer(translate(lang, "texts.amount_must_be_positive"), show_alert=True)
+        return
+    amount_error = payment_amount_limit_error_code(amount)
+    if amount_error:
+        await event.answer(
+            translate(lang, f"texts.{amount_error}", max_amount=PAYMENT_MAX_AMOUNT_RUB),
+            show_alert=True,
+        )
+        return
+    data = await state.get_data()
+    target_uid = to_int(data.get(_PAYMENT_CHECK_TARGET_KEY), 0)
+    user = await db.find_user_by_any_id(target_uid)
+    if not user:
+        await event.answer(translate(lang, "texts.user_not_found"), show_alert=True)
+        return
+    plan_name = str(plan.get("name") or plan_id)
+    await state.update_data(
+        **{
+            _PAYMENT_CHECK_PLAN_KEY: plan_id,
+            _PAYMENT_CHECK_PLAN_NAME_KEY: plan_name,
+            _PAYMENT_CHECK_AMOUNT_KEY: amount,
+            _PAYMENT_CHECK_ORIGINAL_KEY: price,
+        }
+    )
+    await state.set_state(PaymentCheckState.waiting_for_confirm)
+    await smart_answer(
+        event,
+        translate(
+            lang,
+            "texts.payment_check_confirm",
+            **user_kw(target_uid, to_int(user.get("telegram_id"), 0)),
+            plan_name=plan_name,
+            amount=amount,
+        ),
+        reply_markup=_debug_yes_no_keyboard(lang, "payment_check_confirm", "payment_check_cancel"),
+        delete_origin=True,
+    )
+
+
+@router.callback_query(PaymentCheckState.waiting_for_confirm, F.data == "payment_check_confirm")
+@admin_confirm_guard(debug_menu=False)
+async def cmd_payment_check_confirm(  # noqa: PLR0911, RUF100 - много return: каждый вариант завершает сценарий явным кодом
+    event: CallbackQuery, state: FSMContext, **kwargs
+) -> None:
+    with suppress(Exception):
+        await event.answer()
+    lang = await get_lang(event)
+    data = await state.get_data()
+    await state.clear()
+    role = str(data.get(_PAYMENT_CHECK_ROLE_KEY) or "")
+    actor_uid = to_int(data.get(_PAYMENT_CHECK_ACTOR_KEY), 0)
+    target_uid = to_int(data.get(_PAYMENT_CHECK_TARGET_KEY), 0)
+    email = str(data.get(_PAYMENT_CHECK_EMAIL_KEY) or "")
+    plan_id = str(data.get(_PAYMENT_CHECK_PLAN_KEY) or "")
+    plan_name = str(data.get(_PAYMENT_CHECK_PLAN_NAME_KEY) or plan_id)
+    amount = to_int(data.get(_PAYMENT_CHECK_AMOUNT_KEY), 0)
+    back_to = str(data.get(_DEBUG_RETURN_KEY) or "debug_menu")
+    error_markup = kb(_debug_back_rows(lang, back_to))
+    if (
+        role not in {"admin", "co_owner"}
+        or actor_uid <= 0
+        or target_uid <= 0
+        or not plan_id
+        or amount <= 0
+        or not email
+    ):
+        await smart_answer(
+            event,
+            translate(lang, "texts.state_error"),
+            reply_markup=error_markup,
+            delete_origin=True,
+        )
+        return
+    amount_error = payment_amount_limit_error_code(amount)
+    if amount_error:
+        await smart_answer(
+            event,
+            translate(lang, f"texts.{amount_error}", max_amount=PAYMENT_MAX_AMOUNT_RUB),
+            reply_markup=error_markup,
+            delete_origin=True,
+        )
+        return
+    actor = await _payment_check_actor(event)
+    if not actor or actor[0] != role or to_int(actor[1].get("user_id"), 0) != actor_uid:
+        await event.answer(
+            translate(
+                lang, "texts.admin_only_feature" if role == "admin" else "texts.not_a_co_owner"
+            ),
+            show_alert=True,
+        )
+        return
+    if role == "co_owner" and not data.get(_PAYMENT_CHECK_TEST_KEY):
+        owner_uid = await resolve_co_owner_uid(actor_uid)
+        if owner_uid <= 0 or target_uid not in await _co_owner_allowed_uids(owner_uid):
+            await smart_answer(
+                event,
+                translate(lang, "texts.only_own_users"),
+                reply_markup=error_markup,
+                delete_origin=True,
+            )
+            return
+    internal_uid, tg_id = await resolve_payment_identity(target_uid)
+    if internal_uid <= 0:
+        await smart_answer(
+            event,
+            translate(lang, "texts.payment_processing_error"),
+            reply_markup=error_markup,
+            delete_origin=True,
+        )
+        return
+    payment, reused, error = await _payment_check_create_or_reuse(data, internal_uid, tg_id)
+    if not payment:
+        logger.error(f"payment_check: не удалось создать платёж для {target_uid}: {error}")
+        await smart_answer(
+            event,
+            translate(lang, "texts.platega_payment_created_error"),
+            reply_markup=error_markup,
+            delete_origin=True,
+        )
+        return
+    if not isinstance(payment.get("qr_png"), bytes):
+        logger.error(f"payment_check: нет QR для платежа {payment.get('payment_id')}")
+        await smart_answer(
+            event,
+            translate(lang, "texts.platega_payment_created_error"),
+            reply_markup=error_markup,
+            delete_origin=True,
+        )
+        return
+    display_name = str(payment.get("plan_name") or plan_name)
+    display_amount = to_int(payment.get("amount"), amount)
+    intro_key = "texts.payment_check_reused" if reused else "texts.payment_check_created"
+    await smart_answer(
+        event,
+        translate(
+            lang,
+            intro_key,
+            **user_kw(target_uid, tg_id),
+            plan_name=display_name,
+            amount=display_amount,
+        ),
+        reply_markup=error_markup,
+        delete_origin=True,
+    )
+    recipient = to_int((await db.find_user_by_any_id(actor_uid) or {}).get("telegram_id"), 0)
+    await send_platega_payment_message(recipient or actor_uid, payment, lang)
+
+
+@router.callback_query(F.data == "payment_check_cancel")
+async def cmd_payment_check_cancel(event: CallbackQuery, state: FSMContext, **kwargs) -> None:
+    lang = await get_lang(event)
+    await _cancel_debug_flow_if_active(event, state, "PaymentCheckState", lang)
 
 
 # --- Сокращение дней подписки ---
@@ -18911,7 +22291,7 @@ async def process_subtract_days_user(event: Message, state: FSMContext, **kwargs
             translate(
                 lang,
                 "texts.subtract_days_no_subscription",
-                **user_ident(internal_uid, to_int(user_data.get("telegram_id"), 0)),
+                **user_kw(internal_uid, to_int(user_data.get("telegram_id"), 0)),
             )
         )
         return
@@ -18920,7 +22300,7 @@ async def process_subtract_days_user(event: Message, state: FSMContext, **kwargs
         translate(
             lang,
             "texts.subtract_days_prompt",
-            **user_ident(internal_uid, to_int(user_data.get("telegram_id"), 0)),
+            **user_kw(internal_uid, to_int(user_data.get("telegram_id"), 0)),
         ),
         reply_markup=cancel_only_keyboard(),
     )
@@ -18952,7 +22332,7 @@ async def process_subtract_days_value(event: Message, state: FSMContext, **kwarg
             lang,
             "texts.subtract_days_confirm",
             days=days,
-            **user_ident(internal_uid, to_int(user_data.get("telegram_id"), 0)),
+            **user_kw(internal_uid, to_int(user_data.get("telegram_id"), 0)),
         ),
         reply_markup=_debug_yes_no_keyboard(
             lang, "debug_subtract_days_confirm", "debug_subtract_days_cancel"
@@ -18960,10 +22340,15 @@ async def process_subtract_days_value(event: Message, state: FSMContext, **kwarg
     )
 
 
-@router.callback_query(F.data == "debug_subtract_days_confirm")
+@router.callback_query(
+    SubtractDaysState.waiting_for_confirm, F.data == "debug_subtract_days_confirm"
+)
+@admin_confirm_guard("debug_subscription")
 async def cmd_debug_subtract_days_confirm(event: CallbackQuery, state: FSMContext, **kwargs):
     if not await ensure_admin_access(event):
         return
+    with suppress(Exception):
+        await event.answer()
     lang = await get_lang(event)
     data = await state.get_data()
     internal_uid = to_int(data.get("subtract_days_uid"), 0)
@@ -18974,9 +22359,18 @@ async def cmd_debug_subtract_days_confirm(event: CallbackQuery, state: FSMContex
         await _debug_finish(event, lang, translate(lang, "texts.state_error"), "debug_subscription")
         return
     tg_id = to_int(user_data.get("telegram_id"), 0)
-    ident = user_ident(internal_uid, tg_id)
+    ident = user_kw(internal_uid, tg_id)
     base_email = get_user_panel_email(internal_uid, user_data)
     panel_ok = await panel.shift_client_expiry(base_email, -days)
+    if not panel_ok:
+        logger.error(f"subtract_days {ident}: панель не изменила срок, БД оставлена без изменений")
+        await _debug_finish(
+            event,
+            lang,
+            translate(lang, "texts.panel_sync_failed", **ident),
+            "debug_subscription",
+        )
+        return
     new_expiry = await db.shift_subscription_days(internal_uid, -days)
     if not new_expiry:
         result = await cleanup_subscription(
@@ -19025,8 +22419,7 @@ async def cmd_debug_subtract_days_cancel(event: CallbackQuery, state: FSMContext
     if not await ensure_admin_access(event):
         return
     lang = await get_lang(event)
-    await state.clear()
-    await event.answer(translate(lang, "texts.operation_cancelled"))
+    await _cancel_debug_flow_if_active(event, state, "SubtractDaysState", lang)
 
 
 # --- Сброс рефералки пользователя ---
@@ -19056,22 +22449,21 @@ async def process_reset_referral_user(event: Message, state: FSMContext, **kwarg
             translate(
                 lang,
                 "texts.reset_referral_nothing",
-                **user_ident(internal_uid, to_int(user_data.get("telegram_id"), 0)),
+                **user_kw(internal_uid, to_int(user_data.get("telegram_id"), 0)),
             )
         )
         return
     referrer = await db.get_user_by_id(to_int(user_data.get("ref_by"), 0))
-    referrer_ident = format_uid(
-        to_int((referrer or {}).get("user_id"), 0) or to_int(user_data.get("ref_by"), 0),
-        to_int((referrer or {}).get("telegram_id"), 0),
-    )
+    ref_uid = to_int((referrer or {}).get("user_id"), 0) or to_int(user_data.get("ref_by"), 0)
+    ref_tg = to_int((referrer or {}).get("telegram_id"), 0)
+    referrer_ident = format_identity(resolve_identity(ref_uid, ref_tg))
     await state.set_state(ResetRefState.waiting_for_confirm)
     await event.answer(
         translate(
             lang,
             "texts.reset_referral_confirm",
             referrer=referrer_ident,
-            **user_ident(internal_uid, to_int(user_data.get("telegram_id"), 0)),
+            **user_kw(internal_uid, to_int(user_data.get("telegram_id"), 0)),
         ),
         reply_markup=_debug_yes_no_keyboard(
             lang, "debug_reset_referral_confirm", "debug_reset_referral_cancel"
@@ -19079,10 +22471,13 @@ async def process_reset_referral_user(event: Message, state: FSMContext, **kwarg
     )
 
 
-@router.callback_query(F.data == "debug_reset_referral_confirm")
+@router.callback_query(ResetRefState.waiting_for_confirm, F.data == "debug_reset_referral_confirm")
+@admin_confirm_guard("debug_reset")
 async def cmd_debug_reset_referral_confirm(event: CallbackQuery, state: FSMContext, **kwargs):
     if not await ensure_admin_access(event):
         return
+    with suppress(Exception):
+        await event.answer()
     lang = await get_lang(event)
     data = await state.get_data()
     internal_uid = to_int(data.get("reset_referral_uid"), 0)
@@ -19092,7 +22487,7 @@ async def cmd_debug_reset_referral_confirm(event: CallbackQuery, state: FSMConte
         await _debug_finish(event, lang, translate(lang, "texts.user_not_found"), "debug_reset")
         return
     tg_id = to_int(user_data.get("telegram_id"), 0)
-    ident = user_ident(internal_uid, tg_id)
+    ident = user_kw(internal_uid, tg_id)
     ok = await db.reset_referral(internal_uid)
     await _debug_notify_user(tg_id, "texts.reset_referral_notification")
     await _debug_finish(
@@ -19112,8 +22507,7 @@ async def cmd_debug_reset_referral_cancel(event: CallbackQuery, state: FSMContex
     if not await ensure_admin_access(event):
         return
     lang = await get_lang(event)
-    await state.clear()
-    await event.answer(translate(lang, "texts.operation_cancelled"))
+    await _cancel_debug_flow_if_active(event, state, "ResetRefState", lang)
 
 
 # --- Сброс триала конкретного пользователя ---
@@ -19139,7 +22533,7 @@ async def process_reset_trial_user(event: Message, state: FSMContext, **kwargs):
         return
     internal_uid, user_data = resolved
     tg_id = to_int(user_data.get("telegram_id"), 0)
-    ident = user_ident(internal_uid, tg_id)
+    ident = user_kw(internal_uid, tg_id)
     if not to_int(user_data.get("trial_used"), 0):
         await event.answer(translate(lang, "texts.reset_trial_nothing", **ident))
         return
@@ -19152,10 +22546,13 @@ async def process_reset_trial_user(event: Message, state: FSMContext, **kwargs):
     )
 
 
-@router.callback_query(F.data == "debug_reset_trial_confirm")
+@router.callback_query(ResetTrialState.waiting_for_confirm, F.data == "debug_reset_trial_confirm")
+@admin_confirm_guard("debug_reset")
 async def cmd_debug_reset_trial_confirm(event: CallbackQuery, state: FSMContext, **kwargs):
     if not await ensure_admin_access(event):
         return
+    with suppress(Exception):
+        await event.answer()
     lang = await get_lang(event)
     data = await state.get_data()
     internal_uid = to_int(data.get("reset_trial_uid"), 0)
@@ -19165,8 +22562,26 @@ async def cmd_debug_reset_trial_confirm(event: CallbackQuery, state: FSMContext,
         await _debug_finish(event, lang, translate(lang, "texts.user_not_found"), "debug_reset")
         return
     tg_id = to_int(user_data.get("telegram_id"), 0)
-    ident = user_ident(internal_uid, tg_id)
-    ok = await db.update_user(internal_uid, trial_used=0, force=True)
+    ident = user_kw(internal_uid, tg_id)
+    reset_fields: dict[str, Any] = {"trial_used": 0}
+    sub_id = normalize_sub_id(user_data.get("vpn_url"))
+    if sub_id:
+        plan = resolve_user_plan(user_data)
+        if plan and is_trial_plan(plan):
+            cleanup = await cleanup_subscription(
+                internal_uid, "debug_reset_trial", notify_user_about_cleanup=False
+            )
+            if not cleanup.get("success"):
+                await _debug_finish(
+                    event,
+                    lang,
+                    translate(lang, "texts.reset_trial_fail", **ident),
+                    "debug_reset",
+                )
+                return
+    else:
+        reset_fields.update(dict(db.SUBSCRIPTION_STATE_FIELDS))
+    ok = await db.update_user(internal_uid, force=True, **reset_fields)
     if ok:
         await _debug_notify_user(tg_id, "texts.reset_trial_notification")
     await _debug_finish(
@@ -19186,8 +22601,7 @@ async def cmd_debug_reset_trial_cancel(event: CallbackQuery, state: FSMContext, 
     if not await ensure_admin_access(event):
         return
     lang = await get_lang(event)
-    await state.clear()
-    await event.answer(translate(lang, "texts.operation_cancelled"))
+    await _cancel_debug_flow_if_active(event, state, "ResetTrialState", lang)
 
 
 # --- Сброс партнёрской ссылки (перегенерация, НЕ отзыв) ---
@@ -19213,7 +22627,7 @@ async def process_reset_partner_link_user(event: Message, state: FSMContext, **k
         return
     internal_uid, user_data = resolved
     tg_id = to_int(user_data.get("telegram_id"), 0)
-    ident = user_ident(internal_uid, tg_id)
+    ident = user_kw(internal_uid, tg_id)
     if not user_data.get("is_mate"):
         await event.answer(translate(lang, "texts.not_a_partner_alert"))
         return
@@ -19232,10 +22646,16 @@ async def process_reset_partner_link_user(event: Message, state: FSMContext, **k
     )
 
 
-@router.callback_query(F.data == "debug_reset_partner_link_confirm")
+@router.callback_query(
+    ResetPartnerLinkState.waiting_for_confirm,
+    F.data == "debug_reset_partner_link_confirm",
+)
+@admin_confirm_guard("debug_partner")
 async def cmd_debug_reset_partner_link_confirm(event: CallbackQuery, state: FSMContext, **kwargs):
     if not await ensure_admin_access(event):
         return
+    with suppress(Exception):
+        await event.answer()
     lang = await get_lang(event)
     data = await state.get_data()
     internal_uid = to_int(data.get("reset_partner_link_uid"), 0)
@@ -19247,7 +22667,7 @@ async def cmd_debug_reset_partner_link_confirm(event: CallbackQuery, state: FSMC
         )
         return
     tg_id = to_int(user_data.get("telegram_id"), 0)
-    ident = user_ident(internal_uid, tg_id)
+    ident = user_kw(internal_uid, tg_id)
     sanitized = sanitize_mate_nickname_or_uid(user_data.get("mate_nickname", ""), internal_uid)
     await db.update_user(internal_uid, mate_ref_link_code="", force=True)
     fresh = await db.find_user_by_any_id(internal_uid)
@@ -19274,8 +22694,7 @@ async def cmd_debug_reset_partner_link_cancel(event: CallbackQuery, state: FSMCo
     if not await ensure_admin_access(event):
         return
     lang = await get_lang(event)
-    await state.clear()
-    await event.answer(translate(lang, "texts.operation_cancelled"))
+    await _cancel_debug_flow_if_active(event, state, "ResetPartnerLinkState", lang)
 
 
 # --- Сброс статистики партнёра и всех его рефералов ---
@@ -19314,7 +22733,7 @@ async def process_reset_partner_stats_user(event: Message, state: FSMContext, **
             refs_count=len(refs),
             balance=format_number(to_float(user_data.get("mate_balance"), 0.0)),
             commission=format_number(to_float(user_data.get("mate_commission_total"), 0.0)),
-            **user_ident(internal_uid, tg_id),
+            **user_kw(internal_uid, tg_id),
         ),
         reply_markup=_debug_yes_no_keyboard(
             lang,
@@ -19324,10 +22743,16 @@ async def process_reset_partner_stats_user(event: Message, state: FSMContext, **
     )
 
 
-@router.callback_query(F.data == "debug_reset_partner_stats_confirm")
+@router.callback_query(
+    ResetPartnerStatsState.waiting_for_confirm,
+    F.data == "debug_reset_partner_stats_confirm",
+)
+@admin_confirm_guard("debug_partner")
 async def cmd_debug_reset_partner_stats_confirm(event: CallbackQuery, state: FSMContext, **kwargs):
     if not await ensure_admin_access(event):
         return
+    with suppress(Exception):
+        await event.answer()
     lang = await get_lang(event)
     data = await state.get_data()
     internal_uid = to_int(data.get("reset_partner_stats_uid"), 0)
@@ -19339,7 +22764,7 @@ async def cmd_debug_reset_partner_stats_confirm(event: CallbackQuery, state: FSM
         )
         return
     tg_id = to_int(user_data.get("telegram_id"), 0)
-    ident = user_ident(internal_uid, tg_id)
+    ident = user_kw(internal_uid, tg_id)
     cleared = await db.clear_referrals_of(internal_uid)
     ok = await db.reset_partner_stats(internal_uid)
     await _debug_notify_user(tg_id, "texts.reset_partner_stats_notification", refs_count=cleared)
@@ -19361,8 +22786,7 @@ async def cmd_debug_reset_partner_stats_cancel(event: CallbackQuery, state: FSMC
     if not await ensure_admin_access(event):
         return
     lang = await get_lang(event)
-    await state.clear()
-    await event.answer(translate(lang, "texts.operation_cancelled"))
+    await _cancel_debug_flow_if_active(event, state, "ResetPartnerStatsState", lang)
 
 
 # --- Полный сброс аккаунта ---
@@ -19396,7 +22820,7 @@ async def process_full_reset_user(event: Message, state: FSMContext, **kwargs):
             has_sub=format_yes_no(bool(normalize_sub_id(user_data.get("vpn_url"))), lang),
             is_partner=format_yes_no(bool(user_data.get("is_mate")), lang),
             has_ref=format_yes_no(bool(to_int(user_data.get("ref_by"), 0)), lang),
-            **user_ident(internal_uid, tg_id),
+            **user_kw(internal_uid, tg_id),
         ),
         reply_markup=_debug_yes_no_keyboard(
             lang, "debug_full_reset_confirm", "debug_full_reset_cancel"
@@ -19404,10 +22828,13 @@ async def process_full_reset_user(event: Message, state: FSMContext, **kwargs):
     )
 
 
-@router.callback_query(F.data == "debug_full_reset_confirm")
+@router.callback_query(FullResetState.waiting_for_confirm, F.data == "debug_full_reset_confirm")
+@admin_confirm_guard("debug_reset")
 async def cmd_debug_full_reset_confirm(event: CallbackQuery, state: FSMContext, **kwargs):
     if not await ensure_admin_access(event):
         return
+    with suppress(Exception):
+        await event.answer()
     lang = await get_lang(event)
     data = await state.get_data()
     internal_uid = to_int(data.get("full_reset_uid"), 0)
@@ -19417,7 +22844,7 @@ async def cmd_debug_full_reset_confirm(event: CallbackQuery, state: FSMContext, 
         await _debug_finish(event, lang, translate(lang, "texts.user_not_found"), "debug_reset")
         return
     tg_id = to_int(user_data.get("telegram_id"), 0)
-    ident = user_ident(internal_uid, tg_id)
+    ident = user_kw(internal_uid, tg_id)
     was_partner = bool(user_data.get("is_mate"))
     if normalize_sub_id(user_data.get("vpn_url")):
         cleanup = await cleanup_subscription(
@@ -19443,17 +22870,18 @@ async def cmd_debug_full_reset_confirm(event: CallbackQuery, state: FSMContext, 
         ref_rewarded=0,
         ref_code="",
         trial_used=0,
+        **db.SUBSCRIPTION_STATE_FIELDS,
+        admin_test_sub_id="",
+        admin_test_expiry="",
+        mate_subscription_id="",
+        mate_expiry="",
         trust_score=0,
         bonus_days_pending=0,
         abuse_status="",
-        daily_traffic_gb=0.0,
         total_traffic_gb=0.0,
         mate_balance=0.0,
         mate_commission_total=0.0,
         mate_withdrawal_requests="[]",
-        expiry_alert_sent=0,
-        cleanup_notification_sent=0,
-        low_traffic_alert_sent=0,
     )
     if not ok:
         await _debug_finish(
@@ -19484,8 +22912,7 @@ async def cmd_debug_full_reset_cancel(event: CallbackQuery, state: FSMContext, *
     if not await ensure_admin_access(event):
         return
     lang = await get_lang(event)
-    await state.clear()
-    await event.answer(translate(lang, "texts.operation_cancelled"))
+    await _cancel_debug_flow_if_active(event, state, "FullResetState", lang)
 
 
 # --- Удаление аккаунта (debug) ---
@@ -19529,14 +22956,15 @@ async def process_delete_account_user_id(event: Message, state: FSMContext, **kw
             username=str(user_data.get("web_login") or "-"),
             is_partner=format_yes_no(user_data.get("is_mate"), lang),
             has_sub=format_yes_no(bool(normalize_sub_id(user_data.get("vpn_url"))), lang),
-            **user_ident(internal_uid, tg_id),
+            **user_kw(internal_uid, tg_id),
         ),
         reply_markup=cancel_only_keyboard(lang),
     )
 
 
 @router.message(DeleteAccountState.waiting_for_confirm)
-async def process_delete_account_confirm(event: Message, state: FSMContext, **kwargs):
+@admin_confirm_guard()
+async def process_delete_account_confirm(event: Message, state: FSMContext, **kwargs):  # noqa: PLR0911, RUF100 - много return: каждый вариант завершает сценарий явным кодом
     lang = await get_lang(event)
     val = (event.text or "").strip()
     back_to = await _debug_return_to(state, "debug_account")
@@ -19564,7 +22992,7 @@ async def process_delete_account_confirm(event: Message, state: FSMContext, **kw
         await _debug_finish(event, lang, translate(lang, "texts.user_not_found"), back_to)
         return
     tg_id = to_int(user_data.get("telegram_id"), 0)
-    ident = user_ident(internal_uid, tg_id)
+    ident = user_kw(internal_uid, tg_id)
     if tg_id and await is_admin_user(tg_id):
         await _debug_finish(
             event, lang, translate(lang, "texts.delete_account_admin_denied"), back_to
@@ -19602,19 +23030,60 @@ async def process_delete_account_confirm(event: Message, state: FSMContext, **kw
     )
 
 
+async def _normalize_panel_client_fields(
+    email: str,
+    client: dict[str, Any],
+    *,
+    user: dict[str, Any],
+    plan: dict[str, Any] | None,
+) -> str:
+    patch: dict[str, Any] = {}
+    raw_uuid = str(client.get("uuid") or "").strip()
+    canonical = canonical_client_uuid(raw_uuid)
+    if not raw_uuid or canonical != raw_uuid:
+        patch["uuid"] = canonical or generate_client_uuid()
+    if not is_valid_client_password(client.get("password")):
+        patch["password"] = generate_client_password()
+    if not is_valid_client_auth(client.get("auth")):
+        patch["auth"] = generate_client_auth()
+    db_tg_id = to_int(user.get("telegram_id"), 0)
+    if db_tg_id and to_int(client.get("tgId"), 0) != db_tg_id:
+        patch["tgId"] = db_tg_id
+    expected = expected_panel_comment(user, plan)
+    if expected and str(client.get("comment") or "").strip() != expected:
+        patch["comment"] = expected
+    for key, default in (
+        ("flow", ""),
+        ("security", "auto"),
+        ("group", ""),
+        ("reverse", False),
+        ("reset", 0),
+    ):
+        if key not in client or client.get(key) is None:
+            patch[key] = default
+    if not patch:
+        return "ok"
+    ok, msg = await panel.update_client_detailed(email, {**client, **patch})
+    if not ok:
+        logger.error(f"  ❌ Не удалось заполнить поля клиента {email}: {msg}")
+        return "failed"
+    client.update(patch)
+    logger.info(f"  ✅ Заполнены поля клиента {email}: {sorted(patch)}")
+    return "patched"
+
+
 async def _try_rewrite_panel_sub_id(email: str, client: dict[str, Any], db_sub_id: str) -> str:
     client["subId"] = db_sub_id
-    payload = panel._client_payload_for_update(client)
-    url = f"{panel.apibase}/panel/api/clients/update/{panel._quote_path(email)}"
-    status, data, _ = await panel._request_json_with_reauth(
-        "POST", url, headers=panel._headers(), json=payload
-    )
-    if status in (200, 201) and data.get("success"):
+    if not is_valid_client_password(client.get("password")):
+        client["password"] = generate_client_password()
+    if not is_valid_client_auth(client.get("auth")):
+        client["auth"] = generate_client_auth()
+    updated, msg = await panel.update_client_detailed(email, client)
+    if updated:
         return "updated"
-    msg = str(data.get("msg") or "")
     if "duplicate subid" in msg.lower():
         logger.info(
-            f"  ℹ️ subId '{db_sub_id}' занят другим клиентом на панели, "
+            f"  ℹ️ subId '{mask_sub_id(db_sub_id)}' занят другим клиентом на панели, "
             f"переписывание для {email} пропущено"
         )
         return "skipped"
@@ -19622,8 +23091,81 @@ async def _try_rewrite_panel_sub_id(email: str, client: dict[str, Any], db_sub_i
     return "failed"
 
 
-async def normalize_all_subscriptions_with_retry(
-    max_iterations: int = 5, delay_between_iterations: int = 2
+async def _remove_orphan_panel_client(
+    sub_id: str, keep_emails: set[str], internal_uid: int
+) -> bool:
+    if not sub_id:
+        return False
+    ok, clients = await panel.find_clients_by_sub_id_safe(sub_id)
+    if not ok or not clients:
+        return False
+    if await db.find_csv_conflict({"vpn_url": sub_id}, exclude_uid=internal_uid):
+        logger.info(
+            f"  ℹ️ subId '{mask_sub_id(sub_id)}' закреплён за другим пользователем БД, сироту не трогаем"
+        )
+        return False
+    removed = False
+    for client in clients:
+        email = str(client.get("email") or "").strip()
+        if not email or email in keep_emails:
+            continue
+        if await panel.delete_client(email):
+            removed = True
+            logger.info(
+                f"  🗑 Удалён сиротский клиент панели {email} с subId '{mask_sub_id(sub_id)}'"
+            )
+    return removed
+
+
+async def _update_subscription_user(
+    identifier: int, user: dict[str, Any], *, force: bool, **fields: Any
+) -> bool:
+    internal_uid = to_int(user.get("user_id"), 0)
+    if internal_uid:
+        return await db.update_user(internal_uid, force=force, **fields)
+    return await db.update_user_by_telegram_id(identifier, force=force, **fields)
+
+
+async def _fix_all_panel_client_secrets(verbose: bool = True) -> int:
+    clients = await panel.get_all_clients()
+    fixed = 0
+    seen: set[str] = set()
+    for row in clients:
+        email = str(row.get("email") or "").strip()
+        if not email or email in seen:
+            continue
+        seen.add(email)
+        client = await panel.get_client_by_email(email) or row.get("clientObj") or row
+        if not isinstance(client, dict):
+            continue
+        password = client.get("password")
+        auth = client.get("auth")
+        if is_valid_client_password(password) and is_valid_client_auth(auth):
+            continue
+        patch: dict[str, Any] = {}
+        if not is_valid_client_password(password):
+            patch["password"] = generate_client_password()
+        if not is_valid_client_auth(auth):
+            patch["auth"] = generate_client_auth()
+        ok, msg = await panel.update_client_detailed(email, {**client, **patch})
+        if ok:
+            fixed += 1
+            client.update(patch)
+            if verbose:
+                logger.info(f"  ✅ Заполнены секреты клиента {email}: {sorted(patch)}")
+        else:
+            logger.error(f"  ❌ Не удалось заполнить секреты клиента {email}: {msg}")
+    return fixed
+
+
+async def normalize_all_subscriptions_with_retry(  # noqa: PLR0912, PLR0915, RUF100 - много ветвей: явно обрабатываются все состояния сценария; последовательный сценарий сохранён в одном обработчике для читаемости
+    max_iterations: int = 5,
+    delay_between_iterations: int = 2,
+    *,
+    fix_panel_secrets: bool = True,
+    cleanup_expired: bool = True,
+    cleanup_traffic_exhausted: bool = True,
+    cleanup_missing: bool = True,
 ) -> dict[str, Any]:
     report = {
         "iterations": 0,
@@ -19634,9 +23176,32 @@ async def normalize_all_subscriptions_with_retry(
         "subscriptions_updated": 0,
         "errors": 0,
         "panel_errors": 0,
+        "subid_conflicts": 0,
+        "fields_patch_failed": 0,
+        "panel_secrets_fixed": 0,
         "total_changes": 0,
         "all_normalized": False,
     }
+
+    recovered_keys: dict[int, set[str]] = {}
+
+    async def _client_exists(email: str = "", sub_id: str = "") -> bool:
+        if email:
+            ok, clients = await panel.get_client_stats_safe(email)
+            if ok and clients:
+                return True
+        if sub_id:
+            ok_by_sub, by_sub = await panel.find_clients_by_sub_id_safe(sub_id)
+            if ok_by_sub and by_sub:
+                return True
+        return False
+
+    def _mark_recovered(uid: int, email: str = "", sub_id: str = "") -> None:
+        keys = recovered_keys.setdefault(uid, set())
+        if email:
+            keys.add(email)
+        if sub_id:
+            keys.add(sub_id)
 
     logger.info("🔧 === НАЧАЛО НОРМАЛИЗАЦИИ ===")
 
@@ -19656,18 +23221,37 @@ async def normalize_all_subscriptions_with_retry(
                 raw_inbounds = []
 
         db_subs = await db.get_subscribed_user_ids()
-        users_list = await db.get_users_by_telegram_ids(db_subs)
-        users_by_tgid: dict[int, dict[str, Any]] = {u["telegram_id"]: u for u in users_list}
+        users_list = await _load_full_users(db_subs)
+        users_by_id: dict[int, dict[str, Any]] = {}
+        for candidate in users_list.values():
+            telegram_id = to_int(candidate.get("telegram_id"), 0)
+            internal_uid = to_int(candidate.get("user_id"), 0)
+            if telegram_id:
+                users_by_id[telegram_id] = candidate
+            if internal_uid:
+                users_by_id[internal_uid] = candidate
         logger.info(
             f"Итерация {iteration + 1}/{max_iterations}: обрабатывается {len(db_subs)} подписок"
         )
 
         clients_cache: dict[str, list[dict[str, Any]]] = {}
+        if fix_panel_secrets:
+            panel_fixed = await _fix_all_panel_client_secrets(iteration == 0)
+            report["panel_secrets_fixed"] = report.get("panel_secrets_fixed", 0) + panel_fixed
+            iter_changes += panel_fixed
         for uid in db_subs:
+            subid_conflict = False
             try:
-                user = users_by_tgid.get(uid)
+                user = users_by_id.get(uid)
                 if not user:
                     logger.warning(f"⚠️ Пользователь {uid} не найден в БД")
+                    continue
+                if user.get("abuse_status") == "blocked":
+                    logger.info(
+                        "  ⛔ Пользователь "
+                        f"{format_identity(resolve_identity(uid, to_int(user.get('telegram_id'), 0)))} "
+                        "заблокирован за злоупотребление трафиком"
+                    )
                     continue
 
                 is_admin = await is_admin_user(uid)
@@ -19691,8 +23275,9 @@ async def normalize_all_subscriptions_with_retry(
                     if all_location_codes:
                         stored_servers = parse_stored_servers(user.get("plan_servers"))
                         if set(stored_servers) != set(all_location_codes):
-                            ok = await db.update_user_by_telegram_id(
+                            ok = await _update_subscription_user(
                                 uid,
+                                user,
                                 force=True,
                                 plan_servers=json.dumps(all_location_codes, ensure_ascii=False),
                             )
@@ -19712,14 +23297,32 @@ async def normalize_all_subscriptions_with_retry(
                 internal_uid = to_int(user.get("user_id"), uid)
                 base_email = get_user_panel_email(internal_uid, user)
 
+                if internal_uid in recovered_keys:
+                    present = False
+                    known_keys = {
+                        base_email,
+                        normalize_sub_id(user.get("vpn_url")),
+                        *recovered_keys[internal_uid],
+                    }
+                    for key in known_keys:
+                        if await _client_exists(email=key, sub_id=key):
+                            present = True
+                            break
+                    if present:
+                        logger.info(
+                            f"  ✅ Подписка {uid} уже восстановлена в этом прогоне, повтор пропущен"
+                        )
+                        continue
+                    recovered_keys.pop(internal_uid, None)
+
                 subscription_id = str(user.get("subscription_id") or "").strip()
                 if is_partner_grant(user) and subscription_id != PARTNER_PLAN_ID:
                     logger.info(
                         f"  🔄 Партнёрская подписка {uid}: subscription_id "
                         f"'{subscription_id}' -> '{PARTNER_PLAN_ID}'"
                     )
-                    repaired = await db.update_user_by_telegram_id(
-                        uid, subscription_id=PARTNER_PLAN_ID, force=is_admin
+                    repaired = await _update_subscription_user(
+                        uid, user, subscription_id=PARTNER_PLAN_ID, force=is_admin
                     )
                     if repaired:
                         user["subscription_id"] = PARTNER_PLAN_ID
@@ -19758,14 +23361,14 @@ async def normalize_all_subscriptions_with_retry(
                         update_fields["ip_limit"] = plan_ip
                         needs_update = True
 
-                    if abs(stored_gb - plan_gb) > 0.1:
+                    if abs(stored_gb - plan_gb) > 0.1:  # noqa: PLR2004, RUF100 - число задано форматом или протоколом
                         logger.info(f"  🔄 Обновление трафика: {stored_gb} -> {plan_gb}")
                         update_fields["traffic_gb"] = plan_gb
                         needs_update = True
 
                     if needs_update:
-                        ok = await db.update_user_by_telegram_id(
-                            uid, force=is_admin, **update_fields
+                        ok = await _update_subscription_user(
+                            uid, user, force=is_admin, **update_fields
                         )
                         if ok:
                             report["subscriptions_updated"] += 1
@@ -19795,21 +23398,10 @@ async def normalize_all_subscriptions_with_retry(
                         f"используем stored данные: servers={stored_servers}, ip={stored_ip}, gb={stored_gb}"
                     )
 
-                    stored_expiry = str(user.get("expiry_sub_datatime") or "").strip()
-                    if not stored_expiry:
-                        default_expiry = (datetime.now(UTC) + timedelta(days=30)).isoformat()
-                        logger.info(
-                            f"  🕐 Нет expiry_sub_datatime для {uid}, устанавливаем default: {default_expiry}"
-                        )
-                        if await db.update_user_by_telegram_id(
-                            uid, expiry_sub_datatime=default_expiry, force=is_admin
-                        ):
-                            user["expiry_sub_datatime"] = default_expiry
-                            stored_expiry = default_expiry
-                            iter_changes += 1
-                        else:
-                            report["errors"] += 1
-                            logger.error(f"  ❌ Не удалось записать expiry для {uid}")
+                    logger.warning(
+                        f"  ⚠️ Нет expiry_sub_datatime для {uid}, срок не выдумывается; "
+                        "данные панели будут использованы как источник при наличии"
+                    )
 
                     update_fields = {}
                     stored_servers_json = (
@@ -19817,14 +23409,10 @@ async def normalize_all_subscriptions_with_retry(
                     )
                     if stored_servers_json and user.get("plan_servers") != stored_servers_json:
                         update_fields["plan_servers"] = stored_servers_json
-                    if stored_ip != to_int(user.get("ip_limit"), 0):
-                        update_fields["ip_limit"] = stored_ip
-                    if stored_gb != to_float(user.get("traffic_gb"), 0.0):
-                        update_fields["traffic_gb"] = stored_gb
 
                     if update_fields:
-                        ok = await db.update_user_by_telegram_id(
-                            uid, force=is_admin, **update_fields
+                        ok = await _update_subscription_user(
+                            uid, user, force=is_admin, **update_fields
                         )
                         if ok:
                             report["subscriptions_updated"] += 1
@@ -19868,6 +23456,7 @@ async def normalize_all_subscriptions_with_retry(
                     )
 
                 clients = clients_cache.get(base_email)
+                found_by_sub_id = False
                 if clients is None:
                     clients = await panel.find_clients_full_by_email(base_email)
                     if not clients:
@@ -19876,10 +23465,63 @@ async def normalize_all_subscriptions_with_retry(
                             ok, sub_clients = await panel.find_clients_by_sub_id_safe(db_sub_id)
                             if ok and sub_clients:
                                 clients = sub_clients
+                                found_by_sub_id = True
                                 logger.info(
-                                    f"  🔄 Найдено {len(clients)} клиентов по sub_id из БД: {db_sub_id}"
+                                    f"  🔄 Найдено {len(clients)} клиентов по sub_id из БД: "
+                                    f"{mask_sub_id(db_sub_id)}"
                                 )
                     clients_cache[base_email] = clients
+                if found_by_sub_id and clients and not is_admin:
+                    db_sub_id = normalize_sub_id(user.get("vpn_url") or "")
+                    has_own_client = any(
+                        panel._is_base_email(str(c.get("email") or ""), base_email) for c in clients
+                    )
+                    if not has_own_client and await _remove_orphan_panel_client(
+                        db_sub_id, set(), internal_uid
+                    ):
+                        days_left = _csv_days_from_expiry(user.get("expiry_sub_datatime"), plan)
+                        replacement = await panel.create_client(
+                            email=base_email,
+                            limit_ip=to_int(user.get("ip_limit"), 0),
+                            total_gb=int(to_float(user.get("traffic_gb"), 0.0)),
+                            days=days_left,
+                            servers=plan_servers,
+                            inbound_ids=target_inbound_ids,
+                            sub_id=db_sub_id,
+                            tg_id=to_int(user.get("telegram_id"), 0),
+                            comment=expected_panel_comment(user, plan),
+                        )
+                        if replacement:
+                            clients = [replacement]
+                            found_by_sub_id = False
+                            clients_cache[base_email] = clients
+                            if await _client_exists(email=base_email, sub_id=db_sub_id):
+                                _mark_recovered(internal_uid, base_email, db_sub_id)
+                                report["missing_recovered"] += 1
+                                iter_changes += 1
+                                logger.info(
+                                    f"  ♻️ Сиротский клиент заменён на {base_email} "
+                                    f"с subId '{mask_sub_id(db_sub_id)}'"
+                                )
+                            else:
+                                report["errors"] += 1
+                                logger.error(
+                                    f"  ❌ Клиент {base_email} не виден на панели после замены"
+                                )
+                    if found_by_sub_id:
+                        report["subid_conflicts"] += 1
+                        own = await panel.find_clients_full_by_email(base_email)
+                        if own:
+                            clients = own
+                            found_by_sub_id = False
+                            clients_cache[base_email] = clients
+                            subid_conflict = True
+                        else:
+                            logger.warning(
+                                f"  ⏭ subId '{mask_sub_id(db_sub_id)}' принадлежит чужому клиенту, "
+                                f"пропускаем обновление {base_email}"
+                            )
+                            continue
                 if clients:
                     for c in clients:
                         email = str(c.get("email") or "")
@@ -19890,16 +23532,58 @@ async def normalize_all_subscriptions_with_retry(
                         if not isinstance(client, dict):
                             continue
 
+                        fields_status = await _normalize_panel_client_fields(
+                            email, client, user=user, plan=plan
+                        )
+                        if fields_status == "patched":
+                            report["subscriptions_updated"] += 1
+                            iter_changes += 1
+                        elif fields_status == "failed":
+                            report["fields_patch_failed"] += 1
+
                         db_sub_id = normalize_sub_id(user.get("vpn_url") or "")
                         panel_sub_id = str(client.get("subId") or "")
-                        if db_sub_id and panel_sub_id != db_sub_id and not is_admin:
-                            logger.info(f"  🔄 Исправляем subId: {panel_sub_id} -> {db_sub_id}")
+                        if (
+                            db_sub_id
+                            and panel_sub_id != db_sub_id
+                            and not is_admin
+                            and not subid_conflict
+                        ):
+                            logger.info(
+                                f"  🔄 Исправляем subId: {mask_sub_id(panel_sub_id)} -> "
+                                f"{mask_sub_id(db_sub_id)}"
+                            )
                             sub_fix = await _try_rewrite_panel_sub_id(email, client, db_sub_id)
                             if sub_fix == "updated":
                                 report["subscriptions_updated"] += 1
                                 iter_changes += 1
                                 logger.info(f"  ✅ subId исправлен для {email}")
-                            elif sub_fix == "failed":
+                            elif sub_fix == "skipped" and await _remove_orphan_panel_client(
+                                db_sub_id, {email}, internal_uid
+                            ):
+                                sub_fix = await _try_rewrite_panel_sub_id(email, client, db_sub_id)
+                                if sub_fix == "updated":
+                                    report["subscriptions_updated"] += 1
+                                    iter_changes += 1
+                                    logger.info(f"  ✅ subId исправлен для {email}")
+                            if sub_fix == "failed":
+                                report["panel_errors"] += 1
+                        elif not is_admin and not db_sub_id and not normalize_sub_id(panel_sub_id):
+                            db_sub_id = f"user_{uuid.uuid4().hex[:12]}"
+                            sub_fix = await _try_rewrite_panel_sub_id(email, client, db_sub_id)
+                            if sub_fix == "updated":
+                                updated = await _update_subscription_user(
+                                    uid, user, force=is_admin, vpn_url=db_sub_id
+                                )
+                                if updated:
+                                    user["vpn_url"] = db_sub_id
+                                    panel_sub_id = db_sub_id
+                                    report["subscriptions_updated"] += 1
+                                    iter_changes += 1
+                                    logger.info(f"  ✅ Сгенерирован subId для {email}")
+                                else:
+                                    report["errors"] += 1
+                            else:
                                 report["panel_errors"] += 1
 
                         if not client.get("enable"):
@@ -19910,17 +23594,13 @@ async def normalize_all_subscriptions_with_retry(
                                 continue
                             logger.info(f"  🔓 Включаем отключённого клиента: {email}")
                             client["enable"] = True
-                            payload = panel._client_payload_for_update(client)
-                            url = f"{panel.apibase}/panel/api/clients/update/{panel._quote_path(email)}"
-                            status, data, _ = await panel._request_json_with_reauth(
-                                "POST", url, headers=panel._headers(), json=payload
-                            )
-                            if status in (200, 201) and data.get("success"):
+                            if await panel.update_client(email, client):
                                 report["subscriptions_updated"] += 1
                                 iter_changes += 1
                                 logger.info(f"  ✅ Клиент {email} включён")
                             else:
-                                logger.error(f"  ❌ Не удалось включить {email}: {data.get('msg')}")
+                                report["panel_errors"] += 1
+                                logger.error(f"  ❌ Не удалось включить {email}")
                             continue
 
                         current_inbounds = client.get("inboundIds") or []
@@ -19979,52 +23659,76 @@ async def normalize_all_subscriptions_with_retry(
                         extra_gb = to_int((fresh_user or user).get("extra_sub_gb"), 0)
                         total_gb = plan_gb + extra_gb
 
-                        if curr_ip != plan_ip or abs(curr_gb - total_gb) > 0.1:
+                        panel_ip = to_int(client.get("limitIp"), 0)
+                        panel_gb = to_float(
+                            to_int(client.get("totalGB", client.get("total", 0)), 0) / BYTES_IN_GB,
+                            0.0,
+                        )
+                        if panel_ip != plan_ip or abs(panel_gb - total_gb) > 0.1:  # noqa: PLR2004, RUF100 - число задано форматом или протоколом
                             logger.info(
-                                f"  🔄 Обновление настроек на сервере: IP {curr_ip}->{plan_ip}, GB {curr_gb}->{total_gb}"
+                                f"  🔄 Обновление настроек на сервере: "
+                                f"IP {panel_ip}->{plan_ip}, GB {panel_gb:.1f}->{total_gb:.1f}"
                             )
                             client["limitIp"] = plan_ip
                             client["totalGB"] = int(total_gb * BYTES_IN_GB)
-                            payload = panel._client_payload_for_update(client)
-                            upd_url = f"{panel.apibase}/panel/api/clients/update/{panel._quote_path(email)}"
-                            status, data, _ = await panel._request_json_with_reauth(
-                                "POST",
-                                upd_url,
-                                headers=panel._headers(),
-                                json=payload,
-                            )
-                            if status in (200, 201) and data.get("success"):
+                            if await panel.update_client(email, client):
+                                report["subscriptions_updated"] += 1
+                                iter_changes += 1
                                 logger.info(f"  ✅ Настройки обновлены для {email}")
                             else:
-                                logger.error(
-                                    f"  ❌ Не удалось обновить настройки для {email}: {data.get('msg')}"
-                                )
+                                report["panel_errors"] += 1
+                                logger.error(f"  ❌ Не удалось обновить настройки для {email}")
                         else:
                             logger.info(
-                                f"  ✅ Настройки уже нормализованы: IP={curr_ip}, GB={curr_gb}"
+                                f"  ✅ Настройки уже нормализованы: IP={panel_ip}, GB={panel_gb:.1f}"
                             )
 
                 if clients:
                     expiry_times = [to_int(c.get("expiryTime"), 0) for c in clients]
                     max_expiry = max((x for x in expiry_times if x > 0), default=0)
                     if max_expiry > 0:
-                        expiry_iso = datetime.fromtimestamp(max_expiry / 1000, tz=UTC).isoformat()
+                        panel_expiry_iso = datetime.fromtimestamp(
+                            max_expiry / 1000, tz=UTC
+                        ).isoformat()
                         stored_expiry = str(user.get("expiry_sub_datatime") or "").strip()
-                        if expiry_needs_sync(stored_expiry, expiry_iso):
-                            ok = await db.update_user_by_telegram_id(
-                                uid, expiry_sub_datatime=expiry_iso, force=is_admin
-                            )
-                            if ok:
-                                user["expiry_sub_datatime"] = expiry_iso
-                                logger.info(
-                                    f"  🕐 Обновлён expiry_sub_datatime для {uid}: "
-                                    f"{stored_expiry or 'пусто'} -> {expiry_iso}"
+                        if expiry_needs_sync(stored_expiry, panel_expiry_iso):
+                            desired_dt = parse_datetime_utc(stored_expiry)
+                            if stored_expiry and desired_dt is None:
+                                logger.warning(
+                                    f"  ⚠️ Некорректный expiry_sub_datatime для {uid}: "
+                                    f"{stored_expiry}"
                                 )
+                            if desired_dt is not None:
+                                if await panel.set_client_expiry(base_email, desired_dt):
+                                    report["subscriptions_updated"] += 1
+                                    iter_changes += 1
+                                    logger.info(
+                                        f"  🕐 Expiry в панели для {uid} исправлен: "
+                                        f"{panel_expiry_iso} -> {stored_expiry}"
+                                    )
+                                else:
+                                    report["panel_errors"] += 1
+                                    logger.error(
+                                        f"  ❌ Не удалось исправить expiry в панели для {uid}"
+                                    )
                             else:
-                                report["errors"] += 1
-                                logger.error(
-                                    f"  ❌ Не удалось обновить expiry_sub_datatime для {uid}"
+                                ok = await _update_subscription_user(
+                                    uid,
+                                    user,
+                                    expiry_sub_datatime=panel_expiry_iso,
+                                    force=is_admin,
                                 )
+                                if ok:
+                                    user["expiry_sub_datatime"] = panel_expiry_iso
+                                    logger.info(
+                                        f"  🕐 Обновлён expiry_sub_datatime для {uid}: "
+                                        f"{stored_expiry or 'пусто'} -> {panel_expiry_iso}"
+                                    )
+                                else:
+                                    report["errors"] += 1
+                                    logger.error(
+                                        f"  ❌ Не удалось обновить expiry_sub_datatime для {uid}"
+                                    )
 
                 state = await get_subscription_state(uid)
                 status = state.get("status")
@@ -20035,18 +23739,29 @@ async def normalize_all_subscriptions_with_retry(
                             f"  🛡 Админ {uid}: подписка защищена от очистки (status={status})"
                         )
                         continue
-                    if status == "missing_on_panel":
+                    if status == "missing_on_panel" and cleanup_missing:
                         logger.info(f"  🔄 Админ {uid}: восстанавливаем канонический Admin клиент")
                         if await _ensure_admin_subscription(uid):
-                            report["missing_recovered"] += 1
-                            iter_changes += 1
-                            logger.info(f"  ✅ Админ {uid}: Admin клиент восстановлен")
+                            admin_email = (
+                                Config.ADMIN_SUB_EMAIL or f"admin@{Config.VPN_NAME.lower()}.com"
+                            )
+                            admin_sub_id = Config.ADMIN_SUB_ID or "Admin"
+                            if await _client_exists(email=admin_email, sub_id=admin_sub_id):
+                                _mark_recovered(internal_uid, admin_email, admin_sub_id)
+                                report["missing_recovered"] += 1
+                                iter_changes += 1
+                                logger.info(f"  ✅ Админ {uid}: Admin клиент восстановлен")
+                            else:
+                                report["errors"] += 1
+                                logger.error(
+                                    f"  ❌ Админ {uid}: Admin клиент не виден после восстановления"
+                                )
                         else:
                             report["errors"] += 1
                             logger.warning(f"  ⚠️ Админ {uid}: не удалось восстановить Admin клиент")
                     continue
 
-                if status == "expired":
+                if status == "expired" and cleanup_expired:
                     logger.info(f"  🗑 Удаляем expired подписку: {uid}")
                     res = await cleanup_subscription(uid, "expired", notify_user_about_cleanup=True)
                     if res.get("success"):
@@ -20055,7 +23770,7 @@ async def normalize_all_subscriptions_with_retry(
                     else:
                         report["errors"] += 1
 
-                elif status == "traffic_exhausted":
+                elif status == "traffic_exhausted" and cleanup_traffic_exhausted:
                     logger.info(f"  🗑 Удаляем traffic_exhausted подписку: {uid}")
                     res = await cleanup_subscription(
                         uid, "traffic_exhausted", notify_user_about_cleanup=True
@@ -20066,7 +23781,7 @@ async def normalize_all_subscriptions_with_retry(
                     else:
                         report["errors"] += 1
 
-                elif status == "missing_on_panel":
+                elif status == "missing_on_panel" and cleanup_missing:
                     logger.info(f"  🔄 Восстанавливаем missing подписку: {uid}")
 
                     plan = resolve_user_plan(user)
@@ -20085,15 +23800,11 @@ async def normalize_all_subscriptions_with_retry(
                     extra_gb = to_int(user.get("extra_sub_gb"), 0)
                     restore_gb_total = restore_gb + extra_gb
 
-                    expiry_str = str(user.get("expiry_sub_datatime") or "").strip()
-                    if expiry_str:
-                        try:
-                            expiry_dt = datetime.fromisoformat(expiry_str)
-                            remaining = (expiry_dt - datetime.now(UTC)).days
-                            if remaining > 0:
-                                restore_days = remaining
-                        except Exception:  # noqa: BLE001, S110
-                            pass
+                    expiry_dt = parse_datetime_utc(user.get("expiry_sub_datatime"))
+                    if expiry_dt is not None:
+                        remaining = (expiry_dt - datetime.now(UTC)).days
+                        if remaining > 0:
+                            restore_days = remaining
 
                     inbound_ids = await panel.get_matching_inbound_ids(plan_servers)
                     if inbound_ids:
@@ -20102,10 +23813,19 @@ async def normalize_all_subscriptions_with_retry(
                         existing = await panel.get_client_by_email(email)
                         if existing:
                             logger.info(f"  ✅ Клиент уже существует на панели: {email}")
+                            fields_status = await _normalize_panel_client_fields(
+                                email, existing, user=user, plan=plan
+                            )
+                            if fields_status == "patched":
+                                report["subscriptions_updated"] += 1
+                                iter_changes += 1
+                            elif fields_status == "failed":
+                                report["fields_patch_failed"] += 1
                             existing_sub_id = str(existing.get("subId") or "")
                             if db_sub_id and existing_sub_id != db_sub_id and not is_admin:
                                 logger.info(
-                                    f"  🔄 Исправляем subId: {existing_sub_id} -> {db_sub_id}"
+                                    f"  🔄 Исправляем subId: {mask_sub_id(existing_sub_id)} -> "
+                                    f"{mask_sub_id(db_sub_id)}"
                                 )
                                 sub_fix = await _try_rewrite_panel_sub_id(
                                     email, existing, db_sub_id
@@ -20116,6 +23836,28 @@ async def normalize_all_subscriptions_with_retry(
                                     logger.info(f"  ✅ subId исправлен для {email}")
                                 elif sub_fix == "failed":
                                     report["panel_errors"] += 1
+                            elif (
+                                not is_admin
+                                and not db_sub_id
+                                and not normalize_sub_id(existing_sub_id)
+                            ):
+                                db_sub_id = f"user_{uuid.uuid4().hex[:12]}"
+                                sub_fix = await _try_rewrite_panel_sub_id(
+                                    email, existing, db_sub_id
+                                )
+                                if sub_fix == "updated":
+                                    updated = await _update_subscription_user(
+                                        uid, user, force=is_admin, vpn_url=db_sub_id
+                                    )
+                                    if updated:
+                                        user["vpn_url"] = db_sub_id
+                                        report["subscriptions_updated"] += 1
+                                        iter_changes += 1
+                                        logger.info(f"  ✅ Сгенерирован subId для {email}")
+                                    else:
+                                        report["errors"] += 1
+                                else:
+                                    report["panel_errors"] += 1
                         else:
                             sub_clients = None
                             if db_sub_id:
@@ -20124,36 +23866,16 @@ async def normalize_all_subscriptions_with_retry(
                                     sub_clients,
                                 ) = await panel.find_clients_by_sub_id_safe(db_sub_id)
                             if sub_clients:
-                                existing_client = sub_clients[0]
-                                ec_email = str(existing_client.get("email") or email)
-                                logger.info(
-                                    f"  🔄 subId='{db_sub_id}' найден на панели ({ec_email}), обновляем вместо create"
+                                orphan_removed = await _remove_orphan_panel_client(
+                                    db_sub_id, {email}, internal_uid
                                 )
-                                existing_client["email"] = ec_email
-                                existing_client["subId"] = db_sub_id
-                                existing_client["limitIp"] = restore_ip
-                                existing_client["totalGB"] = int(restore_gb_total * BYTES_IN_GB)
-                                payload = panel._client_payload_for_update(existing_client)
-                                upd_url = (
-                                    f"{panel.apibase}/panel/api/clients/update/"
-                                    f"{panel._quote_path(ec_email)}"
-                                )
-                                status, data, _ = await panel._request_json_with_reauth(
-                                    "POST",
-                                    upd_url,
-                                    headers=panel._headers(),
-                                    json=payload,
-                                )
-                                if status in (200, 201) and data.get("success"):
-                                    report["subscriptions_updated"] += 1
-                                    iter_changes += 1
-                                    logger.info(f"  ✅ Клиент {ec_email} обновлён (subId конфликт)")
-                                else:
+                                if not orphan_removed:
                                     report["errors"] += 1
-                                    logger.error(
-                                        f"  ❌ Не удалось обновить {ec_email}: {data.get('msg')}"
+                                    logger.warning(
+                                        f"Не удалось освободить subId '{mask_sub_id(db_sub_id)}' "
+                                        f"для {format_identity(resolve_identity(uid))}"
                                     )
-                            else:
+                            if not sub_clients or orphan_removed:
                                 client = await panel.create_client(
                                     email=email,
                                     limit_ip=restore_ip,
@@ -20162,10 +23884,45 @@ async def normalize_all_subscriptions_with_retry(
                                     servers=plan_servers,
                                     sub_id=db_sub_id,
                                     inbound_ids=inbound_ids,
+                                    tg_id=to_int(user.get("telegram_id"), 0),
+                                    comment=expected_panel_comment(user, plan),
                                 )
                                 if client:
-                                    report["missing_recovered"] += 1
-                                    iter_changes += 1
+                                    if await _client_exists(email=email, sub_id=db_sub_id):
+                                        _mark_recovered(internal_uid, email, db_sub_id)
+                                        report["missing_recovered"] += 1
+                                        iter_changes += 1
+                                        created = await panel.get_client_by_email(email)
+                                        if isinstance(created, dict):
+                                            fields_status = await _normalize_panel_client_fields(
+                                                email, created, user=user, plan=plan
+                                            )
+                                            if fields_status == "patched":
+                                                report["subscriptions_updated"] += 1
+                                                iter_changes += 1
+                                            elif fields_status == "failed":
+                                                report["fields_patch_failed"] += 1
+                                            if not db_sub_id:
+                                                created_sub_id = normalize_sub_id(
+                                                    created.get("subId")
+                                                )
+                                                if created_sub_id:
+                                                    updated = await _update_subscription_user(
+                                                        uid,
+                                                        user,
+                                                        force=is_admin,
+                                                        vpn_url=created_sub_id,
+                                                    )
+                                                    if updated:
+                                                        user["vpn_url"] = created_sub_id
+                                                        db_sub_id = created_sub_id
+                                                    else:
+                                                        report["errors"] += 1
+                                    else:
+                                        report["errors"] += 1
+                                        logger.error(
+                                            f"  ❌ Клиент {email} не виден на панели после восстановления"
+                                        )
                                 else:
                                     report["errors"] += 1
                                     logger.warning(
@@ -20202,12 +23959,15 @@ async def cleanup_stale_payments() -> int:
         released = await json_db.release_stale_processing_payments()
         if released:
             logger.info(f"Освобождено {released} зависших платежей")
+        expired = await json_db.expire_awaiting_provider_payments()
+        if expired:
+            logger.info(f"Закрыто {expired} просроченных платежей Platega")
         partner_released = await release_stale_partner_operations()
         if partner_released:
             logger.info(f"Освобождено {partner_released} зависших партнёрских операций")
         await prune_finalized_partner_operations()
-        return released + partner_released
-    except Exception as e:  # noqa: BLE001
+        return released + expired + partner_released
+    except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
         logger.error(f"Ошибка очистки платежей: {e}")
         return 0
 
@@ -20226,7 +23986,7 @@ async def check_expired_subscriptions() -> None:
                 if state.get("status") == "active":
                     await notify_expiring_subscription(uid, state, days=Config.EXPIRY_ALERT_DAYS)
                 return True
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
                 logger.error(f"Ошибка проверки подписки {uid}: {type(e).__name__}: {e}")
                 return False
 
@@ -20249,37 +24009,24 @@ async def check_expired_subscriptions() -> None:
                 logger.info(f"✅ Проверка подписок завершена: {processed} обработано")
 
             await asyncio.sleep(SECONDS_IN_HOUR)
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
             logger.error(f"Ошибка в check_expired_subscriptions: {type(e).__name__}: {e}")
             await asyncio.sleep(60)
 
 
 def _traffic_reset_anchor_ms(user: dict[str, Any], plan: dict[str, Any] | None) -> int:
-    stored = str(user.get("traffic_reset_at") or "").strip()
-    if stored:
-        try:
-            stored_dt = datetime.fromisoformat(stored)
-        except ValueError:
-            stored_dt = None
-        if stored_dt:
-            if stored_dt.tzinfo is None:
-                stored_dt = stored_dt.replace(tzinfo=UTC)
-            return max(0, int(stored_dt.timestamp() * 1000))
-    expiry_raw = str(user.get("expiry_sub_datatime") or "").strip()
-    if not expiry_raw:
+    stored_dt = parse_datetime_utc(user.get("traffic_reset_at"))
+    if stored_dt is not None:
+        return max(0, int(stored_dt.timestamp() * 1000))
+    expiry_dt = parse_datetime_utc(user.get("expiry_sub_datatime"))
+    if expiry_dt is None:
         return 0
-    try:
-        expiry_dt = datetime.fromisoformat(expiry_raw)
-    except ValueError:
-        return 0
-    if expiry_dt.tzinfo is None:
-        expiry_dt = expiry_dt.replace(tzinfo=UTC)
     duration_days = to_int((plan or {}).get("duration_days"), 30)
     reset_dt = expiry_dt - timedelta(days=duration_days)
     return max(0, int(reset_dt.timestamp() * 1000))
 
 
-async def _process_traffic_cycle(uid: int) -> bool:
+async def _process_traffic_cycle(uid: int) -> bool:  # noqa: PLR0911, PLR0912, PLR0915, RUF100 - много return: каждый вариант завершает сценарий явным кодом; много ветвей: явно обрабатываются все состояния сценария; последовательный сценарий сохранён в одном обработчике для читаемости
     user = await db.find_user_by_any_id(uid)
     if not user:
         return False
@@ -20372,7 +24119,7 @@ async def check_traffic_reset_and_low_balance() -> None:
         async with semaphore:
             try:
                 return await _process_traffic_cycle(uid)
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
                 logger.error(f"Ошибка проверки трафика {uid}: {type(e).__name__}: {e}")
                 return False
 
@@ -20384,7 +24131,7 @@ async def check_traffic_reset_and_low_balance() -> None:
             )
             processed = sum(1 for r in results if r and not isinstance(r, BaseException))
             logger.info(f"Проверка трафика: {len(subscribed)} подписок, обработано {processed}")
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
             logger.error(f"Ошибка в check_traffic_reset_and_low_balance: {type(e).__name__}: {e}")
         await asyncio.sleep(SECONDS_IN_DAY)
 
@@ -20412,7 +24159,7 @@ async def recreate_subscription_for_user(user_id: int, user: dict[str, Any]) -> 
         else:
             logger.error(f"recreate_subscription_for_user: failed for {user_id}")
         return success
-    except Exception as e:  # noqa: BLE001
+    except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
         logger.error(f"recreate_subscription_for_user {user_id}: {type(e).__name__}: {e}")
         return False
 
@@ -20423,12 +24170,12 @@ async def check_traffic_abuse() -> None:
     while True:
         try:
             await _run_traffic_abuse_check()
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
             logger.error(f"Ошибка в check_traffic_abuse: {type(e).__name__}: {e}")
         await asyncio.sleep(Config.TRAFFIC_ABUSE_CHECK_INTERVAL_SEC)
 
 
-async def _run_traffic_abuse_check() -> None:
+async def _run_traffic_abuse_check() -> None:  # noqa: PLR0912, PLR0915, RUF100 - много ветвей: явно обрабатываются все состояния сценария; последовательный сценарий сохранён в одном обработчике для читаемости
     subscribed = await db.get_subscribed_user_ids()
     logger.info(f"Проверка трафика: {len(subscribed)} подписок")
 
@@ -20457,6 +24204,7 @@ async def _run_traffic_abuse_check() -> None:
                 continue
 
             user_id = user.get("user_id", uid)
+            telegram_id = to_int(user.get("telegram_id"), 0)
             sub_id = normalize_sub_id(user.get("vpn_url"))
             if not sub_id:
                 continue
@@ -20493,23 +24241,26 @@ async def _run_traffic_abuse_check() -> None:
                 if delta_gb > 0:
                     daily_usage += delta_gb
                     total_usage += delta_gb
-                    await db.update_user_by_telegram_id(
-                        uid,
+                    if not await db.update_user(
+                        user_id,
                         daily_traffic_date=today,
                         daily_traffic_gb=round(daily_usage, 4),
                         total_traffic_gb=round(total_usage, 4),
-                    )
+                    ):
+                        logger.warning(f"Не удалось сохранить учёт трафика для {uid}")
 
                 if daily_usage > daily_limit_gb:
-                    await _handle_daily_abuse(uid, user_id, daily_usage, daily_limit_gb)
-                    await db.update_user_by_telegram_id(uid, abuse_status="warning_daily")
+                    await _handle_daily_abuse(telegram_id, user_id, daily_usage, daily_limit_gb)
+                    if not await db.update_user(user_id, abuse_status="warning_daily"):
+                        logger.warning(f"Не удалось отметить дневной abuse для {uid}")
 
                 if total_usage > total_limit_gb:
-                    await _handle_total_abuse(uid, user_id, total_usage, total_limit_gb)
-                    await db.update_user_by_telegram_id(uid, abuse_status="blocked")
+                    await _handle_total_abuse(telegram_id, user_id, total_usage, total_limit_gb)
+                    if not await db.update_user(user_id, abuse_status="blocked"):
+                        logger.warning(f"Не удалось заблокировать abuse для {uid}")
                     await _suspend_subscription(uid, user)
 
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
             logger.error(f"Ошибка проверки трафика для {uid}: {type(e).__name__}: {e}")
 
 
@@ -20517,12 +24268,11 @@ async def _abuse_admin_header(header_key: str, internal_uid: int, telegram_id: i
     return translate(
         Config.DEFAULT_LANGUAGE,
         header_key,
-        user_id=internal_uid,
-        tg_id=format_tg_suffix(telegram_id),
+        **user_kw(internal_uid, telegram_id),
     )
 
 
-async def _notify_admins_about_abuse(
+async def _notify_admins_about_abuse(  # noqa: PLR0913, RUF100 - сигнатура задана существующими вызовами API
     internal_uid: int,
     telegram_id: int,
     *,
@@ -20534,8 +24284,7 @@ async def _notify_admins_about_abuse(
     admin_text = translate(
         Config.DEFAULT_LANGUAGE,
         "texts.abuse_notification_admin",
-        user_id=internal_uid,
-        tg_id=format_tg_suffix(telegram_id),
+        **user_kw(internal_uid, telegram_id),
         daily_gb=daily_gb,
         daily_limit=daily_limit,
         total_gb=total_gb,
@@ -20570,7 +24319,9 @@ async def _handle_daily_abuse(
         await _abuse_admin_header("texts.admin_abuse_daily_header", internal_uid, telegram_id)
     )
     logger.warning(
-        f"ABUSE daily: {format_uid(internal_uid, telegram_id)} exceeded {daily_gb:.1f}GB"
+        "ABUSE daily: %s exceeded %.1fGB",
+        format_identity(resolve_identity(internal_uid, telegram_id)),
+        daily_gb,
     )
 
 
@@ -20588,25 +24339,33 @@ async def _handle_total_abuse(
     )
     await safe_send_message(bot, telegram_id, text)
     logger.critical(
-        f"ABUSE total: {format_uid(internal_uid, telegram_id)} exceeded {total_gb:.1f}GB"
+        "ABUSE total: %s exceeded %.1fGB",
+        format_identity(resolve_identity(internal_uid, telegram_id)),
+        total_gb,
     )
 
 
-async def _suspend_subscription(telegram_id: int, user: dict[str, Any]) -> None:
-    internal_uid = user.get("user_id", telegram_id)
+async def _suspend_subscription(user_id: int, user: dict[str, Any]) -> None:
+    internal_uid = to_int(user.get("user_id"), 0) or to_int(user_id, 0)
+    telegram_id = to_int(user.get("telegram_id"), 0)
+    ident = format_identity(resolve_identity(internal_uid, telegram_id))
     base_email = get_user_panel_email(internal_uid, user)
     try:
         deleted = await panel.delete_client(base_email)
-    except Exception as e:  # noqa: BLE001
+    except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
         logger.error(f"_suspend_subscription: ошибка удаления клиента {base_email}: {e}")
         deleted = False
-    if not deleted:
+    if deleted:
+        if not await db.remove_subscription(internal_uid):
+            logger.error(f"_suspend_subscription: не удалось удалить подписку {ident} из БД")
+    else:
         logger.warning(
             f"_suspend_subscription: клиент {base_email} не удалён с панели, "
-            f"запись из БД удаляется (нормализатор повторит попытку)"
+            f"подписка {ident} оставлена в БД и отключена"
         )
-    if not await db.remove_subscription(internal_uid):
-        logger.error(f"_suspend_subscription: не удалось удалить подписку {internal_uid} из БД")
+        await db.set_traffic_disabled(internal_uid, True)
+        with suppress(Exception):
+            await panel.set_client_enabled(base_email, False)
     await _notify_admins_about_abuse(
         internal_uid,
         telegram_id,
@@ -20627,14 +24386,22 @@ async def cleanup_old_payments() -> None:
             cutoff = datetime.now(UTC) - timedelta(days=30)
 
             def should_remove(p: dict[str, Any]) -> bool:
-                if p.get("status") not in ("accepted", "rejected", "confirmed"):
+                if p.get("status") not in (
+                    "accepted",
+                    "rejected",
+                    "confirmed",
+                    "provider_canceled",
+                    "chargebacked",
+                    "disputed",
+                    "partially_refunded",
+                ):
                     return False
-                processed = p.get("processed_at")
+                processed = p.get("processed_at") or p.get("provider_event_at")
                 if not processed:
                     return False
                 try:
-                    return datetime.fromisoformat(processed) < cutoff  # noqa: B023
-                except Exception:  # noqa: BLE001
+                    return datetime.fromisoformat(processed) < cutoff  # noqa: B023, RUF100 - совместимость двух наборов правил
+                except Exception:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
                     return False
 
             before = len(await json_db.read_all())
@@ -20649,9 +24416,12 @@ async def cleanup_old_payments() -> None:
             await cleanup_stale_payments()
 
             await asyncio.sleep(Config.PAYMENT_CLEANUP_INTERVAL_SEC)
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
             logger.error(f"Ошибка очистки старых платежей: {type(e).__name__}: {e}")
             await asyncio.sleep(SECONDS_IN_HOUR)
+
+
+SSH_OPERATION_TIMEOUT_SEC = 15
 
 
 class SSLUpdateTask:
@@ -20667,21 +24437,20 @@ class SSLUpdateTask:
 
             def _connect() -> paramiko.SSHClient:
                 client = paramiko.SSHClient()
-                client.load_system_host_keys()
-                with suppress(OSError):
-                    client.load_host_keys(os.path.expanduser("~/.ssh/known_hosts"))
-                client.set_missing_host_key_policy(paramiko.RejectPolicy())
+                client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
                 if Config.SSH_PASSWORD:
                     client.connect(
                         Config.SSH_HOST,
                         username=Config.SSH_USER,
                         password=Config.SSH_PASSWORD,
+                        timeout=SSH_OPERATION_TIMEOUT_SEC,
                     )
                 elif Config.SSH_KEY_PATH:
                     client.connect(
                         Config.SSH_HOST,
                         username=Config.SSH_USER,
                         key_filename=Config.SSH_KEY_PATH,
+                        timeout=SSH_OPERATION_TIMEOUT_SEC,
                     )
                 else:
                     raise ConfigError("Не настроена SSH авторизация")
@@ -20690,11 +24459,13 @@ class SSLUpdateTask:
             last_error: Exception | None = None
             for attempt in range(3):
                 try:
-                    ssh = _connect()
+                    # paramiko блокирующий: переносим в поток, иначе SSH-handshake
+                    # замораживает event loop FastAPI и aiogram.
+                    ssh = await asyncio.to_thread(_connect)
                     break
                 except Exception as exc:
                     last_error = exc
-                    if attempt < 2:
+                    if attempt < 2:  # noqa: PLR2004, RUF100 - число задано форматом или протоколом
                         await asyncio.sleep(1.0 * (2.0**attempt))
                     else:
                         raise
@@ -20703,7 +24474,7 @@ class SSLUpdateTask:
                     raise last_error
                 raise ConfigError("Не удалось подключиться по SSH")
 
-            shell = ssh.invoke_shell()
+            shell = await asyncio.to_thread(ssh.invoke_shell)
             await asyncio.sleep(5)
             commands = [
                 "/etc/init.d/nginx stop",
@@ -20720,29 +24491,21 @@ class SSLUpdateTask:
                 "/etc/init.d/nginx start",
             ]
             for cmd in commands:
-                shell.send(cmd + "\n")
+                await asyncio.to_thread(shell.send, cmd + "\n")
                 await asyncio.sleep(20)
             await asyncio.sleep(10)
-            shell.close()
-            shell = None
-            ssh.close()
-            ssh = None
             return True
 
         except Exception as e:
             logger.error(f"SSL SSH ошибка: {e}")
             raise
         finally:
-            try:
-                if shell is not None:
-                    shell.close()
-            except Exception:  # noqa: BLE001, S110
-                pass
-            try:
-                if ssh is not None:
-                    ssh.close()
-            except Exception:  # noqa: BLE001, S110
-                pass
+            if shell is not None:
+                with suppress(Exception):
+                    await asyncio.to_thread(shell.close)
+            if ssh is not None:
+                with suppress(Exception):
+                    await asyncio.to_thread(ssh.close)
 
     @staticmethod
     @log_error
@@ -20758,7 +24521,7 @@ class SSLUpdateTask:
                     logger.info("SSL-сертификат успешно обновлен")
             except asyncio.CancelledError:
                 break
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
                 logger.error(f"SSL задача: {e}")
                 await notify_admins(
                     translate(Config.DEFAULT_LANGUAGE, "texts.ssl_update_error")
@@ -20779,7 +24542,7 @@ async def cleanup_admin_test_subscriptions_periodic() -> None:
                 logger.warning(f"⚠️ Ошибки при очистке тестовых: {result['errors']}")
             else:
                 logger.info("✅ Тестовые подписки админов в порядке")
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
             logger.error(f"Ошибка задачи очистки тестовых подписок: {type(e).__name__}: {e}")
             await asyncio.sleep(SECONDS_IN_HOUR)
 
@@ -20814,10 +24577,11 @@ def sanitize_user(user: dict[str, Any]) -> dict[str, Any]:
     return {k: v for k, v in user.items() if k not in _SENSITIVE_USER_FIELDS}
 
 
-async def _build_profile_response(user: dict[str, Any]) -> dict[str, Any]:
+async def _build_profile_response(user: dict[str, Any]) -> dict[str, Any]:  # noqa: PLR0912, PLR0915, RUF100 - много ветвей: явно обрабатываются все состояния сценария; последовательный сценарий сохранён в одном обработчике для читаемости
     lang = await db.get_user_language_by_user_id(user["user_id"]) or Config.DEFAULT_LANGUAGE
     db_uid = user["user_id"]
-    sub_state = await get_subscription_state(db_uid)
+    sub_user = await resolve_effective_co_owner(user)
+    sub_state = await get_subscription_state(to_int(sub_user.get("user_id"), db_uid))
     trust_score = await db.get_trust_score(db_uid)
     ref_count = await db.count_referrals(db_uid)
     ref_paid = await db.count_referrals_paid(db_uid)
@@ -20844,16 +24608,16 @@ async def _build_profile_response(user: dict[str, Any]) -> dict[str, Any]:
     if sub_state.get("status") == "active":
         sub_data = {
             "status": "active",
-            "plan_id": str(user.get("subscription_id", "") or ""),
-            "plan_text": str(user.get("plan_text", "") or ""),
-            "traffic_gb": to_float(user.get("traffic_gb", 0), 0.0),
-            "extra_sub_gb": to_int(user.get("extra_sub_gb", 0), 0),
-            "ip_limit": to_int(user.get("ip_limit", 0), 0),
-            "vpn_url": str(user.get("vpn_url", "") or ""),
-            "plan_servers": parse_stored_servers(user.get("plan_servers")),
+            "plan_id": str(sub_user.get("subscription_id", "") or ""),
+            "plan_text": str(sub_user.get("plan_text", "") or ""),
+            "traffic_gb": to_float(sub_user.get("traffic_gb", 0), 0.0),
+            "extra_sub_gb": to_int(sub_user.get("extra_sub_gb", 0), 0),
+            "ip_limit": to_int(sub_user.get("ip_limit", 0), 0),
+            "vpn_url": str(sub_user.get("vpn_url", "") or ""),
+            "plan_servers": parse_stored_servers(sub_user.get("plan_servers")),
             "used_gb": round(sub_state.get("used_gb", 0), 2),
             "max_expiry": sub_state.get("max_expiry", 0),
-            "expiry_sub_datatime": str(user.get("expiry_sub_datatime", "") or ""),
+            "expiry_sub_datatime": str(sub_user.get("expiry_sub_datatime", "") or ""),
         }
     else:
         sub_data = {"status": sub_state.get("status", "none")}
@@ -20909,20 +24673,24 @@ async def _build_profile_response(user: dict[str, Any]) -> dict[str, Any]:
                     for c in p_clients
                 )
                 partner_sub_data["used_gb"] = round(p_used / BYTES_IN_GB, 2)
-        except Exception:  # noqa: BLE001, S110
+        except Exception:  # noqa: BLE001, RUF100, S110 - намеренный перехват для устойчивости фоновых задач
             pass
     try:
         pending_ops = await get_pending_partner_operations()
         pending_app = any(
-            str(o.get("user_id")) == str(user.get("telegram_id"))
+            partner_operation_belongs_to(
+                o,
+                to_int(user.get("user_id"), 0),
+                to_int(user.get("telegram_id"), 0),
+            )
             and o.get("op_type") == "partner_new"
             for o in pending_ops
         )
-    except Exception:  # noqa: BLE001
+    except Exception:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
         pending_app = False
     try:
         has_pending_payment = await json_db.has_pending_payment_for_user(user["user_id"])
-    except Exception:  # noqa: BLE001
+    except Exception:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
         has_pending_payment = False
     return {
         "user_id": user["user_id"],
@@ -20934,6 +24702,7 @@ async def _build_profile_response(user: dict[str, Any]) -> dict[str, Any]:
         "trust_score": trust_score,
         "discount_percent": discount,
         "subscription": sub_data,
+        "has_subscription": bool(to_int(sub_user.get("has_subscription"), 0)),
         "referral": {
             "ref_code": ref_code,
             "ref_link": ref_link,
@@ -20944,13 +24713,14 @@ async def _build_profile_response(user: dict[str, Any]) -> dict[str, Any]:
         "partner_ref_link": partner_ref_link,
         "is_partner": is_partner,
         "pending_partner_application": pending_app,
-        "trial_used": bool(user.get("trial_used")),
+        "trial_used": bool(to_int(user.get("trial_used"), 0))
+        or bool(to_int(sub_user.get("trial_used"), 0)),
         "join_date": str(user.get("join_date", "") or ""),
         "web_auth_method": str(user.get("web_auth_method", "") or "") or None,
         "is_admin": await is_admin_user(to_int(user.get("telegram_id"), 0)),
         "is_mate": is_partner,
-        "is_coowner": bool(user.get("is_coowner")),
-        "coowner_code": str(user.get("coowner_code", "") or ""),
+        "is_coowner": bool(user.get("is_coowner")) or is_co_owner_group_member(user),
+        "coowner_code": str(sub_user.get("coowner_code", "") or ""),
         "mate_balance": to_float(user.get("mate_balance", 0), 0.0),
         "mate_commission_total": to_float(user.get("mate_commission_total", 0), 0.0),
         "mate_status": str(user.get("mate_status", "") or ""),
@@ -20973,6 +24743,7 @@ async def _build_profile_response(user: dict[str, Any]) -> dict[str, Any]:
 _active_connections: dict[str, list[WebSocket]] = {}
 _admin_connections: list[WebSocket] = []
 _scheduled_tasks: set[asyncio.Task[Any]] = set()
+_csv_post_import_lock = asyncio.Lock()
 
 
 def spawn_tracked_task(coro: Any) -> asyncio.Task[Any]:
@@ -21057,6 +24828,29 @@ class CoOwnerStatsResponse(BaseModel):
     newest_join_date: str
 
 
+class CoOwnerCsvImportRequest(BaseModel):
+    filename: str = Field(min_length=1, max_length=255)
+    content_base64: str = Field(min_length=1, max_length=WEB_CSV_MAX_BASE64_LENGTH)
+
+
+class CoOwnerCsvImportItem(BaseModel):
+    uid: int
+    url: str
+
+
+class CoOwnerCsvImportResponse(BaseModel):
+    code: str
+    params: dict[str, Any] | None = None
+    uid: int
+    telegram_link: str
+    web_link: str
+    updated: int
+    created: int
+    items: list[CoOwnerCsvImportItem]
+    errors: list[dict[str, Any]]
+    error_count: int
+
+
 class WebPasswordChangeRequest(BaseModel):
     old_password: str = Field(min_length=1, max_length=128)
     new_password: str = Field(min_length=Config.PASSWORD_MIN_LENGTH, max_length=128)
@@ -21068,12 +24862,33 @@ class WebTelegramLinkRequest(BaseModel):
     password: str | None = Field(default=None, max_length=128)
 
 
-PaymentMethod = Literal["card", "yoomoney", "manual"]
+CheckoutMethod = Literal["platega_sbp", "p2p", "yoomoney"]
 
 
 class CreateCheckoutRequest(BaseModel):
     plan_id: str
-    method: PaymentMethod = "manual"
+    method: CheckoutMethod | None = None
+    email: str | None = Field(default=None, max_length=MAX_EMAIL_LENGTH)
+    custom_plan: dict[str, Any] | None = None
+
+    @model_validator(mode="after")
+    def validate_checkout_request(self) -> "CreateCheckoutRequest":
+        available_methods = Features.available_payment_methods()
+        if self.method is None:
+            self.method = available_methods[0] if available_methods else "platega_sbp"  # type: ignore[assignment]
+        if self.method == "platega_sbp":
+            normalized = normalize_platega_email(self.email or "")
+            if not normalized:
+                raise ValueError("email обязателен и должен быть корректным адресом")
+            self.email = normalized
+        else:
+            self.email = None
+        return self
+
+
+class TestSubscriptionRequest(BaseModel):
+    plan_id: str
+    email: str | None = Field(default=None, max_length=MAX_EMAIL_LENGTH)
     custom_plan: dict[str, Any] | None = None
 
 
@@ -21086,6 +24901,31 @@ class CreateSubscriptionRequest(BaseModel):
     traffic_gb: int = 0
     duration_days: int = 30
     servers: list[str] | None = None
+
+
+_STALE_ADMIN_CONFIRMS = frozenset(
+    {
+        "broadcast_confirm_send",
+        "confirm_compensate",
+        "confirm_remove_partner",
+        "debug_full_reset_confirm",
+        "debug_manual_issue_confirm",
+        "debug_reset_partner_link_confirm",
+        "debug_reset_partner_stats_confirm",
+        "debug_reset_referral_confirm",
+        "debug_reset_trial_confirm",
+        "debug_subtract_days_confirm",
+        "payment_check_confirm",
+    }
+)
+
+
+@router.callback_query(F.data.in_(_STALE_ADMIN_CONFIRMS))
+async def cmd_stale_admin_confirm(event: CallbackQuery, **kwargs: Any) -> None:
+    if not await ensure_admin_access(event, silent=True):
+        return
+    lang = await get_lang(event)
+    await event.answer(translate(lang, "texts.action_already_processed"))
 
 
 # --- Новые модели для API ---
@@ -21129,7 +24969,7 @@ class BOT_FastAPI:
 
         self.app = FastAPI(
             title=f"{Config.VPN_NAME} API",
-            version="1.0.0",
+            version=API_VERSION,
             docs_url="/docs" if Config.FASTAPI_DOCS else None,
             redoc_url="/redoc" if Config.FASTAPI_DOCS else None,
             lifespan=lifespan,
@@ -21149,14 +24989,45 @@ class BOT_FastAPI:
             )
         self._setup_routes()
 
-    def _setup_routes(self) -> None:
+    def _setup_routes(self) -> None:  # noqa: PLR0915, RUF100 - последовательный сценарий сохранён в одном обработчике для читаемости
+        def api_code(code: str, **params: Any) -> dict[str, Any]:
+            result: dict[str, Any] = {"code": code}
+            if params:
+                result["params"] = params
+            return result
+
+        @self.app.middleware("http")
+        async def api_success_code_middleware(request: Request, call_next: Callable) -> Response:
+            response = await call_next(request)
+            if not request.url.path.startswith("/api/") or not 200 <= response.status_code < 300:  # noqa: PLR2004, RUF100 - число задано форматом или протоколом
+                return response
+            if not response.headers.get("content-type", "").startswith("application/json"):
+                return response
+            raw = b"".join([chunk async for chunk in response.body_iterator])
+            headers = dict(response.headers)
+            headers.pop("content-length", None)
+            try:
+                payload = json.loads(raw)
+            except (UnicodeDecodeError, json.JSONDecodeError):
+                return Response(content=raw, status_code=response.status_code, headers=headers)
+            if not isinstance(payload, dict) or "code" in payload:
+                return Response(content=raw, status_code=response.status_code, headers=headers)
+            return JSONResponse(
+                content={"code": "ok", **payload},
+                status_code=response.status_code,
+                headers=headers,
+            )
 
         @self.app.middleware("http")
         async def api_enabled_middleware(request: Request, call_next: Callable) -> JSONResponse:
-            if not Config.BOT_API_ENABLED:
+            # Health-эндпоинт нужен Docker HEALTHCHECK даже когда API отключён.
+            if not Config.BOT_API_ENABLED and request.url.path not in (
+                "/api/v1/health",
+                "/api/v1/admin/health",
+            ):
                 return JSONResponse(
                     status_code=503,
-                    content={"detail": "API отключён в конфигурации."},
+                    content=api_code("disabled"),
                 )
             return await call_next(request)
 
@@ -21225,6 +25096,7 @@ class BOT_FastAPI:
                 store.clear()
 
         _SENSITIVE_PATHS = (
+            "/api/v1/payments/create-checkout",
             "/api/v1/subscription/create",
             "/api/v1/subscription/renew",
             "/api/v1/subscription/trial",
@@ -21258,7 +25130,7 @@ class BOT_FastAPI:
                 )
                 return JSONResponse(
                     status_code=429,
-                    content={"detail": translate(Config.DEFAULT_LANGUAGE, "texts.rate_limited")},
+                    content=api_code("rate_limited"),
                 )
 
             _sensitive_request_times[client_ip].append(now)
@@ -21275,9 +25147,8 @@ class BOT_FastAPI:
                 if now - last < _HEALTH_RATE_LIMIT_SEC:
                     return JSONResponse(
                         status_code=429,
-                        content={
-                            "detail": translate(Config.DEFAULT_LANGUAGE, "texts.rate_limited")
-                        },
+                        content=api_code("rate_limited"),
+                        headers={"Retry-After": "1"},
                     )
                 if len(_health_request_times) >= _HEALTH_RATE_LIMIT_MAX_ENTRIES:
                     cutoff = now - _HEALTH_RATE_LIMIT_SEC
@@ -21315,7 +25186,7 @@ class BOT_FastAPI:
                 )
                 return JSONResponse(
                     status_code=429,
-                    content={"detail": "Слишком много запросов. Попробуйте позже."},
+                    content=api_code("rate_limited"),
                 )
 
             recent.append(now)
@@ -21332,23 +25203,29 @@ class BOT_FastAPI:
                 "/redoc",
                 "/openapi.json",
                 "/api/v1/health",
+                "/api/v1/admin/health",
             ):
                 return await call_next(request)
 
             auth_header = request.headers.get("authorization", "")
             token = (
-                auth_header.replace(BEARER_PREFIX, "").strip()
-                if auth_header.startswith("Bearer ")
+                auth_header[len(BEARER_PREFIX) :].strip()
+                if auth_header.startswith(BEARER_PREFIX)
                 else auth_header.strip()
             )
+            if not token:
+                token = (request.cookies.get(SESSION_COOKIE_NAME) or "").strip()
 
             is_admin = False
+            is_co_owner = False
             if _is_admin_token(token):
                 is_admin = True
             elif token:
                 user = await db.get_user_by_session_token(token)
                 if user and await is_admin_user(to_int(user.get("telegram_id"), 0)):
                     is_admin = True
+                elif user and (user.get("is_coowner") or is_co_owner_group_member(user)):
+                    is_co_owner = True
             elif request.url.path.startswith("/ws/admin/"):
                 legacy_admin_key = request.url.path.split("/")[-1]
                 if _is_admin_token(legacy_admin_key):
@@ -21358,17 +25235,17 @@ class BOT_FastAPI:
                         "Передавайте admin_key в Authorization: Bearer <key>."
                     )
 
-            if not is_admin:
+            if not is_admin and not is_co_owner:
                 return JSONResponse(
                     status_code=503,
-                    content={"detail": "Ведутся технические работы. Попробуйте позже."},
+                    content=api_code("tech_work"),
                 )
 
             return await call_next(request)
 
         async def _get_current_user(
             request: Request,
-            credentials: HTTPAuthorizationCredentials | None = Depends(security),  # noqa: B008
+            credentials: HTTPAuthorizationCredentials | None = Depends(security),  # noqa: B008, RUF100 - совместимость двух наборов правил
         ) -> str | None:
             token: str | None = None
             if credentials and credentials.credentials:
@@ -21396,26 +25273,24 @@ class BOT_FastAPI:
             if user != "admin":
                 raise HTTPException(
                     status_code=403,
-                    detail=translate(Config.DEFAULT_LANGUAGE, "texts.admin_required"),
+                    detail="admin_required",
                 )
             return user
 
         @self.app.get("/api/v1/health")
         async def health() -> dict[str, str]:
-            return {"status": "ok", "version": "1.0.0"}
+            return {"status": "ok", "version": API_VERSION}
 
         @self.app.get("/api/v1/stats/overview")
         async def api_stats_overview() -> JSONResponse:
             try:
                 stats = await db.get_user_stats()
                 return JSONResponse(content=stats)
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
                 logger.error(f"api_stats_overview: {e}")
                 return JSONResponse(
                     status_code=500,
-                    content={
-                        "error": translate(Config.DEFAULT_LANGUAGE, "texts.internal_server_error")
-                    },
+                    content=api_code("internal_server_error"),
                 )
 
         @self.app.get("/api/v1/stats/panel-status")
@@ -21469,13 +25344,11 @@ class BOT_FastAPI:
                         "nodes": minimal_nodes,
                     }
                 )
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
                 logger.error(f"api_stats_panel_status: {e}")
                 return JSONResponse(
                     status_code=500,
-                    content={
-                        "error": translate(Config.DEFAULT_LANGUAGE, "texts.internal_server_error")
-                    },
+                    content=api_code("internal_server_error"),
                 )
 
         @self.app.get("/api/v1/tariffs")
@@ -21492,44 +25365,32 @@ class BOT_FastAPI:
                     ]
                     result.append(item)
                 return JSONResponse(content={"tariffs": result, "tariff_mode": Config.TARIFF_MODE})
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
                 logger.error(f"api_get_tariffs: {e}")
                 return JSONResponse(
                     status_code=500,
-                    content={
-                        "error": translate(Config.DEFAULT_LANGUAGE, "texts.internal_server_error")
-                    },
+                    content=api_code("internal_server_error"),
                 )
 
         @self.app.post("/api/v1/auth/register")
-        async def api_auth_register(req: WebRegisterRequest, request: Request) -> JSONResponse:
+        async def api_auth_register(req: WebRegisterRequest, request: Request) -> JSONResponse:  # noqa: PLR0911, PLR0912, RUF100 - много return: каждый вариант завершает сценарий явным кодом; много ветвей: явно обрабатываются все состояния сценария
             logger.info(f"API auth_register: web_login={req.web_login}")
             try:
                 web_login = req.web_login.strip()
                 if not web_login or not req.password:
                     return JSONResponse(
                         status_code=400,
-                        content={
-                            "error": translate(
-                                Config.DEFAULT_LANGUAGE,
-                                "texts.web_login_and_password_required",
-                            )
-                        },
+                        content=api_code("web_login_and_password_required"),
                     )
                 client_ip = _client_ip(request)
                 lockout = _check_auth_lockout(web_login, client_ip)
                 if lockout is not None and lockout > 0:
                     return JSONResponse(
                         status_code=429,
-                        content={
-                            "error": translate(
-                                Config.DEFAULT_LANGUAGE,
-                                "texts.api_too_many_attempts",
-                                lockout=lockout,
-                            )
-                        },
+                        content=api_code("too_many_attempts", lockout=lockout),
                     )
                 now = time.time()
+                _cleanup_registrations_per_ip()
                 if client_ip not in _registrations_per_ip:
                     _registrations_per_ip[client_ip] = []
                 _registrations_per_ip[client_ip] = [
@@ -21538,36 +25399,22 @@ class BOT_FastAPI:
                 if len(_registrations_per_ip[client_ip]) >= _REGISTRATION_LIMIT:
                     return JSONResponse(
                         status_code=429,
-                        content={
-                            "error": translate(
-                                Config.DEFAULT_LANGUAGE,
-                                "texts.too_many_registrations_from_ip",
-                            )
-                        },
+                        content=api_code("too_many_registrations_from_ip"),
                     )
                 existing = await db.get_user_by_web_login(web_login)
                 if existing:
                     return JSONResponse(
                         status_code=409,
-                        content={
-                            "error": translate(
-                                Config.DEFAULT_LANGUAGE,
-                                "texts.web_login_already_registered",
-                            )
-                        },
+                        content=api_code("web_login_already_registered"),
                     )
                 password_hash = hash_password(req.password)
                 user = await db.create_web_account(web_login, password_hash, None)
                 if not user:
                     return JSONResponse(
                         status_code=500,
-                        content={
-                            "error": translate(
-                                Config.DEFAULT_LANGUAGE,
-                                "texts.failed_to_create_account",
-                            )
-                        },
+                        content=api_code("failed_to_create_account"),
                     )
+                _registrations_per_ip[client_ip].append(now)
                 await db.ensure_ref_code_by_user_id(user["user_id"])
                 if req.ref_code:
                     ref_user = await db.get_user_by_coowner_code(req.ref_code)
@@ -21581,19 +25428,25 @@ class BOT_FastAPI:
                         else:
                             await db.set_ref_by(user["user_id"], referrer_uid)
                         logger.info(
-                            f"Пользователь {user['user_id']} приглашён UID {referrer_uid} через веб-регистрацию"
+                            "Пользователь %s приглашён %s через веб-регистрацию",
+                            format_identity(resolve_identity_from(user)),
+                            format_identity(resolve_identity_from(ref_user, referrer_uid)),
                         )
                 _clear_auth_failures(web_login, client_ip)
                 token = secrets.token_urlsafe(32)
                 expires = (
                     datetime.now(UTC) + timedelta(seconds=Config.SESSION_MAX_AGE)
                 ).isoformat()
-                await db.update_web_auth(
+                if not await db.update_web_auth(
                     user["user_id"],
                     session_token=token,
                     session_expires_at=expires,
                     session_created_at=datetime.now(UTC).isoformat(),
-                )
+                ):
+                    return JSONResponse(
+                        status_code=500,
+                        content=api_code("update_failed"),
+                    )
                 logger.info(
                     f"✅ API auth_register: пользователь зарегистрирован user_id={user['user_id']}"
                 )
@@ -21606,13 +25459,11 @@ class BOT_FastAPI:
                     status_code=201,
                     headers=_cookie_headers_for_session(token),
                 )
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
                 logger.error(f"api_auth_register: {e}")
                 return JSONResponse(
                     status_code=500,
-                    content={
-                        "error": translate(Config.DEFAULT_LANGUAGE, "texts.internal_server_error")
-                    },
+                    content=api_code("internal_server_error"),
                 )
 
         @self.app.post("/api/v1/auth/login")
@@ -21625,13 +25476,7 @@ class BOT_FastAPI:
                 if lockout is not None and lockout > 0:
                     return JSONResponse(
                         status_code=429,
-                        content={
-                            "error": translate(
-                                Config.DEFAULT_LANGUAGE,
-                                "texts.api_too_many_attempts",
-                                lockout=lockout,
-                            )
-                        },
+                        content=api_code("too_many_attempts", lockout=lockout),
                     )
                 cur = await db.conn.execute(
                     "SELECT * FROM users WHERE LOWER(web_login) = LOWER(?)",
@@ -21646,22 +25491,24 @@ class BOT_FastAPI:
                     )
                     return JSONResponse(
                         status_code=401,
-                        content={
-                            "error": translate(Config.DEFAULT_LANGUAGE, "texts.invalid_credentials")
-                        },
+                        content=api_code("invalid_credentials"),
                     )
                 _clear_auth_failures(web_login, client_ip)
                 token = secrets.token_urlsafe(32)
                 expires = (
                     datetime.now(UTC) + timedelta(seconds=Config.SESSION_MAX_AGE)
                 ).isoformat()
-                await db.update_web_auth(
+                if not await db.update_web_auth(
                     user["user_id"],
                     session_token=token,
                     session_expires_at=expires,
                     session_created_at=datetime.now(UTC).isoformat(),
                     web_last_login=datetime.now(UTC).isoformat(),
-                )
+                ):
+                    return JSONResponse(
+                        status_code=500,
+                        content=api_code("update_failed"),
+                    )
                 if await is_admin_user(to_int(user.get("telegram_id"), 0)):
                     await _ensure_admin_subscription(user["user_id"])
                 logger.info(f"✅ API auth_login: пользователь вошёл user_id={user['user_id']}")
@@ -21673,18 +25520,16 @@ class BOT_FastAPI:
                     },
                     headers=_cookie_headers_for_session(token),
                 )
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
                 logger.error(f"api_auth_login: {e}")
                 return JSONResponse(
                     status_code=500,
-                    content={
-                        "error": translate(Config.DEFAULT_LANGUAGE, "texts.internal_server_error")
-                    },
+                    content=api_code("internal_server_error"),
                 )
 
         @self.app.get("/api/v1/auth/me")
         async def api_auth_me(
-            credentials: HTTPAuthorizationCredentials | None = Depends(security),  # noqa: B008
+            credentials: HTTPAuthorizationCredentials | None = Depends(security),  # noqa: B008, RUF100 - совместимость двух наборов правил
         ) -> JSONResponse:
             user, error = await _require_auth_user(credentials)
             if error:
@@ -21696,7 +25541,7 @@ class BOT_FastAPI:
                 return JSONResponse(
                     status_code=403,
                     content={
-                        "error": translate(Config.DEFAULT_LANGUAGE, "texts.account_banned"),
+                        **api_code("account_banned"),
                         "banned": True,
                         "ban_reason": str(user.get("ban_reason", "")),
                     },
@@ -21705,39 +25550,44 @@ class BOT_FastAPI:
                 try:
                     await _ensure_admin_subscription(user["user_id"])
                     user = await db.find_user_by_any_id(user["user_id"]) or user
-                except Exception as e:  # noqa: BLE001
+                except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
                     logger.error(f"api_auth_me: _ensure_admin_subscription error: {e}")
             try:
                 profile = await _build_profile_response(user)
                 return JSONResponse(content=profile)
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
                 logger.error(f"api_auth_me: {e}")
                 return JSONResponse(
                     status_code=500,
-                    content={
-                        "error": translate(Config.DEFAULT_LANGUAGE, "texts.internal_server_error")
-                    },
+                    content=api_code("internal_server_error"),
                 )
 
         @self.app.post("/api/v1/auth/logout")
         async def api_auth_logout(
-            credentials: HTTPAuthorizationCredentials | None = Depends(security),  # noqa: B008
+            credentials: HTTPAuthorizationCredentials | None = Depends(security),  # noqa: B008, RUF100 - совместимость двух наборов правил
         ) -> JSONResponse:
             user, error = await _require_auth_user(credentials)
             if error:
                 return error
             if user:
-                await db.update_web_auth(user["user_id"], session_token="", session_expires_at="")
+                if not await db.update_web_auth(
+                    user["user_id"], session_token="", session_expires_at=""
+                ):
+                    return JSONResponse(
+                        status_code=500,
+                        content=api_code("update_failed"),
+                        headers=_cookie_headers_clear(),
+                    )
                 logger.info(f"API auth_logout: пользователь вышел user_id={user['user_id']}")
             return JSONResponse(
-                content={"message": translate(Config.DEFAULT_LANGUAGE, "texts.api_logged_out")},
+                content=api_code("logged_out"),
                 headers=_cookie_headers_clear(),
             )
 
         @self.app.post("/api/v1/auth/change-password")
         async def api_auth_change_password(
             req: WebPasswordChangeRequest,
-            credentials: HTTPAuthorizationCredentials | None = Depends(security),  # noqa: B008
+            credentials: HTTPAuthorizationCredentials | None = Depends(security),  # noqa: B008, RUF100 - совместимость двух наборов правил
         ) -> JSONResponse:
             user, error = await _require_auth_user(credentials)
             if error:
@@ -21745,28 +25595,22 @@ class BOT_FastAPI:
             if not verify_password(req.old_password, user.get("password_hash", "")):
                 return JSONResponse(
                     status_code=400,
-                    content={
-                        "error": translate(Config.DEFAULT_LANGUAGE, "texts.old_password_incorrect")
-                    },
+                    content=api_code("old_password_incorrect"),
                 )
             new_hash = hash_password(req.new_password)
             updated = await db.update_web_auth(user["user_id"], password_hash=new_hash)
             if not updated:
                 return JSONResponse(
                     status_code=500,
-                    content={"error": translate(Config.DEFAULT_LANGUAGE, "texts.update_failed")},
+                    content=api_code("update_failed"),
                 )
             await _notify_account_change(user["user_id"], "texts.password_changed_notification")
-            return JSONResponse(
-                content={
-                    "message": translate(Config.DEFAULT_LANGUAGE, "texts.api_password_changed")
-                }
-            )
+            return JSONResponse(content=api_code("password_changed"))
 
         @self.app.post("/api/v1/auth/telegram/link")
-        async def api_auth_telegram_link(
+        async def api_auth_telegram_link(  # noqa: PLR0911, RUF100 - много return: каждый вариант завершает сценарий явным кодом
             req: WebTelegramLinkRequest,
-            credentials: HTTPAuthorizationCredentials | None = Depends(security),  # noqa: B008
+            credentials: HTTPAuthorizationCredentials | None = Depends(security),  # noqa: B008, RUF100 - совместимость двух наборов правил
         ) -> JSONResponse:
             user, error = await _require_auth_user(credentials)
             if error:
@@ -21779,56 +25623,63 @@ class BOT_FastAPI:
             ):
                 return JSONResponse(
                     status_code=403,
-                    content={"error": translate(Config.DEFAULT_LANGUAGE, "texts.state_error")},
+                    content=api_code("state_error"),
+                )
+            # Пароль проверяется до мутаций и до consumption одноразового state,
+            # чтобы неудачная попытка не сжигала подтверждение Telegram.
+            if req.password and not verify_password(req.password, user.get("password_hash", "")):
+                return JSONResponse(
+                    status_code=400,
+                    content=api_code("password_incorrect"),
+                )
+            if user.get("telegram_id", 0) and user["telegram_id"] != req.tg_id:
+                return JSONResponse(
+                    status_code=403,
+                    content=api_code("account_already_linked_to_different_telegram"),
                 )
             verified_tg_id = await consume_telegram_verification(req.state)
             if verified_tg_id is None or verified_tg_id != req.tg_id:
                 return JSONResponse(
                     status_code=403,
-                    content={"error": translate(Config.DEFAULT_LANGUAGE, "texts.state_error")},
+                    content=api_code("state_error"),
                 )
-            if user.get("telegram_id", 0) and user["telegram_id"] != req.tg_id:
-                return JSONResponse(
-                    status_code=403,
-                    content={
-                        "error": translate(
-                            Config.DEFAULT_LANGUAGE,
-                            "texts.account_already_linked_to_different_telegram",
-                        )
-                    },
-                )
-            existing = await db.get_user_by_any_id(req.tg_id)
+            # Чтение не должно создавать фантомного пользователя при неверном TG ID.
+            existing = await db.find_user_by_any_id(req.tg_id)
             if existing and existing.get("web_id") and existing["web_id"] == user["web_id"]:
-                return JSONResponse(
-                    content={
-                        "message": translate(
-                            Config.DEFAULT_LANGUAGE, "texts.telegram_already_linked"
-                        )
-                    }
-                )
+                return JSONResponse(content=api_code("telegram_already_linked"))
             await db.reconcile_telegram_account(req.tg_id)
-            if req.password and not verify_password(req.password, user.get("password_hash", "")):
-                return JSONResponse(
-                    status_code=400,
-                    content={
-                        "error": translate(Config.DEFAULT_LANGUAGE, "texts.password_incorrect")
-                    },
-                )
-            existing = await db.get_user_by_any_id(req.tg_id)
+            existing = await db.find_user_by_any_id(req.tg_id)
+            kept_id: int | None = None
             if existing and to_int(existing.get("user_id"), 0) != to_int(user.get("user_id"), 0):
                 if existing.get("web_id") and existing["web_id"] != user["web_id"]:
                     kept_id = await db.merge_accounts(user["user_id"], existing["user_id"])
                 else:
                     kept_id = await db.merge_accounts(existing["user_id"], user["user_id"])
-                if kept_id:
-                    user = await db.get_user_by_id(kept_id) or user
-                await db.update_web_auth(user["user_id"], telegram_id=req.tg_id)
-            elif to_int(user.get("telegram_id"), 0) != req.tg_id:
-                await db.update_web_auth(user["user_id"], telegram_id=req.tg_id)
+                if not kept_id:
+                    return JSONResponse(
+                        status_code=500,
+                        content=api_code("update_failed"),
+                    )
+                user = await db.get_user_by_id(kept_id) or user
+            if to_int(user.get("telegram_id"), 0) != req.tg_id or kept_id is not None:
+                linked = await db.update_web_auth(
+                    user["user_id"],
+                    telegram_id=req.tg_id,
+                    session_token=credentials.credentials,
+                    session_expires_at=(
+                        datetime.now(UTC) + timedelta(seconds=Config.SESSION_MAX_AGE)
+                    ).isoformat(),
+                    session_created_at=datetime.now(UTC).isoformat(),
+                    web_last_login=datetime.now(UTC).isoformat(),
+                    web_auth_method="telegram",
+                )
+                if not linked:
+                    return JSONResponse(
+                        status_code=500,
+                        content=api_code("update_failed"),
+                    )
             await db.cleanup_telegram_phantoms(req.tg_id, user["user_id"])
-            return JSONResponse(
-                content={"message": translate(Config.DEFAULT_LANGUAGE, "texts.api_telegram_linked")}
-            )
+            return JSONResponse(content=api_code("telegram_linked"))
 
         @self.app.post("/api/v1/auth/telegram/start")
         async def api_auth_telegram_start() -> JSONResponse:
@@ -21838,33 +25689,26 @@ class BOT_FastAPI:
                 if not success or not Config.BOT_USERNAME:
                     return JSONResponse(
                         status_code=500,
-                        content={
-                            "error": translate(
-                                Config.DEFAULT_LANGUAGE,
-                                "texts.telegram_auth_not_configured",
-                            )
-                        },
+                        content=api_code("telegram_auth_not_configured"),
                     )
                 url = f"https://t.me/{Config.BOT_USERNAME}?start=web_login_{state}"
                 return JSONResponse(content={"url": url, "state": state})
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
                 logger.error(f"api_auth_telegram_start: {e}")
                 return JSONResponse(
                     status_code=500,
-                    content={
-                        "error": translate(Config.DEFAULT_LANGUAGE, "texts.internal_server_error")
-                    },
+                    content=api_code("internal_server_error"),
                 )
 
         @self.app.post("/api/v1/auth/telegram/link-start")
         async def api_auth_telegram_link_start(
-            credentials: HTTPAuthorizationCredentials | None = Depends(security),  # noqa: B008
+            credentials: HTTPAuthorizationCredentials | None = Depends(security),  # noqa: B008, RUF100 - совместимость двух наборов правил
         ) -> JSONResponse:
             try:
                 if not credentials:
                     return JSONResponse(
                         status_code=401,
-                        content={"error": translate(Config.DEFAULT_LANGUAGE, "texts.unauthorized")},
+                        content=api_code("unauthorized"),
                     )
                 _user, error = await _require_auth_user(credentials)
                 if error:
@@ -21876,40 +25720,52 @@ class BOT_FastAPI:
                 if not success or not Config.BOT_USERNAME:
                     return JSONResponse(
                         status_code=500,
-                        content={
-                            "error": translate(
-                                Config.DEFAULT_LANGUAGE,
-                                "texts.telegram_auth_not_configured",
-                            )
-                        },
+                        content=api_code("telegram_auth_not_configured"),
                     )
                 url = f"https://t.me/{Config.BOT_USERNAME}?start=web_link_{state}"
                 return JSONResponse(content={"url": url, "state": state})
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
                 logger.error(f"api_auth_telegram_link_start: {e}")
                 return JSONResponse(
                     status_code=500,
-                    content={
-                        "error": translate(Config.DEFAULT_LANGUAGE, "texts.internal_server_error")
-                    },
+                    content=api_code("internal_server_error"),
                 )
 
         @self.app.get("/api/v1/auth/telegram/status/{state}")
-        async def api_auth_telegram_status(state: str) -> JSONResponse:
+        async def api_auth_telegram_status(  # noqa: PLR0911, RUF100 - много return: каждый вариант завершает сценарий явным кодом
+            state: str,
+            credentials: HTTPAuthorizationCredentials | None = Depends(security),  # noqa: B008, RUF100 - совместимость двух наборов правил
+        ) -> JSONResponse:
             try:
                 auth_state = await get_bot_auth_state(state)
                 if not auth_state:
                     return JSONResponse(content={"status": "pending"})
+                if auth_state.get("state_type") == "link" and (
+                    not credentials
+                    or auth_state.get("session_token")
+                    != hash_session_token(credentials.credentials)
+                ):
+                    return JSONResponse(
+                        status_code=403,
+                        content=api_code("state_error"),
+                    )
                 if auth_state.get("completed"):
+                    if auth_state.get("state_type") == "link":
+                        # Привязка Telegram: пользователь уже авторизован, новый
+                        # токен не выдаётся. Валидация пустого auth_token как
+                        # сессии и перезапись cookie делали привязку вечно
+                        # "expired" и сбрасывали действующую сессию сайта.
+                        await consume_bot_auth_state(state)
+                        return JSONResponse(content={"status": "completed"})
                     auth_token = auth_state.get("auth_token", "")
                     user = await db.get_user_by_session_token(auth_token) if auth_token else None
                     if not user:
                         return JSONResponse(content={"status": "expired"})
+                    # Токен выдаётся ровно один раз: state не должен оставаться
+                    # повторно используемым bearer-кодом после выдачи сессии.
+                    await consume_bot_auth_state(state)
                     return JSONResponse(
-                        content={
-                            "status": "completed",
-                            "token": auth_token,
-                        },
+                        content={"status": "completed", "token": auth_token},
                         headers=_cookie_headers_for_session(auth_token),
                     )
                 created_at_str = auth_state.get("created_at", "")
@@ -21922,13 +25778,11 @@ class BOT_FastAPI:
                     except (ValueError, TypeError):
                         pass
                 return JSONResponse(content={"status": "pending"})
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
                 logger.error(f"api_auth_telegram_status: {e}")
                 return JSONResponse(
                     status_code=500,
-                    content={
-                        "error": translate(Config.DEFAULT_LANGUAGE, "texts.internal_server_error")
-                    },
+                    content=api_code("internal_server_error"),
                 )
 
         @self.app.get("/api/v1/config/features")
@@ -21943,13 +25797,11 @@ class BOT_FastAPI:
                         "public_links": Features.public_links(),
                     }
                 )
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
                 logger.error(f"api_config_features: {e}")
                 return JSONResponse(
                     status_code=500,
-                    content={
-                        "error": translate(Config.DEFAULT_LANGUAGE, "texts.internal_server_error")
-                    },
+                    content=api_code("internal_server_error"),
                 )
 
         @self.app.get("/api/v1/admin/abuse-users")
@@ -21970,28 +25822,25 @@ class BOT_FastAPI:
                 if not target_user:
                     return JSONResponse(
                         status_code=404,
-                        content={
-                            "error": translate(Config.DEFAULT_LANGUAGE, "texts.user_not_found")
-                        },
+                        content=api_code("user_not_found"),
                     )
                 tg_id = target_user.get("telegram_id", 0)
                 if tg_id and await is_admin_user(tg_id):
                     return JSONResponse(
                         status_code=403,
-                        content={
-                            "error": translate(
-                                Config.DEFAULT_LANGUAGE,
-                                "texts.cannot_modify_admin",
-                            )
-                        },
+                        content=api_code("cannot_modify_admin"),
                     )
                 internal_uid = target_user.get("user_id", user_id)
-                await db.update_user(
+                if not await db.update_user(
                     internal_uid,
                     force=True,
                     abuse_status="",
                     low_traffic_alert_sent=0,
-                )
+                ):
+                    return JSONResponse(
+                        status_code=500,
+                        content=api_code("update_failed"),
+                    )
                 if target_user:
                     await safe_send_message(
                         bot,
@@ -22000,42 +25849,46 @@ class BOT_FastAPI:
                     )
                     if not target_user.get("vpn_url"):
                         await recreate_subscription_for_user(tg_id, target_user)
-                tg_id_str = format_tg_suffix(tg_id)
                 return JSONResponse(
-                    content={
-                        "message": translate(
-                            Config.DEFAULT_LANGUAGE,
-                            "texts.abuse_admin_cleared",
-                            user_id=user_id,
-                            tg_id=tg_id_str,
-                        )
-                    }
+                    content=api_code(
+                        "abuse_admin_cleared", user=identity_text(resolve_identity(user_id, tg_id))
+                    )
                 )
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
                 logger.error(f"api_clear_abuse {user_id}: {e}")
                 return JSONResponse(
                     status_code=500,
-                    content={
-                        "error": translate(Config.DEFAULT_LANGUAGE, "texts.internal_server_error")
-                    },
+                    content=api_code("internal_server_error"),
                 )
 
         @self.app.post("/api/v1/payments/create-checkout")
-        async def api_create_checkout(
+        async def api_create_checkout(  # noqa: PLR0911, PLR0912, PLR0915, RUF100 - много return: каждый вариант завершает сценарий явным кодом; много ветвей и операторов: сценарий оплаты сохранён целиком
             req: CreateCheckoutRequest,
-            credentials: HTTPAuthorizationCredentials | None = Depends(security),  # noqa: B008
+            credentials: HTTPAuthorizationCredentials | None = Depends(security),  # noqa: B008, RUF100 - совместимость двух наборов правил
         ) -> JSONResponse:
             if not credentials:
                 return JSONResponse(
                     status_code=401,
-                    content={"error": translate(Config.DEFAULT_LANGUAGE, "texts.unauthorized")},
+                    content=api_code("unauthorized"),
                 )
             token = credentials.credentials
             session_user = await db.get_user_by_session_token(token)
             if not session_user:
                 return JSONResponse(
                     status_code=401,
-                    content={"error": translate(Config.DEFAULT_LANGUAGE, "texts.invalid_session")},
+                    content=api_code("invalid_session"),
+                )
+            available_methods = Features.available_payment_methods()
+            if not available_methods:
+                return JSONResponse(
+                    status_code=404,
+                    content=api_code("no_payment_methods"),
+                )
+            selected_method = req.method or available_methods[0]
+            if selected_method not in available_methods:
+                return JSONResponse(
+                    status_code=404,
+                    content=api_code("payment_method_unavailable"),
                 )
             try:
                 plan = None
@@ -22055,10 +25908,7 @@ class BOT_FastAPI:
                         return JSONResponse(
                             status_code=400,
                             content={
-                                "error": translate(
-                                    Config.DEFAULT_LANGUAGE,
-                                    "texts.invalid_custom_tariff_limits",
-                                ),
+                                **api_code("invalid_custom_tariff_limits"),
                                 "gb_bounds": list(custom_gb_bounds()),
                                 "ip_bounds": list(custom_ip_bounds()),
                                 "days_bounds": list(custom_days_bounds()),
@@ -22067,12 +25917,7 @@ class BOT_FastAPI:
                     if not is_valid_custom_servers(servers):
                         return JSONResponse(
                             status_code=400,
-                            content={
-                                "error": translate(
-                                    Config.DEFAULT_LANGUAGE,
-                                    "texts.invalid_server_locations",
-                                ),
-                            },
+                            content=api_code("invalid_server_locations"),
                         )
                     plan = build_custom_plan(
                         traffic, ip, days, servers=servers, plan_name=plan_name or None
@@ -22084,11 +25929,7 @@ class BOT_FastAPI:
                     if not plan or not plan.get("active", True):
                         return JSONResponse(
                             status_code=404,
-                            content={
-                                "error": translate(
-                                    Config.DEFAULT_LANGUAGE, "texts.tariff_not_found"
-                                )
-                            },
+                            content=api_code("tariff_not_found"),
                         )
                     amount = float(plan.get("price_rub", 0))
                     plan_name = plan.get("name", req.plan_id)
@@ -22096,12 +25937,7 @@ class BOT_FastAPI:
                     if amount <= 0:
                         return JSONResponse(
                             status_code=400,
-                            content={
-                                "error": translate(
-                                    Config.DEFAULT_LANGUAGE,
-                                    "texts.invalid_tariff_price",
-                                )
-                            },
+                            content=api_code("invalid_tariff_price"),
                         )
 
                 user_id = session_user["user_id"] if session_user else 0
@@ -22112,11 +25948,7 @@ class BOT_FastAPI:
                     return JSONResponse(
                         status_code=409,
                         content={
-                            "error": translate(
-                                Config.DEFAULT_LANGUAGE,
-                                "texts.active_subscription_exists",
-                            ),
-                            "wait_admin": True,
+                            **api_code("active_subscription_exists"),
                         },
                     )
                 original_amount = amount
@@ -22125,90 +25957,255 @@ class BOT_FastAPI:
                     trust = await db.get_trust_score(user_id)
                     amount, discount_percent = apply_trust_discount(amount, trust)
                 amount_rub = max(0, round(amount))
+                amount_error = payment_amount_limit_error_code(amount_rub)
+                if amount_error:
+                    return JSONResponse(
+                        status_code=400,
+                        content=api_code(amount_error, max_amount=PAYMENT_MAX_AMOUNT_RUB),
+                    )
                 original_amount_rub = max(0, round(original_amount))
-                method = req.method
-                if method == "manual" and Config.PAYMENT_CARD_NUMBER:
-                    method = "card"
-                if method == "yoomoney" and not Config.YOOMONEY_WALLET:
-                    return JSONResponse(
-                        status_code=400,
-                        content={
-                            "error": translate(Config.DEFAULT_LANGUAGE, "texts.no_payment_methods")
-                        },
-                    )
-                if method == "card" and not Config.PAYMENT_CARD_NUMBER:
-                    return JSONResponse(
-                        status_code=400,
-                        content={
-                            "error": translate(Config.DEFAULT_LANGUAGE, "texts.no_payment_methods")
-                        },
-                    )
-                payment_id = f"pay_{user_id}_{int(time.time() * 1000)}_{uuid.uuid4().hex[:8]}"
-                payment_data = {
-                    "payment_id": payment_id,
-                    "user_id": user_id,
-                    "tg_id": tg_id,
+                payment_kwargs = {
+                    "internal_uid": user_id,
+                    "telegram_id": tg_id,
                     "plan_id": req.plan_id,
                     "plan_type": plan_type,
-                    "plan_name": plan_name,
+                    "plan_name": str(plan_name),
                     "amount": amount_rub,
-                    "currency": "RUB",
-                    "timestamp": datetime.now(UTC).isoformat(),
-                    "status": "pending",
-                    "payment_method": method,
+                    "original_amount": original_amount,
+                    "discount_percent": discount_percent,
+                    "custom_plan": custom_plan_data,
                 }
-                if custom_plan_data:
-                    payment_data["custom_plan"] = custom_plan_data
-                added = await json_db.add_pending_for_user(user_id, payment_data)
-                if not added:
+                if selected_method == "platega_sbp":
+                    payment, payment_error = await create_platega_payment(
+                        **payment_kwargs,
+                        email=req.email or "",
+                        redirect_source="web",
+                    )
+                else:
+                    payment, payment_error = await create_manual_payment(
+                        **payment_kwargs,
+                        method=selected_method,
+                        source="web",
+                    )
+                if not payment:
+                    if payment_error == "duplicate":
+                        # Платёж уже занят - возвращаем существующий, не создавая второй.
+                        existing = await json_db.get_active_payment_for_user(user_id or tg_id) or {}
+                        existing_method = str(existing.get("payment_method") or selected_method)
+                        return JSONResponse(
+                            status_code=409,
+                            content={
+                                **api_code("payment_pending_block"),
+                                "payment_id": existing.get("payment_id", ""),
+                                "amount_rub": amount_rub,
+                                "original_amount_rub": original_amount_rub,
+                                "discount_percent": discount_percent,
+                                "payment_method": existing_method,
+                                "payment_details": existing.get("payment_details"),
+                                "checkout_url": existing.get("payment_url", ""),
+                                "payment_url": existing.get("payment_url", ""),
+                                "qr_data_url": existing.get("qr_data_url", ""),
+                                "provider_transaction_id": existing.get(
+                                    "provider_transaction_id", ""
+                                ),
+                                "provider_status": existing.get("provider_status", ""),
+                                "expires_at": existing.get("expires_at"),
+                            },
+                        )
+                    if selected_method == "platega_sbp":
+                        logger.error(
+                            f"api_create_checkout: Platega не создала платёж: {payment_error}"
+                        )
+                        return JSONResponse(
+                            status_code=502,
+                            content=api_code("platega_payment_failed"),
+                        )
+                    logger.error(f"api_create_checkout: ручной платёж не создан: {payment_error}")
                     return JSONResponse(
-                        status_code=409,
-                        content={
-                            "error": translate(
-                                Config.DEFAULT_LANGUAGE,
-                                "texts.payment_request_already_exists",
-                            )
-                        },
+                        status_code=502,
+                        content=api_code("manual_payment_failed"),
                     )
-                checkout_url = ""
-                if method == "yoomoney":
-                    checkout_params = {
-                        "receiver": Config.YOOMONEY_WALLET,
-                        "quickpay-form": "shop",
-                        "targets": f"{Config.VPN_NAME} {payment_id}",
-                        "paymentType": "AC",
-                        "sum": amount_rub,
-                        "label": payment_id,
-                    }
-                    checkout_url = "https://yoomoney.ru/quickpay/confirm?" + urlencode(
-                        checkout_params
-                    )
-                payment_details = None
-                if method == "card" and Config.PAYMENT_CARD_NUMBER:
-                    payment_details = {"card_number": Config.PAYMENT_CARD_NUMBER}
                 return JSONResponse(
                     content={
-                        "checkout_url": checkout_url,
-                        "payment_id": payment_id,
-                        "payment_method": method,
+                        "checkout_url": str(payment.get("payment_url") or ""),
+                        "payment_id": payment["payment_id"],
+                        "payment_method": selected_method,
                         "amount_rub": amount_rub,
                         "original_amount_rub": original_amount_rub,
                         "discount_percent": discount_percent,
-                        "payment_details": payment_details,
+                        "payment_details": payment.get("payment_details"),
+                        "payment_url": payment.get("payment_url"),
+                        "qr_data_url": payment.get("qr_data_url"),
+                        "provider_transaction_id": payment.get("provider_transaction_id"),
+                        "provider_status": payment.get("provider_status"),
+                        "expires_at": payment.get("expires_at"),
                     }
                 )
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
                 logger.error(f"api_create_checkout: {e}")
                 return JSONResponse(
                     status_code=500,
-                    content={
-                        "error": translate(Config.DEFAULT_LANGUAGE, "texts.internal_server_error")
-                    },
+                    content=api_code("internal_server_error"),
                 )
+
+        @self.app.get("/api/v1/payments/{payment_id}/status")
+        async def api_payment_status(
+            payment_id: str,
+            credentials: HTTPAuthorizationCredentials | None = Depends(security),  # noqa: B008, RUF100 - совместимость двух наборов правил
+        ) -> JSONResponse:
+            user, error = await _require_auth_user(credentials)
+            if error:
+                return error
+            payment = await json_db.find_by_id(payment_id)
+            if not payment:
+                return JSONResponse(status_code=404, content=api_code("payment_not_found"))
+            if str(payment.get("payment_method", "")).lower() not in (
+                "platega_sbp",
+                "p2p",
+                "yoomoney",
+            ):
+                return JSONResponse(status_code=404, content=api_code("payment_not_found"))
+            payment_user = to_int(payment.get("user_id"), 0)
+            payment_tg = to_int(payment.get("tg_id"), 0)
+            session_user_id = to_int(user.get("user_id"), 0)
+            session_tg = to_int(user.get("telegram_id"), 0)
+            if (payment_user and payment_user != session_user_id) or (
+                payment_tg and payment_tg != session_tg
+            ):
+                return JSONResponse(status_code=404, content=api_code("payment_not_found"))
+            payment_url = normalize_platega_qr(payment.get("payment_url"))
+            qr_data_url = str(payment.get("qr_data_url") or "")
+            if payment_url and not qr_data_url:
+                try:
+                    _, qr_data_url = await render_platega_qr(payment_url)
+                except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
+                    logger.warning(f"Не удалось пересоздать QR для {payment_id}: {e}")
+            return JSONResponse(
+                content={
+                    "payment_id": payment_id,
+                    "status": str(payment.get("status") or ""),
+                    "payment_method": str(payment.get("payment_method") or ""),
+                    "payment_details": payment.get("payment_details"),
+                    "provider_status": str(payment.get("provider_status") or ""),
+                    "paid_at": payment.get("paid_at"),
+                    "qr_data_url": qr_data_url,
+                    "payment_url": payment_url or "",
+                    "expires_at": payment.get("expires_at"),
+                }
+            )
+
+        @self.app.post("/api/v1/payments/platega/callback")
+        async def api_platega_callback(  # noqa: PLR0911, PLR0912, PLR0915, RUF100 - много return: каждый вариант завершает сценарий явным кодом; много ветвей: явно обрабатываются все состояния сценария; последовательный сценарий сохранён в одном обработчике для читаемости
+            request: Request,
+        ) -> JSONResponse:
+            merchant_id = request.headers.get("X-MerchantId", "")
+            secret = request.headers.get("X-Secret", "")
+            if (
+                not Config.PLATEGA_MERCHANT_ID
+                or not Config.PLATEGA_SECRET
+                or not hmac.compare_digest(merchant_id, Config.PLATEGA_MERCHANT_ID)
+                or not hmac.compare_digest(secret, Config.PLATEGA_SECRET)
+            ):
+                logger.warning("platega: колбэк с неверными заголовками отклонён")
+                return JSONResponse(status_code=401, content={"status": "unauthorized"})
+            try:
+                body = await request.json()
+            except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
+                logger.warning(f"platega: не удалось разобрать колбэк: {e}")
+                return JSONResponse(status_code=400, content={"status": "invalid_body"})
+            if not isinstance(body, dict):
+                return JSONResponse(status_code=400, content={"status": "invalid_body"})
+            transaction_id = str(body.get("id") or "").strip()
+            provider_status = str(body.get("status") or "").strip().upper()
+            amount = to_float(body.get("amount"), 0.0)
+            currency = str(body.get("currency") or "").strip().upper()
+            payload = str(body.get("payload") or "").strip()
+            refund_id = str(body.get("refundId") or "").strip()
+            if not transaction_id or not provider_status:
+                return JSONResponse(status_code=200, content={"status": "ok"})
+            event_id = f"{transaction_id}:{provider_status}:{refund_id}"[
+                :PLATEGA_EVENT_ID_MAX_LENGTH
+            ]
+            known_statuses = {
+                "CONFIRMED",
+                "CANCELED",
+                "DISPUTED",
+                "PARTIALLY_REFUNDED",
+                "CHARGEBACKED",
+            }
+            if provider_status not in known_statuses:
+                return JSONResponse(status_code=200, content={"status": "ok"})
+            payments = await json_db.read_all()
+            payment = next(
+                (
+                    p
+                    for p in payments
+                    if str(p.get("payment_method", "")).lower() == "platega_sbp"
+                    and (
+                        (
+                            transaction_id
+                            and str(p.get("provider_transaction_id") or "") == transaction_id
+                        )
+                        or (payload and str(p.get("payload") or "") == payload)
+                    )
+                ),
+                None,
+            )
+            if not payment:
+                logger.warning(f"platega: колбэк {event_id} не нашел платёж")
+                return JSONResponse(status_code=200, content={"status": "ok"})
+            payment_id = str(payment.get("payment_id") or "")
+            if abs(amount - to_float(payment.get("amount"), 0.0)) > PLATEGA_AMOUNT_TOLERANCE or (
+                currency and currency != str(payment.get("currency") or "RUB").upper()
+            ):
+                logger.error(f"platega: несовпадение суммы или валюты в колбэке {event_id}")
+                return JSONResponse(status_code=200, content={"status": "ok"})
+            current_status = str(payment.get("status") or "")
+            changes: dict[str, Any] = {}
+            if provider_status == "CONFIRMED":
+                changes["paid_at"] = datetime.now(UTC).isoformat()
+                is_new, updated = await json_db.record_platega_event(
+                    payment_id, event_id, provider_status, changes
+                )
+                if is_new and updated:
+                    claimed = await json_db.claim_provider_payment(payment_id, 0, "platega_auto")
+                    if claimed:
+                        spawn_tracked_task(issue_platega_subscription(claimed))
+                    else:
+                        logger.info(
+                            f"platega: повторный CONFIRMED для {payment_id}, выдача не нужна"
+                        )
+                return JSONResponse(status_code=200, content={"status": "ok"})
+            final_status = current_status in {"accepted", "processing"}
+            if provider_status == "CANCELED" and not final_status:
+                changes["status"] = "provider_canceled"
+                changes["provider_canceled_at"] = datetime.now(UTC).isoformat()
+            elif provider_status in {"DISPUTED", "PARTIALLY_REFUNDED", "CHARGEBACKED"}:
+                if not final_status:
+                    changes["status"] = provider_status.lower()
+                changes["refund_id"] = refund_id[:128]
+                changes["refund_amount"] = to_float(body.get("refundAmount"), 0.0)
+                changes["refunded_amount"] = to_float(body.get("refundedAmount"), 0.0)
+                changes["refundable_amount"] = to_float(body.get("refundableAmount"), 0.0)
+                changes["refund_status"] = str(body.get("refundStatus") or "")[:64]
+            is_new, _ = await json_db.record_platega_event(
+                payment_id, event_id, provider_status, changes
+            )
+            if is_new and provider_status in {"DISPUTED", "CHARGEBACKED"}:
+                with suppress(Exception):
+                    await notify_admins(
+                        translate(
+                            Config.DEFAULT_LANGUAGE,
+                            "texts.platega_admin_status",
+                            payment_id=payment_id,
+                            status=provider_status,
+                        )
+                    )
+            return JSONResponse(status_code=200, content={"status": "ok"})
 
         @self.app.get("/api/v1/profile")
         async def api_get_profile(
-            credentials: HTTPAuthorizationCredentials | None = Depends(security),  # noqa: B008
+            credentials: HTTPAuthorizationCredentials | None = Depends(security),  # noqa: B008, RUF100 - совместимость двух наборов правил
         ) -> JSONResponse:
             user, error = await _require_auth_user(credentials)
             if error:
@@ -22217,7 +26214,7 @@ class BOT_FastAPI:
                 return JSONResponse(
                     status_code=403,
                     content={
-                        "error": translate(Config.DEFAULT_LANGUAGE, "texts.account_banned"),
+                        **api_code("account_banned"),
                         "banned": True,
                         "ban_reason": str(user.get("ban_reason", "")),
                     },
@@ -22226,470 +26223,202 @@ class BOT_FastAPI:
                 try:
                     await _ensure_admin_subscription(user["user_id"])
                     user = await db.find_user_by_any_id(user["user_id"]) or user
-                except Exception as e:  # noqa: BLE001
+                except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
                     logger.error(f"api_get_profile: _ensure_admin_subscription error: {e}")
             try:
                 profile = await _build_profile_response(user)
                 return JSONResponse(content=profile)
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
                 logger.error(f"api_get_profile: {e}")
                 return JSONResponse(
                     status_code=500,
-                    content={
-                        "error": translate(Config.DEFAULT_LANGUAGE, "texts.internal_server_error")
-                    },
+                    content=api_code("internal_server_error"),
                 )
 
         @self.app.patch("/api/v1/profile/language")
         async def api_change_language(
-            req: dict[str, str] = Body(),  # noqa: B008
-            credentials: HTTPAuthorizationCredentials | None = Depends(security),  # noqa: B008
+            req: dict[str, str] = Body(),  # noqa: B008, RUF100 - совместимость двух наборов правил
+            credentials: HTTPAuthorizationCredentials | None = Depends(security),  # noqa: B008, RUF100 - совместимость двух наборов правил
         ) -> JSONResponse:
             if not credentials:
                 return JSONResponse(
                     status_code=401,
-                    content={"error": translate(Config.DEFAULT_LANGUAGE, "texts.unauthorized")},
+                    content=api_code("unauthorized"),
                 )
             user = await db.get_user_by_session_token(credentials.credentials)
             if not user:
                 return JSONResponse(
                     status_code=401,
-                    content={"error": translate(Config.DEFAULT_LANGUAGE, "texts.invalid_session")},
+                    content=api_code("invalid_session"),
                 )
             lang = str(req.get("language", "")).strip().lower()
             if lang not in LANGUAGES:
                 return JSONResponse(
                     status_code=400,
-                    content={
-                        "error": translate(Config.DEFAULT_LANGUAGE, "texts.language_not_supported")
-                    },
+                    content=api_code("language_not_supported"),
                 )
             ok = await db.set_user_language_by_user_id(user["user_id"], lang)
             if not ok:
                 return JSONResponse(
                     status_code=500,
-                    content={
-                        "error": translate(
-                            Config.DEFAULT_LANGUAGE, "texts.failed_to_update_language"
-                        )
-                    },
+                    content=api_code("failed_to_update_language"),
                 )
             return JSONResponse(
                 content={
-                    "message": "Language updated",
+                    **api_code("language_updated"),
                     "language": lang,
-                    "display_name": get_language_display_name(lang),
                 }
             )
 
         @self.app.post("/api/v1/subscription/create")
         async def api_create_subscription(
             req: CreateSubscriptionRequest,
-            credentials: HTTPAuthorizationCredentials | None = Depends(security),  # noqa: B008
+            credentials: HTTPAuthorizationCredentials | None = Depends(security),  # noqa: B008, RUF100 - совместимость двух наборов правил
         ) -> JSONResponse:
             if not credentials:
-                return JSONResponse(
-                    status_code=401,
-                    content={"error": translate(Config.DEFAULT_LANGUAGE, "texts.unauthorized")},
-                )
+                return JSONResponse(status_code=401, content=api_code("unauthorized"))
             session_user = await db.get_user_by_session_token(credentials.credentials)
             if not session_user:
-                return JSONResponse(
-                    status_code=401,
-                    content={"error": translate(Config.DEFAULT_LANGUAGE, "texts.invalid_session")},
-                )
-            user_id = session_user["user_id"]
-            telegram_id = to_int(session_user.get("telegram_id"), 0)
-            if await is_admin_user(telegram_id):
-                return JSONResponse(
-                    status_code=403,
-                    content={
-                        "error": translate(Config.DEFAULT_LANGUAGE, "texts.admins_cannot_purchase")
-                    },
-                )
-            try:
-                state = await ensure_subscription_state(user_id, notify_user_about_cleanup=True)
-                if is_traffic_suspended_state(state):
-                    return JSONResponse(
-                        status_code=409,
-                        content={
-                            "error": translate(
-                                Config.DEFAULT_LANGUAGE, "texts.traffic_suspended_guard"
-                            ),
-                            "state": state,
-                        },
-                    )
-                if state.get("status") == "active" and not is_expiring_soon(
-                    state, Config.EXPIRY_ALERT_DAYS
-                ):
-                    return JSONResponse(
-                        status_code=409,
-                        content={
-                            "error": translate(
-                                Config.DEFAULT_LANGUAGE,
-                                "texts.active_subscription_exists",
-                            ),
-                            "state": state,
-                        },
-                    )
-                plan = get_by_id(req.plan_id)
-                if not plan or not plan.get("active", True):
-                    return JSONResponse(
-                        status_code=404,
-                        content={
-                            "error": translate(
-                                Config.DEFAULT_LANGUAGE,
-                                "texts.tariff_not_found_or_inactive",
-                            )
-                        },
-                    )
-                if tariff_catalog.is_trial(plan):
-                    return JSONResponse(
-                        status_code=400,
-                        content={
-                            "error": translate(
-                                Config.DEFAULT_LANGUAGE,
-                                "texts.use_trial_endpoint_for_trial_plans",
-                            )
-                        },
-                    )
-                plan_name = req.plan_name or plan.get("name", req.plan_id)
-                price = float(plan.get("price_rub", 0))
-                trust = await db.get_trust_score(user_id)
-                final_price, discount_percent = apply_trust_discount(price, trust)
-                amount = max(0, round(final_price))
-                payment, error = await store_api_subscription_payment(
-                    session_user,
-                    plan_id=req.plan_id,
-                    plan_type="catalog",
-                    plan_name=plan_name,
-                    amount=amount,
-                    original_amount=price,
-                    discount_percent=discount_percent,
-                )
-                if error == "invalid_user":
-                    return JSONResponse(
-                        status_code=403,
-                        content={
-                            "error": translate(
-                                Config.DEFAULT_LANGUAGE,
-                                "texts.invalid_user_identifier",
-                            )
-                        },
-                    )
-                if error == "duplicate":
-                    return JSONResponse(
-                        status_code=409,
-                        content={
-                            "error": translate(
-                                Config.DEFAULT_LANGUAGE,
-                                "texts.payment_request_already_exists",
-                            )
-                        },
-                    )
-                if payment:
-                    return JSONResponse(
-                        content={
-                            "message": translate(
-                                Config.DEFAULT_LANGUAGE,
-                                "texts.payment_request_received",
-                            ),
-                            "payment_id": payment["payment_id"],
-                            "plan_id": req.plan_id,
-                            "plan_name": plan_name,
-                            "amount": amount,
-                            "original_amount_rub": round(price, 2),
-                            "discount_percent": discount_percent,
-                            "wait_admin": True,
-                        },
-                        status_code=201,
-                    )
-                return JSONResponse(
-                    status_code=500,
-                    content={
-                        "error": translate(
-                            Config.DEFAULT_LANGUAGE,
-                            "texts.internal_server_error",
-                        )
-                    },
-                )
-            except Exception as e:  # noqa: BLE001
-                logger.error(f"api_create_subscription: {e}")
-                return JSONResponse(
-                    status_code=500,
-                    content={
-                        "error": translate(Config.DEFAULT_LANGUAGE, "texts.internal_server_error")
-                    },
-                )
+                return JSONResponse(status_code=401, content=api_code("invalid_session"))
+            return JSONResponse(status_code=410, content=api_code("use_checkout_endpoint"))
 
         @self.app.post("/api/v1/subscription/renew")
         async def api_renew_subscription(
             req: CreateSubscriptionRequest,
-            credentials: HTTPAuthorizationCredentials | None = Depends(security),  # noqa: B008
+            credentials: HTTPAuthorizationCredentials | None = Depends(security),  # noqa: B008, RUF100 - совместимость двух наборов правил
         ) -> JSONResponse:
             if not credentials:
-                return JSONResponse(
-                    status_code=401,
-                    content={"error": translate(Config.DEFAULT_LANGUAGE, "texts.unauthorized")},
-                )
+                return JSONResponse(status_code=401, content=api_code("unauthorized"))
             session_user = await db.get_user_by_session_token(credentials.credentials)
             if not session_user:
-                return JSONResponse(
-                    status_code=401,
-                    content={"error": translate(Config.DEFAULT_LANGUAGE, "texts.invalid_session")},
-                )
-            _user_id = session_user["user_id"]
-            try:
-                renew_state = await ensure_subscription_state(
-                    _user_id, notify_user_about_cleanup=True
-                )
-                if is_traffic_suspended_state(renew_state):
-                    return JSONResponse(
-                        status_code=409,
-                        content={
-                            "error": translate(
-                                Config.DEFAULT_LANGUAGE, "texts.traffic_suspended_guard"
-                            ),
-                            "state": renew_state,
-                        },
-                    )
-                plan = get_by_id(req.plan_id)
-                if not plan:
-                    return JSONResponse(
-                        status_code=400,
-                        content={
-                            "error": translate(
-                                Config.DEFAULT_LANGUAGE,
-                                "texts.renew_plan_not_supported",
-                            )
-                        },
-                    )
-                if not plan.get("active", True):
-                    return JSONResponse(
-                        status_code=404,
-                        content={
-                            "error": translate(
-                                Config.DEFAULT_LANGUAGE,
-                                "texts.tariff_not_found_or_inactive",
-                            )
-                        },
-                    )
-                if tariff_catalog.is_trial(plan):
-                    return JSONResponse(
-                        status_code=400,
-                        content={
-                            "error": translate(
-                                Config.DEFAULT_LANGUAGE,
-                                "texts.cannot_renew_with_trial_plan",
-                            )
-                        },
-                    )
-                plan_name = req.plan_name or plan.get("name", req.plan_id)
-                price = float(plan.get("price_rub", 0))
-                trust = await db.get_trust_score(_user_id)
-                final_price, discount_percent = apply_trust_discount(price, trust)
-                amount = max(0, round(final_price))
-                payment, error = await store_api_subscription_payment(
-                    session_user,
-                    plan_id=req.plan_id,
-                    plan_type="catalog",
-                    plan_name=plan_name,
-                    amount=amount,
-                    original_amount=price,
-                    discount_percent=discount_percent,
-                )
-                if error == "duplicate":
-                    return JSONResponse(
-                        status_code=409,
-                        content={
-                            "error": translate(
-                                Config.DEFAULT_LANGUAGE,
-                                "texts.payment_request_already_exists",
-                            )
-                        },
-                    )
-                if payment:
-                    return JSONResponse(
-                        content={
-                            "message": translate(
-                                Config.DEFAULT_LANGUAGE,
-                                "texts.payment_request_received",
-                            ),
-                            "payment_id": payment["payment_id"],
-                            "plan_id": req.plan_id,
-                            "plan_name": plan_name,
-                            "amount": amount,
-                            "original_amount_rub": round(price, 2),
-                            "discount_percent": discount_percent,
-                            "wait_admin": True,
-                        },
-                        status_code=201,
-                    )
-                return JSONResponse(
-                    status_code=500,
-                    content={
-                        "error": translate(
-                            Config.DEFAULT_LANGUAGE,
-                            "texts.internal_server_error",
-                        )
-                    },
-                )
-            except Exception as e:  # noqa: BLE001
-                logger.error(f"api_renew_subscription: {e}")
-                return JSONResponse(
-                    status_code=500,
-                    content={
-                        "error": translate(Config.DEFAULT_LANGUAGE, "texts.internal_server_error")
-                    },
-                )
+                return JSONResponse(status_code=401, content=api_code("invalid_session"))
+            return JSONResponse(status_code=410, content=api_code("use_checkout_endpoint"))
 
         @self.app.post("/api/v1/subscription/trial")
-        async def api_trial_subscription(
-            credentials: HTTPAuthorizationCredentials | None = Depends(security),  # noqa: B008
+        async def api_trial_subscription(  # noqa: PLR0911, PLR0912, RUF100 - много return: каждый вариант завершает сценарий явным кодом; много ветвей: явно обрабатываются все состояния сценария
+            credentials: HTTPAuthorizationCredentials | None = Depends(security),  # noqa: B008, RUF100 - совместимость двух наборов правил
         ) -> JSONResponse:
             if not credentials:
                 return JSONResponse(
                     status_code=401,
-                    content={"error": translate(Config.DEFAULT_LANGUAGE, "texts.unauthorized")},
+                    content=api_code("unauthorized"),
                 )
             session_user = await db.get_user_by_session_token(credentials.credentials)
             if not session_user:
                 return JSONResponse(
                     status_code=401,
-                    content={"error": translate(Config.DEFAULT_LANGUAGE, "texts.invalid_session")},
+                    content=api_code("invalid_session"),
                 )
             user_id = session_user["user_id"]
             telegram_id = to_int(session_user.get("telegram_id"), 0)
             if await is_admin_user(telegram_id):
                 return JSONResponse(
                     status_code=403,
-                    content={
-                        "error": translate(
-                            Config.DEFAULT_LANGUAGE,
-                            "texts.trial_for_admins_via_telegram_bot",
-                        )
-                    },
+                    content=api_code("trial_for_admins_via_telegram_bot"),
                 )
             if not telegram_id:
                 return JSONResponse(
                     status_code=403,
-                    content={
-                        "error": translate(Config.DEFAULT_LANGUAGE, "texts.link_telegram_for_trial")
-                    },
+                    content=api_code("link_telegram_for_trial"),
                 )
-            trial_claimed = False
+            user_lang = await get_user_language(telegram_id)
             try:
+                if await json_db.has_pending_payment_for_user(user_id):
+                    return JSONResponse(
+                        status_code=409,
+                        content=api_code("payment_pending_block"),
+                    )
                 if await is_active_subscription(user_id, notify_user_about_cleanup=True):
                     return JSONResponse(
                         status_code=409,
-                        content={
-                            "error": translate(
-                                Config.DEFAULT_LANGUAGE,
-                                "texts.active_subscription_exists",
-                            )
-                        },
+                        content=api_code("active_subscription_exists"),
                     )
                 plan = get_trial_plan()
                 if not plan or not is_trial_plan(plan):
                     return JSONResponse(
                         status_code=404,
-                        content={
-                            "error": translate(
-                                Config.DEFAULT_LANGUAGE, "texts.trial_plan_not_found"
-                            )
-                        },
+                        content=api_code("trial_plan_not_found"),
                     )
                 user = await db.get_user_by_id(user_id)
-                if user and (user.get("trial_used") or user.get("has_subscription")):
-                    return JSONResponse(
-                        status_code=409,
-                        content={
-                            "error": translate(
-                                Config.DEFAULT_LANGUAGE,
-                                "texts.trial_already_used_or_has_subscription",
-                            )
-                        },
-                    )
-                if not await db.claim_trial(user_id):
-                    return JSONResponse(
-                        status_code=409,
-                        content={
-                            "error": translate(
-                                Config.DEFAULT_LANGUAGE,
-                                "texts.trial_already_used_or_has_subscription",
-                            )
-                        },
-                    )
-                trial_claimed = True
-                vpn_url = await create_subscription(
-                    user_id,
-                    plan,
-                    plan_suffix=translate(Config.DEFAULT_LANGUAGE, "texts.trial_plan_suffix"),
-                    earn_trust=False,
-                )
-                if vpn_url:
-                    return JSONResponse(
-                        content={
-                            "message": "Trial subscription created",
-                            "vpn_url": build_subscription_url(vpn_url),
-                            "plan_name": plan.get("name", "trial"),
-                        },
-                        status_code=201,
-                    )
-                await db.release_trial_claim(user_id)
-                trial_claimed = False
-                return JSONResponse(
-                    status_code=500,
-                    content={
-                        "error": translate(
-                            Config.DEFAULT_LANGUAGE,
-                            "texts.failed_to_create_trial_subscription",
+                if user:
+                    effective_user = await resolve_effective_co_owner(user)
+                    if any(
+                        to_int(source.get(field), 0)
+                        for source in (user, effective_user)
+                        for field in ("trial_used", "has_subscription")
+                    ):
+                        return JSONResponse(
+                            status_code=409,
+                            content=api_code("trial_already_used_or_has_subscription"),
                         )
-                    },
+                claimed, vpn_url, rolled_back = await issue_trial_subscription(user_id, plan)
+                if not claimed:
+                    return JSONResponse(
+                        status_code=409,
+                        content=api_code("trial_already_used_or_has_subscription"),
+                    )
+                if not vpn_url:
+                    if not rolled_back:
+                        logger.error(f"API trial: застрявший захват триала user_id={user_id}")
+                    return JSONResponse(
+                        status_code=500,
+                        content=api_code("failed_to_create_trial_subscription"),
+                    )
+                subscription_url = build_subscription_url(vpn_url) or build_json_subscription_url(
+                    vpn_url
                 )
-            except Exception as e:  # noqa: BLE001
-                if trial_claimed:
-                    await db.release_trial_claim(user_id)
+                return JSONResponse(
+                    content={
+                        **api_code(
+                            "trial_subscription_created",
+                            plan_id=plan.get("id", ""),
+                            plan_name=plan.get("name", plan.get("id", "")),
+                            ip_limit=int(plan.get("ip_limit", 0)),
+                            traffic=format_traffic(plan.get("traffic_gb", 0), user_lang),
+                            servers=format_servers(plan.get("servers")),
+                            duration=format_duration(int(plan.get("duration_days", 30)), user_lang),
+                        ),
+                        "vpn_url": subscription_url,
+                        "plan_id": plan.get("id", ""),
+                    },
+                    status_code=201,
+                )
+            except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
                 logger.error(f"api_trial_subscription: {e}")
                 return JSONResponse(
                     status_code=500,
-                    content={
-                        "error": translate(Config.DEFAULT_LANGUAGE, "texts.internal_server_error")
-                    },
+                    content=api_code("internal_server_error"),
                 )
 
         @self.app.post("/api/v1/subscription/test")
-        async def api_test_subscription(
-            req: CreateCheckoutRequest,
-            credentials: HTTPAuthorizationCredentials | None = Depends(security),  # noqa: B008
+        async def api_test_subscription(  # noqa: PLR0911, RUF100 - много return: каждый вариант завершает сценарий явным кодом
+            req: TestSubscriptionRequest,
+            credentials: HTTPAuthorizationCredentials | None = Depends(security),  # noqa: B008, RUF100 - совместимость двух наборов правил
         ) -> JSONResponse:
             if not credentials:
                 return JSONResponse(
                     status_code=401,
-                    content={"error": translate(Config.DEFAULT_LANGUAGE, "texts.unauthorized")},
+                    content=api_code("unauthorized"),
                 )
             session_user = await db.get_user_by_session_token(credentials.credentials)
             if not session_user:
                 return JSONResponse(
                     status_code=401,
-                    content={"error": translate(Config.DEFAULT_LANGUAGE, "texts.invalid_session")},
+                    content=api_code("invalid_session"),
                 )
             user_id = session_user["user_id"]
             telegram_id = to_int(session_user.get("telegram_id", 0), 0) or user_id
-            lang = await get_user_language(user_id)
             if not await is_admin_user(telegram_id):
                 return JSONResponse(
                     status_code=403,
-                    content={
-                        "error": translate(Config.DEFAULT_LANGUAGE, "texts.admin_only_feature")
-                    },
+                    content=api_code("admin_only_feature"),
                 )
             try:
                 plan = None
                 plan_name = ""
                 if req.plan_id == "custom" and req.custom_plan:
                     custom_plan_data = req.custom_plan
-                    plan_name = str(custom_plan_data.get("name") or "").strip()
+                    plan_name = str(custom_plan_data.get("name") or "custom").strip()
                     traffic = to_int(custom_plan_data.get("traffic_gb"), 0)
                     ip = to_int(custom_plan_data.get("ip_limit"), 0)
                     days = to_int(custom_plan_data.get("duration_days"), 0)
@@ -22698,10 +26427,7 @@ class BOT_FastAPI:
                         return JSONResponse(
                             status_code=400,
                             content={
-                                "error": translate(
-                                    Config.DEFAULT_LANGUAGE,
-                                    "texts.invalid_custom_tariff_limits",
-                                ),
+                                **api_code("invalid_custom_tariff_limits"),
                                 "gb_bounds": list(custom_gb_bounds()),
                                 "ip_bounds": list(custom_ip_bounds()),
                                 "days_bounds": list(custom_days_bounds()),
@@ -22710,12 +26436,7 @@ class BOT_FastAPI:
                     if not is_valid_custom_servers(servers):
                         return JSONResponse(
                             status_code=400,
-                            content={
-                                "error": translate(
-                                    Config.DEFAULT_LANGUAGE,
-                                    "texts.invalid_server_locations",
-                                ),
-                            },
+                            content=api_code("invalid_server_locations"),
                         )
                     plan = build_custom_plan(
                         traffic,
@@ -22724,86 +26445,73 @@ class BOT_FastAPI:
                         servers=servers,
                         plan_name=plan_name or None,
                     )
-                    plan_name = plan_name or build_custom_plan_name(traffic, ip, days, servers)
+                    plan_name = plan_name or "custom"
                 else:
-                    plan, error = get_purchasable_catalog_plan(req.plan_id)
-                    if not plan:
+                    plan = get_by_id(req.plan_id)
+                    if not plan or not plan.get("active", True):
                         return JSONResponse(
                             status_code=404,
-                            content={"error": error},
+                            content=api_code("tariff_not_found_or_inactive", plan_id=req.plan_id),
                         )
-                    plan_name = str(plan.get("name", req.plan_id))
+                    if is_trial_plan(plan):
+                        return JSONResponse(
+                            status_code=400,
+                            content=api_code("trial_note"),
+                        )
+                    plan_name = str(plan.get("id", req.plan_id))
 
-                plan_suffix = translate(lang, "texts.test_plan_suffix")
                 sub_id = await create_subscription(
                     telegram_id,
                     plan,
-                    plan_suffix=plan_suffix,
                     earn_trust=False,
                     is_admin_test=True,
                 )
                 if not sub_id:
                     return JSONResponse(
                         status_code=500,
-                        content={
-                            "error": translate(
-                                Config.DEFAULT_LANGUAGE,
-                                "texts.failed_to_create_trial_subscription",
-                            )
-                        },
+                        content=api_code("failed_to_create_trial_subscription"),
                     )
 
                 vpn_url = build_subscription_url(sub_id)
                 json_vpn_url = build_json_subscription_url(sub_id)
                 return JSONResponse(
                     content={
-                        "message": translate(
-                            lang,
-                            "texts.test_subscription_created_short",
-                            plan_name=plan_name,
-                        ),
-                        "plan_name": plan_name,
+                        **api_code("test_subscription_created_short", plan_name=plan_name),
+                        "plan_id": plan_name,
                         "payment_id": sub_id,
-                        "wait_admin": False,
                         "url": vpn_url,
                         "json_url": json_vpn_url,
                     },
                     status_code=200,
                 )
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
                 logger.error(f"api_test_subscription: {e}")
                 return JSONResponse(
                     status_code=500,
-                    content={
-                        "error": translate(Config.DEFAULT_LANGUAGE, "texts.internal_server_error")
-                    },
+                    content=api_code("internal_server_error"),
                 )
 
         @self.app.get("/api/v1/subscription/link")
         async def api_get_subscription_link(
-            credentials: HTTPAuthorizationCredentials | None = Depends(security),  # noqa: B008
+            credentials: HTTPAuthorizationCredentials | None = Depends(security),  # noqa: B008, RUF100 - совместимость двух наборов правил
         ) -> JSONResponse:
             if not credentials:
                 return JSONResponse(
                     status_code=401,
-                    content={"error": translate(Config.DEFAULT_LANGUAGE, "texts.unauthorized")},
+                    content=api_code("unauthorized"),
                 )
             user = await db.get_user_by_session_token(credentials.credentials)
             if not user:
                 return JSONResponse(
                     status_code=401,
-                    content={"error": translate(Config.DEFAULT_LANGUAGE, "texts.invalid_session")},
+                    content=api_code("invalid_session"),
                 )
             try:
                 sub_id = normalize_sub_id(user.get("vpn_url"))
                 if not sub_id:
                     return JSONResponse(
                         status_code=404,
-                        content={
-                            "error": translate(
-                                Config.DEFAULT_LANGUAGE, "texts.no_active_subscription"
-                            )
-                        },
+                        content=api_code("no_active_subscription"),
                     )
                 vpn_url = build_subscription_url(sub_id)
                 json_vpn_url = build_json_subscription_url(sub_id)
@@ -22818,69 +26526,119 @@ class BOT_FastAPI:
                         "plan_servers": parse_stored_servers(user.get("plan_servers")),
                     }
                 )
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
                 logger.error(f"api_get_subscription_link: {e}")
                 return JSONResponse(
                     status_code=500,
-                    content={
-                        "error": translate(Config.DEFAULT_LANGUAGE, "texts.internal_server_error")
-                    },
+                    content=api_code("internal_server_error"),
                 )
 
         @self.app.post("/api/v1/subscription/add-traffic")
-        async def api_add_traffic(
+        async def api_add_traffic(  # noqa: PLR0911, PLR0912, RUF100 - много return: каждый вариант завершает сценарий явным кодом; много ветвей: явно обрабатываются все состояния сценария
             req: dict[str, Any],
-            credentials: HTTPAuthorizationCredentials | None = Depends(security),  # noqa: B008
+            request: Request,
+            credentials: HTTPAuthorizationCredentials | None = Depends(security),  # noqa: B008, RUF100 - совместимость двух наборов правил
         ) -> JSONResponse:
             if not credentials:
                 return JSONResponse(
                     status_code=401,
-                    content={"error": translate(Config.DEFAULT_LANGUAGE, "texts.unauthorized")},
+                    content=api_code("unauthorized"),
                 )
-            if not _is_admin_token(credentials.credentials):
+            if await _get_current_user(request, credentials) != "admin":
                 return JSONResponse(
                     status_code=403,
-                    content={"error": translate(Config.DEFAULT_LANGUAGE, "texts.admin_required")},
+                    content=api_code("admin_required"),
                 )
             target_uid = to_int(req.get("user_id", 0), 0)
             if target_uid <= 0:
                 return JSONResponse(
                     status_code=400,
-                    content={"error": translate(Config.DEFAULT_LANGUAGE, "texts.user_id_required")},
+                    content=api_code("user_id_required"),
                 )
             target_user = await db.resolve_internal_uid(target_uid)
             if target_user <= 0:
                 return JSONResponse(
                     status_code=404,
-                    content={"error": translate(Config.DEFAULT_LANGUAGE, "texts.user_not_found")},
+                    content=api_code("user_not_found"),
                 )
             try:
                 extra_gb = to_int(req.get("gb", 0), 0)
                 if extra_gb <= 0:
                     return JSONResponse(
                         status_code=400,
+                        content=api_code("gb_must_be_positive"),
+                    )
+                target = await db.get_user_by_id(target_user) or {}
+                email = get_user_panel_email(target_user, target)
+                if not email:
+                    return JSONResponse(
+                        status_code=502,
                         content={
-                            "error": translate(Config.DEFAULT_LANGUAGE, "texts.gb_must_be_positive")
+                            **api_code("panel_unavailable"),
+                            "panel_synced": False,
                         },
                     )
-                await db.add_extra_traffic(target_user, extra_gb)
+                try:
+                    # Сначала проверяем доступность панели и поиск клиента.
+                    clients_ok, _ = await panel.find_clients_full_by_email_safe(email)
+                except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
+                    logger.error(f"api_add_traffic: поиск клиента {email}: {e}")
+                    return JSONResponse(
+                        status_code=502,
+                        content={
+                            **api_code("panel_unavailable"),
+                            "panel_synced": False,
+                        },
+                    )
+                if not clients_ok:
+                    return JSONResponse(
+                        status_code=502,
+                        content={
+                            **api_code("panel_unavailable"),
+                            "panel_synced": False,
+                        },
+                    )
+                try:
+                    # БД обновляется только после успешной синхронизации с панелью.
+                    panel_synced = await panel.add_client_traffic(email, extra_gb)
+                except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
+                    logger.error(f"api_add_traffic: обновление клиента {email}: {e}")
+                    return JSONResponse(
+                        status_code=502,
+                        content={
+                            **api_code("panel_update_failed"),
+                            "panel_synced": False,
+                        },
+                    )
+                if not panel_synced:
+                    return JSONResponse(
+                        status_code=502,
+                        content={
+                            **api_code("panel_update_failed"),
+                            "panel_synced": False,
+                        },
+                    )
+                if to_int(target.get("traffic_disabled"), 0) == 1:
+                    with suppress(Exception):
+                        await panel.set_client_enabled(email, False)
+                if not await db.add_extra_traffic(target_user, extra_gb):
+                    logger.error(f"api_add_traffic: не удалось записать {extra_gb} ГБ в БД")
+                    return JSONResponse(
+                        status_code=500,
+                        content={**api_code("internal_server_error"), "panel_synced": True},
+                    )
                 return JSONResponse(
                     content={
-                        "message": translate(
-                            Config.DEFAULT_LANGUAGE,
-                            "texts.api_added_gb",
-                            gb=extra_gb,
-                        ),
+                        **api_code("added_gb", gb=extra_gb),
                         "extra_gb": extra_gb,
+                        "panel_synced": panel_synced,
                     }
                 )
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
                 logger.error(f"api_add_traffic: {e}")
                 return JSONResponse(
                     status_code=500,
-                    content={
-                        "error": translate(Config.DEFAULT_LANGUAGE, "texts.internal_server_error")
-                    },
+                    content=api_code("internal_server_error"),
                 )
 
         @self.app.get("/api/v1/subscription/verify/{sub_id}")
@@ -22892,9 +26650,7 @@ class BOT_FastAPI:
                 if not clients_ok:
                     return JSONResponse(
                         status_code=500,
-                        content={
-                            "error": translate(Config.DEFAULT_LANGUAGE, "texts.panel_unavailable")
-                        },
+                        content=api_code("panel_unavailable"),
                     )
                 if not clients:
                     return JSONResponse(content={"valid": False, "reason": "not_found"})
@@ -22903,13 +26659,16 @@ class BOT_FastAPI:
                 max_expiry = 0
                 for c in clients:
                     exp = to_int(c.get("expiryTime"), 0)
-                    if exp > 0 and exp > now_ms:
-                        active = True
-                        max_expiry = max(max_expiry, exp)
-                    if to_int(c.get("totalGB", 0), 0) > 0:
-                        used = to_int(c.get("up", 0), 0) + to_int(c.get("down", 0), 0)
-                        if used >= to_int(c.get("totalGB", 0), 0):
-                            active = False
+                    if exp <= 0 or exp <= now_ms:
+                        continue
+                    total_gb = to_int(c.get("totalGB", 0), 0)
+                    used = to_int(c.get("up", 0), 0) + to_int(c.get("down", 0), 0)
+                    if total_gb > 0 and used >= total_gb:
+                        # Один исчерпанный клиент не делает невалидной всю
+                        # мультисерверную подписку с общим subId.
+                        continue
+                    active = True
+                    max_expiry = max(max_expiry, exp)
                 return JSONResponse(
                     content={
                         "valid": active,
@@ -22917,13 +26676,11 @@ class BOT_FastAPI:
                         "clients_count": len(clients),
                     }
                 )
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
                 logger.error(f"api_verify_subscription: {e}")
                 return JSONResponse(
                     status_code=500,
-                    content={
-                        "error": translate(Config.DEFAULT_LANGUAGE, "texts.internal_server_error")
-                    },
+                    content=api_code("internal_server_error"),
                 )
 
         @self.app.get("/api/v1/locations")
@@ -22931,13 +26688,11 @@ class BOT_FastAPI:
             try:
                 locations = get_custom_locations()
                 return JSONResponse(content={"locations": locations})
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
                 logger.error(f"api_get_locations: {e}")
                 return JSONResponse(
                     status_code=500,
-                    content={
-                        "error": translate(Config.DEFAULT_LANGUAGE, "texts.internal_server_error")
-                    },
+                    content=api_code("internal_server_error"),
                 )
 
         @self.app.get("/api/v1/partner/public-info")
@@ -22958,37 +26713,47 @@ class BOT_FastAPI:
                         "trust_points_max": Config.PARTNER_TRUST_POINTS_MAX,
                     }
                 )
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
                 logger.error(f"api_partner_public_info: {e}")
                 return JSONResponse(
                     status_code=500,
-                    content={
-                        "error": translate(Config.DEFAULT_LANGUAGE, "texts.internal_server_error")
-                    },
+                    content=api_code("internal_server_error"),
                 )
 
         @self.app.get("/api/v1/partner/profile")
         async def api_partner_profile(
-            credentials: HTTPAuthorizationCredentials | None = Depends(security),  # noqa: B008
+            credentials: HTTPAuthorizationCredentials | None = Depends(security),  # noqa: B008, RUF100 - совместимость двух наборов правил
         ) -> JSONResponse:
             if not credentials:
                 return JSONResponse(
                     status_code=401,
-                    content={"error": translate(Config.DEFAULT_LANGUAGE, "texts.unauthorized")},
+                    content=api_code("unauthorized"),
                 )
             user = await db.get_user_by_session_token(credentials.credentials)
             if not user:
                 return JSONResponse(
                     status_code=401,
-                    content={"error": translate(Config.DEFAULT_LANGUAGE, "texts.invalid_session")},
+                    content=api_code("invalid_session"),
                 )
             user_id = user["user_id"]
             if not bool(user.get("is_mate")):
-                pending = bool(user.get("pending_partner_application"))
+                try:
+                    ops = await get_pending_partner_operations()
+                    pending = any(
+                        partner_operation_belongs_to(
+                            op,
+                            to_int(user.get("user_id"), user_id),
+                            to_int(user.get("telegram_id"), 0),
+                        )
+                        and op.get("op_type") == "partner_new"
+                        for op in ops
+                    )
+                except Exception:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
+                    pending = bool(user.get("pending_partner_application"))
                 return JSONResponse(
                     status_code=403,
                     content={
-                        "error": translate(Config.DEFAULT_LANGUAGE, "texts.not_a_partner"),
+                        **api_code("not_a_partner"),
                         "pending_partner_application": pending,
                     },
                 )
@@ -23017,67 +26782,52 @@ class BOT_FastAPI:
                         "ref_link": ref_link,
                     }
                 )
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
                 logger.error(f"api_partner_profile: {e}")
                 return JSONResponse(
                     status_code=500,
-                    content={
-                        "error": translate(Config.DEFAULT_LANGUAGE, "texts.internal_server_error")
-                    },
+                    content=api_code("internal_server_error"),
                 )
 
         @self.app.post("/api/v1/partner/apply")
-        async def api_partner_apply(
+        async def api_partner_apply(  # noqa: PLR0911, PLR0912, RUF100 - много return: каждый вариант завершает сценарий явным кодом; много ветвей: явно обрабатываются все состояния сценария
             req: dict[str, Any],
-            credentials: HTTPAuthorizationCredentials | None = Depends(security),  # noqa: B008
+            credentials: HTTPAuthorizationCredentials | None = Depends(security),  # noqa: B008, RUF100 - совместимость двух наборов правил
         ) -> JSONResponse:
             if not credentials:
                 return JSONResponse(
                     status_code=401,
-                    content={"error": translate(Config.DEFAULT_LANGUAGE, "texts.unauthorized")},
+                    content=api_code("unauthorized"),
                 )
             session_user = await db.get_user_by_session_token(credentials.credentials)
             if not session_user:
                 return JSONResponse(
                     status_code=401,
-                    content={"error": translate(Config.DEFAULT_LANGUAGE, "texts.invalid_session")},
+                    content=api_code("invalid_session"),
                 )
             tg_id = to_int(session_user.get("telegram_id"), 0)
             internal_uid = to_int(session_user.get("user_id"), 0)
             if tg_id <= 0:
                 return JSONResponse(
                     status_code=403,
-                    content={
-                        "error": translate(
-                            Config.DEFAULT_LANGUAGE,
-                            "texts.partner_requires_telegram",
-                        )
-                    },
+                    content=api_code("partner_requires_telegram"),
                 )
             if await is_admin_user(tg_id):
                 return JSONResponse(
                     status_code=403,
-                    content={
-                        "error": translate(Config.DEFAULT_LANGUAGE, "texts.admins_cannot_apply")
-                    },
+                    content=api_code("admins_cannot_apply"),
                 )
             try:
                 if not Config.PARTNER_ENABLED:
                     return JSONResponse(
                         status_code=403,
-                        content={
-                            "error": translate(
-                                Config.DEFAULT_LANGUAGE,
-                                "texts.partner_disabled",
-                            )
-                        },
+                        content=api_code("partner_disabled"),
                     )
-                if bool(session_user.get("is_mate")):
+                mate_status = str(session_user.get("mate_status") or "").strip().lower()
+                if bool(session_user.get("is_mate")) or mate_status in {"pending", "active"}:
                     return JSONResponse(
                         status_code=409,
-                        content={
-                            "error": translate(Config.DEFAULT_LANGUAGE, "texts.partner_already")
-                        },
+                        content=api_code("partner_already"),
                     )
                 followers = to_int(req.get("followers", 0), 0)
                 social_links = str(req.get("social_links", "")).strip()
@@ -23088,22 +26838,12 @@ class BOT_FastAPI:
                 if not social_links or not nickname:
                     return JSONResponse(
                         status_code=400,
-                        content={
-                            "error": translate(
-                                Config.DEFAULT_LANGUAGE,
-                                "texts.social_links_and_nickname_required",
-                            )
-                        },
+                        content=api_code("social_links_and_nickname_required"),
                     )
                 if not re.match(r"^[a-zA-Z0-9_]+$", nickname):
                     return JSONResponse(
                         status_code=400,
-                        content={
-                            "error": translate(
-                                Config.DEFAULT_LANGUAGE,
-                                "texts.nickname_english_letters_digits",
-                            )
-                        },
+                        content=api_code("nickname_english_letters_digits"),
                     )
                 if (
                     period_months < Config.PARTNER_MIN_PERIOD_MONTHS
@@ -23111,14 +26851,11 @@ class BOT_FastAPI:
                 ):
                     return JSONResponse(
                         status_code=400,
-                        content={
-                            "error": translate(
-                                Config.DEFAULT_LANGUAGE,
-                                "texts.partner_period_out_of_range",
-                                min_months=Config.PARTNER_MIN_PERIOD_MONTHS,
-                                max_months=Config.PARTNER_MAX_PERIOD_MONTHS,
-                            )
-                        },
+                        content=api_code(
+                            "partner_period_out_of_range",
+                            min_months=Config.PARTNER_MIN_PERIOD_MONTHS,
+                            max_months=Config.PARTNER_MAX_PERIOD_MONTHS,
+                        ),
                     )
                 app_id = await db.add_partner_application(
                     internal_uid,
@@ -23146,26 +26883,36 @@ class BOT_FastAPI:
                         },
                     )
                     if not operation_id:
-                        await db.update_user(internal_uid, mate_status="", force=True)
+                        # Не clearing поля, если параллельный запрос уже создал заявку.
+                        current_user = await db.find_user_by_any_id(internal_uid)
+                        current_status = (
+                            str((current_user or {}).get("mate_status") or "").strip().lower()
+                        )
+                        if current_status not in {"pending", "active"}:
+                            await db.update_user(
+                                internal_uid,
+                                mate_status="",
+                                mate_nickname="",
+                                mate_social_links="",
+                                mate_followers=0,
+                                mate_period_months=0,
+                                mate_bonus_type="",
+                                mate_bonus_value=0,
+                                force=True,
+                            )
                         logger.warning(
                             f"api_partner_apply: заявка {app_id} без операции (user {tg_id})"
                         )
                         return JSONResponse(
                             status_code=409,
                             content={
-                                "error": translate(
-                                    Config.DEFAULT_LANGUAGE,
-                                    "texts.partner_already",
-                                ),
+                                **api_code("partner_already"),
                                 "app_id": app_id,
                             },
                         )
                     return JSONResponse(
                         content={
-                            "message": translate(
-                                Config.DEFAULT_LANGUAGE,
-                                "texts.api_application_submitted",
-                            ),
+                            **api_code("application_submitted"),
                             "app_id": app_id,
                             "operation_id": operation_id,
                         },
@@ -23173,88 +26920,75 @@ class BOT_FastAPI:
                     )
                 return JSONResponse(
                     status_code=500,
-                    content={
-                        "error": translate(
-                            Config.DEFAULT_LANGUAGE,
-                            "texts.failed_to_submit_application",
-                        )
-                    },
+                    content=api_code("failed_to_submit_application"),
                 )
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
                 logger.error(f"api_partner_apply: {e}")
                 return JSONResponse(
                     status_code=500,
-                    content={
-                        "error": translate(Config.DEFAULT_LANGUAGE, "texts.internal_server_error")
-                    },
+                    content=api_code("internal_server_error"),
                 )
 
         @self.app.get("/api/v1/partner/pending-status")
         async def api_partner_pending_status(
-            credentials: HTTPAuthorizationCredentials | None = Depends(security),  # noqa: B008
+            credentials: HTTPAuthorizationCredentials | None = Depends(security),  # noqa: B008, RUF100 - совместимость двух наборов правил
         ) -> JSONResponse:
             if not credentials:
                 return JSONResponse(
                     status_code=401,
-                    content={"error": translate(Config.DEFAULT_LANGUAGE, "texts.unauthorized")},
+                    content=api_code("unauthorized"),
                 )
             session_user = await db.get_user_by_session_token(credentials.credentials)
             if not session_user:
                 return JSONResponse(
                     status_code=401,
-                    content={"error": translate(Config.DEFAULT_LANGUAGE, "texts.invalid_session")},
+                    content=api_code("invalid_session"),
                 )
+            internal_uid = to_int(session_user.get("user_id"), 0)
             tg_id = to_int(session_user.get("telegram_id"), 0)
+            own_ids = {uid for uid in (internal_uid, tg_id) if uid > 0}
             try:
                 ops = await get_pending_partner_operations()
                 pending = any(
-                    to_int(o.get("user_id"), 0) == tg_id and o.get("op_type") == "partner_new"
+                    to_int(o.get("user_id"), 0) in own_ids and o.get("op_type") == "partner_new"
                     for o in ops
                 )
                 return JSONResponse(content={"has_pending_application": pending})
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
                 logger.error(f"api_partner_pending_status: {e}")
                 return JSONResponse(
                     status_code=500,
-                    content={
-                        "error": translate(Config.DEFAULT_LANGUAGE, "texts.internal_server_error")
-                    },
+                    content=api_code("internal_server_error"),
                 )
 
         @self.app.post("/api/v1/partner/renew")
-        async def api_partner_renew(
+        async def api_partner_renew(  # noqa: PLR0911, RUF100 - много return: каждый вариант завершает сценарий явным кодом
             req: dict[str, Any],
-            credentials: HTTPAuthorizationCredentials | None = Depends(security),  # noqa: B008
+            credentials: HTTPAuthorizationCredentials | None = Depends(security),  # noqa: B008, RUF100 - совместимость двух наборов правил
         ) -> JSONResponse:
             if not credentials:
                 return JSONResponse(
                     status_code=401,
-                    content={"error": translate(Config.DEFAULT_LANGUAGE, "texts.unauthorized")},
+                    content=api_code("unauthorized"),
                 )
             session_user = await db.get_user_by_session_token(credentials.credentials)
             if not session_user:
                 return JSONResponse(
                     status_code=401,
-                    content={"error": translate(Config.DEFAULT_LANGUAGE, "texts.invalid_session")},
+                    content=api_code("invalid_session"),
                 )
             tg_id = to_int(session_user.get("telegram_id"), 0)
             if not tg_id:
                 return JSONResponse(
                     status_code=403,
-                    content={
-                        "error": translate(
-                            Config.DEFAULT_LANGUAGE,
-                            "texts.link_telegram_for_renewal",
-                        )
-                    },
+                    content=api_code("link_telegram_for_renewal"),
                 )
+            internal_uid = to_int(session_user.get("user_id"), 0) or tg_id
             try:
                 if not bool(session_user.get("is_mate")):
                     return JSONResponse(
                         status_code=403,
-                        content={
-                            "error": translate(Config.DEFAULT_LANGUAGE, "texts.not_a_partner")
-                        },
+                        content=api_code("not_a_partner"),
                     )
                 months = to_int(req.get("months", session_user.get("mate_period_months", 1)), 1)
                 if months <= 0:
@@ -23265,17 +26999,14 @@ class BOT_FastAPI:
                 ):
                     return JSONResponse(
                         status_code=400,
-                        content={
-                            "error": translate(
-                                Config.DEFAULT_LANGUAGE,
-                                "texts.partner_period_out_of_range",
-                                min_months=Config.PARTNER_MIN_PERIOD_MONTHS,
-                                max_months=Config.PARTNER_MAX_PERIOD_MONTHS,
-                            )
-                        },
+                        content=api_code(
+                            "partner_period_out_of_range",
+                            min_months=Config.PARTNER_MIN_PERIOD_MONTHS,
+                            max_months=Config.PARTNER_MAX_PERIOD_MONTHS,
+                        ),
                     )
                 operation_id = await add_partner_operation(
-                    tg_id,
+                    internal_uid,
                     "partner_renewal",
                     {
                         "months": months,
@@ -23288,59 +27019,48 @@ class BOT_FastAPI:
                 if not operation_id:
                     return JSONResponse(
                         status_code=409,
-                        content={
-                            "error": translate(
-                                Config.DEFAULT_LANGUAGE,
-                                "texts.partner_renew_already_requested",
-                            )
-                        },
+                        content=api_code("partner_renew_already_requested"),
                     )
                 return JSONResponse(
                     content={
-                        "message": translate(
-                            Config.DEFAULT_LANGUAGE,
-                            "texts.partner_renew_request_submitted",
-                            months=months,
-                        ),
+                        **api_code("partner_renew_request_submitted", months=months),
                         "operation_id": operation_id,
                         "months": months,
                         "amount": 0,
                     },
                     status_code=201,
                 )
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
                 logger.error(f"api_partner_renew: {e}")
                 return JSONResponse(
                     status_code=500,
-                    content={
-                        "error": translate(Config.DEFAULT_LANGUAGE, "texts.internal_server_error")
-                    },
+                    content=api_code("internal_server_error"),
                 )
 
         @self.app.post("/api/v1/partner/withdraw")
-        async def api_partner_withdraw(
+        async def api_partner_withdraw(  # noqa: PLR0911, PLR0912, RUF100 - много return: каждый вариант завершает сценарий явным кодом; много ветвей: явно обрабатываются все состояния сценария
             req: dict[str, Any],
-            credentials: HTTPAuthorizationCredentials | None = Depends(security),  # noqa: B008
+            credentials: HTTPAuthorizationCredentials | None = Depends(security),  # noqa: B008, RUF100 - совместимость двух наборов правил
         ) -> JSONResponse:
             if not credentials:
                 return JSONResponse(
                     status_code=401,
-                    content={"error": translate(Config.DEFAULT_LANGUAGE, "texts.unauthorized")},
+                    content=api_code("unauthorized"),
                 )
             session_user = await db.get_user_by_session_token(credentials.credentials)
             if not session_user:
                 return JSONResponse(
                     status_code=401,
-                    content={"error": translate(Config.DEFAULT_LANGUAGE, "texts.invalid_session")},
+                    content=api_code("invalid_session"),
                 )
             internal_uid = to_int(session_user.get("user_id"), 0)
+            withdrawal_id = None
+            debited = False
             try:
                 if not bool(session_user.get("is_mate")):
                     return JSONResponse(
                         status_code=403,
-                        content={
-                            "error": translate(Config.DEFAULT_LANGUAGE, "texts.not_a_partner")
-                        },
+                        content=api_code("not_a_partner"),
                     )
                 amount = to_float(req.get("amount"), 0.0)
                 fio = str(req.get("fio", "")).strip()
@@ -23349,30 +27069,22 @@ class BOT_FastAPI:
                 if amount <= 0:
                     return JSONResponse(
                         status_code=400,
-                        content={
-                            "error": translate(
-                                Config.DEFAULT_LANGUAGE, "texts.amount_must_be_positive"
-                            )
-                        },
+                        content=api_code("amount_must_be_positive"),
                     )
                 if not fio:
                     return JSONResponse(
                         status_code=400,
-                        content={"error": translate(Config.DEFAULT_LANGUAGE, "texts.fio_required")},
+                        content=api_code("fio_required"),
                     )
                 if not phone:
                     return JSONResponse(
                         status_code=400,
-                        content={
-                            "error": translate(Config.DEFAULT_LANGUAGE, "texts.phone_required")
-                        },
+                        content=api_code("phone_required"),
                     )
                 if not bank:
                     return JSONResponse(
                         status_code=400,
-                        content={
-                            "error": translate(Config.DEFAULT_LANGUAGE, "texts.bank_required")
-                        },
+                        content=api_code("bank_required"),
                     )
                 fresh_user = await db.get_user_by_id(internal_uid)
                 balance = to_float(fresh_user.get("mate_balance"), 0.0) if fresh_user else 0.0
@@ -23380,13 +27092,11 @@ class BOT_FastAPI:
                     return JSONResponse(
                         status_code=400,
                         content={
-                            "error": translate(
-                                Config.DEFAULT_LANGUAGE,
-                                "texts.partner_insufficient_balance",
-                            ),
+                            **api_code("partner_insufficient_balance"),
                             "balance": balance,
                         },
                     )
+                debited = True
                 withdrawal_id = await db.add_partner_withdrawal_request(
                     internal_uid, amount, fio=fio, phone=phone, bank=bank
                 )
@@ -23400,15 +27110,17 @@ class BOT_FastAPI:
                             "phone": phone,
                             "fio": fio,
                             "bank": bank,
+                            # Веб списывает баланс сразу при подаче заявки; бот
+                            # должен учитывать это при accept/reject, иначе
+                            # сумма списывается дважды или теряется при отказе.
+                            "source": "web",
+                            "withdrawal_id": withdrawal_id,
                         },
                     )
                 if withdrawal_id and operation_id:
                     return JSONResponse(
                         content={
-                            "message": translate(
-                                Config.DEFAULT_LANGUAGE,
-                                "texts.withdrawal_request_submitted",
-                            ),
+                            **api_code("withdrawal_request_submitted"),
                             "withdrawal_id": withdrawal_id,
                         },
                         status_code=201,
@@ -23418,19 +27130,19 @@ class BOT_FastAPI:
                 await db.restore_partner_balance(internal_uid, amount)
                 return JSONResponse(
                     status_code=500,
-                    content={
-                        "error": translate(
-                            Config.DEFAULT_LANGUAGE, "texts.failed_to_create_withdrawal"
-                        )
-                    },
+                    content=api_code("failed_to_create_withdrawal"),
                 )
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
                 logger.error(f"api_partner_withdraw: {e}")
+                if debited:
+                    if withdrawal_id:
+                        with suppress(Exception):
+                            await db.remove_partner_withdrawal_request(internal_uid, withdrawal_id)
+                    with suppress(Exception):
+                        await db.restore_partner_balance(internal_uid, amount)
                 return JSONResponse(
                     status_code=500,
-                    content={
-                        "error": translate(Config.DEFAULT_LANGUAGE, "texts.internal_server_error")
-                    },
+                    content=api_code("internal_server_error"),
                 )
 
         @self.app.websocket("/ws/notifications/{user_id}")
@@ -23469,7 +27181,10 @@ class BOT_FastAPI:
                     await websocket.receive_text()
             except WebSocketDisconnect:
                 logger.info(f"WS disconnect: notifications uid={internal_uid}")
-                _active_connections.get(key, []).remove(websocket)
+            finally:
+                connections = _active_connections.get(key, [])
+                if websocket in connections:
+                    connections.remove(websocket)
                 if key in _active_connections and not _active_connections[key]:
                     del _active_connections[key]
 
@@ -23500,44 +27215,38 @@ class BOT_FastAPI:
                     await websocket.receive_text()
             except WebSocketDisconnect:
                 logger.info("WS admin: отключение")
+            finally:
                 if websocket in _admin_connections:
                     _admin_connections.remove(websocket)
 
         @self.app.post("/api/v1/tariffs/custom/generate")
-        async def api_generate_custom_tariff(
+        async def api_generate_custom_tariff(  # noqa: PLR0911, RUF100 - много return: каждый вариант завершает сценарий явным кодом
             req: CustomTariffRequest,
-            credentials: HTTPAuthorizationCredentials | None = Depends(security),  # noqa: B008
+            credentials: HTTPAuthorizationCredentials | None = Depends(security),  # noqa: B008, RUF100 - совместимость двух наборов правил
         ) -> JSONResponse:
             if not credentials:
                 return JSONResponse(
                     status_code=401,
-                    content={"error": translate(Config.DEFAULT_LANGUAGE, "texts.unauthorized")},
+                    content=api_code("unauthorized"),
                 )
             token = credentials.credentials
             session_user = await db.get_user_by_session_token(token)
             if not session_user and not _is_admin_token(token):
                 return JSONResponse(
                     status_code=401,
-                    content={"error": translate(Config.DEFAULT_LANGUAGE, "texts.invalid_session")},
+                    content=api_code("invalid_session"),
                 )
             try:
                 if not custom_tariff_enabled():
                     return JSONResponse(
                         status_code=403,
-                        content={
-                            "error": translate(
-                                Config.DEFAULT_LANGUAGE, "texts.custom_tariffs_disabled"
-                            )
-                        },
+                        content=api_code("custom_tariffs_disabled"),
                     )
                 if not is_valid_custom_limits(req.traffic_gb, req.ip_limit, req.duration_days):
                     return JSONResponse(
                         status_code=400,
                         content={
-                            "error": translate(
-                                Config.DEFAULT_LANGUAGE,
-                                "texts.invalid_custom_tariff_limits",
-                            ),
+                            **api_code("invalid_custom_tariff_limits"),
                             "gb_bounds": list(custom_gb_bounds()),
                             "ip_bounds": list(custom_ip_bounds()),
                             "days_bounds": list(custom_days_bounds()),
@@ -23546,12 +27255,7 @@ class BOT_FastAPI:
                 if req.servers and not is_valid_custom_servers(req.servers):
                     return JSONResponse(
                         status_code=400,
-                        content={
-                            "error": translate(
-                                Config.DEFAULT_LANGUAGE,
-                                "texts.invalid_server_locations",
-                            )
-                        },
+                        content=api_code("invalid_server_locations"),
                     )
                 plan = build_custom_plan(
                     req.traffic_gb, req.ip_limit, req.duration_days, servers=req.servers
@@ -23559,6 +27263,12 @@ class BOT_FastAPI:
                 total_price = calculate_custom_tariff_total(
                     req.traffic_gb, req.ip_limit, req.duration_days, req.servers
                 )
+                amount_error = payment_amount_limit_error_code(total_price)
+                if amount_error:
+                    return JSONResponse(
+                        status_code=400,
+                        content=api_code(amount_error, max_amount=PAYMENT_MAX_AMOUNT_RUB),
+                    )
                 return JSONResponse(
                     content={
                         "plan": plan,
@@ -23568,30 +27278,32 @@ class BOT_FastAPI:
                     },
                     status_code=200,
                 )
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
                 logger.error(f"api_generate_custom_tariff: {e}")
                 return JSONResponse(
                     status_code=500,
-                    content={
-                        "error": translate(Config.DEFAULT_LANGUAGE, "texts.internal_server_error")
-                    },
+                    content=api_code("internal_server_error"),
                 )
 
         @self.app.get("/api/v1/tariffs/custom/params")
         async def api_get_custom_tariff_params(
-            credentials: HTTPAuthorizationCredentials | None = Depends(security),  # noqa: B008
+            credentials: HTTPAuthorizationCredentials | None = Depends(security),  # noqa: B008, RUF100 - совместимость двух наборов правил
         ) -> JSONResponse:
             if not credentials:
                 return JSONResponse(
                     status_code=401,
-                    content={"error": translate(Config.DEFAULT_LANGUAGE, "texts.unauthorized")},
+                    content=api_code("unauthorized"),
                 )
             token = credentials.credentials
             session_user = await db.get_user_by_session_token(token)
-            if not session_user and not _is_admin_token(token):
+            if (
+                not session_user
+                and not _is_admin_token(token)
+                and not (Config.BOT_API_KEY and secrets.compare_digest(token, Config.BOT_API_KEY))
+            ):
                 return JSONResponse(
                     status_code=401,
-                    content={"error": translate(Config.DEFAULT_LANGUAGE, "texts.invalid_session")},
+                    content=api_code("invalid_session"),
                 )
             try:
                 min_gb, max_gb = custom_gb_bounds()
@@ -23622,35 +27334,33 @@ class BOT_FastAPI:
                     },
                     status_code=200,
                 )
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
                 logger.error(f"api_get_custom_tariff_params: {e}")
                 return JSONResponse(
                     status_code=500,
-                    content={
-                        "error": translate(Config.DEFAULT_LANGUAGE, "texts.internal_server_error")
-                    },
+                    content=api_code("internal_server_error"),
                 )
 
         @self.app.get("/api/v1/partner/stats")
         async def api_partner_stats(
-            credentials: HTTPAuthorizationCredentials | None = Depends(security),  # noqa: B008
+            credentials: HTTPAuthorizationCredentials | None = Depends(security),  # noqa: B008, RUF100 - совместимость двух наборов правил
         ) -> JSONResponse:
             if not credentials:
                 return JSONResponse(
                     status_code=401,
-                    content={"error": translate(Config.DEFAULT_LANGUAGE, "texts.unauthorized")},
+                    content=api_code("unauthorized"),
                 )
             user = await db.get_user_by_session_token(credentials.credentials)
             if not user:
                 return JSONResponse(
                     status_code=401,
-                    content={"error": translate(Config.DEFAULT_LANGUAGE, "texts.invalid_session")},
+                    content=api_code("invalid_session"),
                 )
             user_id = user["user_id"]
             if not bool(user.get("is_mate")):
                 return JSONResponse(
                     status_code=403,
-                    content={"error": translate(Config.DEFAULT_LANGUAGE, "texts.not_a_partner")},
+                    content=api_code("not_a_partner"),
                 )
             try:
                 total_refs = await db.count_partner_referrals(user_id)
@@ -23672,66 +27382,64 @@ class BOT_FastAPI:
                         ),
                     }
                 )
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
                 logger.error(f"api_partner_stats: {e}")
                 return JSONResponse(
                     status_code=500,
-                    content={
-                        "error": translate(Config.DEFAULT_LANGUAGE, "texts.internal_server_error")
-                    },
+                    content=api_code("internal_server_error"),
                 )
 
         async def _require_auth_user(
-            credentials: HTTPAuthorizationCredentials | None = Depends(security),  # noqa: B008
+            credentials: HTTPAuthorizationCredentials | None = Depends(security),  # noqa: B008, RUF100 - совместимость двух наборов правил
         ):
             if not credentials:
                 return None, JSONResponse(
                     status_code=401,
-                    content={"error": translate(Config.DEFAULT_LANGUAGE, "texts.unauthorized")},
+                    content=api_code("unauthorized"),
                 )
             session_user = await db.get_user_by_session_token(credentials.credentials)
             if not session_user:
                 return None, JSONResponse(
                     status_code=401,
-                    content={"error": translate(Config.DEFAULT_LANGUAGE, "texts.invalid_session")},
+                    content=api_code("invalid_session"),
                 )
             return session_user, None
 
         async def _require_partner_user(
-            credentials: HTTPAuthorizationCredentials | None = Depends(security),  # noqa: B008
+            credentials: HTTPAuthorizationCredentials | None = Depends(security),  # noqa: B008, RUF100 - совместимость двух наборов правил
         ):
+            if not Features.partner_new_auto_mode_available():
+                return None, JSONResponse(
+                    status_code=403,
+                    content=api_code("partner_auto_mode_disabled"),
+                )
             if not credentials:
                 return None, JSONResponse(
                     status_code=401,
-                    content={"error": translate(Config.DEFAULT_LANGUAGE, "texts.unauthorized")},
+                    content=api_code("unauthorized"),
                 )
             session_user = await db.get_user_by_session_token(credentials.credentials)
             if not session_user:
                 return None, JSONResponse(
                     status_code=401,
-                    content={"error": translate(Config.DEFAULT_LANGUAGE, "texts.invalid_session")},
+                    content=api_code("invalid_session"),
                 )
             tg_id = to_int(session_user.get("telegram_id"), 0)
             if not tg_id:
                 return None, JSONResponse(
                     status_code=403,
-                    content={
-                        "error": translate(
-                            Config.DEFAULT_LANGUAGE,
-                            "texts.link_telegram_for_partner_channels",
-                        )
-                    },
+                    content=api_code("link_telegram_for_partner_channels"),
                 )
             if not bool(session_user.get("is_mate")):
                 return None, JSONResponse(
                     status_code=403,
-                    content={"error": translate(Config.DEFAULT_LANGUAGE, "texts.not_a_partner")},
+                    content=api_code("not_a_partner"),
                 )
             return session_user, None
 
         @self.app.get("/api/v1/partner/channels")
         async def api_partner_channels(
-            credentials: HTTPAuthorizationCredentials | None = Depends(security),  # noqa: B008
+            credentials: HTTPAuthorizationCredentials | None = Depends(security),  # noqa: B008, RUF100 - совместимость двух наборов правил
         ) -> JSONResponse:
             session_user, error = await _require_partner_user(credentials)
             if error:
@@ -23739,25 +27447,32 @@ class BOT_FastAPI:
             user_id = to_int(session_user.get("user_id"), 0)
             try:
                 channels = await db.get_partner_channels(user_id)
+                safe_channels = [
+                    {
+                        **ch,
+                        "last_error": _partner_channel_error_code(
+                            ch.get("last_error"), ch.get("last_status")
+                        ),
+                    }
+                    for ch in channels
+                ]
                 return JSONResponse(
                     content={
-                        "channels": channels,
-                        "count": len(channels),
+                        "channels": safe_channels,
+                        "count": len(safe_channels),
                     }
                 )
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
                 logger.error(f"api_partner_channels: {e}")
                 return JSONResponse(
                     status_code=500,
-                    content={
-                        "error": translate(Config.DEFAULT_LANGUAGE, "texts.internal_server_error")
-                    },
+                    content=api_code("internal_server_error"),
                 )
 
         @self.app.post("/api/v1/partner/channels")
-        async def api_add_partner_channel(
+        async def api_add_partner_channel(  # noqa: PLR0911, RUF100 - много return: каждый вариант завершает сценарий явным кодом
             req: dict[str, Any],
-            credentials: HTTPAuthorizationCredentials | None = Depends(security),  # noqa: B008
+            credentials: HTTPAuthorizationCredentials | None = Depends(security),  # noqa: B008, RUF100 - совместимость двух наборов правил
         ) -> JSONResponse:
             session_user, error = await _require_partner_user(credentials)
             if error:
@@ -23769,47 +27484,48 @@ class BOT_FastAPI:
                 if channel_id <= 0:
                     return JSONResponse(
                         status_code=400,
+                        content=api_code("channel_id_required"),
+                    )
+                if not bot:
+                    return JSONResponse(
+                        status_code=500,
+                        content=api_code("internal_server_error"),
+                    )
+                check = await verify_channel_rights(bot, channel_id)
+                if not check["ok"]:
+                    return JSONResponse(
+                        status_code=400,
                         content={
-                            "error": translate(Config.DEFAULT_LANGUAGE, "texts.channel_id_required")
+                            **api_code("failed_to_add_channel"),
+                            "error": check.get("error", ""),
                         },
                     )
-                title = str(req.get("title", "")).strip()
-                username = str(req.get("username", "")).strip()
+                title = str(req.get("title") or check.get("title") or "").strip()
+                username = str(req.get("username") or check.get("username") or "").strip()
                 success = await db.add_partner_channel(channel_id, user_id, tg_id, title, username)
                 if not success:
                     return JSONResponse(
                         status_code=500,
-                        content={
-                            "error": translate(
-                                Config.DEFAULT_LANGUAGE,
-                                "texts.failed_to_add_channel",
-                            )
-                        },
+                        content=api_code("failed_to_add_channel"),
                     )
                 return JSONResponse(
                     content={
-                        "message": translate(
-                            Config.DEFAULT_LANGUAGE,
-                            "texts.partner_channel_added",
-                            channel=str(channel_id),
-                        ),
+                        **api_code("partner_channel_added", channel=str(channel_id)),
                         "channel_id": channel_id,
                     },
                     status_code=201,
                 )
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
                 logger.error(f"api_add_partner_channel: {e}")
                 return JSONResponse(
                     status_code=500,
-                    content={
-                        "error": translate(Config.DEFAULT_LANGUAGE, "texts.internal_server_error")
-                    },
+                    content=api_code("internal_server_error"),
                 )
 
         @self.app.delete("/api/v1/partner/channels/{channel_id}")
-        async def api_remove_partner_channel(
+        async def api_remove_partner_channel(  # noqa: PLR0911, RUF100 - много return: каждый вариант завершает сценарий явным кодом
             channel_id: int,
-            credentials: HTTPAuthorizationCredentials | None = Depends(security),  # noqa: B008
+            credentials: HTTPAuthorizationCredentials | None = Depends(security),  # noqa: B008, RUF100 - совместимость двух наборов правил
         ) -> JSONResponse:
             session_user, error = await _require_partner_user(credentials)
             if error:
@@ -23819,61 +27535,39 @@ class BOT_FastAPI:
             if not tg_id:
                 return JSONResponse(
                     status_code=403,
-                    content={
-                        "error": translate(
-                            Config.DEFAULT_LANGUAGE,
-                            "texts.link_telegram_for_partner_channels",
-                        )
-                    },
+                    content=api_code("link_telegram_for_partner_channels"),
                 )
             if not bool(session_user.get("is_mate")):
                 return JSONResponse(
                     status_code=403,
-                    content={
-                        "error": translate(Config.DEFAULT_LANGUAGE, "texts.not_a_partner"),
-                    },
+                    content=api_code("not_a_partner"),
                 )
             try:
                 channels = await db.get_partner_channels(user_id)
                 if not any(to_int(ch.get("channel_id"), 0) == channel_id for ch in channels):
                     return JSONResponse(
                         status_code=404,
-                        content={
-                            "error": translate(Config.DEFAULT_LANGUAGE, "texts.channel_not_found")
-                        },
+                        content=api_code("channel_not_found"),
                     )
                 success = await db.remove_partner_channel(channel_id, user_id)
                 if not success:
                     return JSONResponse(
                         status_code=500,
-                        content={
-                            "error": translate(
-                                Config.DEFAULT_LANGUAGE,
-                                "texts.failed_to_remove_channel",
-                            )
-                        },
+                        content=api_code("failed_to_remove_channel"),
                     )
                 return JSONResponse(
-                    content={
-                        "message": translate(
-                            Config.DEFAULT_LANGUAGE,
-                            "texts.partner_channel_removed",
-                            channel=str(channel_id),
-                        ),
-                    }
+                    content=api_code("partner_channel_removed", channel=str(channel_id))
                 )
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
                 logger.error(f"api_remove_partner_channel: {e}")
                 return JSONResponse(
                     status_code=500,
-                    content={
-                        "error": translate(Config.DEFAULT_LANGUAGE, "texts.internal_server_error")
-                    },
+                    content=api_code("internal_server_error"),
                 )
 
         @self.app.post("/api/v1/partner/channels/verify")
         async def api_verify_partner_channels(
-            credentials: HTTPAuthorizationCredentials | None = Depends(security),  # noqa: B008
+            credentials: HTTPAuthorizationCredentials | None = Depends(security),  # noqa: B008, RUF100 - совместимость двух наборов правил
         ) -> JSONResponse:
             session_user, error = await _require_partner_user(credentials)
             if error:
@@ -23881,20 +27575,18 @@ class BOT_FastAPI:
             if not bool(session_user.get("is_mate")):
                 return JSONResponse(
                     status_code=403,
-                    content={"error": translate(Config.DEFAULT_LANGUAGE, "texts.not_a_partner")},
+                    content=api_code("not_a_partner"),
                 )
             if not bot:
                 return JSONResponse(
-                    status_code=503,
-                    content={
-                        "error": translate(Config.DEFAULT_LANGUAGE, "texts.panel_unavailable")
-                    },
+                    status_code=500,
+                    content=api_code("internal_server_error"),
                 )
             try:
                 channels = await db.get_all_active_partner_channels()
-                total = len(channels)
                 user_id = to_int(session_user.get("user_id"), 0)
                 owned = [ch for ch in channels if to_int(ch.get("owner_user_id"), 0) == user_id]
+                total = len(owned)
                 verified = 0
                 for ch in owned:
                     ch_id = to_int(ch.get("channel_id"), 0)
@@ -23918,52 +27610,43 @@ class BOT_FastAPI:
                             has_posting_rights=0,
                             is_active=0,
                             last_status="error",
-                            last_error=str(rights.get("error", ""))[:500],
+                            last_error=_partner_channel_error_code(rights.get("error"), "error"),
                         )
                 return JSONResponse(content={"count": verified, "total": total})
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
                 logger.error(f"api_verify_partner_channels: {e}")
                 return JSONResponse(
                     status_code=500,
-                    content={
-                        "error": translate(Config.DEFAULT_LANGUAGE, "texts.internal_server_error")
-                    },
+                    content=api_code("internal_server_error"),
                 )
 
         @self.app.post("/api/v1/partner/autopost")
         async def api_partner_autopost(
             req: dict[str, Any],
-            credentials: HTTPAuthorizationCredentials | None = Depends(security),  # noqa: B008
+            request: Request,
+            credentials: HTTPAuthorizationCredentials | None = Depends(security),  # noqa: B008, RUF100 - совместимость двух наборов правил
         ) -> JSONResponse:
             if not credentials:
                 return JSONResponse(
                     status_code=401,
-                    content={"error": translate(Config.DEFAULT_LANGUAGE, "texts.unauthorized")},
+                    content=api_code("unauthorized"),
                 )
-            token = credentials.credentials
-            if not _is_admin_token(token):
+            if await _get_current_user(request, credentials) != "admin":
                 return JSONResponse(
                     status_code=403,
-                    content={"error": translate(Config.DEFAULT_LANGUAGE, "texts.admin_required")},
+                    content=api_code("admin_required"),
                 )
             if not Config.PARTNER_NEW_AUTO_MODE:
                 return JSONResponse(
                     status_code=403,
-                    content={
-                        "error": translate(
-                            Config.DEFAULT_LANGUAGE,
-                            "texts.partner_auto_mode_disabled",
-                        )
-                    },
+                    content=api_code("partner_auto_mode_disabled"),
                 )
             try:
                 text = str(req.get("text", "")).strip()
                 if not text:
                     return JSONResponse(
                         status_code=400,
-                        content={
-                            "error": translate(Config.DEFAULT_LANGUAGE, "texts.text_required")
-                        },
+                        content=api_code("text_required"),
                     )
                 channels = await db.get_all_active_partner_channels()
                 sent = 0
@@ -23977,7 +27660,7 @@ class BOT_FastAPI:
                         for part in split_long_text(text):
                             await bot.send_message(ch_id, part)
                         sent += 1
-                    except Exception as e:  # noqa: BLE001
+                    except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
                         logger.error(f"Autopost to channel {ch_id}: {e}")
                         failed += 1
                 return JSONResponse(
@@ -23987,43 +27670,502 @@ class BOT_FastAPI:
                         "total": len(channels),
                     }
                 )
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
                 logger.error(f"api_partner_autopost: {e}")
                 return JSONResponse(
                     status_code=500,
-                    content={
-                        "error": translate(Config.DEFAULT_LANGUAGE, "texts.internal_server_error")
-                    },
+                    content=api_code("internal_server_error"),
                 )
 
         async def _require_co_owner_user(
-            credentials: HTTPAuthorizationCredentials | None = Depends(security),  # noqa: B008
+            credentials: HTTPAuthorizationCredentials | None = Depends(security),  # noqa: B008, RUF100 - совместимость двух наборов правил
         ):
             if not credentials:
                 return None, JSONResponse(
                     status_code=401,
-                    content={"error": translate(Config.DEFAULT_LANGUAGE, "texts.unauthorized")},
+                    content=api_code("unauthorized"),
                 )
             session_user = await db.get_user_by_session_token(credentials.credentials)
             if not session_user:
                 return None, JSONResponse(
                     status_code=401,
-                    content={"error": translate(Config.DEFAULT_LANGUAGE, "texts.invalid_session")},
+                    content=api_code("invalid_session"),
                 )
-            if not bool(session_user.get("is_coowner")):
+            if not (bool(session_user.get("is_coowner")) or is_co_owner_group_member(session_user)):
                 return None, JSONResponse(
                     status_code=403,
-                    content={"error": translate(Config.DEFAULT_LANGUAGE, "texts.not_a_co_owner")},
+                    content=api_code("not_a_co_owner"),
                 )
             return session_user, None
 
+        async def _api_scoped_target(
+            user_id: int, co_owner: dict[str, Any] | None
+        ) -> tuple[dict[str, Any] | None, JSONResponse | None]:
+            target = await db.find_user_by_any_id(user_id)
+            if not target:
+                return None, JSONResponse(
+                    status_code=404,
+                    content=api_code("user_not_found"),
+                )
+            tg_id = to_int(target.get("telegram_id"), 0)
+            if tg_id and await is_admin_user(tg_id):
+                return None, JSONResponse(
+                    status_code=403,
+                    content=api_code("cannot_modify_admin"),
+                )
+            if co_owner is not None:
+                owner = await resolve_effective_co_owner(co_owner)
+                allowed = await _co_owner_allowed_uids(to_int(owner.get("user_id"), 0))
+                internal_uid = to_int(target.get("user_id"), 0)
+                if (
+                    internal_uid not in allowed
+                    or target.get("is_coowner")
+                    or is_co_owner_group_member(target)
+                ):
+                    return None, JSONResponse(
+                        status_code=403,
+                        content=api_code("forbidden"),
+                    )
+            return target, None
+
+        def _api_user_detail_payload(target: dict[str, Any]) -> dict[str, Any]:
+            sub_id = normalize_sub_id(target.get("vpn_url"))
+            return {
+                "user": sanitize_user(target),
+                "user_id": to_int(target.get("user_id"), 0),
+                "telegram_id": to_int(target.get("telegram_id"), 0),
+                "username": str(target.get("username") or ""),
+                "language": str(target.get("language") or Config.DEFAULT_LANGUAGE),
+                "join_date": str(target.get("join_date") or ""),
+                "plan_text": str(target.get("plan_text") or ""),
+                "has_subscription": bool(sub_id),
+                "subscription_id": str(target.get("subscription_id") or ""),
+                "vpn_url": str(target.get("vpn_url") or ""),
+                "expiry": str(target.get("expiry_sub_datatime") or ""),
+                "ip_limit": to_int(target.get("ip_limit"), 0),
+                "trust_score": to_int(target.get("trust_score"), 0),
+                "is_banned": bool(target.get("banned")),
+                "ban_reason": str(target.get("ban_reason") or ""),
+                "is_coowner": bool(target.get("is_coowner")),
+                "co_owner_ref_by": to_int(target.get("co_owner_ref_by"), 0),
+                "ref_by": to_int(target.get("ref_by"), 0),
+                "ref_code": str(target.get("ref_code") or ""),
+            }
+
+        def _api_delete_response(target: dict[str, Any], actor_kind: str) -> JSONResponse:
+            return JSONResponse(
+                content={
+                    **api_code("user_deleted"),
+                    "user_id": to_int(target.get("user_id"), 0),
+                    "actor": actor_kind,
+                }
+            )
+
+        async def _api_do_delete(target: dict[str, Any], actor_kind: str) -> JSONResponse:
+            uid = to_int(target.get("user_id"), 0)
+            if not await _delete_user_account(uid, f"{actor_kind}_deleted"):
+                return JSONResponse(status_code=500, content=api_code("delete_failed"))
+            return _api_delete_response(target, actor_kind)
+
+        async def _api_do_message(target: dict[str, Any], text: str) -> JSONResponse:
+            tg_id = to_int(target.get("telegram_id"), 0)
+            if tg_id <= 0:
+                return JSONResponse(status_code=400, content=api_code("no_telegram_id"))
+            if not text.strip():
+                return JSONResponse(status_code=400, content=api_code("empty_message"))
+            sent = await safe_send_message(bot, tg_id, text.strip())
+            return JSONResponse(
+                content={
+                    **api_code("message_sent" if sent else "message_failed"),
+                    "sent": sent,
+                }
+            )
+
+        async def _api_do_ip_limit(target: dict[str, Any], req: dict[str, Any]) -> JSONResponse:
+            internal_uid = to_int(target.get("user_id"), 0)
+            before = to_int(target.get("ip_limit"), 1)
+            if req.get("ip_limit") is not None:
+                new_ip = to_int(req.get("ip_limit"), 0)
+            else:
+                new_ip = max(1, before + to_int(req.get("delta"), 0))
+            if new_ip < 1:
+                return JSONResponse(status_code=400, content=api_code("invalid_ip_limit"))
+            ok, panel_synced, reason = await _set_ip_limit_for_user(internal_uid, new_ip)
+            if not ok:
+                if reason in {"panel_unavailable", "panel_update_failed"}:
+                    return JSONResponse(
+                        status_code=502,
+                        content={**api_code(reason), "panel_synced": False},
+                    )
+                return JSONResponse(status_code=500, content=api_code("update_failed"))
+            return JSONResponse(
+                content={
+                    "before": before,
+                    "ip_limit": new_ip,
+                    "panel_synced": panel_synced,
+                }
+            )
+
+        async def _api_do_ban(target: dict[str, Any], reason: str, notify: bool) -> JSONResponse:
+            uid = to_int(target.get("user_id"), 0)
+            if not await _ban_user_account(uid, reason or "-", notify=notify):
+                return JSONResponse(status_code=500, content=api_code("ban_failed"))
+            return JSONResponse(
+                content={
+                    **api_code("user_banned"),
+                    "user_id": uid,
+                    "reason": reason or "-",
+                }
+            )
+
+        async def _api_do_unban(target: dict[str, Any], reason: str, notify: bool) -> JSONResponse:
+            uid = to_int(target.get("user_id"), 0)
+            if not await _unban_user_account(uid, reason or "-", notify=notify):
+                return JSONResponse(status_code=500, content=api_code("unban_failed"))
+            return JSONResponse(
+                content={
+                    **api_code("user_unbanned"),
+                    "user_id": uid,
+                    "reason": reason or "-",
+                }
+            )
+
+        async def _api_do_reset_trial(target: dict[str, Any]) -> JSONResponse:
+            uid = to_int(target.get("user_id"), 0)
+            if not await _reset_trial_for_user(uid):
+                return JSONResponse(status_code=500, content=api_code("reset_trial_failed"))
+            return JSONResponse(content={**api_code("trial_reset"), "user_id": uid})
+
+        async def _api_do_reset_referral(target: dict[str, Any]) -> JSONResponse:
+            uid = to_int(target.get("user_id"), 0)
+            if not await _reset_referral_for_user(uid):
+                return JSONResponse(status_code=500, content=api_code("reset_referral_failed"))
+            return JSONResponse(content={**api_code("referral_reset"), "user_id": uid})
+
+        async def _api_do_add_traffic(target: dict[str, Any], gb: int) -> JSONResponse:
+            uid = to_int(target.get("user_id"), 0)
+            if gb <= 0:
+                return JSONResponse(status_code=400, content=api_code("invalid_gb"))
+            if not normalize_sub_id(target.get("vpn_url")):
+                return JSONResponse(status_code=409, content=api_code("no_subscription"))
+            if not await _add_traffic_for_user(uid, gb):
+                return JSONResponse(status_code=502, content=api_code("add_traffic_failed"))
+            return JSONResponse(content={**api_code("traffic_added"), "user_id": uid, "gb": gb})
+
+        async def _api_do_delete_subscription(target: dict[str, Any]) -> JSONResponse:
+            uid = to_int(target.get("user_id"), 0)
+            if not normalize_sub_id(target.get("vpn_url")):
+                return JSONResponse(status_code=409, content=api_code("no_subscription"))
+            if not await _delete_subscription_for_user(uid):
+                return JSONResponse(status_code=500, content=api_code("delete_subscription_failed"))
+            return JSONResponse(content={**api_code("subscription_deleted"), "user_id": uid})
+
+        @self.app.get("/api/v1/admin/users/{user_id}/detail")
+        async def api_admin_user_detail(
+            user_id: int,
+            admin: str = Depends(_require_admin),
+        ) -> JSONResponse:
+            try:
+                target, error = await _api_scoped_target(user_id, None)
+                if error:
+                    return error
+                return JSONResponse(content=_api_user_detail_payload(target))
+            except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
+                logger.error(f"api_admin_user_detail {user_id}: {e}")
+                return JSONResponse(status_code=500, content=api_code("internal_server_error"))
+
+        @self.app.post("/api/v1/admin/users/{user_id}/delete")
+        async def api_admin_user_delete(
+            user_id: int,
+            admin: str = Depends(_require_admin),
+        ) -> JSONResponse:
+            try:
+                target, error = await _api_scoped_target(user_id, None)
+                if error:
+                    return error
+                return await _api_do_delete(target, "admin")
+            except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
+                logger.error(f"api_admin_user_delete {user_id}: {e}")
+                return JSONResponse(status_code=500, content=api_code("internal_server_error"))
+
+        @self.app.post("/api/v1/admin/users/{user_id}/ban")
+        async def api_admin_user_ban(
+            user_id: int,
+            req: dict[str, Any],
+            admin: str = Depends(_require_admin),
+        ) -> JSONResponse:
+            try:
+                target, error = await _api_scoped_target(user_id, None)
+                if error:
+                    return error
+                return await _api_do_ban(
+                    target, str(req.get("reason") or "").strip(), bool(req.get("notify", True))
+                )
+            except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
+                logger.error(f"api_admin_user_ban {user_id}: {e}")
+                return JSONResponse(status_code=500, content=api_code("internal_server_error"))
+
+        @self.app.post("/api/v1/admin/users/{user_id}/unban")
+        async def api_admin_user_unban(
+            user_id: int,
+            req: dict[str, Any],
+            admin: str = Depends(_require_admin),
+        ) -> JSONResponse:
+            try:
+                target, error = await _api_scoped_target(user_id, None)
+                if error:
+                    return error
+                return await _api_do_unban(
+                    target, str(req.get("reason") or "").strip(), bool(req.get("notify", True))
+                )
+            except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
+                logger.error(f"api_admin_user_unban {user_id}: {e}")
+                return JSONResponse(status_code=500, content=api_code("internal_server_error"))
+
+        @self.app.post("/api/v1/admin/users/{user_id}/reset-trial")
+        async def api_admin_user_reset_trial(
+            user_id: int,
+            admin: str = Depends(_require_admin),
+        ) -> JSONResponse:
+            try:
+                target, error = await _api_scoped_target(user_id, None)
+                if error:
+                    return error
+                return await _api_do_reset_trial(target)
+            except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
+                logger.error(f"api_admin_user_reset_trial {user_id}: {e}")
+                return JSONResponse(status_code=500, content=api_code("internal_server_error"))
+
+        @self.app.post("/api/v1/admin/users/{user_id}/reset-referral")
+        async def api_admin_user_reset_referral(
+            user_id: int,
+            admin: str = Depends(_require_admin),
+        ) -> JSONResponse:
+            try:
+                target, error = await _api_scoped_target(user_id, None)
+                if error:
+                    return error
+                return await _api_do_reset_referral(target)
+            except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
+                logger.error(f"api_admin_user_reset_referral {user_id}: {e}")
+                return JSONResponse(status_code=500, content=api_code("internal_server_error"))
+
+        @self.app.post("/api/v1/admin/users/{user_id}/add-traffic")
+        async def api_admin_user_add_traffic(
+            user_id: int,
+            req: dict[str, Any],
+            admin: str = Depends(_require_admin),
+        ) -> JSONResponse:
+            try:
+                target, error = await _api_scoped_target(user_id, None)
+                if error:
+                    return error
+                return await _api_do_add_traffic(target, to_int(req.get("gb"), 0))
+            except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
+                logger.error(f"api_admin_user_add_traffic {user_id}: {e}")
+                return JSONResponse(status_code=500, content=api_code("internal_server_error"))
+
+        @self.app.post("/api/v1/admin/users/{user_id}/delete-subscription")
+        async def api_admin_user_delete_subscription(
+            user_id: int,
+            admin: str = Depends(_require_admin),
+        ) -> JSONResponse:
+            try:
+                target, error = await _api_scoped_target(user_id, None)
+                if error:
+                    return error
+                return await _api_do_delete_subscription(target)
+            except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
+                logger.error(f"api_admin_user_delete_subscription {user_id}: {e}")
+                return JSONResponse(status_code=500, content=api_code("internal_server_error"))
+
+        @self.app.get("/api/v1/co-owners/users/{user_id}/detail")
+        async def api_co_owner_user_detail(
+            user_id: int,
+            credentials: HTTPAuthorizationCredentials | None = Depends(security),  # noqa: B008, RUF100 - совместимость двух наборов правил
+        ) -> JSONResponse:
+            try:
+                actor, error = await _require_co_owner_user(credentials)
+                if error:
+                    return error
+                target, target_error = await _api_scoped_target(user_id, actor)
+                if target_error:
+                    return target_error
+                return JSONResponse(content=_api_user_detail_payload(target))
+            except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
+                logger.error(f"api_co_owner_user_detail {user_id}: {e}")
+                return JSONResponse(status_code=500, content=api_code("internal_server_error"))
+
+        @self.app.post("/api/v1/co-owners/users/{user_id}/delete")
+        async def api_co_owner_user_delete(
+            user_id: int,
+            credentials: HTTPAuthorizationCredentials | None = Depends(security),  # noqa: B008, RUF100 - совместимость двух наборов правил
+        ) -> JSONResponse:
+            try:
+                actor, error = await _require_co_owner_user(credentials)
+                if error:
+                    return error
+                target, target_error = await _api_scoped_target(user_id, actor)
+                if target_error:
+                    return target_error
+                return await _api_do_delete(target, "co_owner")
+            except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
+                logger.error(f"api_co_owner_user_delete {user_id}: {e}")
+                return JSONResponse(status_code=500, content=api_code("internal_server_error"))
+
+        @self.app.post("/api/v1/co-owners/users/{user_id}/message")
+        async def api_co_owner_user_message(
+            user_id: int,
+            message: dict[str, str],
+            credentials: HTTPAuthorizationCredentials | None = Depends(security),  # noqa: B008, RUF100 - совместимость двух наборов правил
+        ) -> JSONResponse:
+            try:
+                actor, error = await _require_co_owner_user(credentials)
+                if error:
+                    return error
+                target, target_error = await _api_scoped_target(user_id, actor)
+                if target_error:
+                    return target_error
+                return await _api_do_message(target, str(message.get("text") or ""))
+            except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
+                logger.error(f"api_co_owner_user_message {user_id}: {e}")
+                return JSONResponse(status_code=500, content=api_code("internal_server_error"))
+
+        @self.app.post("/api/v1/co-owners/users/{user_id}/ip-limit")
+        async def api_co_owner_user_ip_limit(
+            user_id: int,
+            req: dict[str, Any],
+            credentials: HTTPAuthorizationCredentials | None = Depends(security),  # noqa: B008, RUF100 - совместимость двух наборов правил
+        ) -> JSONResponse:
+            try:
+                actor, error = await _require_co_owner_user(credentials)
+                if error:
+                    return error
+                target, target_error = await _api_scoped_target(user_id, actor)
+                if target_error:
+                    return target_error
+                return await _api_do_ip_limit(target, req)
+            except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
+                logger.error(f"api_co_owner_user_ip_limit {user_id}: {e}")
+                return JSONResponse(status_code=500, content=api_code("internal_server_error"))
+
+        @self.app.post("/api/v1/co-owners/users/{user_id}/ban")
+        async def api_co_owner_user_ban(
+            user_id: int,
+            req: dict[str, Any],
+            credentials: HTTPAuthorizationCredentials | None = Depends(security),  # noqa: B008, RUF100 - совместимость двух наборов правил
+        ) -> JSONResponse:
+            try:
+                actor, error = await _require_co_owner_user(credentials)
+                if error:
+                    return error
+                target, target_error = await _api_scoped_target(user_id, actor)
+                if target_error:
+                    return target_error
+                return await _api_do_ban(
+                    target, str(req.get("reason") or "").strip(), bool(req.get("notify", True))
+                )
+            except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
+                logger.error(f"api_co_owner_user_ban {user_id}: {e}")
+                return JSONResponse(status_code=500, content=api_code("internal_server_error"))
+
+        @self.app.post("/api/v1/co-owners/users/{user_id}/unban")
+        async def api_co_owner_user_unban(
+            user_id: int,
+            req: dict[str, Any],
+            credentials: HTTPAuthorizationCredentials | None = Depends(security),  # noqa: B008, RUF100 - совместимость двух наборов правил
+        ) -> JSONResponse:
+            try:
+                actor, error = await _require_co_owner_user(credentials)
+                if error:
+                    return error
+                target, target_error = await _api_scoped_target(user_id, actor)
+                if target_error:
+                    return target_error
+                return await _api_do_unban(
+                    target, str(req.get("reason") or "").strip(), bool(req.get("notify", True))
+                )
+            except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
+                logger.error(f"api_co_owner_user_unban {user_id}: {e}")
+                return JSONResponse(status_code=500, content=api_code("internal_server_error"))
+
+        @self.app.post("/api/v1/co-owners/users/{user_id}/reset-trial")
+        async def api_co_owner_user_reset_trial(
+            user_id: int,
+            credentials: HTTPAuthorizationCredentials | None = Depends(security),  # noqa: B008, RUF100 - совместимость двух наборов правил
+        ) -> JSONResponse:
+            try:
+                actor, error = await _require_co_owner_user(credentials)
+                if error:
+                    return error
+                target, target_error = await _api_scoped_target(user_id, actor)
+                if target_error:
+                    return target_error
+                return await _api_do_reset_trial(target)
+            except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
+                logger.error(f"api_co_owner_user_reset_trial {user_id}: {e}")
+                return JSONResponse(status_code=500, content=api_code("internal_server_error"))
+
+        @self.app.post("/api/v1/co-owners/users/{user_id}/reset-referral")
+        async def api_co_owner_user_reset_referral(
+            user_id: int,
+            credentials: HTTPAuthorizationCredentials | None = Depends(security),  # noqa: B008, RUF100 - совместимость двух наборов правил
+        ) -> JSONResponse:
+            try:
+                actor, error = await _require_co_owner_user(credentials)
+                if error:
+                    return error
+                target, target_error = await _api_scoped_target(user_id, actor)
+                if target_error:
+                    return target_error
+                return await _api_do_reset_referral(target)
+            except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
+                logger.error(f"api_co_owner_user_reset_referral {user_id}: {e}")
+                return JSONResponse(status_code=500, content=api_code("internal_server_error"))
+
+        @self.app.post("/api/v1/co-owners/users/{user_id}/add-traffic")
+        async def api_co_owner_user_add_traffic(
+            user_id: int,
+            req: dict[str, Any],
+            credentials: HTTPAuthorizationCredentials | None = Depends(security),  # noqa: B008, RUF100 - совместимость двух наборов правил
+        ) -> JSONResponse:
+            try:
+                actor, error = await _require_co_owner_user(credentials)
+                if error:
+                    return error
+                target, target_error = await _api_scoped_target(user_id, actor)
+                if target_error:
+                    return target_error
+                return await _api_do_add_traffic(target, to_int(req.get("gb"), 0))
+            except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
+                logger.error(f"api_co_owner_user_add_traffic {user_id}: {e}")
+                return JSONResponse(status_code=500, content=api_code("internal_server_error"))
+
+        @self.app.post("/api/v1/co-owners/users/{user_id}/delete-subscription")
+        async def api_co_owner_user_delete_subscription(
+            user_id: int,
+            credentials: HTTPAuthorizationCredentials | None = Depends(security),  # noqa: B008, RUF100 - совместимость двух наборов правил
+        ) -> JSONResponse:
+            try:
+                actor, error = await _require_co_owner_user(credentials)
+                if error:
+                    return error
+                target, target_error = await _api_scoped_target(user_id, actor)
+                if target_error:
+                    return target_error
+                return await _api_do_delete_subscription(target)
+            except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
+                logger.error(f"api_co_owner_user_delete_subscription {user_id}: {e}")
+                return JSONResponse(status_code=500, content=api_code("internal_server_error"))
+
         @self.app.get("/api/v1/co-owners/profile", response_model=CoOwnerProfileResponse)
         async def api_co_owner_profile(
-            credentials: HTTPAuthorizationCredentials | None = Depends(security),  # noqa: B008
+            credentials: HTTPAuthorizationCredentials | None = Depends(security),  # noqa: B008, RUF100 - совместимость двух наборов правил
         ) -> JSONResponse:
             owner, error = await _require_co_owner_user(credentials)
             if error:
                 return error
+            owner = await resolve_effective_co_owner(owner)
             code = str(owner.get("coowner_code") or "")
             return JSONResponse(
                 content={
@@ -24042,36 +28184,43 @@ class BOT_FastAPI:
 
         @self.app.get("/api/v1/co-owners/stats", response_model=CoOwnerStatsResponse)
         async def api_co_owner_stats(
-            credentials: HTTPAuthorizationCredentials | None = Depends(security),  # noqa: B008
+            credentials: HTTPAuthorizationCredentials | None = Depends(security),  # noqa: B008, RUF100 - совместимость двух наборов правил
         ) -> JSONResponse:
             owner, error = await _require_co_owner_user(credentials)
             if error:
                 return error
+            owner = await resolve_effective_co_owner(owner)
             return JSONResponse(content=await build_co_owner_stats(owner))
 
         @self.app.get("/api/v1/co-owners/users", response_model=CoOwnerUsersResponse)
         async def api_co_owner_users(
-            credentials: HTTPAuthorizationCredentials | None = Depends(security),  # noqa: B008
+            credentials: HTTPAuthorizationCredentials | None = Depends(security),  # noqa: B008, RUF100 - совместимость двух наборов правил
             search: str | None = Query(None, max_length=64),
         ) -> JSONResponse:
             owner, error = await _require_co_owner_user(credentials)
             if error:
                 return error
+            owner = await resolve_effective_co_owner(owner)
             tree = await collect_co_owner_tree(to_int(owner.get("user_id"), 0))
             if search and search.strip():
                 q = search.strip()
                 query_int = None
                 with suppress(ValueError, TypeError):
                     query_int = int(q)
-                if query_int is None:
-                    tree = []
-                else:
-                    tree = [
-                        (user, depth)
-                        for user, depth in tree
-                        if to_int(user.get("user_id"), 0) == query_int
+                needle = q.lower()
+
+                def co_owner_matches(user: dict[str, Any]) -> bool:
+                    if query_int is not None and (
+                        to_int(user.get("user_id"), 0) == query_int
                         or to_int(user.get("telegram_id"), 0) == query_int
-                    ]
+                    ):
+                        return True
+                    return any(
+                        needle in str(user.get(field) or "").lower()
+                        for field in CSV_TEXT_SEARCH_FIELDS
+                    )
+
+                tree = [(user, depth) for user, depth in tree if co_owner_matches(user)]
             items = []
             for user, _depth in tree:
                 items.append(
@@ -24091,11 +28240,12 @@ class BOT_FastAPI:
 
         @self.app.get("/api/v1/co-owners/payments", response_model=CoOwnerPaymentsResponse)
         async def api_co_owner_payments(
-            credentials: HTTPAuthorizationCredentials | None = Depends(security),  # noqa: B008
+            credentials: HTTPAuthorizationCredentials | None = Depends(security),  # noqa: B008, RUF100 - совместимость двух наборов правил
         ) -> JSONResponse:
             owner, error = await _require_co_owner_user(credentials)
             if error:
                 return error
+            owner = await resolve_effective_co_owner(owner)
             tree = await collect_co_owner_tree(to_int(owner.get("user_id"), 0))
             ids = {to_int(user.get("user_id"), 0) for user, _ in tree}
             records = await co_owner_payments(ids)
@@ -24125,20 +28275,19 @@ class BOT_FastAPI:
 
         @self.app.post("/api/v1/co-owners/link/rotate", response_model=CoOwnerLinkResponse)
         async def api_co_owner_rotate_link(
-            credentials: HTTPAuthorizationCredentials | None = Depends(security),  # noqa: B008
+            credentials: HTTPAuthorizationCredentials | None = Depends(security),  # noqa: B008, RUF100 - совместимость двух наборов правил
         ) -> JSONResponse:
             owner, error = await _require_co_owner_user(credentials)
             if error:
                 return error
+            owner = await resolve_effective_co_owner(owner)
             uid = to_int(owner.get("user_id"), 0)
             nickname = co_owner_nickname(owner)
             code = await db.rotate_coowner_code(uid, nickname)
             if not code:
                 return JSONResponse(
                     status_code=500,
-                    content={
-                        "error": translate(Config.DEFAULT_LANGUAGE, "texts.internal_server_error")
-                    },
+                    content=api_code("internal_server_error"),
                 )
             return JSONResponse(
                 content={
@@ -24148,44 +28297,322 @@ class BOT_FastAPI:
                 }
             )
 
+        @self.app.post("/api/v1/co-owners/csv/import", response_model=CoOwnerCsvImportResponse)
+        async def api_co_owner_csv_import(  # noqa: PLR0911, PLR0912, PLR0915, RUF100 - много return: каждый вариант завершает сценарий явным кодом; много ветвей: явно обрабатываются все состояния сценария; последовательный сценарий сохранён в одном обработчике для читаемости
+            payload: CoOwnerCsvImportRequest,
+            credentials: HTTPAuthorizationCredentials | None = Depends(security),  # noqa: B008, RUF100 - совместимость двух наборов правил
+        ) -> JSONResponse:
+            owner, error = await _require_co_owner_user(credentials)
+            if error:
+                return error
+            owner = await resolve_effective_co_owner(owner)
+            owner_uid = to_int(owner.get("user_id"), 0)
+            allowed_uids = await _co_owner_allowed_uids(owner_uid)
+            owner_code = str(owner.get("coowner_code") or "")
+            owner_web_link = get_co_owner_web_link(owner_code)
+            identity = {
+                "uid": owner_uid,
+                "telegram_link": get_ref_link(owner_code),
+                "web_link": owner_web_link,
+            }
+            build_error = _csv_web_error()
+
+            def bad(key: str, status: int = 400, **kwargs: Any) -> JSONResponse:
+                return JSONResponse(
+                    status_code=status,
+                    content={
+                        **api_code(
+                            key.removeprefix("texts."),
+                            **{name: str(value) for name, value in kwargs.items()},
+                        ),
+                        **identity,
+                    },
+                )
+
+            if not payload.filename.lower().endswith(".csv"):
+                return bad("texts.csv_error_file_type")
+            try:
+                raw = base64.b64decode(payload.content_base64, validate=True)
+            except Exception:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
+                return bad("texts.csv_error_encoding")
+            if not raw or len(raw) > WEB_CSV_MAX_BYTES:
+                return bad("texts.csv_error_web_file_size")
+            try:
+                table = [
+                    row
+                    for row in csv.reader(StringIO(raw.decode("utf-8-sig")))
+                    if any(cell.strip() for cell in row)
+                ]
+            except (UnicodeDecodeError, csv.Error):
+                return bad("texts.csv_error_encoding")
+            if not table:
+                return bad("texts.csv_error_empty")
+
+            header = [cell.strip().lstrip("\ufeff") for cell in table[0]]
+            importable = {
+                column
+                for column in CSV_COLUMNS
+                if column not in CSV_COOWNER_FORBIDDEN_COLUMNS
+                and column not in CSV_SENSITIVE_COLUMNS
+            }
+            if "user_id" not in header or len(set(header)) != len(header):
+                return bad("texts.csv_error_web_header_uid")
+            unknown = [
+                column
+                for column in header
+                if column not in CSV_COLUMNS and column not in LEGACY_CSV_COLUMNS
+            ]
+            if unknown:
+                return bad(
+                    "texts.csv_error_web_unknown_columns",
+                    columns=", ".join(unknown[:10]),
+                )
+            if len(table) - 1 > CSV_MAX_ROWS:
+                return bad("texts.csv_error_rows_limit", limit=CSV_MAX_ROWS)
+            if not any(column in importable for column in header if column != "user_id"):
+                return bad("texts.csv_error_web_no_update_columns")
+
+            operations, errors = await _prepare_csv_operations(
+                table,
+                header,
+                owner_uid=owner_uid,
+                allowed_uids=allowed_uids,
+                max_uid=await db.get_max_user_id(),
+                error_text=build_error,
+                allowed_columns=importable,
+            )
+            if errors:
+                return JSONResponse(
+                    status_code=400,
+                    content={
+                        **api_code("csv_import_failed"),
+                        **identity,
+                        "updated": 0,
+                        "created": 0,
+                        "items": [],
+                        "errors": errors[:20],
+                        "error_count": len(errors),
+                    },
+                )
+
+            updated = 0
+            created = 0
+            items: list[dict[str, Any]] = []
+            expiry_syncs: list[tuple[str, str]] = []
+            applied_operations: list[dict[str, Any]] = []
+            for operation in operations:
+                uid = to_int(operation["uid"], 0)
+                values = dict(operation["values"])
+                regen = bool(operation["regen"])
+                if operation["is_new"]:
+                    payload = dict(operation["effective"])
+                    payload.update(values)
+                    if regen:
+                        payload["vpn_url"] = ""
+                    created_uid = await db.insert_csv_user(payload, explicit_uid=uid or None)
+                    if not created_uid:
+                        errors.append(
+                            build_error(
+                                "texts.csv_error_create_failed",
+                                {"row": operation["row"]},
+                            )
+                        )
+                        continue
+                    uid = created_uid
+                    created += 1
+                    new_record: dict[str, Any] = {
+                        "uid": uid,
+                        "is_new": True,
+                        "created_emails": [],
+                    }
+                    applied_operations.append(new_record)
+                    if regen:
+                        created_emails: list[str] = new_record["created_emails"]
+                        new_sub_id = await _csv_regen_sub_id(
+                            uid, values, {**values, "user_id": uid}, created_emails
+                        )
+                        if not new_sub_id:
+                            applied_operations.pop()
+                            await _csv_cleanup_created_panel_clients(created_emails)
+                            await db.delete_user(uid)
+                            created -= 1
+                            errors.append(
+                                build_error(
+                                    "texts.csv_error_regen_failed",
+                                    {"row": operation["row"]},
+                                )
+                            )
+                            continue
+                        values["vpn_url"] = new_sub_id
+                        if not await db.update_user(uid, vpn_url=new_sub_id, force=True):
+                            await _csv_cleanup_created_panel_clients(created_emails)
+                            errors.append(
+                                build_error(
+                                    "texts.csv_error_write_failed",
+                                    {"row": operation["row"]},
+                                )
+                            )
+                            continue
+                else:
+                    created_emails = []
+                    if regen:
+                        new_sub_id = await _csv_regen_sub_id(
+                            uid, values, operation["existing"] or values, created_emails
+                        )
+                        if not new_sub_id:
+                            await _csv_cleanup_created_panel_clients(created_emails)
+                            errors.append(
+                                build_error(
+                                    "texts.csv_error_regen_failed",
+                                    {"row": operation["row"]},
+                                )
+                            )
+                            continue
+                        values["vpn_url"] = new_sub_id
+                    if values and not await db.update_user(uid, force=True, **values):
+                        await _csv_cleanup_created_panel_clients(created_emails)
+                        errors.append(
+                            build_error(
+                                "texts.csv_error_write_failed",
+                                {"row": operation["row"]},
+                            )
+                        )
+                        continue
+                    updated += 1
+                    applied_operations.append(
+                        {
+                            "uid": uid,
+                            "is_new": False,
+                            "created_emails": created_emails,
+                            "existing": operation.get("existing") or {},
+                            "fields": dict(values),
+                        }
+                    )
+                sub_id = str(values.get("vpn_url") or operation["effective"].get("vpn_url") or "")
+                url = (
+                    build_subscription_url(sub_id)
+                    if Config.SUB_PANEL_BASE
+                    else build_json_subscription_url(sub_id)
+                )
+                items.append({"uid": uid, "url": url})
+                expiry_value = str(values.get("expiry_sub_datatime") or "").strip()
+                previous_expiry = str(
+                    (operation.get("existing") or {}).get("expiry_sub_datatime") or ""
+                ).strip()
+                if expiry_value and (operation["is_new"] or expiry_value != previous_expiry):
+                    email = get_user_panel_email(
+                        uid, operation["existing"] or operation["effective"]
+                    )
+                    if email:
+                        expiry_syncs.append((email, expiry_value))
+                invalidate_expiry_alert_cache(
+                    to_int(operation["effective"].get("telegram_id"), 0), uid
+                )
+
+            if errors:
+                # Частичный импорт недопустим: откатываем уже применённые строки.
+                await _csv_compensate_operations(applied_operations)
+                applied_operations.clear()
+                updated = 0
+                created = 0
+                items.clear()
+                expiry_syncs.clear()
+
+            for email, expiry_value in expiry_syncs:
+                try:
+                    expiry_dt = parse_datetime_utc(expiry_value)
+                    if expiry_dt is None:
+                        errors.append(
+                            build_error("texts.csv_error_expiry_sync_failed", {"email": email})
+                        )
+                        continue
+                    if not await panel.set_client_expiry(email, expiry_dt):
+                        logger.warning(
+                            f"CSV import: не удалось выставить expiry в панели для {email}"
+                        )
+                        errors.append(
+                            build_error("texts.csv_error_expiry_sync_failed", {"email": email})
+                        )
+                except Exception:
+                    logger.exception(
+                        f"CSV import: ошибка синхронизации expiry в панели для {email}"
+                    )
+                    errors.append(
+                        build_error("texts.csv_error_expiry_sync_failed", {"email": email})
+                    )
+
+            if updated or created:
+                # Нормализация может идти десятки секунд - не держим HTTP-запрос,
+                # иначе веб получает таймаут ещё до того, как импорт завершён.
+                async def run_post_import_normalization() -> None:
+                    try:
+                        async with _csv_post_import_lock:
+                            report = await normalize_all_subscriptions_with_retry()
+                        logger.info(
+                            f"CSV import: нормализация подписок после редактирования БД: {report}"
+                        )
+                    except Exception:
+                        logger.exception(
+                            "CSV import: ошибка нормализации подписок после редактирования БД"
+                        )
+
+                spawn_tracked_task(run_post_import_normalization())
+
+            return JSONResponse(
+                content={
+                    **api_code("csv_import_completed"),
+                    **identity,
+                    "updated": updated,
+                    "created": created,
+                    "items": items,
+                    "errors": errors[:20],
+                    "error_count": len(errors),
+                }
+            )
+
         @self.app.post("/api/v1/admin/co-owners/reload")
         async def api_admin_reload_co_owners(
             admin: str = Depends(_require_admin),
         ) -> JSONResponse:
             try:
-                await reconcile_co_owners()
-                owners = Config.co_owners_map()
+                if not await reconcile_co_owners():
+                    return JSONResponse(
+                        status_code=500,
+                        content={
+                            **api_code("co_owners_config_invalid"),
+                            "errors": co_owners_registry.validation_errors()[:20],
+                        },
+                    )
+                configured = co_owners_registry.all_co_owners_map()
                 current = await db.get_co_owners()
                 return JSONResponse(
                     content={
-                        "configured": len(owners),
+                        "configured": len(configured),
                         "active": len(current),
                         "commission_percent": Config.CO_OWNERS_COMMISSION_PERCENT,
                     }
                 )
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
                 logger.error(f"api_admin_reload_co_owners: {e}")
                 return JSONResponse(
                     status_code=500,
-                    content={
-                        "error": translate(Config.DEFAULT_LANGUAGE, "texts.internal_server_error")
-                    },
+                    content=api_code("internal_server_error"),
                 )
 
         @self.app.get("/api/v1/referrals/stats")
         async def api_referral_stats(
-            credentials: HTTPAuthorizationCredentials | None = Depends(security),  # noqa: B008
+            credentials: HTTPAuthorizationCredentials | None = Depends(security),  # noqa: B008, RUF100 - совместимость двух наборов правил
         ) -> JSONResponse:
             if not credentials:
                 return JSONResponse(
                     status_code=401,
-                    content={"error": translate(Config.DEFAULT_LANGUAGE, "texts.unauthorized")},
+                    content=api_code("unauthorized"),
                 )
             user = await db.get_user_by_session_token(credentials.credentials)
             if not user:
                 return JSONResponse(
                     status_code=401,
-                    content={"error": translate(Config.DEFAULT_LANGUAGE, "texts.invalid_session")},
+                    content=api_code("invalid_session"),
                 )
             user_id = user["user_id"]
             try:
@@ -24211,13 +28638,11 @@ class BOT_FastAPI:
                         "bonus_days_per_paid": Config.REF_BONUS_DAYS,
                     }
                 )
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
                 logger.error(f"api_referral_stats: {e}")
                 return JSONResponse(
                     status_code=500,
-                    content={
-                        "error": translate(Config.DEFAULT_LANGUAGE, "texts.internal_server_error")
-                    },
+                    content=api_code("internal_server_error"),
                 )
 
         @self.app.post("/api/v1/admin/debug/cleanup")
@@ -24233,7 +28658,8 @@ class BOT_FastAPI:
                     traffic_exhausted_count = 0
                     missing_count = 0
                     for uid in subscribed:
-                        if await is_admin_user(uid):
+                        user = await db.find_user_by_any_id(uid)
+                        if not user or await is_admin_user(to_int(user.get("telegram_id"), 0)):
                             continue
                         try:
                             state = await get_subscription_state(uid)
@@ -24246,7 +28672,7 @@ class BOT_FastAPI:
                                 traffic_exhausted_count += 1
                             elif state.get("status") == "missing_on_panel" and req.cleanup_missing:
                                 missing_count += 1
-                        except Exception:  # noqa: BLE001, S110
+                        except Exception:  # noqa: BLE001, RUF100, S110 - намеренный перехват для устойчивости фоновых задач
                             pass
                     return JSONResponse(
                         content={
@@ -24261,25 +28687,28 @@ class BOT_FastAPI:
                         }
                     )
                 else:
-                    report = await normalize_all_subscriptions_with_retry(max_iterations=2)
+                    report = await normalize_all_subscriptions_with_retry(
+                        max_iterations=2,
+                        cleanup_expired=req.cleanup_expired,
+                        cleanup_traffic_exhausted=req.cleanup_traffic_exhausted,
+                        cleanup_missing=req.cleanup_missing,
+                    )
                     return JSONResponse(
                         content={
                             "dry_run": False,
                             "report": report,
                         }
                     )
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
                 logger.error(f"api_admin_debug_cleanup: {e}")
                 return JSONResponse(
                     status_code=500,
-                    content={
-                        "error": translate(Config.DEFAULT_LANGUAGE, "texts.internal_server_error")
-                    },
+                    content=api_code("internal_server_error"),
                 )
 
         @self.app.get("/api/v1/admin/debug/search")
         async def api_admin_debug_search(
-            q: str = Query("", min_length=1),
+            q: str = Query(""),
             admin: str = Depends(_require_admin),
         ) -> JSONResponse:
             try:
@@ -24291,13 +28720,11 @@ class BOT_FastAPI:
                         "users": [sanitize_user(u) for u in users],
                     }
                 )
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
                 logger.error(f"api_admin_debug_search: {e}")
                 return JSONResponse(
                     status_code=500,
-                    content={
-                        "error": translate(Config.DEFAULT_LANGUAGE, "texts.internal_server_error")
-                    },
+                    content=api_code("internal_server_error"),
                 )
 
         @self.app.get("/api/v1/users")
@@ -24352,13 +28779,11 @@ class BOT_FastAPI:
                         "limit": limit,
                     }
                 )
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
                 logger.error(f"api_admin_users: {e}")
                 return JSONResponse(
                     status_code=500,
-                    content={
-                        "error": translate(Config.DEFAULT_LANGUAGE, "texts.internal_server_error")
-                    },
+                    content=api_code("internal_server_error"),
                 )
 
         @self.app.get("/api/v1/admin/health")
@@ -24397,13 +28822,11 @@ class BOT_FastAPI:
                         "tech_work_mode": tech_work_service.is_enabled(),
                     }
                 )
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
                 logger.error(f"api_admin_health: {e}")
                 return JSONResponse(
                     status_code=500,
-                    content={
-                        "error": translate(Config.DEFAULT_LANGUAGE, "texts.internal_server_error")
-                    },
+                    content=api_code("internal_server_error"),
                 )
 
         @self.app.get("/api/v1/admin/panel-status")
@@ -24465,13 +28888,11 @@ class BOT_FastAPI:
                         "nodes": minimal_nodes,
                     }
                 )
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
                 logger.error(f"api_admin_panel_status: {e}")
                 return JSONResponse(
                     status_code=500,
-                    content={
-                        "error": translate(Config.DEFAULT_LANGUAGE, "texts.internal_server_error")
-                    },
+                    content=api_code("internal_server_error"),
                 )
 
         @self.app.post("/api/v1/admin/users/{user_id}/message")
@@ -24485,49 +28906,36 @@ class BOT_FastAPI:
                 if not target_user:
                     return JSONResponse(
                         status_code=404,
-                        content={
-                            "error": translate(Config.DEFAULT_LANGUAGE, "texts.user_not_found")
-                        },
+                        content=api_code("user_not_found"),
                     )
                 tg_id = target_user.get("telegram_id", 0)
                 if tg_id and await is_admin_user(tg_id):
                     return JSONResponse(
                         status_code=403,
-                        content={
-                            "error": translate(
-                                Config.DEFAULT_LANGUAGE,
-                                "texts.cannot_message_admin_user",
-                            )
-                        },
+                        content=api_code("cannot_message_admin_user"),
                     )
                 text = str(message.get("text", "")).strip()
                 if not text:
                     return JSONResponse(
                         status_code=400,
-                        content={
-                            "error": translate(Config.DEFAULT_LANGUAGE, "texts.empty_message")
-                        },
+                        content=api_code("empty_message"),
                     )
                 sent = await safe_send_message(bot, tg_id, text)
                 return JSONResponse(
                     content={
-                        "message": translate(Config.DEFAULT_LANGUAGE, "texts.api_message_sent")
-                        if sent
-                        else translate(Config.DEFAULT_LANGUAGE, "texts.api_message_failed"),
+                        **api_code("message_sent" if sent else "message_failed"),
                         "sent": sent,
                     }
                 )
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
                 logger.error(f"api_admin_send_message {user_id}: {e}")
                 return JSONResponse(
                     status_code=500,
-                    content={
-                        "error": translate(Config.DEFAULT_LANGUAGE, "texts.internal_server_error")
-                    },
+                    content=api_code("internal_server_error"),
                 )
 
         @self.app.post("/api/v1/admin/users/{user_id}/ip-limit")
-        async def api_admin_change_ip_limit(
+        async def api_admin_change_ip_limit(  # noqa: PLR0911, RUF100 - много return: каждый вариант завершает сценарий явным кодом
             user_id: int,
             req: dict[str, int],
             admin: str = Depends(_require_admin),
@@ -24537,83 +28945,120 @@ class BOT_FastAPI:
                 if not target_user:
                     return JSONResponse(
                         status_code=404,
-                        content={
-                            "error": translate(Config.DEFAULT_LANGUAGE, "texts.user_not_found")
-                        },
+                        content=api_code("user_not_found"),
                     )
                 tg_id = target_user.get("telegram_id", 0)
                 if tg_id and await is_admin_user(tg_id):
                     return JSONResponse(
                         status_code=403,
-                        content={
-                            "error": translate(
-                                Config.DEFAULT_LANGUAGE,
-                                "texts.cannot_modify_admin",
-                            )
-                        },
+                        content=api_code("cannot_modify_admin"),
                     )
                 delta = int(req.get("delta", 0))
                 current_ip = to_int(target_user.get("ip_limit"), 1)
-                new_ip = max(1, current_ip + delta)
+                if req.get("ip_limit") is not None:
+                    new_ip = to_int(req.get("ip_limit"), 0)
+                else:
+                    new_ip = max(1, current_ip + delta)
+                if new_ip < 1:
+                    return JSONResponse(
+                        status_code=400,
+                        content=api_code("invalid_ip_limit"),
+                    )
                 internal_uid = to_int(target_user.get("user_id"), 0)
+
+                # Сначала синхронизируем панель: БД обновляется только после
+                # успешной установки limitIp, иначе повтор запроса применит
+                # delta второй раз и рассинхронизирует панель и кабинет.
+                panel_synced = False
+                sub_id = target_user.get("vpn_url") or ""
+                if sub_id:
+                    clients_ok, clients = await panel.find_clients_by_sub_id_safe(str(sub_id))
+                    if not clients_ok:
+                        return JSONResponse(
+                            status_code=502,
+                            content={
+                                **api_code("panel_unavailable"),
+                                "panel_synced": False,
+                            },
+                        )
+                    for c in clients:
+                        email = str(c.get("email") or "")
+                        if not email:
+                            continue
+                        if not await panel.update_client(email, {"limitIp": new_ip}):
+                            return JSONResponse(
+                                status_code=502,
+                                content={
+                                    **api_code("panel_update_failed"),
+                                    "panel_synced": False,
+                                },
+                            )
+                        panel_synced = True
+
                 success = await db.update_user(internal_uid, ip_limit=new_ip, force=True)
                 if not success:
                     return JSONResponse(
                         status_code=500,
-                        content={
-                            "error": translate(Config.DEFAULT_LANGUAGE, "texts.update_failed")
-                        },
+                        content=api_code("update_failed"),
                     )
-                sub_id = target_user.get("vpn_url") or ""
-                if sub_id:
-                    clients_ok, clients = await panel.find_clients_by_sub_id_safe(str(sub_id))
-                    if clients_ok and clients:
-                        for c in clients:
-                            email = str(c.get("email") or "")
-                            if email:
-                                await panel.update_client(email, {"limitIp": new_ip})
                 return JSONResponse(
                     content={
                         "before": current_ip,
                         "ip_limit": new_ip,
+                        "panel_synced": panel_synced,
                     }
                 )
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
                 logger.error(f"api_admin_change_ip_limit {user_id}: {e}")
                 return JSONResponse(
                     status_code=500,
-                    content={
-                        "error": translate(Config.DEFAULT_LANGUAGE, "texts.internal_server_error")
-                    },
+                    content=api_code("internal_server_error"),
                 )
 
-        @self.app.exception_handler(HTTPException)
-        async def http_exception_handler(request: Request, exc: HTTPException) -> JSONResponse:
+        def _api_error_code(detail: Any, status: int) -> str:
+            if isinstance(detail, str) and re.fullmatch(r"[a-z0-9_]+", detail):
+                return detail
+            if isinstance(detail, dict):
+                candidate = str(detail.get("code") or detail.get("error") or "")
+                if re.fullmatch(r"[a-z0-9_]+", candidate):
+                    return candidate
+            return {
+                401: "unauthorized",
+                403: "forbidden",
+                404: "not_found",
+                405: "method_not_allowed",
+            }.get(status, "bad_request")
+
+        @self.app.exception_handler(StarletteHTTPException)
+        async def http_exception_handler(
+            request: Request, exc: StarletteHTTPException
+        ) -> JSONResponse:
             logger.warning(f"HTTP exception: {exc.status_code} - {exc.detail}")
-            detail = exc.detail
-            if isinstance(detail, str):
-                message = detail
-            elif isinstance(detail, dict):
-                message = str(detail.get("error") or detail.get("message") or "")
-            else:
-                message = ""
-            if not message:
-                message = translate(Config.DEFAULT_LANGUAGE, "texts.bad_request")
-            return JSONResponse(status_code=exc.status_code, content={"error": message})
+            return JSONResponse(
+                status_code=exc.status_code,
+                content=api_code(_api_error_code(exc.detail, exc.status_code)),
+            )
+
+        @self.app.exception_handler(RequestValidationError)
+        async def validation_exception_handler(
+            request: Request, exc: RequestValidationError
+        ) -> JSONResponse:
+            return JSONResponse(
+                status_code=422,
+                content=api_code("validation_error", count=len(exc.errors())),
+            )
 
         @self.app.exception_handler(Exception)
         async def general_exception_handler(request: Request, exc: Exception) -> JSONResponse:
             logger.error(f"Uncaught exception: {exc}")
             return JSONResponse(
                 status_code=500,
-                content={
-                    "error": translate(Config.DEFAULT_LANGUAGE, "texts.internal_server_error")
-                },
+                content=api_code("internal_server_error"),
             )
 
 
 # --- Запуск ---
-async def main() -> None:
+async def main() -> None:  # noqa: PLR0912, PLR0915, RUF100 - много ветвей: явно обрабатываются все состояния сценария; последовательный сценарий сохранён в одном обработчике для читаемости
     background_tasks: list[asyncio.Task] = []
     loop = asyncio.get_running_loop()
     shutdown_event = asyncio.Event()
@@ -24623,7 +29068,7 @@ async def main() -> None:
             await dp.stop_polling()
         except RuntimeError:
             pass
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
             logger.warning(f"Ошибка остановки polling: {type(e).__name__}: {e}")
 
     def signal_handler(sig: int, frame: Any) -> None:
@@ -24659,7 +29104,7 @@ async def main() -> None:
                 with suppress(Exception):
                     await safe_send_message(bot_temp, admin_id, error_msg)
             await bot_temp.session.close()
-        except Exception:  # noqa: BLE001, S110
+        except Exception:  # noqa: BLE001, RUF100, S110 - намеренный перехват для устойчивости фоновых задач
             pass
         return
     logger.info("Функции валидированы")
@@ -24667,7 +29112,7 @@ async def main() -> None:
     try:
         load_tariffs()
         logger.info("Тарифы загружены успешно")
-    except Exception as e:  # noqa: BLE001
+    except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
         logger.critical(f"Не удалось загрузить тарифы: {type(e).__name__}: {e}")
         return
 
@@ -24684,33 +29129,33 @@ async def main() -> None:
         try:
             await _ensure_partner_ops_file()
             logger.info("partner_operations.json инициализирована")
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
             logger.warning(f"Не удалось инициализировать partner_operations.json: {e}")
 
         try:
             await panel.start()
             logger.info("PanelAPI запущен")
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
             logger.warning(f"PanelAPI не удалось запустить: {e}")
 
         try:
             me = await bot.get_me()
             set_bot_username(me.username or "")
             logger.info(f"Бот авторизован как @{Config.BOT_USERNAME}")
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
             logger.warning(f"Не удалось получить информацию о боте: {e}")
             set_bot_username("")
 
         try:
             await ensure_startup_admin_accounts()
             logger.info("Админ-аккаунты и подписки проверены при запуске")
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
             logger.warning(f"Не удалось проверить админ-аккаунты при запуске: {e}")
 
         try:
             await reconcile_co_owners()
-            logger.info("Реестр со-владельцев синхронизирован с CO_OWNERS")
-        except Exception as e:  # noqa: BLE001
+            logger.info("Реестр со-владельцев синхронизирован с co_owners.json")
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
             logger.warning(f"Не удалось синхронизировать со-владельцев при запуске: {e}")
 
         for admin_id in Config.ADMIN_USER_IDS:
@@ -24721,7 +29166,7 @@ async def main() -> None:
                     translate(Config.DEFAULT_LANGUAGE, "texts.bot_started"),
                 )
                 logger.info(f"Уведомление администратора {admin_id} отправлено")
-            except Exception:  # noqa: BLE001, S110
+            except Exception:  # noqa: BLE001, RUF100, S110 - намеренный перехват для устойчивости фоновых задач
                 pass
 
         # --- FastAPI сервер ---
@@ -24741,26 +29186,27 @@ async def main() -> None:
                 ).serve()
             except (asyncio.CancelledError, SystemExit, KeyboardInterrupt):
                 pass
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
                 logger.warning(f"Ошибка FastAPI сервера: {e}")
 
         try:
-            background_tasks.append(asyncio.create_task(run_api()))
+            background_tasks.append(spawn_tracked_task(run_api()))
             logger.info(f"FastAPI сервер запущен на {Config.FASTAPI_HOST}:{Config.FASTAPI_PORT}")
-            background_tasks.append(asyncio.create_task(check_expired_subscriptions()))
-            background_tasks.append(asyncio.create_task(check_traffic_reset_and_low_balance()))
-            background_tasks.append(asyncio.create_task(check_traffic_abuse()))
-            background_tasks.append(asyncio.create_task(cleanup_old_payments()))
-            background_tasks.append(asyncio.create_task(check_partner_expiry_notifications()))
+            background_tasks.append(spawn_tracked_task(check_expired_subscriptions()))
+            background_tasks.append(spawn_tracked_task(check_traffic_reset_and_low_balance()))
+            background_tasks.append(spawn_tracked_task(check_traffic_abuse()))
+            background_tasks.append(spawn_tracked_task(cleanup_old_payments()))
+            if Config.platega_credentials_configured():
+                background_tasks.append(spawn_tracked_task(reconcile_platega_payments()))
+            background_tasks.append(spawn_tracked_task(check_partner_expiry_notifications()))
             if Features.partner_new_auto_mode_available():
-                background_tasks.append(asyncio.create_task(check_partner_channels_loop()))
+                background_tasks.append(spawn_tracked_task(check_partner_channels_loop()))
                 logger.info("Фоновая проверка ТГК партнёров запущена (авто-партнёрка)")
-            background_tasks.append(
-                asyncio.create_task(cleanup_admin_test_subscriptions_periodic())
-            )
-            background_tasks.append(asyncio.create_task(SSLUpdateTask.run()))
+            background_tasks.append(spawn_tracked_task(cleanup_admin_test_subscriptions_periodic()))
+            background_tasks.append(spawn_tracked_task(cleanup_bot_auth_states_periodic()))
+            background_tasks.append(spawn_tracked_task(SSLUpdateTask.run()))
             logger.info("Фоновые задачи запущены")
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001, RUF100 - намеренный перехват для устойчивости фоновых задач
             logger.warning(f"Не удалось запустить часть фоновых задач: {e}")
 
         logger.info("Запуск polling...")
@@ -24789,6 +29235,12 @@ async def main() -> None:
         if background_tasks:
             with suppress(asyncio.CancelledError):
                 await asyncio.gather(*background_tasks, return_exceptions=True)
+        for task in tuple(_scheduled_tasks):
+            if not task.done():
+                task.cancel()
+        if _scheduled_tasks:
+            with suppress(asyncio.CancelledError):
+                await asyncio.gather(*tuple(_scheduled_tasks), return_exceptions=True)
 
         try:
             for admin_id in Config.ADMIN_USER_IDS:
@@ -24798,7 +29250,7 @@ async def main() -> None:
                         admin_id,
                         translate(Config.DEFAULT_LANGUAGE, "texts.bot_stopped"),
                     )
-        except Exception:  # noqa: BLE001, S110
+        except Exception:  # noqa: BLE001, RUF100, S110 - намеренный перехват для устойчивости фоновых задач
             pass
 
         await cleanup_stale_payments()

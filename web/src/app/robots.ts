@@ -1,7 +1,9 @@
 import { MetadataRoute } from "next";
 
-export default function robots(): MetadataRoute.Robots {
-  const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://vpn.local";
+import { buildSiteUrl, getServerSiteOrigin } from "@/lib/site-url";
+
+export default async function robots(): Promise<MetadataRoute.Robots> {
+  const siteOrigin = await getServerSiteOrigin();
 
   return {
     rules: [
@@ -14,16 +16,22 @@ export default function robots(): MetadataRoute.Robots {
           "/login",
           "/register",
           "/subscription",
+          "/subscribe",
+          "/client",
+          "/referral",
           "/settings",
           "/profile",
           "/payment",
           "/banned",
-          "/referral",
         ],
         crawlDelay: 1,
       },
     ],
-    sitemap: `${baseUrl}/sitemap.xml`,
-    host: baseUrl,
+    ...(siteOrigin
+      ? {
+          sitemap: buildSiteUrl(siteOrigin, "/sitemap.xml"),
+          host: new URL(siteOrigin).host,
+        }
+      : {}),
   };
 }

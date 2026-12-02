@@ -2,24 +2,78 @@
 
 import { useEffect } from "react";
 
+const THEME_KEY = "vpn_theme";
+const THEME_COLORS = {
+  dark: "#0a0a0a",
+  light: "#ffffff",
+};
+
+type Theme = keyof typeof THEME_COLORS;
+
+function readThemeCookie(): Theme | null {
+  try {
+    const entry = document.cookie
+      .split(";")
+      .map((item) => item.trim())
+      .find((item) => item.startsWith(`${THEME_KEY}=`));
+    const value = entry?.slice(THEME_KEY.length + 1);
+    return value === "dark" || value === "light" ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+function resolveTheme(): Theme {
+  const fromCookie = readThemeCookie();
+  if (fromCookie) return fromCookie;
+
+  try {
+    const stored = localStorage.getItem(THEME_KEY);
+    if (stored === "dark" || stored === "light") return stored;
+  } catch {}
+
+  try {
+    if (window.matchMedia?.("(prefers-color-scheme: light)").matches) return "light";
+  } catch {}
+  return "dark";
+}
+
+function updateThemeMeta(theme: Theme): void {
+  document.documentElement.style.colorScheme = theme;
+  const themeColorMeta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+  if (themeColorMeta) themeColorMeta.content = THEME_COLORS[theme];
+  const colorSchemeMeta = document.querySelector<HTMLMetaElement>('meta[name="color-scheme"]');
+  if (colorSchemeMeta) colorSchemeMeta.content = theme;
+}
+
+function writeThemeCookie(theme: Theme): void {
+  const secure = window.location.protocol === "https:" ? "; secure" : "";
+  document.cookie = `${THEME_KEY}=${theme}; path=/; max-age=31536000; samesite=lax${secure}`;
+}
+
 export default function ThemeInit() {
   useEffect(() => {
     try {
-      const stored = localStorage.getItem("vpn_theme");
-      const theme =
-        stored === "light" || stored === "dark"
-          ? stored
-          : window.matchMedia?.("(prefers-color-scheme: light)")?.matches
-            ? "light"
-            : "dark";
+      const theme = resolveTheme();
       document.documentElement.classList.remove("theme-dark", "theme-light");
       document.documentElement.classList.add(`theme-${theme}`);
-      document.documentElement.style.colorScheme = theme;
-      const colorSchemeMeta = document.querySelector<HTMLMetaElement>('meta[name="color-scheme"]');
-      if (colorSchemeMeta) colorSchemeMeta.content = theme;
+      updateThemeMeta(theme);
+      writeThemeCookie(theme);
     } catch {
       document.documentElement.classList.add("theme-dark");
+      updateThemeMeta("dark");
     }
+
+    if (typeof MutationObserver === "undefined") return;
+
+    // ThemeProvider меняет класс на html - мета-теги и cookie следуют за ним.
+    const observer = new MutationObserver(() => {
+      const theme = document.documentElement.classList.contains("theme-light") ? "light" : "dark";
+      updateThemeMeta(theme);
+      writeThemeCookie(theme);
+    });
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+    return () => observer.disconnect();
   }, []);
 
   return null;

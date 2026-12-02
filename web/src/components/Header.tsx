@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import UserMenu from "./UserMenu";
 import { useLanguage } from "@/contexts/LanguageContext";
@@ -12,6 +12,20 @@ export default function Header({ currentPage = "" }: { currentPage?: string }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const { t } = useLanguage();
   const { publiclinks, authorizedlinks, adminlinks, contactlinks } = useNavigation();
+  const logoRef = useRef<HTMLButtonElement>(null);
+  const asideRef = useRef<HTMLElement>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
+  const wasOpenRef = useRef(false);
+
+  useEffect(() => {
+    if (menuOpen) {
+      closeRef.current?.focus();
+      wasOpenRef.current = true;
+    } else if (wasOpenRef.current) {
+      wasOpenRef.current = false;
+      logoRef.current?.focus();
+    }
+  }, [menuOpen]);
 
   useEffect(() => {
     const handler = () => {
@@ -34,11 +48,13 @@ export default function Header({ currentPage = "" }: { currentPage?: string }) {
       <header className="github-nav">
         <div className="nav-left">
           <button
+            ref={logoRef}
             id="nav-logo"
             className="nav-logo"
             type="button"
             aria-expanded={menuOpen}
-            aria-label={t("texts.nav_open_menu")}
+            aria-controls="site-navigation"
+            aria-label={t(menuOpen ? "texts.nav_close_menu" : "texts.nav_open_menu")}
             onClick={() => setMenuOpen((open) => !open)}
           >
             <span className="hamburger" aria-hidden="true">
@@ -59,6 +75,9 @@ export default function Header({ currentPage = "" }: { currentPage?: string }) {
               {link.label}
             </Link>
           ))}
+          {process.env.NEXT_PUBLIC_PLAVER_CHECKING === "true" && (
+            <span className="nav-link">PlaVER</span>
+          )}
         </nav>
         <div className="nav-right">
           <UserMenu />
@@ -66,14 +85,32 @@ export default function Header({ currentPage = "" }: { currentPage?: string }) {
       </header>
 
       <aside
+        ref={asideRef}
         id="site-navigation"
         className={`side-nav ${menuOpen ? "open" : ""}`}
         aria-label={t("texts.nav_main_navigation")}
         inert={!menuOpen}
+        onKeyDown={(event) => {
+          if (event.key !== "Tab" || !asideRef.current) return;
+          const focusable = Array.from(
+            asideRef.current.querySelectorAll<HTMLElement>("button:not(:disabled), a[href]"),
+          );
+          if (focusable.length === 0) return;
+          const first = focusable[0];
+          const last = focusable[focusable.length - 1];
+          if (event.shiftKey && document.activeElement === first) {
+            event.preventDefault();
+            last.focus();
+          } else if (!event.shiftKey && document.activeElement === last) {
+            event.preventDefault();
+            first.focus();
+          }
+        }}
       >
         <div className="side-nav-header">
           <strong>{process.env.NEXT_PUBLIC_VPN_NAME || t("texts.vpn_service")}</strong>
           <button
+            ref={closeRef}
             type="button"
             className="side-nav-close"
             onClick={() => setMenuOpen(false)}
@@ -138,6 +175,7 @@ export default function Header({ currentPage = "" }: { currentPage?: string }) {
                     href={social.href}
                     target="_blank"
                     rel="noopener noreferrer"
+                    aria-label={`${social.label} - ${t("texts.opens_in_new_tab")}`}
                     onClick={() => setMenuOpen(false)}
                   >
                     {social.label}

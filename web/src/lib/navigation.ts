@@ -1,7 +1,9 @@
+import { useMemo } from "react";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useFeatures } from "@/contexts/FeaturesContext";
 import { useAuth } from "@/contexts/AuthContext";
 import { getPublicLinksFromFeatures } from "@/lib/api";
+import { safeHref } from "@/lib/safe-next";
 
 interface Navlink {
   href: string;
@@ -22,17 +24,17 @@ const publicNavlinks: Navlink[] = [
 
 const authorizedNavlinks: Navlink[] = [
   { href: "/subscribe", labelkey: "buy" },
-  { href: "/profile", labelkey: "account", labelsection: "texts" },
+  { href: "/profile", labelkey: "account" },
   { href: "/client", labelkey: "client" },
   { href: "/referral", labelkey: "referral" },
   { href: "/co-owners", labelkey: "co_owners" },
-  { href: "/co-owners/stats", labelkey: "co_owner_stats", labelsection: "texts" },
+  { href: "/co-owners/stats", labelkey: "stats" },
   { href: "/settings", labelkey: "settings" },
 ];
 
 const adminNavlinks: Navlink[] = [
-  { href: "/admin/health", labelkey: "admin_panel", labelsection: "texts" },
-  { href: "/admin/users", labelkey: "all_users", labelsection: "texts" },
+  { href: "/admin/health", labelkey: "admin_panel" },
+  { href: "/admin/users", labelkey: "all_users" },
 ];
 
 export function useNavigation() {
@@ -59,6 +61,7 @@ export function useNavigation() {
 
   const authorizedlinks = authorizedNavlinks
     .filter((link) => {
+      if (!user) return false;
       if (link.href === "/subscribe") {
         return user?.subscription?.status !== "active" || user.is_admin;
       }
@@ -88,7 +91,7 @@ export function useNavigation() {
       }))
     : [];
 
-  const publicLinksEnv = getPublicLinksFromFeatures(features);
+  const publicLinksEnv = useMemo(() => getPublicLinksFromFeatures(features), [features]);
   const contactlinks = [
     { href: publicLinksEnv.support_url, label: t("buttons.contact_support") },
     {
@@ -103,7 +106,9 @@ export function useNavigation() {
     },
     { href: publicLinksEnv.tiktok_url, label: t("buttons.tiktok") },
     { href: publicLinksEnv.youtube_url, label: t("buttons.youtube") },
-  ].filter((link): link is { href: string; label: string } => Boolean(link.href));
+  ]
+    .map((link) => ({ ...link, href: safeHref(link.href, "") }))
+    .filter((link) => link.href.length > 0);
 
   return {
     publiclinks,

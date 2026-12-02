@@ -1,5 +1,12 @@
 import Header from "@/components/Header";
 import { tServer, resolvelanguage, getServerLegalDocument } from "@/lib/i18n-server";
+import { getPublicLinksFromFeatures } from "@/lib/api";
+import {
+  buildContactHrefs,
+  buildContactLinks,
+  renderLegalContactLinks,
+} from "@/lib/legal-contact-links";
+import { getFeaturesServer } from "@/lib/server/bot-data";
 import { SafeHTML } from "@/components/SafeHTML";
 import { cookies, headers } from "next/headers";
 
@@ -19,6 +26,15 @@ export default async function LegalDocumentPage({ docType, page }: LegalDocument
   );
   const t = (key: string, params?: Record<string, string | number>) => tServer(lang, key, params);
   const copy = getServerLegalDocument(lang, docType);
+  const publicLinks = getPublicLinksFromFeatures(await getFeaturesServer());
+  const contactHrefs = buildContactHrefs(publicLinks);
+  const contactLinks = buildContactLinks(publicLinks, {
+    support: t("buttons.contact_support"),
+    bot: t("buttons.open_bot"),
+    chat: t("buttons.telegram_chat"),
+    tiktok: t("buttons.tiktok"),
+    youtube: t("buttons.youtube"),
+  });
 
   return (
     <>
@@ -47,11 +63,18 @@ export default async function LegalDocumentPage({ docType, page }: LegalDocument
                     })}
                   </strong>
                 </p>
-                {copy.sections.map((section, idx) => (
+                {(Array.isArray(copy.sections) ? copy.sections : []).map((section, idx) => (
                   <div key={idx}>
                     <h2 style={{ marginTop: idx === 0 ? "0" : "24px" }}>{section.title}</h2>
                     <div style={{ color: "var(--text-secondary)" }}>
-                      <SafeHTML html={section.content} />
+                      <SafeHTML
+                        html={renderLegalContactLinks(
+                          section.content,
+                          contactLinks,
+                          contactHrefs,
+                          t("texts.legal_contacts_fallback"),
+                        )}
+                      />
                     </div>
                   </div>
                 ))}

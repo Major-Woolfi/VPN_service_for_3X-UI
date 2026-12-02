@@ -1,0 +1,62 @@
+const SAFE_NEXT_BASE = "https://next.invalid";
+const SBP_PAYMENT_HOST = "qr.nspk.ru";
+const SBP_PAYMENT_QUERY_KEYS = new Set(["type", "bank", "sum", "cur", "crc"]);
+const SBP_PAYMENT_QUERY_VALUE = /^[A-Za-z0-9_-]+$/;
+
+export function safeHref(value: string | null | undefined, fallback = "#"): string {
+  if (!value || value.length > 2048) return fallback;
+  if (value.includes("\\") || /%5c/i.test(value) || /[\u0000-\u001f\u007f]/.test(value)) {
+    return fallback;
+  }
+  if (value.startsWith("/")) return value.startsWith("//") ? fallback : value;
+
+  try {
+    const url = new URL(value);
+    if (url.protocol === "http:" || url.protocol === "https:") return value;
+  } catch {
+    return fallback;
+  }
+  return fallback;
+}
+
+export function safePaymentUrl(value: string | null | undefined): string {
+  if (!value || value.length > 2048) return "#";
+  if (value.includes("\\") || /%5c/i.test(value) || /[\u0000-\u001f\u007f]/.test(value)) {
+    return "#";
+  }
+
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    return "#";
+  }
+  if (url.protocol !== "https:" || url.hostname !== SBP_PAYMENT_HOST) return "#";
+  if (url.username || url.password || url.port || url.hash) return "#";
+
+  const authority = value.slice(value.indexOf("//") + 2).split(/[/?#]/, 1)[0] ?? "";
+  if (authority.includes(":")) return "#";
+
+  for (const [key, paramValue] of url.searchParams) {
+    if (!SBP_PAYMENT_QUERY_KEYS.has(key) || !SBP_PAYMENT_QUERY_VALUE.test(paramValue)) {
+      return "#";
+    }
+  }
+  return value;
+}
+
+export function safeNextPath(value: string | null, fallback: string): string {
+  if (!value || value.length > 2048) return fallback;
+  if (value.includes("\\") || /%5c/i.test(value) || /[\u0000-\u001f\u007f]/.test(value)) {
+    return fallback;
+  }
+  if (!value.startsWith("/") || value.startsWith("//")) return fallback;
+
+  try {
+    const url = new URL(value, SAFE_NEXT_BASE);
+    if (url.origin !== SAFE_NEXT_BASE) return fallback;
+    return `${url.pathname}${url.search}${url.hash}`;
+  } catch {
+    return fallback;
+  }
+}

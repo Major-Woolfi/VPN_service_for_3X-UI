@@ -22,9 +22,15 @@ export async function GET() {
     icons: [
       {
         src: "/icon.jpg",
+        sizes: "1024x1024",
+        type: "image/jpeg",
+        purpose: "any",
+      },
+      {
+        src: "/icon-512.jpg",
         sizes: "512x512",
         type: "image/jpeg",
-        purpose: "any maskable",
+        purpose: "any",
       },
     ],
   };

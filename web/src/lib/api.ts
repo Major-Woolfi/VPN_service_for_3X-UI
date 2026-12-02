@@ -5,6 +5,7 @@ import type {
   WebPasswordChangeRequest,
   SanitizedUser,
   SubscriptionlinkResponse,
+  TrialSubscriptionResponse,
   TariffsResponse,
   FeaturesResponse,
   ReferralStatsResponse,
@@ -21,6 +22,7 @@ import type {
   CoOwnerProfileResponse,
   CoOwnerLinkResponse,
   CoOwnerUsersResponse,
+  CoOwnerCsvImportResponse,
   CoOwnerPaymentsResponse,
   CoOwnerStatsResponse,
   AutopostRequest,
@@ -30,24 +32,21 @@ import type {
   AdminHealthResponse,
   UserListResponse,
   AbuseUsersResponse,
-  ClearAbuseRequest,
-  StatsOverviewResponse,
+  ManagedUserDetail,
+  ManagedUserActionResponse,
   PanelStatusResponse,
-  CreateSubscriptionRequest,
   CreateCheckoutRequest,
   CheckoutResponse,
+  TestSubscriptionRequest,
+  PaymentStatusResponse,
   TestSubscriptionResponse,
   CustomTariffParams,
   CustomTariffGenerateResponse,
-  SubscriptionPaymentRequest,
 } from "./types";
+import { CSV_IMPORT_TIMEOUT_MS } from "./constants";
 import { t } from "./i18n";
 
 export const API_BASE_URL = "/api/bot";
-export const SERVER_API_BASE = (process.env.BOT_API_URL || "http://localhost:2005/api/v1").replace(
-  /\/$/,
-  "",
-);
 export const REQUEST_TIMEOUT_MS = 15_000;
 export const HEALTH_POLL_INTERVAL_MS = 10_000;
 export const PANEL_STATUS_POLL_INTERVAL_MS = 5_000;
@@ -56,6 +55,8 @@ export const TELEGRAM_POLL_TIMEOUT_MS = 120_000;
 
 export const SESSION_HOST_EVENT = "vpn:session-host";
 
+// Локальные лимиты и кулдауны в localStorage - только UX, а не защита API:
+// пользователь может изменить их в браузере, поэтому частоту проверяет сервер.
 const RATE_LIMIT_STORAGE_KEY = "vpn_rate_limits";
 
 function readRateLimits(): Record<string, number> {
@@ -134,63 +135,133 @@ function notifySessionHost(): void {
   } catch {}
 }
 
-function endpointPath(path: string): string {
-  return path.split("?")[0];
+function normalizeApiCode(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const code = value.replace(/^texts\./, "").toLowerCase();
+  return /^[a-z0-9_]+$/.test(code) ? code : undefined;
+}
+
+const TOP_LEVEL_PARAM_ALIASES: Record<string, string> = {
+  error_count: "count",
+  plan_id: "plan_id",
+  plan_name: "plan_name",
+  url: "url",
+  row: "row",
+  email: "email",
+  columns: "columns",
+  limit: "limit",
+  value: "value",
+  status: "status",
+};
+
+function apiParams(payload: Record<string, unknown>): Record<string, string | number> {
+  const result: Record<string, string | number> = {};
+  for (const [payloadKey, paramKey] of Object.entries(TOP_LEVEL_PARAM_ALIASES)) {
+    const value = payload[payloadKey];
+    if (typeof value === "string" || typeof value === "number") result[paramKey] = value;
+  }
+  const raw = payload.params;
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return result;
+  for (const [key, value] of Object.entries(raw)) {
+    if (typeof value === "string" || typeof value === "number") result[key] = value;
+  }
+  return result;
 }
 
 function extractErrorMessage(payload: Record<string, unknown>, status: number): string {
-  const detail = payload.detail as unknown;
-  const messages: string[] = Array.isArray(detail)
-    ? detail
-        .map((item) => {
-          const entry = item as Record<string, unknown>;
-          if (typeof entry.msg === "string") return entry.msg;
-          if (typeof entry === "string") return entry;
-          return "";
-        })
-        .filter(Boolean)
-    : typeof detail === "string"
-      ? [detail]
-      : [];
-  const technical =
-    typeof payload.Error === "string"
-      ? payload.Error
-      : typeof payload.error === "string"
-        ? payload.error
-        : "";
-  const localizedTechnical =
-    technical === "bot_api_timeout"
-      ? t("texts.api_timeout")
-      : technical === "bot_api_unavailable" ||
-          technical === "bot_response_too_large" ||
-          technical === "bot_response_invalid"
-        ? t("texts.api_unavailable")
-        : "";
-  return messages.join(", ") || localizedTechnical || technical || `HTTP ${status}`;
+  const code =
+    normalizeApiCode(payload.code) ??
+    normalizeApiCode(payload.Error) ??
+    normalizeApiCode(payload.error);
+  if (code) {
+    const key = `texts.api_${code}`;
+    const message = t(key, apiParams(payload));
+    if (message !== key) return message;
+  }
+  if (Array.isArray(payload.detail)) {
+    return t("texts.api_validation_error", { count: payload.detail.length });
+  }
+  return t("texts.api_unexpected_error", { status });
+}
+
+interface CombinedSignal {
+  signal: AbortSignal;
+  dispose: () => void;
+}
+
+function combineSignals(signals: AbortSignal[]): CombinedSignal {
+  if (typeof AbortSignal.any === "function") {
+    return { signal: AbortSignal.any(signals), dispose: () => {} };
+  }
+
+  const controller = new AbortController();
+  const cleanups: Array<() => void> = [];
+  const abort = (reason?: unknown): void => {
+    controller.abort(reason);
+    for (const cleanup of cleanups) cleanup();
+  };
+  for (const signal of signals) {
+    if (signal.aborted) {
+      abort(signal.reason);
+      break;
+    }
+    const listener = (): void => abort(signal.reason);
+    signal.addEventListener("abort", listener, { once: true });
+    cleanups.push(() => signal.removeEventListener("abort", listener));
+  }
+  return {
+    signal: controller.signal,
+    dispose: () => {
+      for (const cleanup of cleanups) cleanup();
+    },
+  };
+}
+
+function retryAfterMs(value: string | null): number | null {
+  if (!value) return null;
+  const seconds = Number(value.trim());
+  if (Number.isFinite(seconds) && seconds >= 0) return seconds * 1000;
+  const date = Date.parse(value);
+  if (!Number.isNaN(date)) return Math.max(0, date - Date.now());
+  return null;
 }
 
 export class ApiError extends Error {
   readonly status: number;
   readonly code: string;
   readonly authExpired: boolean;
+  readonly payload: Record<string, unknown>;
 
-  constructor(message: string, status: number, code = "Error", authExpired = false) {
+  constructor(
+    message: string,
+    status: number,
+    code = "unexpected_error",
+    authExpired = false,
+    payload: Record<string, unknown> = {},
+  ) {
     super(message);
     this.name = "ApiError";
     this.status = status;
     this.code = code;
     this.authExpired = authExpired;
+    this.payload = payload;
   }
 }
 
-export async function fetchJson<T>(path: string, options: RequestInit = {}): Promise<T> {
+interface FetchJsonOptions extends RequestInit {
+  timeoutMs?: number;
+  ignoreAuthExpiry?: boolean;
+}
+
+export async function fetchJson<T>(path: string, options: FetchJsonOptions = {}): Promise<T> {
+  const { timeoutMs = REQUEST_TIMEOUT_MS, ignoreAuthExpiry = false, ...requestOptions } = options;
   const target = path.startsWith("/")
     ? path.startsWith("/api/")
       ? path
       : `${API_BASE_URL}${path}`
     : `${API_BASE_URL}/${path}`;
 
-  const blockedUntil = readEndpointCooldown(endpointPath(target));
+  const blockedUntil = readEndpointCooldown(target);
   if (blockedUntil > 0) {
     throw new ApiError(t("texts.rate_limited"), 429, "rate_limited", false);
   }
@@ -201,62 +272,76 @@ export async function fetchJson<T>(path: string, options: RequestInit = {}): Pro
     ...(options.headers as Record<string, string> | undefined),
   };
 
-  const timeoutSignal = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
-  const signal = options.signal ? AbortSignal.any([options.signal, timeoutSignal]) : timeoutSignal;
+  const timeoutSignal = AbortSignal.timeout(timeoutMs);
+  const combined = requestOptions.signal
+    ? combineSignals([requestOptions.signal, timeoutSignal])
+    : null;
+  const signal = combined?.signal ?? timeoutSignal;
 
   let res: Response;
   try {
     res = await fetch(target, {
-      ...options,
+      ...requestOptions,
       cache: "no-store",
       credentials: "same-origin",
       headers,
       signal,
     });
-  } catch (err) {
-    const aborted =
-      err instanceof DOMException && (err.name === "TimeoutError" || err.name === "AbortError");
-    if (!options.signal) {
-      setEndpointCooldown(endpointPath(target), 5_000);
+  } catch {
+    if (requestOptions.signal?.aborted) {
+      throw new ApiError(t("texts.api_unavailable"), 499, "aborted", false);
     }
+    const timedOut = timeoutSignal.aborted;
+    // AbortSignal вызывающего означает отмену операции, а не сбой upstream.
+    // Остальные сетевые ошибки должны давать backoff даже при внешнем signal
+    // (polling иначе будет долбить api каждый тик).
+    setEndpointCooldown(target, timedOut ? 5_000 : 1_500);
     throw new ApiError(
-      aborted ? t("texts.api_timeout") : t("texts.api_unavailable"),
-      aborted ? 504 : 503,
-      aborted ? "timeout" : "network",
+      timedOut ? t("texts.api_timeout") : t("texts.api_unavailable"),
+      timedOut ? 504 : 503,
+      timedOut ? "timeout" : "network",
       false,
     );
+  } finally {
+    combined?.dispose();
   }
 
-  const payload = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+  const parsed: unknown = await res.json().catch(() => null);
+  const payload =
+    parsed && typeof parsed === "object" && !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>)
+      : {};
 
   if (!res.ok) {
-    const authExpired = payload.auth_expired === true;
+    const authExpired = payload.auth_expired === true && !ignoreAuthExpiry;
     const message = extractErrorMessage(payload, res.status);
-    const code = typeof payload.Error === "string" ? payload.Error : "Error";
+    const code =
+      normalizeApiCode(payload.code) ?? normalizeApiCode(payload.Error) ?? "unexpected_error";
+    const retryAfter = retryAfterMs(res.headers.get("retry-after"));
 
     if (authExpired) {
       clearStoredUser();
       notifySessionHost();
     }
     if (res.status === 429) {
-      setEndpointCooldown(endpointPath(target), 15_000);
+      setEndpointCooldown(target, retryAfter ?? 15_000);
     }
     if (res.status >= 500) {
-      setEndpointCooldown(endpointPath(target), 3_000);
+      setEndpointCooldown(target, retryAfter ?? 3_000);
     }
 
-    throw new ApiError(message, res.status, code, authExpired);
+    throw new ApiError(message, res.status, code, authExpired, payload);
   }
 
-  clearEndpointCooldown(endpointPath(target));
-
-  if (payload && typeof payload === "object" && !Array.isArray(payload)) {
-    const result = { ...payload };
-    delete result.auth_expired;
-    return result as T;
+  if (parsed !== payload) {
+    throw new ApiError(t("texts.api_bot_response_invalid"), 502, "invalid_response", false);
   }
 
-  return payload as T;
+  clearEndpointCooldown(target);
+
+  const result = { ...payload };
+  delete result.auth_expired;
+  return result as T;
 }
 
 export async function getPartnerPublicInfo(): Promise<PartnerPublicInfoResponse> {
@@ -278,12 +363,19 @@ export async function startTelegramAuth(): Promise<{
   url: string;
   state: string;
 }> {
-  return fetchJson(`${API_BASE_URL}/auth/telegram/start`, { method: "POST" });
+  return fetchJson(`${API_BASE_URL}/auth/telegram/start`, {
+    method: "POST",
+    ignoreAuthExpiry: true,
+  });
 }
 
-export async function pollTelegramAuth(state: string): Promise<{ status: string }> {
+export async function pollTelegramAuth(
+  state: string,
+  signal?: AbortSignal,
+): Promise<{ status: string }> {
   return fetchJson<{ status: string }>(
     `${API_BASE_URL}/auth/telegram/status/${encodeURIComponent(state)}`,
+    { ignoreAuthExpiry: true, signal },
   );
 }
 
@@ -306,18 +398,6 @@ export async function getLocations(): Promise<Location[]> {
   return data.locations || [];
 }
 
-export async function verifySubscription(subId: string) {
-  return fetchJson<{
-    valid: boolean;
-    max_expiry: number;
-    clients_count: number;
-  }>(`${API_BASE_URL}/subscription/verify/${encodeURIComponent(subId)}`);
-}
-
-export async function getStatsOverview() {
-  return fetchJson<StatsOverviewResponse>(`${API_BASE_URL}/stats/overview`);
-}
-
 export async function getPanelStatus(): Promise<PanelStatusResponse> {
   if (!rateLimit("panel-status", 2000)) {
     throw new ApiError(t("texts.rate_limited"), 429, "rate_limited");
@@ -329,6 +409,7 @@ export async function registerUser(req: WebRegisterRequest): Promise<UserSession
   return fetchJson<UserSession>(`${API_BASE_URL}/auth/register`, {
     method: "POST",
     body: JSON.stringify(req),
+    ignoreAuthExpiry: true,
   });
 }
 
@@ -336,6 +417,7 @@ export async function loginUser(req: WebLoginRequest): Promise<UserSession> {
   return fetchJson<UserSession>(`${API_BASE_URL}/auth/login`, {
     method: "POST",
     body: JSON.stringify(req),
+    ignoreAuthExpiry: true,
   });
 }
 
@@ -350,10 +432,9 @@ export async function getPartnerPendingStatus(): Promise<{
 }
 
 export async function logoutUser(): Promise<void> {
-  try {
-    await fetchJson(`${API_BASE_URL}/auth/logout`, { method: "POST" });
-  } catch {}
-  clearStoredUser();
+  // Ошибка не подавляется: вызывающий решает, инвалидировать сессию принудительно
+  // или оставить пользователя авторизованным.
+  await fetchJson(`${API_BASE_URL}/auth/logout`, { method: "POST" });
 }
 
 export async function changePassword(req: WebPasswordChangeRequest) {
@@ -370,26 +451,11 @@ export async function changeLanguage(language: string) {
   });
 }
 
-export async function createSubscription(
-  req: CreateSubscriptionRequest,
-): Promise<SubscriptionPaymentRequest> {
-  return fetchJson<SubscriptionPaymentRequest>(`${API_BASE_URL}/subscription/create`, {
+export async function trialSubscription(signal?: AbortSignal): Promise<TrialSubscriptionResponse> {
+  return fetchJson<TrialSubscriptionResponse>(`${API_BASE_URL}/subscription/trial`, {
     method: "POST",
-    body: JSON.stringify(req),
+    signal,
   });
-}
-
-export async function renewSubscription(
-  req: CreateSubscriptionRequest,
-): Promise<SubscriptionPaymentRequest> {
-  return fetchJson<SubscriptionPaymentRequest>(`${API_BASE_URL}/subscription/renew`, {
-    method: "POST",
-    body: JSON.stringify(req),
-  });
-}
-
-export async function trialSubscription() {
-  return fetchJson(`${API_BASE_URL}/subscription/trial`, { method: "POST" });
 }
 
 export async function getSubscriptionLink(signal?: AbortSignal): Promise<SubscriptionlinkResponse> {
@@ -398,19 +464,32 @@ export async function getSubscriptionLink(signal?: AbortSignal): Promise<Subscri
   });
 }
 
-export async function createCheckout(req: CreateCheckoutRequest): Promise<CheckoutResponse> {
+export async function createCheckout(
+  req: CreateCheckoutRequest,
+  signal?: AbortSignal,
+): Promise<CheckoutResponse> {
+  const body = { ...req, email: req.email?.trim() || "" };
   return fetchJson<CheckoutResponse>(`${API_BASE_URL}/payments/create-checkout`, {
     method: "POST",
-    body: JSON.stringify(req),
+    body: JSON.stringify(body),
+    signal,
   });
 }
 
+export async function getPaymentStatus(paymentId: string): Promise<PaymentStatusResponse> {
+  return fetchJson<PaymentStatusResponse>(
+    `${API_BASE_URL}/payments/${encodeURIComponent(paymentId)}/status`,
+  );
+}
+
 export async function createTestSubscription(
-  req: CreateCheckoutRequest,
+  req: TestSubscriptionRequest,
+  signal?: AbortSignal,
 ): Promise<TestSubscriptionResponse> {
   return fetchJson<TestSubscriptionResponse>(`${API_BASE_URL}/subscription/test`, {
     method: "POST",
     body: JSON.stringify(req),
+    signal,
   });
 }
 
@@ -435,7 +514,8 @@ export async function getCoOwnerStats(): Promise<CoOwnerStatsResponse> {
 }
 
 export async function getCoOwnerUsers(search = ""): Promise<CoOwnerUsersResponse> {
-  const suffix = search.trim() ? `?search=${encodeURIComponent(search.trim())}` : "";
+  const query = search.trim().slice(0, 64);
+  const suffix = query ? `?search=${encodeURIComponent(query)}` : "";
   return fetchJson<CoOwnerUsersResponse>(`${API_BASE_URL}/co-owners/users${suffix}`);
 }
 
@@ -446,6 +526,19 @@ export async function getCoOwnerPayments(): Promise<CoOwnerPaymentsResponse> {
 export async function rotateCoOwnerLink(): Promise<CoOwnerLinkResponse> {
   return fetchJson<CoOwnerLinkResponse>(`${API_BASE_URL}/co-owners/link/rotate`, {
     method: "POST",
+  });
+}
+
+export async function importCoOwnerCsv(file: File): Promise<CoOwnerCsvImportResponse> {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  let binary = "";
+  for (let offset = 0; offset < bytes.length; offset += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
+  }
+  return fetchJson<CoOwnerCsvImportResponse>(`${API_BASE_URL}/co-owners/csv/import`, {
+    method: "POST",
+    body: JSON.stringify({ filename: file.name, content_base64: btoa(binary) }),
+    timeoutMs: CSV_IMPORT_TIMEOUT_MS,
   });
 }
 
@@ -560,8 +653,6 @@ export interface PublicLinks {
   tiktok_url?: string;
   youtube_url?: string;
   telegram_url?: string;
-  setup_guide_url?: string;
-  client_app_url?: string;
   terms_of_service_url?: string;
   telegram_bot_username?: string;
   telegram_channel_username?: string;
@@ -584,8 +675,6 @@ export function getPublicLinksFromFeatures(features: FeaturesResponse | null): P
     tiktok_url: get("tiktok_url"),
     youtube_url: get("youtube_url"),
     telegram_url: get("telegram_url"),
-    setup_guide_url: get("setup_guide_url"),
-    client_app_url: get("client_app_url"),
     terms_of_service_url: get("terms_of_service_url") || "/tos",
     telegram_bot_username: process.env.NEXT_PUBLIC_TELEGRAM_BOT_USERNAME || undefined,
     telegram_channel_username: process.env.NEXT_PUBLIC_TELEGRAM_CHANNEL_USERNAME || undefined,
@@ -598,24 +687,99 @@ export async function getAbuseUsers(): Promise<AbuseUsersResponse> {
   return fetchJson<AbuseUsersResponse>(`/api/admin/abuse-users`);
 }
 
-export async function clearAbuse(req: ClearAbuseRequest) {
-  return fetchJson(`/api/admin/users/${req.user_id}/clear-abuse`, {
+export async function clearAbuse(userId: number) {
+  return fetchJson(`/api/admin/users/${userId}/clear-abuse`, {
     method: "POST",
-    body: JSON.stringify(req),
   });
 }
 
-const USER_KEY = "vpn_user";
+export type ManagedUserScope = "admin" | "co-owner";
 
-export function readStoredUser<T>(): T | null {
-  if (typeof localStorage === "undefined") return null;
-  try {
-    const raw = localStorage.getItem(USER_KEY);
-    return raw ? (JSON.parse(raw) as T) : null;
-  } catch {
-    return null;
-  }
+function managedUserUrl(scope: ManagedUserScope, userId: number, action: string): string {
+  const base =
+    scope === "admin" ? `/api/admin/users/${userId}` : `${API_BASE_URL}/co-owners/users/${userId}`;
+  return `${base}/${action}`;
 }
+
+async function managedUserAction(
+  scope: ManagedUserScope,
+  userId: number,
+  action: string,
+  body?: Record<string, unknown>,
+): Promise<ManagedUserActionResponse> {
+  return fetchJson<ManagedUserActionResponse>(managedUserUrl(scope, userId, action), {
+    method: "POST",
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+}
+
+export async function getManagedUserDetail(
+  userId: number,
+  scope: ManagedUserScope = "admin",
+): Promise<ManagedUserDetail> {
+  return fetchJson<ManagedUserDetail>(managedUserUrl(scope, userId, "detail"));
+}
+
+export async function deleteManagedUser(userId: number, scope: ManagedUserScope = "admin") {
+  return managedUserAction(scope, userId, "delete");
+}
+
+export async function messageManagedUser(
+  userId: number,
+  text: string,
+  scope: ManagedUserScope = "admin",
+) {
+  return managedUserAction(scope, userId, "message", { text });
+}
+
+export async function changeManagedUserIpLimit(
+  userId: number,
+  ipLimit: number,
+  scope: ManagedUserScope = "admin",
+) {
+  return managedUserAction(scope, userId, "ip-limit", { ip_limit: ipLimit });
+}
+
+export async function banManagedUser(
+  userId: number,
+  reason: string,
+  scope: ManagedUserScope = "admin",
+) {
+  return managedUserAction(scope, userId, "ban", { reason });
+}
+
+export async function unbanManagedUser(
+  userId: number,
+  reason: string,
+  scope: ManagedUserScope = "admin",
+) {
+  return managedUserAction(scope, userId, "unban", { reason });
+}
+
+export async function resetManagedUserTrial(userId: number, scope: ManagedUserScope = "admin") {
+  return managedUserAction(scope, userId, "reset-trial");
+}
+
+export async function resetManagedUserReferral(userId: number, scope: ManagedUserScope = "admin") {
+  return managedUserAction(scope, userId, "reset-referral");
+}
+
+export async function addManagedUserTraffic(
+  userId: number,
+  gb: number,
+  scope: ManagedUserScope = "admin",
+) {
+  return managedUserAction(scope, userId, "add-traffic", { gb });
+}
+
+export async function deleteManagedUserSubscription(
+  userId: number,
+  scope: ManagedUserScope = "admin",
+) {
+  return managedUserAction(scope, userId, "delete-subscription");
+}
+
+const USER_KEY = "vpn_user";
 
 export function writeStoredUser(value: unknown): void {
   if (typeof localStorage === "undefined") return;
@@ -629,5 +793,9 @@ export function clearStoredUser(): void {
   try {
     localStorage.removeItem(USER_KEY);
     localStorage.removeItem(RATE_LIMIT_STORAGE_KEY);
+    for (let index = localStorage.length - 1; index >= 0; index -= 1) {
+      const key = localStorage.key(index);
+      if (key?.startsWith(COOLDOWN_STORAGE_PREFIX)) localStorage.removeItem(key);
+    }
   } catch {}
 }

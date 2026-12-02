@@ -1,7 +1,7 @@
 import "server-only";
 
 import { cache } from "react";
-import { getBotApiBase, UPSTREAM_TIMEOUT_MS } from "./bot-proxy";
+import { getBotApiBase, readCappedResponseText, UPSTREAM_TIMEOUT_MS } from "./bot-proxy";
 import type { FeaturesResponse, StatsOverviewResponse, TariffsResponse } from "../types";
 
 const SERVER_TIMEOUT_MS = UPSTREAM_TIMEOUT_MS;
@@ -24,16 +24,24 @@ async function serverGet<T>(path: string): Promise<T> {
   if (!response.ok) {
     throw new Error(`bot api ${path} -> ${response.status}`);
   }
-  return (await response.json()) as T;
+  const text = await readCappedResponseText(response);
+  if (text === null) {
+    throw new Error(`bot api ${path} -> response too large`);
+  }
+  try {
+    return JSON.parse(text) as T;
+  } catch {
+    throw new Error(`bot api ${path} -> invalid json`);
+  }
 }
 
 export const getTariffsServer = cache(async (): Promise<TariffsResponse> => {
   try {
     const data = await serverGet<TariffsResponse>("/tariffs");
-    return { tariffs: data.tariffs || [], tariff_mode: data.tariff_mode };
+    return { tariffs: data.tariffs || [], tariff_mode: data.tariff_mode, load_error: false };
   } catch (err) {
     console.error(`[bot-data] не удалось получить /tariffs: ${describeError(err)}`);
-    return { tariffs: [] };
+    return { tariffs: [], load_error: true };
   }
 });
 

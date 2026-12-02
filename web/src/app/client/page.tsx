@@ -10,91 +10,88 @@ import { useFeatures } from "@/contexts/FeaturesContext";
 import type { SubscriptionlinkResponse } from "@/lib/types";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useRouter } from "next/navigation";
-
-const INCY_GUIDE_STEPS = [
-  "texts.guide_incy_step_1",
-  "texts.guide_incy_step_2",
-  "texts.guide_incy_step_3",
-  "texts.guide_incy_step_4",
-  "texts.guide_incy_step_5",
-  "texts.guide_incy_step_6",
-] as const;
-
-const V2RAYTUN_GUIDE_STEPS = [
-  "texts.guide_v2raytun_step_1",
-  "texts.guide_v2raytun_step_2",
-  "texts.guide_incy_step_3",
-  "texts.guide_v2raytun_step_4",
-  "texts.guide_v2raytun_step_5",
-] as const;
-
-const HAPP_GUIDE_STEPS = [
-  "texts.guide_happ_step_1",
-  "texts.guide_happ_step_2",
-  "texts.guide_incy_step_3",
-  "texts.guide_happ_step_4",
-] as const;
+import { safeHref } from "@/lib/safe-next";
+import { shouldFetchClientLink } from "./link-state";
 
 export default function ClientPage() {
   const { loading: authLoading, user } = useAuth();
   const router = useRouter();
   const { t } = useLanguage();
   const { features } = useFeatures();
-  const [fetchedlink, setFetchedlink] = useState<SubscriptionlinkResponse | null>(null);
-  const [linkFailed, setlinkFailed] = useState(false);
-  const [requested, setRequested] = useState(false);
-  const { copy, copied } = useCopyToClipboard();
+  const [fetchedlink, setFetchedlink] = useState<{
+    key: string;
+    link: SubscriptionlinkResponse;
+  } | null>(null);
+  const [failedlinkKey, setFailedlinkKey] = useState("");
+  const { copy, copied, copyError } = useCopyToClipboard();
 
-  const ownSub = user?.partner_subscription || user?.admin_subscription;
+  const ownSub =
+    [user?.partner_subscription, user?.admin_subscription, user?.admin_test_subscription].find(
+      (item) => item?.url || item?.json_url,
+    ) ?? null;
+  const ownUrl = ownSub?.url || ownSub?.json_url || "";
   const derivedlink: SubscriptionlinkResponse | null =
-    user && user.subscription?.status !== "active" && ownSub?.url
+    user && user.subscription?.status !== "active" && ownUrl
       ? {
           subscription_id: "own",
-          vpn_url: ownSub.url,
-          json_vpn_url: ownSub.json_url || "",
+          vpn_url: ownUrl,
+          json_vpn_url: ownSub?.json_url && ownSub.json_url !== ownUrl ? ownSub.json_url : "",
           plan_text: "",
           traffic_gb: 0,
           ip_limit: 0,
           plan_servers: [],
         }
       : null;
-  const sublink = derivedlink ?? fetchedlink;
+  const sublinkkey = [
+    user?.user_id ?? "",
+    user?.subscription?.plan_id ?? "",
+    user?.subscription?.vpn_url ?? "",
+    user?.subscription?.expiry_sub_datatime ?? "",
+  ].join(":");
+  const sublink = derivedlink ?? (fetchedlink?.key === sublinkkey ? fetchedlink.link : null);
+  const linkFailed = failedlinkKey === sublinkkey;
   const needsFetch = user?.subscription?.status === "active";
-  const loading = authLoading || (needsFetch && !requested && !linkFailed);
+  const loading = authLoading || (needsFetch && fetchedlink?.key !== sublinkkey && !linkFailed);
 
   useEffect(() => {
     if (authLoading) return;
-    if (!user) return;
-    if (
-      user.subscription?.status !== "active" &&
-      !user.admin_subscription?.url &&
-      !user.admin_subscription?.json_url &&
-      !user.partner_subscription?.url
-    ) {
+    if (!user) {
+      router.replace("/login?next=/client");
+      return;
+    }
+    if (user.subscription?.status !== "active" && !ownUrl) {
       router.replace("/profile");
       return;
     }
 
-    if (user.subscription?.status !== "active") return;
+    if (
+      !shouldFetchClientLink({
+        authLoading,
+        hasUser: true,
+        activeSubscription: user.subscription?.status === "active",
+        linkFailed,
+        cachedForCurrentKey: fetchedlink?.key === sublinkkey,
+      })
+    ) {
+      return;
+    }
 
     let cancelled = false;
     (async () => {
       try {
         const link = await getSubscriptionLink();
-        if (!cancelled) setFetchedlink(link);
-      } catch (Error) {
+        if (!cancelled) setFetchedlink({ key: sublinkkey, link });
+      } catch (err) {
         if (cancelled) return;
 
-        if (Error instanceof ApiError && Error.authExpired) return;
-        setlinkFailed(true);
-      } finally {
-        if (!cancelled) setRequested(true);
+        if (err instanceof ApiError && err.authExpired) return;
+        setFailedlinkKey(sublinkkey);
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, [authLoading, router, user]);
+  }, [authLoading, fetchedlink, linkFailed, ownUrl, router, sublinkkey, user]);
 
   if (authLoading || loading || !user) {
     return (
@@ -115,8 +112,7 @@ export default function ClientPage() {
 
   const subscriptionlinkError = linkFailed;
   const publiclinks = getPublicLinksFromFeatures(features);
-  const clientApp = publiclinks.client_app_url || "";
-  const supportUrl = publiclinks.support_url || "";
+  const supportUrl = safeHref(publiclinks.support_url, "");
 
   return (
     <>
@@ -125,13 +121,20 @@ export default function ClientPage() {
         <div className="profile">
           {subscriptionlinkError && (
             <div className="error-message" role="alert">
-              {t("texts.subscription_link_error")}
+              <p>{t("texts.subscription_link_error")}</p>
+              <button type="button" className="button" onClick={() => setFailedlinkKey("")}>
+                {t("buttons.retry")}
+              </button>
+            </div>
+          )}
+          {copyError && (
+            <div className="error-message" role="alert" aria-live="assertive">
+              {copyError}
             </div>
           )}
           <div className="profile-header no-avatar">
             <div className="profile-info">
-              <h1 className="profile-name">{t("texts.client_setup")}</h1>
-              <p className="profile-username">{t("texts.client_setup_text")}</p>
+              <h1 className="profile-name">{t("texts.guide_title")}</h1>
             </div>
           </div>
 
@@ -150,14 +153,14 @@ export default function ClientPage() {
                   {sublink?.vpn_url && (
                     <CopyableUrl
                       url={sublink.vpn_url}
-                      copied={copied === "vpn"}
+                      copied={copied === sublink.vpn_url}
                       onCopy={() => copy(sublink.vpn_url)}
                     />
                   )}
                   {sublink?.json_vpn_url && (
                     <CopyableUrl
                       url={sublink.json_vpn_url}
-                      copied={copied === "json"}
+                      copied={copied === sublink.json_vpn_url}
                       onCopy={() => copy(sublink.json_vpn_url)}
                     />
                   )}
@@ -174,22 +177,6 @@ export default function ClientPage() {
                 <p>
                   <strong>{t("texts.main_client_text")}</strong>
                 </p>
-                {clientApp && (
-                  <a
-                    href={clientApp}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="button"
-                    style={{
-                      display: "inline-block",
-                      marginTop: "8px",
-                      textDecoration: "none",
-                    }}
-                  >
-                    {t("buttons.download_app")}
-                  </a>
-                )}
-
                 <h3>{t("texts.alt_client")}</h3>
                 <p>{t("texts.alt_client_text")}</p>
 
@@ -235,36 +222,10 @@ export default function ClientPage() {
           </div>
 
           <div className="pinned-section fade-in delay-2">
-            <h2>{t("texts.steps")}</h2>
             <div className="pinned-content">
-              <div style={{ marginTop: "16px" }}>
-                <p className="text-secondary">{t("texts.guide_intro")}</p>
-
-                <h3>{t("texts.guide_incy")}</h3>
-                <ol className="guide-steps">
-                  {INCY_GUIDE_STEPS.map((stepkey) => (
-                    <li key={stepkey}>{t(stepkey)}</li>
-                  ))}
-                </ol>
-
-                <h3 style={{ marginTop: "24px" }}>{t("texts.guide_happ")}</h3>
-                <ol className="guide-steps">
-                  {HAPP_GUIDE_STEPS.map((stepkey) => (
-                    <li key={stepkey}>{t(stepkey)}</li>
-                  ))}
-                </ol>
-
-                <h3 style={{ marginTop: "24px" }}>{t("texts.guide_v2raytun")}</h3>
-                <ol className="guide-steps">
-                  {V2RAYTUN_GUIDE_STEPS.map((stepkey) => (
-                    <li key={stepkey}>{t(stepkey)}</li>
-                  ))}
-                </ol>
-
-                <p className="text-secondary" style={{ marginTop: "16px" }}>
-                  {t("texts.guide_support_hint")}
-                </p>
-              </div>
+              <p className="text-secondary" style={{ marginTop: "16px", whiteSpace: "pre-line" }}>
+                {t("texts.guide")}
+              </p>
             </div>
           </div>
 

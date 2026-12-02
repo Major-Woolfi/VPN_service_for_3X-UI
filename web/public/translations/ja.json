@@ -4,207 +4,359 @@
     "name": "日本語"
   },
   "buttons": {
+    "account": "プロフィール",
+    "admin_panel": "管理パネル",
+    "all_users": "総ユーザー数",
     "back": "戻る",
-    "back_to_top": "トップへ",
-    "buy": "サブスクリプションを購入",
+    "back_to_top": "トップへ戻る",
+    "buy": "プランを購入",
+    "calculate_price": "料金を計算",
     "cancel": "キャンセル",
     "change_password": "パスワードを変更",
     "client": "クライアント",
-    "co_owners": "共同所有者",
+    "co_owners": "共同オーナー",
     "contact_support": "サポート",
     "continue": "続行",
     "copied": "コピーしました",
     "copy": "コピー",
+    "csv_clear_all": "すべて解除",
+    "csv_import_busy": "インポート中...",
+    "csv_import_choose": "CSVファイルを選択",
+    "csv_select_all": "すべて選択",
+    "custom_tariff_collect": "カスタムプランを作成",
     "dark_theme": "ダークテーマ",
-    "download_app": "INCYをダウンロード",
-    "download_csv": "CSV をダウンロード",
+    "download_csv": "CSVをダウンロード",
     "forward": "進む",
+    "incy_download": "ダウンロード方法とアプリ",
     "light_theme": "ライトテーマ",
     "link_telegram": "Telegramを連携",
+    "loading": "読み込み中...",
     "login": "ログイン",
     "logout": "ログアウト",
     "main": "メインメニュー",
-    "offer": "公開オファー",
-    "open_bot": "ボットを開く",
-    "partner": "パートナー向け",
-    "password_login": "ログインIDで",
+    "offer": "利用規約（オファー）",
+    "open_bot": "Botを開く",
+    "partner": "パートナー",
+    "partner_apply_submit": "申請を送信",
+    "password_login": "ログインIDでログイン",
+    "pay_now": "今すぐ支払う",
+    "platega_pay": "今すぐ支払う",
+    "platega_sbp": "Platega (SBP)",
     "privacy": "プライバシーポリシー",
     "qa": "Q&A",
-    "referral": "紹介",
+    "referral": "紹介プログラム",
     "referral_copy": "リンクをコピー",
-    "register": "登録",
+    "register": "新規登録",
     "renew_partner": "パートナーシップを更新",
-    "renew_subscription": "サブスクリプションを更新",
+    "renew_subscription": "プランを更新",
     "retry": "再試行",
-    "rotate_link": "リンクを更新",
+    "rotate_link": "リンクを再生成",
+    "rotating_link": "再生成中...",
+    "select_custom_tariff": "選択",
     "settings": "設定",
+    "stats": "統計",
     "telegram_chat": "Telegramチャット",
-    "telegram_login": "Telegramで",
+    "telegram_login": "Telegramでログイン",
     "tiktok": "TikTok",
-    "tos": "ToS",
+    "tos": "利用規約",
+    "waiting": "待機中...",
+    "withdraw": "出金",
     "youtube": "YouTube"
   },
   "texts": {
     "3x_ui": "3X-UI",
     "about": "{vpnName}について",
-    "about_text": "{vpnName}は、XHTTPトランスポートとREALITYプラグインを備えたXRay 26.11.9+コアをベースとしたVPNサービスです。VLESSおよびShadowsocksプロトコル、ポスト量子暗号ML-KEM-768、xPadding難読化、xmux多重化。速度は最大1 Gbps。ログは一切記録されません。中央サーバーはスイスにあり、出口ノードはスイス、オランダ、イタリアにあります。",
-    "about_text_2": "このプロジェクトは一人の愛好家によって設立され、維持されています。私たちはフィードバックを歓迎し、サービスを常に改善しています。",
+    "about_text": "{vpnName}は、XHTTPトランスポートを備えたXRay 26.11.9コア（3X-UI 3.11.0パネル）ベースのVPNサービスです。ポスト量子暗号ML-KEM-768（random）を採用したVLESSプロトコルを使用。ポート8443のPOST + REALITYと、ポート443でCDN Videoを経由するPUT + TLSの2つの接続方式に対応しています。xPadding難読化、セッションID、xMUX多重化を搭載。サーバーのインバウンドIPはアウトバウンドIPと異なりますが、同一サーバー上にあります。最大1 Gbpsの高速通信に対応。厳格なノーログポリシーにより、ログは一切保存されず、ユーザーデータは完全に記録されません。中央サーバーはスイスにあり、出口ノードはスイス、アイスランド、フィンランド、オランダ、ポーランドに配置されています。",
+    "about_text_2": "このプロジェクトは一人の愛好家によって設立・運営されています。フィードバックを歓迎しており、サービスの改善を続けています。",
     "abuse": "ABUSE",
+    "abuse_status_blocked": "ブロック済み",
+    "abuse_status_unknown": "不明なステータス",
+    "abuse_status_warning_daily": "1日の通信量上限を超過",
     "account": "アカウント",
-    "account_banned": "あなたのアカウントはブロックされています。",
-    "account_banned_message": "あなたのアカウントはブロックされています。",
-    "account_banned_title": "アカウントがブロックされました",
-    "actions": "アクション",
-    "active_partner_subscription_guard": "すでにパートナーサブスクリプションをお持ちです。新規購入はできません。",
+    "account_banned": "アカウントが停止されました。",
+    "account_banned_message": "アカウントが停止されました。誤りだと思われる場合は、サポートにお問い合わせください。",
+    "account_banned_title": "アカウント停止",
+    "actions": "操作",
+    "active_partner_subscription_guard": "すでにパートナーサブスクリプションをお持ちです。新規注文はできません。",
     "active_subs": "有効なサブスクリプション",
     "admin_panel": "管理パネル",
     "admin_plan": "管理者",
-    "admin_section": "管理者向け",
-    "admin_test_mode_hint": "管理者向け - 支払いなしのテスト手続き。",
+    "admin_section": "管理者",
+    "admin_test_mode_hint": "管理者向け — 支払いなしのテスト注文。",
     "all_users": "総ユーザー数",
-    "alt_client": "v2RayTun（旧式）",
-    "alt_client_text": "問題が発生する可能性のある旧式クライアント。ダウンロードし、バックアップから設定を復元し、ルーティングを構成し、サブスクリプションを貼り付けてください。",
+    "alt_client": "v2RayTun（旧版）",
+    "alt_client_text": "不具合の可能性がある旧版クライアントです。ダウンロードし、バックアップから設定を復元してルーティングを設定し、サブスクリプションを貼り付けてください。",
     "amount": "金額",
-    "api_offline": "APIオフライン",
-    "api_online": "APIオンライン",
+    "api_abuse_admin_cleared": "ユーザー {user} のABUSEを解除しました。サブスクリプションが再び有効になりました。",
+    "api_account_already_linked_to_different_telegram": "このWebアカウントはすでに別のTelegramアカウントと連携されています。",
+    "api_account_banned": "アカウントが停止されました。",
+    "api_active_subscription_exists": "すでに有効なサブスクリプションがあります。",
+    "api_added_gb": "{gb} GBの通信量を追加しました。",
+    "api_admin_only_feature": "管理者専用機能です。",
+    "api_admin_required": "管理者権限が必要です。",
+    "api_admins_cannot_apply": "管理者は申請できません。",
+    "api_admins_cannot_purchase": "管理者はサブスクリプションを購入できません。",
+    "api_amount_must_be_positive": "金額は0より大きくする必要があります。",
+    "api_application_submitted": "申請を送信しました。",
+    "api_bad_request": "不正なリクエストです。",
+    "api_bank_required": "銀行名を入力してください。",
+    "api_bot_api_timeout": "サーバーの応答に時間がかかりすぎています。もう一度お試しください。",
+    "api_bot_api_unavailable": "サービスは一時的に利用できません。数秒後にもう一度お試しください。",
+    "api_bot_response_invalid": "サーバーから無効な応答を受信しました。",
+    "api_bot_response_too_large": "サーバーの応答が大きすぎます。",
+    "api_cannot_message_admin_user": "管理者にメッセージを送信することはできません。",
+    "api_cannot_modify_admin": "管理者は変更できません。",
+    "api_cannot_renew_with_trial_plan": "トライアルプランは更新できません。別のプランを選択してください。",
+    "api_channel_id_required": "有効なチャンネルIDを入力してください。",
+    "api_channel_not_found": "チャンネルが見つかりません。",
+    "api_co_owners_config_invalid": "共同オーナーの設定が無効です。管理者に連絡してください。",
+    "api_csv_error_admin": "管理者は編集できません。",
+    "api_csv_error_ban_reason": "banned=1 ですが、ban_reason が空です。",
+    "api_csv_error_co_owner_ref_by": "co_owner_ref_by には自身の共同オーナーUIDのみを設定できます。",
+    "api_csv_error_columns_count": "想定された列数: {expected}、実際の列数: {got}。",
+    "api_csv_error_coowner_code": "is_coowner=1 ですが、coowner_code が空です。",
+    "api_csv_error_create_failed": "ユーザーを作成できませんでした。",
+    "api_csv_error_db_conflict": "データベースの競合: フィールド {field} はすでに使用されています。",
+    "api_csv_error_duplicate_sub": "sub_id が重複しています（{user} がすでに使用中）。",
+    "api_csv_error_duplicate_telegram": "telegram_id が重複しています（{user} がすでに使用中）。",
+    "api_csv_error_duplicate_uid": "ファイル内でUIDが重複しています。",
+    "api_csv_error_duplicate_web_login": "web_login が重複しています（{user} がすでに使用中）。",
+    "api_csv_error_empty": "ファイルが空であるか、ヘッダーがありません。",
+    "api_csv_error_encoding": "ファイルを読み込めませんでした。UTF-8を使用してください。",
+    "api_csv_error_expiry_sync_failed": "パネルでサブスクリプションの有効期限を同期できませんでした: {email}。",
+    "api_csv_error_field_invalid": "フィールド {field} の値が無効です: {value}。",
+    "api_csv_error_file_type": ".csv ファイルが必要です。",
+    "api_csv_error_forbidden_field": "フィールド {field} は共同オーナーでは編集できません。",
+    "api_csv_error_normalize": "フィールド {field} を正規化できませんでした: {value}。",
+    "api_csv_error_not_owner": "ユーザーはあなたの顧客ではありません。",
+    "api_csv_error_regen_failed": "パネルで SUB_ID を作成できませんでした。",
+    "api_csv_error_rows_limit": "行数が多すぎます（上限 {limit} 行）。",
+    "api_csv_error_subscription_extra": "has_subscription=0 ですが、subscription_id、vpn_url、または expiry_sub_datatime が入力されています。",
+    "api_csv_error_subscription_missing": "has_subscription=1 ですが、subscription_id、vpn_url、または expiry_sub_datatime が不足しています。",
+    "api_csv_error_uid_deleted": "{user} が見つかりません。削除済みUIDは編集できません。UIDを空にするか、新規ユーザーの場合は new を指定してください。",
+    "api_csv_error_uid_invalid": "無効なUID: {value}。",
+    "api_csv_error_web_file_size": "ファイルは空でなく、最大 1 MiB 以下である必要があります。",
+    "api_csv_error_web_header_uid": "ヘッダーには重複のない user_id を含める必要があります。",
+    "api_csv_error_web_no_update_columns": "更新対象の列がありません。",
+    "api_csv_error_web_unknown_columns": "サポートされていない列: {columns}。",
+    "api_csv_error_write_failed": "データベースへの変更の書き込みに失敗しました。",
+    "api_csv_import_completed": "インポートが完了しました。",
+    "api_csv_import_failed": "インポートエラー: {count} 件。",
+    "api_csv_import_item": "{user}: {url}",
+    "api_custom_tariffs_disabled": "カスタムプランは一時的に無効になっています。",
+    "api_disabled": "APIは無効になっています。",
+    "api_empty_message": "メッセージは空にできません。",
+    "api_failed_to_add_channel": "チャンネルを追加できませんでした。",
+    "api_failed_to_create_account": "アカウントを作成できませんでした。",
+    "api_failed_to_create_trial_subscription": "トライアルサブスクリプションを作成できませんでした。",
+    "api_failed_to_create_withdrawal": "出金申請を作成できませんでした。",
+    "api_failed_to_remove_channel": "チャンネルを削除できませんでした。",
+    "api_failed_to_submit_application": "申請を送信できませんでした。",
+    "api_failed_to_update_language": "言語を更新できませんでした。",
+    "api_fio_required": "受取人の氏名を入力してください。",
+    "api_forbidden": "アクセスが拒否されました。",
+    "api_gb_must_be_positive": "通信量は0より大きくする必要があります。",
+    "api_internal_server_error": "内部サーバーエラーが発生しました。",
+    "api_invalid_credentials": "認証情報が無効です。",
+    "api_invalid_custom_tariff_limits": "カスタムプランの上限設定が無効です。",
+    "api_invalid_json": "無効なJSONです。",
+    "api_invalid_server_locations": "ロケーション一覧が無効です。",
+    "api_invalid_session": "セッションが無効です。",
+    "api_invalid_tariff_price": "プラン料金が無効です。",
+    "api_invalid_user_identifier": "UIDまたはTIDが無効です。",
+    "api_language_not_supported": "この言語はサポートされていません。",
+    "api_language_updated": "言語を更新しました。",
+    "api_link_telegram_for_partner_channels": "チャンネルを管理するにはTelegramアカウントを連携してください。",
+    "api_link_telegram_for_renewal": "サブスクリプションを更新するには、先にTelegramを連携してください。",
+    "api_link_telegram_for_trial": "トライアルプランを取得するには、先にTelegramを連携してください。",
+    "api_logged_out": "セッションを終了しました。",
+    "api_message_failed": "メッセージを送信できませんでした。",
+    "api_message_sent": "メッセージを送信しました。",
+    "api_method_not_allowed": "許可されていないメソッドです。",
+    "api_nickname_english_letters_digits": "ニックネームには半角英字、数字、_ のみ使用できます。",
+    "api_no_active_subscription": "有効なサブスクリプションがありません。",
+    "api_no_payment_methods": "Platega (SBP) による支払いは一時的に利用できません。",
+    "api_not_a_co_owner": "あなたは共同オーナーではありません。",
+    "api_not_a_partner": "あなたはパートナーではありません。",
+    "api_not_found": "見つかりません。",
+    "api_offline": "API オフライン",
+    "api_ok": "OK",
+    "api_old_password_incorrect": "現在のパスワードが正しくありません。",
+    "api_online": "API オンライン",
+    "api_panel_unavailable": "コントロールパネルを利用できません。",
+    "api_panel_update_failed": "コントロールパネルへの変更を適用できませんでした。",
+    "api_partner_already": "すでにパートナーに登録されています。",
+    "api_partner_auto_mode_disabled": "Telegramチャンネル経由の新パートナープログラムモードは無効になっています。",
+    "api_partner_channel_added": "チャンネル {channel} をパートナープログラムに連携しました。",
+    "api_partner_channel_removed": "チャンネル {channel} の連携を解除しました。",
+    "api_partner_disabled": "パートナープログラムは一時的に利用できません。",
+    "api_partner_insufficient_balance": "残高が不足しています。",
+    "api_partner_period_out_of_range": "パートナー期間: {min_months}〜{max_months} ヶ月。",
+    "api_partner_renew_already_requested": "更新申請はすでに送信されており、審査待ちです。",
+    "api_partner_renew_request_submitted": "{months} ヶ月の無料更新申請を送信しました。審査待ちです。",
+    "api_partner_requires_telegram": "パートナープログラムに参加するにはTelegramアカウントを連携してください。",
+    "api_password_changed": "パスワードを変更しました。",
+    "api_password_incorrect": "パスワードが正しくありません。",
+    "api_payment_amount_exceeds_limit": "支払い金額は {max_amount} ₽ を超えることはできません。",
+    "api_payment_not_found": "支払いが見つかりません。",
+    "api_payment_pending_block": "すでに進行中の支払いがあります。支払い確認をお待ちください。",
+    "api_phone_required": "出金先の電話番号を入力してください。",
+    "api_platega_payment_failed": "Plategaの支払いを開始できませんでした。もう一度お試しください。",
+    "api_rate_limited": "リクエスト制限を超えました。しばらくお待ちください。",
+    "api_renew_plan_not_supported": "このサブスクリプション種別は更新に対応していません。",
+    "api_request_body_read_failed": "ファイルを読み込めませんでした。",
+    "api_request_body_too_large": "ファイルが大きすぎます。",
+    "api_social_links_and_nickname_required": "SNSリンクとニックネームは必須です。",
+    "api_state_error": "状態エラーが発生しました。最初からやり直してください。",
+    "api_tariff_not_found": "プランが見つかりません。",
+    "api_tariff_not_found_or_inactive": "プランが見つからないか、無効です。",
+    "api_tech_work": "メンテナンス中です。後ほどもう一度お試しください。",
+    "api_telegram_already_linked": "このTelegramアカウントはすでに別のユーザーに連携されています。",
+    "api_telegram_auth_not_configured": "Telegram認証が設定されていません。",
+    "api_telegram_linked": "Telegramを連携しました。",
+    "api_test_subscription_created_short": "テストサブスクリプション「{plan_name}」を作成しました。",
+    "api_text_required": "一斉配信のテキストを入力してください。",
     "api_timeout": "サーバーの応答に時間がかかりすぎています。もう一度お試しください。",
+    "api_too_many_attempts": "試行回数が多すぎます。{lockout} 秒後にもう一度お試しください。",
+    "api_too_many_registrations_from_ip": "このIPからの登録回数が多すぎます。",
+    "api_traffic_suspended_guard": "通信量上限を超過したためサブスクリプションが一時停止されています。通信量リセット後に再開されます。",
+    "api_trial_already_used_or_has_subscription": "トライアルプランはすでに利用済みか、すでにサブスクリプションをお持ちです。",
+    "api_trial_for_admins_via_telegram_bot": "管理者向けトライアルプランはBotから発行されます。",
+    "api_trial_note": "トライアルプランは別途申し込みが必要です。",
+    "api_trial_plan_not_found": "トライアルプランが見つからないか、利用できません。",
+    "api_trial_subscription_created": "トライアルサブスクリプションを作成しました。プラン: {plan_name}。IPアドレス: 最大 {ip_limit} 件。通信量: {traffic}。ロケーション: {servers}。期間: {duration}。",
+    "api_unauthorized": "認証されていません。",
     "api_unavailable": "サービスは一時的に利用できません。数秒後にもう一度お試しください。",
+    "api_unexpected_error": "サーバーエラー（HTTP {status}）。",
+    "api_update_failed": "更新に失敗しました。",
+    "api_use_checkout_endpoint": "このエンドポイントは廃止されました。支払いは Platega (SBP) のみ利用可能です。",
+    "api_use_trial_endpoint_for_trial_plans": "トライアルプラン専用のリンクをご利用ください。",
+    "api_user_id_required": "有効なユーザーUIDを入力してください。",
+    "api_user_not_found": "ユーザーが見つかりません。",
+    "api_validation_error": "リクエストが無効です。エラー数: {count}。",
+    "api_web_login_already_registered": "そのユーザー名はすでに使用されています。",
+    "api_web_login_and_password_required": "ユーザー名とパスワードは必須です。",
+    "api_withdrawal_request_submitted": "出金申請を送信しました！",
     "auth_error": "認証エラー",
     "authenticating": "認証中...",
     "authorized_section": "認証済み",
     "available_locations": "利用可能なロケーション: {locations}",
-    "banned": "ブロック済み",
+    "banned": "停止中",
     "bonus_days": "ボーナス日数",
-    "calculate_price": "価格を計算",
-    "client_setup": "クライアントの設定",
-    "client_setup_text": "お使いのクライアントの指示に正確に従って手順を実行してください",
-    "co_owner_active_subs": "アクティブな購読",
-    "co_owner_amount": "金額",
-    "co_owner_commission": "コミッション",
-    "co_owner_commission_percent": "コミッション率",
-    "co_owner_date": "日時",
-    "co_owner_empty": "データがありません",
+    "buy_title": "プランを購入",
+    "change_password_title": "パスワードを変更",
+    "co_owner_commission": "報酬",
+    "co_owner_commission_percent": "報酬率",
+    "co_owner_date": "日付",
     "co_owner_expiry": "有効期限",
-    "co_owner_has_subscription": "サブスクリプション",
     "co_owner_invited": "招待数",
     "co_owner_join_date": "登録日",
-    "co_owner_link_rotated": "リンクを更新しました",
-    "co_owner_max_depth": "最大深さ",
+    "co_owner_link_rotate_confirm": "古いリンクは使用できなくなります。リンクを再生成しますか？",
+    "co_owner_link_rotated": "共同オーナーリンクを再生成しました。",
+    "co_owner_max_depth": "ツリーの深さ",
     "co_owner_method": "方法",
-    "co_owner_newest_join": "最新の登録",
+    "co_owner_newest_join": "最新登録",
     "co_owner_nickname": "ニックネーム",
-    "co_owner_paid_users": "支払い済みユーザー",
-    "co_owner_parent": "親",
-    "co_owner_payment_id": "支払いID",
-    "co_owner_payments": "支払い",
+    "co_owner_paid_users": "有料ユーザー",
+    "co_owner_parent": "上位",
     "co_owner_profile": "プロフィール",
-    "co_owner_ref_by": "紹介者 (ID)",
+    "co_owner_ref_by": "紹介元（ID）",
     "co_owner_ref_code": "招待コード",
     "co_owner_revenue": "売上",
-    "co_owner_stats": "統計",
-    "co_owner_stats_activity": "アクティビティとトラフィック",
-    "co_owner_stats_explanation": "指標はツリー内のすべてのユーザーを対象に計算されます。手数料は参考値であり、残高には反映されません。",
-    "co_owner_stats_money": "収益と手数料",
-    "co_owner_stats_subtitle": "紹介ツリー、サブスクリプション、支払いの全体像",
-    "co_owner_stats_tree": "紹介ツリー",
-    "co_owner_subscription": "サブスクリプション",
+    "co_owner_stats_activity": "アクティビティと通信量",
+    "co_owner_stats_explanation": "指標はツリー内の全ユーザーを対象に集計されます。報酬は参考表示であり、残高には加算されません。",
+    "co_owner_stats_money": "収益と報酬",
+    "co_owner_stats_subtitle": "招待ツリー、サブスクリプション、支払いの全体概要",
+    "co_owner_stats_tree": "招待ツリー",
     "co_owner_subscription_id": "サブスクリプションID",
-    "co_owner_subtitle": "ユーザー一覧と CSV エクスポート",
+    "co_owner_subtitle": "ユーザー一覧とCSVエクスポート",
     "co_owner_telegram_id": "Telegram ID",
     "co_owner_telegram_link": "Telegramリンク",
-    "co_owner_title": "共同所有者",
-    "co_owner_traffic": "トラフィック",
-    "co_owner_users": "招待したユーザー",
-    "co_owner_vpn_url": "VPN URL",
-    "co_owner_web_link": "ウェブリンク",
+    "co_owner_users": "招待ユーザー",
+    "co_owner_vpn_url": "VPNリンク",
+    "co_owner_web_link": "Webリンク",
+    "co_owners_title": "共同オーナー",
     "confirm_new_password": "新しいパスワードを確認",
     "confirm_password": "パスワードを再入力",
     "contact_section": "連絡先",
-    "conversion_rate": "コンバージョン",
-    "csv_clear_all": "すべて解除",
-    "csv_export_hint": "必要な項目を選択し、その列だけを含む CSV をダウンロードできます。",
-    "csv_fields": "エクスポートする項目",
-    "csv_select_all": "すべて選択",
+    "conversion_rate": "コンバージョン率",
+    "copy_failed": "リンクをコピーできませんでした。手動で選択してコピーしてください。",
+    "csv_export_hint": "必要な項目にチェックを入れて、選択した項目のみのCSVをダウンロードしてください。",
+    "csv_export_title": "エクスポート",
+    "csv_import_active": "インポートするファイルをドロップ",
+    "csv_import_hint": "ここにCSVファイルをドラッグ＆ドロップするか、手動で選択してください。最大 1 MiB、500行。",
+    "csv_import_invalid_type": ".csv ファイルが必要です。",
+    "csv_import_panel_title": "CSVをデータベースにインポート",
+    "csv_import_rows": "件",
+    "csv_import_selected": "ファイル:",
+    "csv_import_success": "インポート完了: {updated} 件更新、{created} 件作成。",
+    "csv_import_title": "CSVエクスポートとインポート",
+    "csv_import_too_large": "ファイルは空でなく、最大 1 MiB 以下である必要があります。",
     "currency_rub": "₽",
     "custom_tariff": "カスタムプラン",
-    "custom_tariff_collect": "カスタムプランを構成",
-    "custom_tariff_description": "プランを設定してください：{min_gb}–{max_gb} GBのトラフィック、{min_ip}–{max_ip}台のデバイス、{min_days}–{max_days}日間。価格は自動的に計算されます。",
-    "custom_tariff_error": "価格計算エラー",
-    "custom_tariff_formula": "計算式：<strong>total = base + GB × gb_coef + IP × D × ip_day_coef + ΣLOC × D</strong>",
-    "custom_tariff_formula_params": "計算式のパラメータ：",
+    "custom_tariff_description": "プランをカスタマイズ: 通信量 {min_gb}〜{max_gb} GB、端末数 {min_ip}〜{max_ip} 台、期間 {min_days}〜{max_days} 日。料金は自動計算されます。",
+    "custom_tariff_error": "料金計算エラー",
+    "custom_tariff_formula": "計算式: <strong>total = base + GB × gb_coef + IP × D × ip_day_coef + ΣLOC × D</strong>",
+    "custom_tariff_formula_params": "計算式パラメータ:",
     "custom_tariff_location_price_line": "• {label}: +{price} ₽/日",
     "custom_tariff_no_locations": "ロケーションが選択されていません。",
-    "custom_tariff_param_days": "• <strong>D</strong> - サブスクリプション期間（日数、1–365）",
-    "custom_tariff_param_gb": "• <strong>GB</strong> - トラフィック量（1–36500）",
-    "custom_tariff_param_ip": "• <strong>IP</strong> - デバイス上限（1–30）",
-    "custom_tariff_param_locations": "• <strong>LOC</strong> - 選択されたロケーション：",
+    "custom_tariff_param_days": "• <strong>D</strong> — サブスクリプション期間（日数、1〜365）",
+    "custom_tariff_param_gb": "• <strong>GB</strong> — 通信量（1〜36500）",
+    "custom_tariff_param_ip": "• <strong>IP</strong> — 同時接続端末上限（1〜30）",
+    "custom_tariff_param_locations": "• <strong>LOC</strong> — 選択したロケーション:",
     "days": "日",
     "discount": "割引",
-    "duration_days": "{days}日",
+    "duration_days": "{days} 日",
     "duration_year_few": "{years} 年",
     "duration_year_many": "{years} 年",
     "duration_year_one": "{years} 年",
-    "effective_date": "発効日：{date}",
+    "effective_date": "発効日: {date}",
     "error": "エラー",
-    "expires": "期限",
-    "failed_to_load_features": "機能を読み込めませんでした",
-    "feature_1": "最大 1 Gbit/s の高速通信",
-    "feature_10": "エグレスノードはスイス、オランダ、イタリアに所在",
-    "feature_11": "アプリベースのバイパス (Antifraud 2.0)",
-    "feature_12": "INCY、Happ、v2RayTun クライアントのサポート",
-    "feature_13": "ボーナスデイ付きのリファラルプログラム",
-    "feature_14": "トラストスコアシステムによる割引",
+    "expires": "有効期限",
+    "failed_to_load_features": "機能の読み込みに失敗しました",
+    "feature_1": "最大 1 Gbps の高速通信",
+    "feature_10": "スイス、アイスランド、フィンランド、オランダ、ポーランドに出口ノードを配置",
+    "feature_11": "アプリ別バイパス（Anti-Fraud 2.0）",
+    "feature_12": "全プラットフォーム向け INCY ダウンロード",
+    "feature_13": "ボーナス日数付き紹介プログラム",
+    "feature_14": "割引付き信頼ポイント制度",
     "feature_15": "新規ユーザー向けトライアル期間",
-    "feature_16": "柔軟なパラメータを備えたカスタム料金プラン",
-    "feature_17": "P2P および YooMoney 決済",
-    "feature_18": "Telegram によるサポート",
-    "feature_19": "オープンソース (MIT ライセンス)",
-    "feature_20": "Telegram による24時間サポート",
-    "feature_3": "VLESS および Shadowsocks プロトコル",
-    "feature_4": "REALITY プラグイン搭載の XHTTP トランスポート",
-    "feature_5": "ポスト量子暗号 ML-KEM-768",
-    "feature_6": "xPadding 難読化",
-    "feature_7": "xmux マルチプレクシング",
-    "feature_8": "No-Logs ポリシー - ログは記録しません",
-    "feature_9": "メインサーバーはスイスに所在",
-    "features": "{vpnName}でできること",
-    "guide_happ": "Happ",
-    "guide_happ_step_1": "お使いのOS向けにHappをダウンロードしてください。",
-    "guide_happ_step_2": "Happを開きます。",
-    "guide_happ_step_4": "ルーティングとアプリごとのプロキシを設定します。",
-    "guide_incy": "INCY（推奨）",
-    "guide_incy_step_1": "お使いのOS向けにINCYをダウンロードしてください。",
-    "guide_incy_step_2": "INCYを開きます。",
-    "guide_incy_step_3": "サブスクリプションリンクをクライアントに貼り付けてください。",
-    "guide_incy_step_4": "「適用」をクリックして有効化します。",
-    "guide_incy_step_5": "必要に応じてアプリごとのプロキシを設定します。",
-    "guide_incy_step_6": "完了 - VPNが動作しています。",
-    "guide_intro": "最短ルート：サブスクリプションリンクをクライアントに貼り付けるだけでVPNが動作します。以下の詳細ガイドは、追加のルーティングやアプリごとのプロキシ設定を行いたい場合にのみ必要です。",
-    "guide_support_hint": "他のクライアントのサポート、またはINCY、Happ、v2RayTunに関する追加サポートについては、サポートにお問い合わせください。",
-    "guide_v2raytun": "v2RayTun（旧式コア、問題が発生する可能性あり）",
-    "guide_v2raytun_step_1": "v2RayTunファイルをダウンロードします。",
-    "guide_v2raytun_step_2": "v2RayTunを開きます。",
-    "guide_v2raytun_step_4": "オプション: 設定 → アプリ設定 → 設定を復元。",
-    "guide_v2raytun_step_5": "オプション: 設定 → ルーティングで、VPNで動作しないプロロシア系アプリを選択。",
+    "feature_16": "柔軟なパラメータ設定が可能なカスタムプラン",
+    "feature_17": "Platega (SBP) による支払い",
+    "feature_18": "Telegram でのサポート",
+    "feature_19": "オープンソースコード（MITライセンス）",
+    "feature_20": "Telegram での24時間365日サポート",
+    "feature_3": "ML-KEM-768 暗号化を採用した VLESS プロトコル",
+    "feature_4": "XHTTP トランスポート: POST + REALITY および CDN 経由 PUT + TLS",
+    "feature_5": "ポスト量子暗号 ML-KEM-768（random）",
+    "feature_6": "Cookie 内の xPadding およびセッションIDパラメータ",
+    "feature_7": "xMUX 多重化",
+    "feature_8": "ノーログポリシー — ユーザーデータは一切記録されません",
+    "feature_9": "スイスの中央サーバー",
+    "features": "{vpnName} の特徴",
+    "guide": "INCY または Happ を公式ソースからダウンロードしてください — お使いのプラットフォーム向けリンクは以下にあります。\n\nアプリを開き、サブスクリプションリンクを貼り付けて「適用」をタップすると、VPNが動作します。必要に応じて設定ファイルをインポートし、「設定」からアプリごとのプロキシ動作を指定できます。\n\nlatest を含むリンクは常に最新の安定版を指します。\n\niOS — App Store の INCY: https://apps.apple.com/ru/app/incy/id6756943388\niOS — App Store（米国）の Happ: https://apps.apple.com/us/app/happ-proxy-utility/id6504287215\niOS — App Store（ロシア）の Happ: https://apps.apple.com/ru/app/happ-lite/id6799917773\n\nアプリが表示されない場合は、Apple Account の国または地域を変更してください。開始する前に、Apple Account のパスワードを控えておいてください。\n\n1. 設定 — Apple Account — メディアと購入 — アカウントを表示。\n2. 国または地域 — アメリカ合衆国 — 続ける — 同意する。\n3. お支払い方法 — なし — 右上の青いチェックマークをタップ。\n4. 進めない場合は、州にアラスカを選択してください。\n\n住所: 2242 Abbot Rd\n市区町村: Anchorage\n都道府県・州: Alaska\n郵便番号: 99507\n電話番号: 907336-XXX\n\nその後、アカウント確認の案内が表示されるので、Apple Account のパスワードを入力してください。\n\nAndroid — Google Play の INCY: https://play.google.com/store/apps/details?id=llc.itdev.incy\nINCY — APK: https://github.com/INCY-DEV/incy-platforms/releases/download/latest/Incy.apk\nGoogle Play の Happ: https://play.google.com/store/apps/details?id=com.happproxy\nHapp — ユニバーサル APK（最新版）: https://github.com/Happ-proxy/happ-android/releases/download/latest/Happ.apk\n\nストアを利用できない場合やインストールできない場合は、GitHub から APK をインストールしてください。\n\nWindows — INCY インストーラー: https://github.com/INCY-DEV/incy-platforms/releases/download/latest/incy-windows-setup.exe\nINCY ポータブル ZIP: https://github.com/INCY-DEV/incy-platforms/releases/download/latest/incy-windows-portable.zip\nHapp x64（最新版）: https://github.com/Happ-proxy/happ-desktop/releases/download/latest/setup-Happ.x64.exe\nHapp ARM64（最新版）: https://github.com/Happ-proxy/happ-desktop/releases/download/latest/setup-Happ.arm64.exe\n\nLinux (x64) — INCY DEB: https://github.com/INCY-DEV/incy-platforms/releases/download/latest/incy-linux-x64.deb\nINCY RPM: https://github.com/INCY-DEV/incy-platforms/releases/download/latest/incy-linux-x64.rpm\nINCY ポータブル ZIP: https://github.com/INCY-DEV/incy-platforms/releases/download/latest/incy-linux-x64-portable.zip\nHapp DEB x64（最新版）: https://github.com/Happ-proxy/happ-desktop/releases/download/latest/Happ.linux.x64.deb\nHapp DEB ARM64（最新版）: https://github.com/Happ-proxy/happ-desktop/releases/download/latest/Happ.linux.arm64.deb\nHapp RPM x64（最新版）: https://github.com/Happ-proxy/happ-desktop/releases/download/latest/Happ.linux.x64.rpm\nHapp RPM ARM64（最新版）: https://github.com/Happ-proxy/happ-desktop/releases/download/latest/Happ.linux.arm64.rpm\n\nさらにサポートが必要な場合は、お問い合わせください。\n\n重要: 当サービスでは、XHTTPトランスポートとREALITYプラグインを備えた XRay 26.11.9（3X-UI 3.11.0）を使用しています。",
+    "guide_title": "ダウンロード方法とアプリ",
     "have_account": "すでにアカウントをお持ちですか？",
     "how_it_works": "仕組み",
-    "how_it_works_text": "紹介リンクで友達を招待し、支払い済みの招待1件につきサブスクリプションに+{days}日を獲得しましょう。",
+    "how_it_works_text": "紹介リンクから友人を招待すると、有料紹介1件につき +{days} 日のサブスクリプション日数が付与されます。",
     "important": "重要",
-    "important_text": "XRay 26.11.9+（3X-UI 3.11.0）をXHTTPトランスポートとREALITYプラグインで使用しています。サービスの安定稼働には、XRayコアを含む定期更新のクライアントが必要です。",
+    "important_text": "XHTTPトランスポート（ポート8443のPOST + REALITY、ポート443でCDN Video経由のPUT + TLS）を備えた XRay 26.11.9（3X-UI 3.11.0）を使用しています。インバウンドIPはアウトバウンドIPと異なりますが、同一サーバー上にあります。安定動作には、XRayコアを含む定期的なアップデートに対応したクライアントが必要です。",
     "ip_label": "IP",
     "ips": "IPアドレス",
     "language": "表示言語",
-    "language_changed": "言語を{name}に変更しました",
+    "language_changed": "言語を {name} に変更しました",
+    "legal_contacts_fallback": "Webサイトの「連絡先」セクション",
+    "link_telegram_title": "Telegramを連携",
     "loading": "読み込み中...",
     "loading_nodes": "ノードを読み込み中...",
     "locations": "ロケーション",
     "login_error": "ログインエラー",
-    "login_required_partner": "パートナーシップを申請するにはログインまたは登録してください",
-    "login_subtitle": "TelegramまたはログインIDでログイン",
-    "login_timeout": "ログインタイムアウト。もう一度お試しください。",
+    "login_required_partner": "パートナー申請を行うにはログインまたは新規登録してください",
+    "login_subtitle": "Telegram またはログインIDでサインイン",
+    "login_timeout": "ログインがタイムアウトしました。もう一度お試しください。",
     "login_title": "アカウントログイン",
     "main_client": "INCY",
-    "main_client_text": "すべてのデバイスに推奨されるクライアントです。ダウンロードしてサブスクリプションリンクを貼り付けるだけで完了です。必要に応じて、投稿から設定をインポートし、アプリごとのプロキシを設定してください。",
+    "main_client_text": "全端末におすすめのクライアントです。ダウンロードしてサブスクリプションリンクを貼り付けるだけで使えます。必要に応じて投稿から設定をインポートし、アプリごとのプロキシを設定できます。",
     "main_server": "メインサーバー",
     "menu_login_label": "ログインまたはメニューを開く",
     "menu_profile_label": "プロフィール {username}",
@@ -212,75 +364,89 @@
     "nav_main_navigation": "メインナビゲーション",
     "nav_open_menu": "メニューを開く",
     "need_help": "お困りですか？",
-    "need_help_text": "INCY、Happ、v2RayTun、または他のクライアントに関するサポートは、サポートにお問い合わせください。",
+    "need_help_text": "INCY、Happ、v2RayTun、またはその他のクライアントに関するヘルプはサポートまでお問い合わせください。",
     "new_password": "新しいパスワード",
     "no": "いいえ",
-    "no_account": "アカウントをお持ちでないですか？",
-    "no_data": "データなし",
-    "no_payment_methods": "現在利用可能な支払い方法はありません。管理者にお問い合わせください。",
+    "no_account": "アカウントをお持ちではありませんか？",
+    "no_data": "データがありません",
+    "no_payment_methods": "Platega (SBP) による支払いは一時的に利用できません。",
     "no_subscription": "有効なサブスクリプションがありません",
-    "no_subscription_text": "サブスクリプションはサイト上で直接お申し込みいただけます。所要時間は数分です。",
-    "no_tariffs_available": "プランはまだ利用できません。",
+    "no_subscription_text": "サイトから直接プランを購入できます — わずか数分で完了します。",
+    "no_tariffs_available": "利用可能なプランはまだありません。",
     "node_fallback": "ノード",
-    "node_status_failed": "ノードのステータスを読み込めませんでした",
+    "node_status_failed": "ノード状態の読み込みに失敗しました",
     "nodes": "ノード",
-    "nodes_empty": "利用可能なノードがありません",
+    "nodes_empty": "利用可能なノードはありません",
     "not_found": "ページが見つかりません",
-    "not_found_text": "要求されたページは存在しないか、移動されました。",
-    "not_specified": "指定なし",
-    "offer_section_2": "2. 支払い手順",
-    "offer_text_1": "本オファーは、{vpnName}がサービス提供契約を締結するための正式な提案です。",
-    "offer_text_2": "支払いは、支払いセクションに記載されている利用可能な方法のいずれかで行われます。",
-    "offer_text_3": "返金は、サービスが提供されなかった場合、または使用されなかった場合に、管理者の判断で行われます。",
+    "not_found_text": "お探しのページは存在しないか、移動されました。",
+    "not_specified": "未指定",
+    "offer_section_2": "2. 支払い手続き",
+    "offer_text_1": "本オファーは、{vpnName} によるサービス提供契約締結の公式な提案です。",
+    "offer_text_2": "お支払いは、支払いセクションに記載されている利用可能な方法で行われます。",
+    "offer_text_3": "サービスが提供されなかった場合や利用されなかった場合、返金は管理者の判断により行われます。",
+    "offer_title": "利用規約（オファー）",
     "old_password": "現在のパスワード",
     "open_node_panel": "ノードパネルを開く",
-    "p2p": "カード送金（P2P）",
-    "p2p_text": "銀行カードへの送金。手動確認 - 通常数分かかります。",
-    "page_of": "{total}ページ中{page}ページ",
+    "opens_in_new_tab": "新しいタブで開きます",
+    "p2p": "旧方式: カード振込（P2P）",
+    "page_error_text": "ページの読み込みに失敗しました。もう一度お試しください。",
+    "page_error_title": "読み込みエラー",
+    "page_of": "{page} / {total} ページ",
     "paid_refs": "支払い済み",
-    "partner_application_pending_block": "すでにパートナーシップ申請があります。\n\n管理者による審査をお待ちください。",
-    "partner_apply_socials_placeholder": "Telegram、YouTube、TikTok",
+    "partner_application_pending_block": "すでにパートナー申請を送信済みです。\n\n管理者による審査をお待ちください。",
+    "partner_apply_socials_placeholder": "Telegram, YouTube, TikTok",
     "partner_apply_submit": "申請を送信",
-    "partner_apply_success": "申請が送信されました！審査をお待ちください。",
-    "partner_apply_text": "以下のフォームに記入してください。申請を審査します。",
-    "partner_bonus_days": "ボーナス日数：獲得ユーザー1人につき{min}〜{max}日",
-    "partner_commission": "報酬：獲得ユーザー1人の支払い金額の{commission_percent}%。報酬は支払い確認後すぐに付与され、リクエストに応じて支払われます。",
+    "partner_apply_success": "申請を送信しました！審査をお待ちください。",
+    "partner_apply_text": "以下のフォームに必要事項を入力してください。申請を審査いたします。",
+    "partner_bonus_days": "ボーナス日数: 紹介ユーザー1人につき {min}〜{max} 日",
+    "partner_commission": "報酬: 紹介ユーザーの支払い金額の {commission_percent}%。報酬は支払い確認後すぐに反映され、申請により出金できます。",
     "partner_dashboard": "ダッシュボード",
     "partner_dashboard_subtitle": "パートナーパネル",
-    "partner_followers": "フォロワー",
+    "partner_followers": "フォロワー数",
     "partner_nickname": "ニックネーム",
     "partner_ops": "パートナー操作",
-    "partner_period_label": "期間（{min}–{max}か月）",
+    "partner_period_label": "期間（{min}〜{max} ヶ月）",
     "partner_program": "パートナープログラム",
-    "partner_program_text": "{vpnName}で稼ぎましょう",
-    "partner_renew_free_info": "パートナーシップの更新は無料です。管理者がリクエストを審査した後、パートナーシップとVPNサブスクリプションを更新します。",
-    "partner_renew_success": "{months}か月のパートナーシップ更新リクエストが作成されました。管理者の確認後に適用されます。",
-    "partner_req_followers": "SNSで最低 {count} 人のフォロワー",
-    "partner_requirements": "パートナー要件",
-    "partner_requires_telegram": "パートナープログラムに参加するにはTelegramでのログインが必要です",
+    "partner_program_text": "{vpnName} で収益を得る",
+    "partner_renew_free_info": "パートナーシップの更新は無料です。管理者が申請を確認した後、パートナーシップとVPNサブスクリプションを更新します。",
+    "partner_renew_success": "{months} ヶ月のパートナーシップ更新申請を作成しました。管理者の承認後に適用されます。",
+    "partner_req_followers": "SNSフォロワー数 {count} 人以上",
+    "partner_requirements": "パートナー条件",
+    "partner_requires_telegram": "パートナープログラムに参加するにはTelegramアカウントを連携してください。",
     "partner_subscription": "パートナーサブスクリプション",
-    "partner_trust_placeholder": "値（{min}–{max}）",
-    "partner_trust_points": "信頼ポイント：{min}〜{max}。割引は信頼ポイントに基づいて自動的に計算されます。",
+    "partner_trust_placeholder": "値（{min}〜{max}）",
+    "partner_trust_points": "信頼ポイント: {min}〜{max}。割引率は信頼ポイントに基づいて自動計算されます。",
+    "partner_withdraw_bank": "銀行",
+    "partner_withdraw_fio": "受取人氏名",
+    "partner_withdraw_phone": "出金先電話番号",
+    "partner_withdraw_title": "出金",
     "partners": "パートナー",
     "password": "パスワード",
     "password_changed_success": "パスワードを変更しました",
     "password_too_short": "パスワードは10文字以上である必要があります",
     "passwords_mismatch": "パスワードが一致しません",
-    "pay_now": "支払う",
     "payment_id_label": "支払いID",
     "payment_methods": "支払い方法",
-    "payment_order": "支払い手順",
-    "payment_request_received": "支払いリクエストが作成されました。管理者の確認後、サブスクリプションが付与されます。",
-    "payment_subtitle": "利用可能なサブスクリプションの支払い方法",
+    "payment_request_received": "支払いを作成しました。Platega が支払いを確定するとサブスクリプションが反映されます。",
+    "payment_subtitle": "Platega (SBP) でプランを支払う",
     "payment_title": "支払い",
-    "payments": "支払い",
+    "payments": "支払い履歴",
     "pending": "保留中",
     "per_day_short": "/日",
     "plan": "プラン",
-    "platform_android": "INCY、Happ、またはv2RayTun",
-    "platform_android_tv": "INCYまたはv2RayTun",
+    "platega_auto_confirm_note": "支払い後、サブスクリプションは自動的に反映されます。手動確認は不要です。",
+    "platega_email_invalid": "有効なメールアドレスを入力してください。メールアドレスはPlategaにのみ送信され、プロフィールには保存されません。",
+    "platega_email_label": "支払い用メールアドレス",
+    "platega_email_placeholder": "name@mail.ru",
+    "platega_email_required": "支払い用のメールアドレスを入力してください",
+    "platega_payment_canceled": "支払いがキャンセルされました",
+    "platega_payment_confirmed": "支払いが確定しました",
+    "platega_qr_caption": "QRコードをスキャンするか、支払いボタンをクリックしてください",
+    "platega_waiting_provider": "支払い確定を待っています",
+    "platform_android": "INCY または Happ または v2RayTun",
+    "platform_android_tv": "INCY または v2RayTun",
     "platform_ios": "INCY",
-    "platform_linux": "INCYまたはHapp",
+    "platform_linux": "INCY または Happ",
     "platform_macos": "INCY",
     "platform_name_android": "Android",
     "platform_name_android_tv": "Android TV",
@@ -288,303 +454,284 @@
     "platform_name_linux": "Linux",
     "platform_name_macos": "macOS",
     "platform_name_windows": "Windows",
-    "platform_router": "理論上は可能です。サポートにお問い合わせください",
+    "platform_router": "理論上可能、サポートへお問い合わせください",
     "platform_router_name": "ルーター",
-    "platform_windows": "INCYまたはHapp",
-    "platforms": "プラットフォーム",
+    "platform_windows": "INCY または Happ",
+    "platforms": "対応プラットフォーム",
+    "popup_blocked": "ブラウザによってポップアップがブロックされました。ポップアップを許可して再試行してください。",
     "processing": "処理中",
-    "public_offer": "公開オファー",
-    "public_section": "公開",
-    "purchase_blocked_wait_admin": "すでにサブスクリプションを購入済みです。管理者の確認をお待ちください - 再購入はまだできません。",
-    "qa": "よくある質問",
+    "public_section": "公開情報",
+    "purchase_blocked_wait_admin": "すでに Platega の確認待ちの支払いがあります。再購入は一時的に利用できません。",
+    "qa": "よくある質問（Q&A）",
     "qa_faq_title": "よくある質問",
-    "qa_no_results": "クエリに一致する結果が見つかりませんでした。別のクエリを試すか、サポートにお問い合わせください。",
+    "qa_no_results": "検索条件に一致する項目が見つかりませんでした。別のキーワードを試すか、サポートにお問い合わせください。",
     "qa_search_placeholder": "質問を検索...",
-    "qa_show_count": "表示中：{total}件中{count}件",
+    "qa_show_count": "表示中: {count} / {total} 件",
     "qa_subtitle": "よくある質問への回答",
-    "quote": "帝国が崩壊に近づくほど、その法律は狂気じみてくる。",
+    "quote": "帝国が崩壊に近づくほど、その法は狂気じみてくる。",
     "rate_limited": "リクエスト制限を超えました。しばらくお待ちください。",
     "recommended_apps": "推奨アプリ",
-    "redirecting_to_profile": "プロフィールにリダイレクト中...",
+    "redirecting_to_profile": "プロフィールへ移動中...",
     "referral_link": "紹介リンク",
-    "referral_link_unavailable": "紹介リンクは利用できません",
+    "referral_link_unavailable": "紹介リンクを利用できません",
     "referral_program": "紹介プログラム",
-    "referral_program_text": "友達を招待してボーナス日数を獲得",
-    "referral_share_hint": "リンクを友達に送信してください - 招待されたユーザーがプランを支払うと、ボーナスが自動的に付与されます。",
+    "referral_program_text": "友人を招待してボーナス日数を獲得",
+    "referral_share_hint": "友人にリンクを共有してください — 招待されたユーザーがプランを購入すると自動的にボーナスが付与されます。",
     "refund": "返金",
-    "refund_text": "返金は、サービスが提供されなかった場合、またはサービスが使用されなかった場合に、管理者の判断で行われます。",
-    "register_subtitle": "サービスにアクセスするためのアカウントを作成",
-    "register_title": "登録",
-    "renew_check_status": "ステータスを確認",
-    "renew_request_sent": "更新リクエストが作成されました。",
-    "renew_unavailable_for_plan": "このプランの更新はWebでは利用できません。ボットを使用するか、別のプランを選択してください。",
-    "renew_wait_admin": "サブスクリプションは管理者が支払いを確認した後に更新されます。信頼ポイントは確認後にのみ付与されます。",
-    "search_no_results": "何も見つかりませんでした",
-    "search_placeholder": "TID または UID で検索",
-    "select_custom_tariff": "選択",
-    "session_expired": "セッションが期限切れです。再度ログインしてください。",
+    "refund_text": "サービスが提供されなかった場合や利用されなかった場合、返金は管理者の判断により行われます。",
+    "register_subtitle": "サービスを利用するためのアカウントを作成",
+    "register_title": "新規登録",
+    "renew_subscription_title": "プランを更新",
+    "search_no_results": "見つかりませんでした",
+    "search_placeholder": "UID、TID、ユーザー名、ログインID、紹介コード、またはVPNリンクを入力",
+    "session_expired": "セッションの有効期限が切れました。再度ログインしてください。",
     "settings_subtitle": "言語、テーマ、Telegram連携",
     "settings_title": "設定",
-    "setup_client": "クライアントを設定",
-    "siteDescription": "{vpnName} - VLESS、Shadowsocks、REALITY、XHTTP、ポスト量子暗号を備えたXRayベースのVPNサービス。検閲回避、no-logs。",
-    "siteTitle": "{vpnName} - XRay VPNサービス",
+    "siteDescription": "{vpnName} は、VLESS、REALITY、XHTTP、ポスト量子暗号 ML-KEM-768 を採用した XRay ベースのVPNサービスです。厳格なノーログポリシー — ユーザーデータは一切記録されません。",
+    "siteTitle": "{vpnName} — XRay VPNサービス",
     "stats": "統計",
     "status": "ステータス",
     "status_active": "有効",
-    "step_1": "サブスクリプションページでプランを選択してください。",
-    "step_2": "P2PまたはYooMoneyでお支払いください。",
-    "step_3": "支払い後、サブスクリプションは自動的に有効になります。",
-    "step_4": "接続を設定するには「クライアント」セクションを開いてください。",
-    "steps": "設定手順",
+    "subscription": "サブスクリプション",
     "subscription_link": "サブスクリプションリンク",
-    "subscription_link_error": "サブスクリプションリンクを読み込めませんでした。ページを更新するか、後でもう一度お試しください。",
+    "subscription_link_error": "サブスクリプションリンクの読み込みに失敗しました。ページを更新するか、後ほど再度お試しください。",
     "subscription_status": "サブスクリプションステータス",
     "support_not_configured": "サポートが設定されていません",
     "support_unavailable": "サポートリンクが設定されていません",
-    "system_health": "システムヘルスと統計",
+    "system_health": "システム状態と統計",
     "tariffs": "プラン",
-    "tech_mode": "テクニカルモード",
+    "tech_mode": "メンテナンスモード",
     "tech_work": "メンテナンス中",
     "telegram_id_label": "TID",
-    "telegram_link_failed": "Telegramを連携できませんでした。後でもう一度お試しください。",
-    "telegram_link_hint": "Telegramボットを開いてアカウントの連携を確認してください。確認後、ページを更新してください。",
-    "telegram_linked_note": "Telegramはアカウントに連携されています。",
-    "telegram_linked_permanent": "Telegram連携済み（TID: {id}）",
-    "telegram_linked_success": "Telegramの連携に成功しました！",
-    "telegram_login_hint": "ボタンをクリックするとTelegramボットが開きます。ログイン後、自動的にアカウントにログインします。",
-    "telegram_unlinked": "Telegram未連携",
-    "telegram_username_label": "Telegramユーザー名",
-    "telegram_waiting": "Telegramからの確認を待っています...",
+    "telegram_link_failed": "Telegram を連携できませんでした。後ほどもう一度お試しください。",
+    "telegram_link_hint": "Telegram Bot を開いてアカウント連携を確定してください。確定後にページを更新してください。",
+    "telegram_linked_note": "Telegram はアカウントに連携されています。",
+    "telegram_linked_permanent": "Telegram 連携済み（TID: {id}）",
+    "telegram_linked_success": "Telegram を正常に連携しました！",
+    "telegram_login_hint": "ボタンをクリックして Telegram Bot を開いてください。サインイン後、自動的にログインされます。",
+    "telegram_unlinked": "Telegram 未連携",
+    "telegram_username_label": "ユーザー名",
+    "telegram_waiting": "Telegram からの確認を待っています...",
     "test_subscription": "テストサブスクリプション",
-    "test_subscription_awaiting_admin": "サブスクリプションは管理者の確認後に発行されます。リンクは「アカウント」セクションに表示されます。",
-    "test_subscription_created_short": "テストサブスクリプション「{plan_name}」が作成されました。",
+    "test_subscription_created_short": "テストサブスクリプション「{plan_name}」を作成しました。",
     "theme": "テーマ",
-    "total_earned": "総収益",
+    "total_earned": "累計獲得額",
     "total_refs": "総招待数",
-    "traffic": "トラフィック",
+    "traffic": "通信量",
     "traffic_gb": "{value} GB",
     "traffic_gb_per_month": "{value} GB/月",
-    "traffic_progress": "トラフィック使用状況",
+    "traffic_progress": "通信量使用状況",
     "traffic_tb": "{value} TB",
     "traffic_tb_per_month": "{value} TB/月",
-    "traffic_used": "利用可能な{total} GBのうち{percent}%使用済み",
-    "trial_activated": "トライアル期間が有効化されました！サブスクリプションはプロフィールに表示されます。",
-    "trial_available": "新規ユーザー向けに無料トライアル期間が用意されています。",
-    "trial_requires_telegram": "無料トライアルを有効にするには、設定でTelegramを連携してください。",
+    "traffic_used": "利用可能 {total} GB のうち {percent}% を使用",
+    "trial_activated": "トライアル期間が有効になりました！プロフィールにサブスクリプションが表示されます。",
+    "trial_available": "新規ユーザー向けに無料トライアル期間をご利用いただけます。",
+    "trial_requires_telegram": "無料トライアル期間を有効にするには、設定から Telegram を連携してください。",
     "trust_score": "信頼ポイント",
-    "twitterDescription": "XRayによる高速でプライベートなVPN: REALITY、XHTTP、ML-KEM-768。",
-    "unexpected_error": "予期しないエラーが発生しました。もう一度お試しください。",
+    "twitterDescription": "XRay ベースの高速でプライベートな VPN: REALITY、XHTTP、ML-KEM-768。",
+    "unexpected_error": "予期しないエラーが発生しました。後ほどもう一度お試しください。",
     "unlimited": "無制限",
     "unpaid_refs": "未払い",
     "uptime": "稼働時間",
-    "uptime_hours": "{hours}時間",
+    "uptime_hours": "{hours} 時間",
     "user_id": "UID",
     "users_count": "全ユーザー一覧",
     "users_list": "ユーザー",
     "vpn_service": "VPNサービス",
-    "waiting": "待機時間が切れました",
     "web_login": "ログインID",
+    "web_login_invalid_chars": "ログインIDに使用できない文字が含まれています: 山括弧、引用符、アンパサンド。英数字、ハイフン、アンダースコアを使用してください。",
     "web_login_too_short": "ログインIDは3文字以上である必要があります",
-    "working_normally": "正常に動作中",
-    "xray_label": "XRayバージョン",
+    "working_normally": "正常稼働中",
+    "xray_label": "XRay バージョン",
     "yes": "はい",
-    "yoomoney": "YooMoney",
-    "yoomoney_text": "YooMoneyによる安全な支払い。手動確認 - 通常数分かかります。",
+    "yoomoney": "旧方式: YooMoney",
     "your_ref_link": "あなたの紹介リンク"
   },
   "legal": {
     "offer": {
-      "effectiveDate": "02.11.2026",
+      "effectiveDate": "02.12.2026",
       "sections": [
         {
-          "content": "本公開オファーは、{vpnName}によるVPNサービスの提供条件を定めるものです。サービスを利用することにより、あなたは利用条件に同意し、本オファーを受諾したものとみなされます。",
-          "title": "VPNサービス提供に関する公開オファー"
+          "content": "本オファーは、{vpnName} によるVPNサービス提供の条件を定めるものです。サービスを利用することで、利用規約に同意し、本オファーを承諾したものとみなされます。",
+          "title": "VPNサービス提供に関する利用規約（オファー）"
         },
         {
-          "content": "1.1. 提供者（{vpnName}）は、選択されたプランに従ってVPNネットワークへのアクセスを提供します。\n1.2. ユーザーはサービスに対価を支払い、サービスの規則を遵守します。\n1.3. サービスには以下が含まれます：\n- 接続用の設定ファイルを取得するためのサブスクリプションURLの提供\n- 選択したロケーションへのアクセス\n- 技術サポート\n- 必要に応じた設定の更新",
-          "title": "1. オファーの対象"
+          "content": "1.1. 提供者（{vpnName}）は、選択されたプランに従いVPNネットワークへのアクセスを提供します。\n1.2. ユーザーは料金を支払い、サービスルールを遵守します。\n1.3. サービスには以下が含まれます:\n- 接続用設定ファイルを取得するためのサブスクリプションURLの提供\n- 選択されたロケーションへのアクセス\n- テクニカルサポート\n- 必要に応じた設定の更新",
+          "title": "1. 本オファーの対象"
         },
         {
-          "content": "2.1. 契約はオファーの承諾により締結されます：\n- Telegramボットまたはウェブサイトでのプラン選択\n- サービスの支払い\n- 支払いの確認\n\n2.2. オファーの承諾とは、ユーザーがサービスの支払いに関する行為を行うことをいいます。\n2.3. 契約は支払い確認の時点で締結されたものとみなされます。",
-          "title": "2. 契約締結の手続き"
+          "content": "2.1. 契約はオファーの承諾により成立します:\n- Telegram Bot または Webサイトでのプラン選択\n- Platega (SBP) での支払い用メールアドレスの入力\n- QRコードまたはリンクによる料金の支払い\n\n2.2. ユーザーによる支払い手続きの実行は、オファーの承諾とみなされます。\n2.3. 契約は、Platega が支払いを確定した時点から効力を生じます。",
+          "title": "2. 契約成立手続き"
         },
         {
-          "content": "3.1. サービスの料金と期間は、プラン選択時にTelegramボットおよびウェブサイトに表示されます。\n3.2. 支払いは以下の利用可能な方法で行われます：\n- YooMoney（クイック支払い）\n- P2Pカード送金\n- ボットまたはウェブサイトに記載されたその他の方法\n\n3.3. 現在、支払いは手動で処理されています。\n3.4. 送金後、処理を迅速化するために、5〜10分以内に領収書を添付してサポートに連絡することをお勧めします。",
+          "content": "3.1. 料金および提供期間は、プラン選択時に Telegram Bot および Webサイトに表示されます。\n3.2. 支払いは QRコードまたはリンクを用い Platega (SBP) 経由で行われます。購入者のメールアドレスは Platega での支払い作成にのみ使用され、サーバーには保存されません。\n3.3. サブスクリプションは、Platega による支払い確定後に自動的に提供されます。",
           "title": "3. 料金と支払い"
         },
         {
-          "content": "4.1. 契約は支払済み期間の終了まで有効です。\n4.2. ユーザーは、新しいプランを購入するか、既存のプランを更新することで契約を延長できます。\n4.3. 契約は以下の場合に解除されることがあります：\n- ユーザーの申し出による場合\n- 条件違反があった場合の提供者の申し出による場合（返金なし）\n- 当事者間の合意による場合",
-          "title": "4. 契約の有効期間"
+          "content": "4.1. 契約は支払い済み期間の終了まで有効です。\n4.2. ユーザーは、新しいプランを購入するか現在のプランを延長することで契約を更新できます。\n4.3. 契約は以下の場合に終了することがあります:\n- ユーザーの申し出による場合\n- 規約違反があった場合の提供者の申し出による場合（返金なし）\n- 両当事者の合意による場合",
+          "title": "4. 契約期間"
         },
         {
-          "content": "5.1. 提供者は以下の権利を有します：\n- 条件違反の場合にアクセスを一時停止する\n- サービスの技術的パラメータを変更する\n- メンテナンスを実施する\n- 濫用の場合にサービスを拒否する\n\n5.2. 提供者は以下の義務を負います：\n- サービスの可用性を確保する\n- 技術サポートを提供する\n- データの機密性を維持する\n- 問い合わせに迅速に対応する",
+          "content": "5.1. 提供者は以下の権利を有します:\n- 規約違反時にアクセスを一時停止すること\n- サービスの技術的パラメータを変更すること\n- メンテナンス作業を実施すること\n- 不正利用時にサービス提供を拒否すること\n\n5.2. 提供者は以下の義務を負います:\n- 暦月あたり 98% のサービス稼働率を確保し、ダウンタイムはサブスクリプション期間の延長により補償すること\n- テクニカルサポートを提供すること\n- プライバシーポリシーに従ってデータを取り扱うこと\n- サポート経由のお問い合わせを確認すること\n- プロジェクトチームとして最終決定を行うこと（オーナーの言葉は常に絶対です）",
           "title": "5. 提供者の権利と義務"
         },
         {
-          "content": "6.1. ユーザーは以下の権利を有します：\n- プランに従ってサービスを利用する\n- 技術サポートを受ける\n- サブスクリプションを更新する\n- 自身のデータに関する情報を要求する\n\n6.2. ユーザーは以下の義務を負います：\n- アクセスを第三者に譲渡しない\n- 利用条件に違反しない\n- サービスに対価を適時に支払う",
+          "content": "6.1. ユーザーは以下の権利を有します:\n- プランに従ってサービスを利用すること\n- テクニカルサポートを受けること\n- サブスクリプションを更新すること\n- 自身のデータに関する情報の開示を求めること\n\n6.2. ユーザーは以下の義務を負います:\n- 第三者とアクセス情報を共有しないこと\n- 利用規約に違反しないこと\n- 期限内に料金を支払うこと",
           "title": "6. ユーザーの権利と義務"
         },
         {
-          "content": "7.1. 提供者は以下について責任を負いません：\n- 技術的理由によるサービスの一時的な利用不能\n- 第三者の行為（プロバイダー、規制当局）\n- ユーザーの間接的損失\n\n7.2. 提供者は以下の場合にアクセスを一時停止する権利を有します：\n- 利用条件の違反\n- プランの濫用\n- 不正アクセスの試み\n- プロジェクトチームの保護に関するセクションの違反",
+          "content": "7.1. 提供者は以下について責任を負いません:\n- 保証された 98% の稼働率を超える技術的理由による一時的なサービス停止\n- 第三者（プロバイダ、規制当局など）の行為\n- ユーザーの間接的損害\n\n7.2. 提供者は以下の場合にアクセスを一時停止する権利を有します:\n- 利用規約への違反\n- プランの不正利用\n- 不正アクセスの試み\n- サービス利用条件への違反",
           "title": "7. 制限と責任"
         },
         {
-          "content": "8.1. 返金は、管理者またはサポートの判断により、例外的な場合に行われます。\n8.2. 以下の場合には返金されません：\n- ユーザーによるサービス条件の違反\n- サブスクリプションの期限切れ\n- サービスの自発的な拒否\n\n8.3. 返金に関する質問はTelegramサポートに送られます。\n8.4. 決定は、サービスの実際の提供を考慮して行われます。",
+          "content": "8.1. 返金は、実際のサービス提供状況、オファー条件、および適用法令を考慮して個別に審査されます。\n8.2. 以下の場合には返金は行われません:\n- ユーザーによるサービス規約違反\n- サブスクリプション期間の満了\n- 自己都合によるサービスの放棄・解約\n\n8.3. 返金に関するお問い合わせは [Telegram サポート]({support_url})へお送りください。\n8.4. 判断は実際のサービス提供状況に基づいて行われます。",
           "title": "8. 返金"
         },
         {
-          "content": "9.1. 当事者は、不可抗力の状況が発生した場合に責任を免除されます：\n- 自然災害\n- 軍事行動\n- 国家機関の決定\n- 大規模な技術的障害\n- 第三者の行為（攻撃、ブロック）\n\n9.2. 義務の履行期限は、不可抗力の期間だけ延長されます。",
+          "content": "9.1. 不可抗力事由が発生した場合、両当事者は責任を免除されます:\n- 自然災害\n- 軍事行動\n- 政府機関等の決定\n- 大規模な技術障害\n- 第三者の行為（攻撃など）\n\n9.2. 義務履行期間は、不可抗力事由の継続期間中延長されます。",
           "title": "9. 不可抗力"
         },
         {
-          "content": "10.1. {vpnName}は、本オファーを一方的に変更する権利を留保します。\n10.2. 新しい版は、ウェブサイトまたはTelegramボットでの公開時点で発効します。\n10.3. 変更後もサービスを継続して利用することは、新しい版への同意を意味します。",
+          "content": "10.1. {vpnName} は本オファーを一方的に変更する権利を留保します。\n10.2. 新しい版は、Webサイトまたは Telegram Bot への掲載と同時に効力を生じます。\n10.3. 変更後もサービスを継続利用した場合、新しい版を承諾したものとみなされます。",
           "title": "10. オファーの変更"
         },
         {
-          "content": "11.1. すべての紛争および意見の相違は、Telegramサポートを通じた交渉によって解決されます。\n11.2. 合意に至らない場合、紛争は管理者の審査に付されます。\n11.3. ユーザーは、紛争の裁判外解決に同意します。",
+          "content": "11.1. 両当事者は、裁判手続きに先立ち、[Telegram サポート]({support_url})を通じた協議により紛争を解決するよう努めるものとします。\n11.2. 合意に至らない場合、申し立てはサービス運営管理部によって審査されます。裁判外紛争解決手続きは必須です。\n11.3. 裁判手続きは、必須の裁判外手続きを経た上で、サービス運営管理部からの回答を受領した後にのみ認められます。",
           "title": "11. 紛争解決"
         },
         {
-          "content": "12.1. オファーのいずれかの条項が無効と認められた場合でも、他の条項の有効性には影響しません。\n12.2. {vpnName}は、特定の地域におけるサービスの利用不能について責任を負いません。\n12.3. セクションの見出しは便宜のために提供されており、オファーの解釈には影響しません。",
-          "title": "12. 最終条項"
+          "content": "12.1. オファーのいずれかの条項が無効とされても、残りの条項の有効性には影響しません。\n12.2. {vpnName} は、特定の地域でサービスが利用できないことについて責任を負いません。\n12.3. セクション見出しは便宜上設けられたものであり、オファーの解釈に影響を与えません。",
+          "title": "12. 最終規定"
         },
         {
-          "content": "13.1. すべてのご質問は、ボット経由でTelegramサポートにお問い合わせください。\n13.2. 応答時間：通常2時間以内。\n13.3. プロジェクトチームは、技術的および組織的な問題について常に喜んでお手伝いします。",
-          "title": "13. 詳細と連絡先"
+          "content": "13.1. すべてのお問い合わせは、[Bot]({bot_url}) またはサービス Webサイト経由で [Telegram サポート]({support_url})までご連絡ください。\n13.2. お問い合わせ先: {contact_links}。\n13.3. 具体的な返信時間は保証されず、[サポート]({support_url})の混雑状況に依存します。",
+          "title": "13. 連絡先"
         }
       ],
-      "subtitle": "{vpnName} - サービス提供条件",
-      "title": "公開オファー"
+      "subtitle": "{vpnName} — サービス提供条件",
+      "title": "利用規約（オファー）"
     },
     "privacy": {
-      "effectiveDate": "02.11.2026",
+      "effectiveDate": "02.12.2026",
       "sections": [
         {
-          "content": "本ポリシーは、ウェブサイト、ボット、およびVPNサービスの運営中に{vpnName}が処理する技術データについて説明します。サービスを利用することにより、あなたは本ポリシーに同意したものとみなされます。",
-          "title": "{vpnName} VPNサービスのプライバシーポリシー"
+          "content": "本ポリシーは、Webサイト、Bot、およびVPNサービスの運営において {vpnName} が処理する技術データについて説明します。サービスを利用することで、本ポリシーに同意したものとみなされます。",
+          "title": "{vpnName} VPN プライバシーポリシー"
         },
         {
-          "content": "1.1. {vpnName}はユーザーのプライバシーを尊重し、個人データの保護を保証します。\n1.2. 本ポリシーは、データ最小化の原則に従って策定されています。\n1.3. 私たちは、サービスの運営に必要なデータのみを収集します。",
-          "title": "1. 一般条項"
+          "content": "1.1. {vpnName} はユーザーのプライバシーを尊重し、個人データの保護を確保します。\n1.2. 本ポリシーはデータ最小化の原則に従って策定されています。\n1.3. 当サービスは、サービスの機能に必要なデータのみを収集します。",
+          "title": "1. 総則"
         },
         {
-          "content": "2.1. サービスの運営のために、以下が処理される場合があります：\n- ユーザーのTelegram IDおよびユーザー名\n- 選択したプランおよびサブスクリプションの技術的ステータスに関する情報\n- 支払いデータ（支払い確認のみ、保存されません）\n- 接続に関する技術情報\n\n2.2. 私たちは以下を収集しません：\n- パスポートデータ\n- 電話番号（パートナープログラムのセクションで指定された場合を除く）\n- メールアドレス（支払いに関するセクションで指定された場合を除く）\n- 2.1項に記載されていないその他の情報",
+          "content": "2.1. サービス運営のため、以下のデータが処理される場合があります:\n- ユーザーの Telegram ID およびユーザー名\n- 選択されたプランの詳細およびサブスクリプションの技術的ステータス\n- 支払い会計に必要な支払いおよびステータスデータ（銀行カードデータは決済事業者が処理します）\n- 技術的な接続情報\n\n2.2. 当サービスは以下を収集しません:\n- パスポートや身分証明書などの本人確認書類データ\n- 電話番号、銀行口座情報、氏名 — パートナープログラムの出金処理時のみ使用\n- メールアドレス — 支払い作成時のみ決済事業者へ受け渡し\n- 2.1項に記載のないその他の情報",
           "title": "2. 処理されるデータ"
         },
         {
-          "content": "3.1. {vpnName}は厳格なNo-Logsポリシーを遵守しています：\n- 訪問したウェブサイトの履歴は記録されません\n- インターネットトラフィックの内容は分析されません\n- 接続ログは保存されません\n- ネットワーク上のユーザー活動は追跡されません\n\n3.2. サブスクリプションの運営のために、集計された指標のみが処理される場合があります：\n- 使用されたトラフィックの総量\n- サブスクリプションの期間\n- 接続ステータス（有効/無効）",
-          "title": "3. No-Logsポリシー"
+          "content": "3.1. {vpnName} は厳格なノーログポリシーを遵守しており、ユーザーデータは一切記録されません。インターネット通信の内容は収集・分析されず、詳細な閲覧履歴も保持されません:\n- インターネット通信の内容は分析されません\n- 詳細な接続ログは保存されません\n- ユーザーのオンラインアクティビティは追跡されません\n- いかなる状況下でもユーザーデータの記録は行われません\n\n3.2. サブスクリプションの運用には集計指標のみが処理されます:\n- 使用された合計通信量\n- サブスクリプションの有効期限\n- 接続ステータス（有効/無効）",
+          "title": "3. ノーログポリシー"
         },
         {
-          "content": "4.1. 収集されたデータは、以下の目的でのみ使用されます：\n- ユーザーの登録および認証\n- VPNサブスクリプションの発行および管理\n- ユーザーの技術サポート\n- 濫用および不正の防止\n- 支払い取引の実行\n- メンテナンスおよびサービス変更の通知",
+          "content": "4.1. 収集されたデータは、以下の目的のみに使用されます:\n- ユーザーの登録および認証\n- VPNサブスクリプションの発行および管理\n- ユーザー向けテクニカルサポート\n- 不正利用および詐欺の防止\n- 決済処理\n- メンテナンスおよびサービス変更の通知",
           "title": "4. データ処理の目的"
         },
         {
-          "content": "5.1. データは、サービスの運営に必要な限られた期間保存されます：\n- 有効なサブスクリプション：全期間\n- 無効なサブスクリプション：期限切れ後最大3日間\n- 支払いデータ：保存されず、確認のみに使用\n\n5.2. 保存期間の終了後、データは自動的に削除されます。",
+          "content": "5.1. データは、サービス運営に必要な一定期間のみ保存されます:\n- 有効なサブスクリプション: 有効期間中\n- 期限切れのサブスクリプション: 有効期限後最大 3 日間\n- 支払いデータ: 支払い会計に必要な範囲で保存（カードデータは決済事業者が処理）\n\n5.2. 保存期間経過後、データは定期クリーンアップにより削除または匿名化されます。",
           "title": "5. データの保存"
         },
         {
-          "content": "6.1. {vpnName}は技術的および組織的な保護措置を適用します：\n- 送信時のデータ暗号化（TLS/SSL）\n- データベース内の安全な保存\n- データへのアクセス制限\n- 定期的なバックアップ\n\n6.2. データへのアクセスは、プロジェクトチームの承認されたメンバーのみが有します。",
-          "title": "6. データ保護"
+          "content": "6.1. {vpnName} は技術的および組織的なセキュリティ対策を実施しています:\n- 通信時のデータ暗号化（TLS/SSL）\n- データベースでの保護された保管\n- データへのアクセス制限\n- 定期的なバックアップ\n\n6.2. データにアクセスできるのは、認可されたプロジェクトチームメンバーのみです。",
+          "title": "6. データのセキュリティ"
         },
         {
-          "content": "7.1. 私たちは、以下を除き、個人データを第三者に転送しません：\n- 決済システム（支払い処理に必要なデータのみ）\n\n7.2. 私たちは、マーケティングその他の目的でデータを販売または転送しません。",
-          "title": "7. 第三者へのデータ転送"
+          "content": "7.1. 以下の場合を除き、個人データを第三者に提供しません:\n- 決済システム（支払い処理に必要なデータのみ）\n- 適用法令により明示的に義務付けられている場合\n\n7.2. マーケティングその他の目的でデータを販売または提供することはありません。",
+          "title": "7. 第三者へのデータ提供"
         },
         {
-          "content": "8.1. ユーザーは以下の権利を有します：\n- 自身のデータの処理に関する情報を取得する\n- 不正確なデータを訂正する\n- 自身のデータの削除を要求する\n- データ処理への同意を撤回する\n- 機械可読形式で自身のデータのコピーを取得する\n\n8.2. 権利を行使するには、Telegramサポートにお問い合わせください。",
+          "content": "8.1. ユーザーは以下の権利を有します:\n- 自身のデータ処理に関する情報の提供を受けること\n- 不正確なデータを訂正させること\n- 自身のデータの削除を請求すること\n- データ処理への同意を撤回すること\n- 機械可読形式で自身のデータのコピーを受け取ること\n\n8.2. これらの権利を行使するには、[Telegram サポート]({support_url})までお問い合わせください。",
           "title": "8. ユーザーの権利"
         },
         {
-          "content": "9.1. ウェブインターフェースは、以下のためにCookieを使用する場合があります：\n- ユーザーの認証\n- テーマ設定の保存\n\n9.2. ユーザーはブラウザ設定でCookieを無効にできます。",
-          "title": "9. Cookieおよび類似技術"
+          "content": "9.1. Webインターフェースは、以下の目的で Cookie を使用する場合があります:\n- ユーザー認証\n- テーマ設定の保存\n\n9.2. ユーザーはブラウザの設定で Cookie を無効にできます。",
+          "title": "9. Cookie および類似技術"
         },
         {
-          "content": "10.1. {vpnName}は、プライバシーポリシーを変更する権利を留保します。\n10.2. 新しい版は、ウェブサイトでの公開時点で発効します。\n10.3. 重大な変更がある場合、ユーザーに個別に通知されることがあります。",
+          "content": "10.1. {vpnName} はプライバシーポリシーを変更する権利を留保します。\n10.2. 新しい版は、Webサイトへの掲載と同時に効力を生じます。\n10.3. 重要な変更がある場合、ユーザーに個別通知されることがあります。",
           "title": "10. ポリシーの変更"
         },
         {
-          "content": "11.1. 個人データの処理に関するご質問は、ボット経由でTelegramサポートにお問い合わせください。\n11.2. 私たちは2日以内にリクエストに回答します。",
+          "content": "11.1. 個人データの処理に関するご質問は、[Bot]({bot_url}) 経由で [Telegram サポート]({support_url})までお問い合わせください。\n11.2. 返信は [Telegram サポート]({support_url})を通じて受付順に送信されます。具体的な対応期限は保証されません。\n11.3. その他の公式連絡先: {contact_links}。",
           "title": "11. 連絡先"
         }
       ],
-      "subtitle": "{vpnName} - ユーザーデータの処理",
+      "subtitle": "{vpnName} — ユーザーデータの取り扱い",
       "title": "プライバシーポリシー"
     },
     "tos": {
-      "effectiveDate": "02.11.2026",
+      "effectiveDate": "02.12.2026",
       "sections": [
         {
-          "content": "本条件は、{vpnName} VPNサービスへのアクセスおよび利用を規定します。サービスを利用することにより、あなたは本条件および公開オファーを完全に受諾したものとみなされます。",
-          "title": "{vpnName} VPNサービスの利用条件"
+          "title": "{vpnName} VPN 利用規約",
+          "content": "本利用規約（以下「本規約」）は、{vpnName} サービスへのアクセスおよび利用に関するルールを定めるものです。本規約は別途公開される利用規約（オファー）およびプライバシーポリシーに代わるものではありません。サービスを利用することにより、本規約を読み、これに同意したことを確認したものとみなされます。本規約に同意しない場合は、サービスの利用を中止してください。"
         },
         {
-          "content": "1.1. サービスは、Telegramボットおよびウェブインターフェースを通じてプロジェクトチームによって提供されます。\n1.2. サービスの利用は、現行版の条件への完全かつ無条件の同意を意味します。\n1.3. {vpnName}は、サブスクリプションベースでVPNネットワークへのアクセスサービスを提供します。\n1.4. サービスはオープンソースプロジェクトであり、本条件の効力を妨げるものではありません。\n1.5. サービスは先進技術を使用しています：VLESSおよびShadowsocksプロトコル、XHTTPトランスポート、REALITYプラグイン、XRayコア。",
-          "title": "1. 一般条項"
+          "title": "1. 総則",
+          "content": "1.1. サービスへのアクセスは、[Telegram Bot]({bot_url})、Webサイト、およびクライアントアプリケーションを通じて提供されます。\n1.2. プロジェクトのソースコード（Bot、Webサイト、設定、スクリプトその他の素材）は MIT ライセンスの下で配布されます。本規約はホスト型サービスの利用を規律するものであり、MIT ライセンスに基づき明示的に付与される権利を制限するものではありません。完全なソースコード一式は、[サポート]({support_url})へのリクエストにより提供される場合があります。\n1.3. プロトコル、暗号化、ルーティング、およびハードウェアの構成は運営管理部が決定し、事前通知なく変更される場合があります。第10条に定める稼働率保証を除き、具体的な技術パラメータは保証や確約を構成しません。\n1.4. 本規約は、API やクライアントアプリケーションを含むサービスへのあらゆるアクセス方法に適用されます。\n1.5. 本サービスは、選択されたプロトコルを通じてVPNインフラストラクチャへの技術的アクセスを提供するものであり、匿名性、ユーザー端末の安全性、またはすべてのインターネットリソースへのアクセスを保証するものではありません。\n1.6. 本サービスの稼働は、機器、通信回線、インターネットプロバイダー、規制当局の決定に依存します。個々のウェブサイト、アプリケーション、リソースは、運営管理部の関与しない理由により利用できない場合があります。\n1.7. 本サービスは電気通信事業者ではなく、インターネットプロバイダーに代わるものではありません。本サービスは技術的な性質を有し、選択されたプランの範囲内で提供されます。\n1.8. 運営管理部は、あらゆる国および状況において本サービスの利用が許可されることを保証せず、ユーザーに適用法令への違反を促すものではありません。"
         },
         {
-          "content": "2.1. サービスの利用にはTelegram経由の登録が必要です。\n2.2. ユーザーは正確な情報を提供する義務を負います。\n2.3. ユーザーは自身のアカウントへのアクセスの安全性に責任を負います。\n2.4. 制限を回避したり不当な利益を得る目的での複数アカウントの登録は禁止されています。\n2.5. 管理者は、不正行為の疑いがある場合にアカウントをブロックする権利を有します。",
-          "title": "2. 登録とアカウント"
+          "title": "2. アカウントとアクセス",
+          "content": "2.1. アカウントはあなたの Telegram ID に紐付けられます。正確な情報を提供し、アクセス情報を安全に管理してください。\n2.2. 認証情報、サブスクリプションリンク、または設定ファイルを第三者と共有したり、公開したりしないでください。\n2.3. 複数アカウントの作成、ならびにトライアル期間、紹介プログラム、パートナープログラムの不正利用は禁止されています。\n2.4. 運営管理部は、不正の兆候や本規約違反がある場合、アカウントをブロックする権利を有します。"
         },
         {
-          "content": "3.1. ユーザーは以下の義務を負います：\n- 設定ファイルおよびアクセスを第三者に譲渡しない\n- サービスの保護をハッキング、改変、または回避しようとしない\n- サービスのリソースを濫用しない\n- 他のユーザーの権利を侵害しない\n- 選択したプランの条件を遵守する\n- 自動データ収集にサービスを使用しない",
-          "title": "3. ユーザーの義務"
+          "title": "3. 許可される利用方法",
+          "content": "3.1. 本サービスは合法的な個人利用を目的としています。ご自身の行為およびその結果についてはご自身が責任を負います。\n3.2. 違法行為、攻撃、スキャン、スパム送信、またはマルウェア配布のために本サービスを利用することは禁止されています。\n3.3. インフラストラクチャ、アカウント、他ユーザーのデータの不正取得、ならびにサービスの技術的・管理的ルールの違反は禁止されています。\n3.4. 運営管理部の許可なく Bot、Webサイト、API に対して Bot やスクリプトでアクセスすること、および書面の同意なく負荷テストを行うことは禁止されています。\n3.5. MIT ライセンスはプロジェクトのソースコードに適用され、ホスト型サービス、そのインフラ、アカウント、または付与されたアクセス権には適用されません。サービスの利用は本規約、オファー、およびプライバシーポリシーに従います。ソースコードは[サポート]({support_url})への依頼により提供されます。\n3.6. 利用の適法性：ユーザーは、自身に適用される法令の遵守を自ら確保し、本サービスの利用目的および方法について責任を負います。本サービスは、犯罪、攻撃、その他の違法行為を行うためのものではありません。"
         },
         {
-          "content": "4.1. 以下は厳しく禁止されています：\n- 有料設定を無料または支払いを回避して配布すること\n- サービスのコードのリバースエンジニアリング、逆コンパイル、または分析を行うこと\n- サービスとの対話にボット、スクリプト、または自動化システムを使用すること\n- プロジェクトのインフラストラクチャへの不正アクセスを試みること\n- 管理者の書面による同意なしに負荷テストを実施すること\n- トライアル期間システムおよび紹介プログラムを濫用すること",
-          "title": "4. 禁止行為"
+          "title": "4. フェアユースと通信量消費",
+          "content": "4.1. 大容量または無制限の通信量プランは、通常の個人利用を目的としています。\n4.2. インフラに負荷をかけたり他ユーザーのサービス品質に影響を与えたりするような異常な、自動化された、または明らかに不均衡なリソース消費が発生した場合、運営管理部は一時的な速度制限、サブスクリプションの一時停止、または[サポート]({support_url})を通じた説明要求を行う権利を有します。最終決定は第12条に従って行われます。\n4.3. 具体的なしきい値は事前には固定されていません。評価はプラン、負荷パターン、ネットワーク状態を考慮して行われます。\n4.4. 本項に基づく一時停止は違反の断定を意味するものではありません。アクセスは審査後、請求期間終了時、またはプランに応じた通信量リセット時に復旧します。\n4.5. 通信量は集計ベースで計測されます。ユーザーデータは一切記録されません。データ処理の手順はプライバシーポリシーに記載されています。"
         },
         {
-          "content": "5.1. 以下は厳しく禁止されています：\n- プロジェクトチームのメンバーに関するあらゆる個人情報（本名、居住地、連絡先、ソーシャルネットワーク、写真）を収集、検索、または配布すること\n- プロジェクト参加者のDoxing（個人情報の暴露）を行うこと\n- プロジェクトチームの匿名性を解除しようと試みること\n- チームメンバーに心理的、身体的、または法的圧力をかけること\n- プロジェクト参加者を脅迫、恐喝、または威嚇すること\n- プロジェクトチームに対する行動を呼びかける投稿を公開すること\n- いかなる形であれチームメンバーをストーキングすること\n\n5.2. 本セクションの違反は以下をもたらします：\n- 返金なしの即時かつ無期限のアカウントブロック\n- 法執行機関への情報提供\n- プロジェクトチームが自身の権利を保護するために裁判所に提訴する権利\n\n5.3. プロジェクトチームは匿名性とプライバシーの権利を留保します。",
-          "title": "5. プロジェクトチームに関する情報の保護"
+          "title": "5. プロジェクトチームの保護",
+          "content": "5.1. プロジェクトチームメンバー（モデレーター、サポート、オーナーを含む）の個人データの収集・拡散、Doxxing、住所・連絡先・写真の公開、ならびに脅迫、恐喝、嫌がらせ、ストーカー行為その他チームに対するあらゆる圧力行為は禁止されています。\n5.2. プロジェクトチーム、サポート、モデレーター、またはオーナーに対する侮辱、中傷、無礼または否定的な発言、ならびに故意に虚偽の情報を流布することは禁止されています。私たちに対する悪口は一切認められません。\n5.3. プロジェクトチームに向けられ、チームが圧力と認めるあらゆる作為または不作為に対して、チームは即座に対抗措置をとる権利を有し、適用法令の許す範囲で返金なしでアカウントおよびチャット・サービスへのアクセスをブロックすることができます。\n5.4. 私たちに対するすべての行為は、プロジェクトチーム自身が単独で評価します。決定もチームが行い、プロジェクトオーナーの言葉は常に絶対であり最終的です。\n5.5. プロジェクトチームは匿名性とプライバシーを保持する権利を有し、構成員を開示する義務を負いません。"
         },
         {
-          "content": "6.1. オープンソースMITライセンスにもかかわらず、以下は禁止されています：\n- 許可なく{vpnName}の名称、ロゴ、商標を使用すること\n- 直接競争を目的とした派生プロジェクトを作成すること\n- 同意なくプロジェクトのインフラストラクチャおよび成果物を商業目的で使用すること\n\n6.2. サービスによって生成されるすべての設定ファイルはプロジェクトの知的財産であり、ユーザーには個人利用のみを目的として提供されます。",
-          "title": "6. 知的財産"
+          "title": "6. プロジェクトユーザーの保護",
+          "content": "6.1. プロジェクトはユーザーを保護します。ユーザーに対する侮辱、脅迫、嫌がらせ、差別、個人データの公開、詐欺、挑発などの不適切な行為は、チームによって厳しく抑止されます。\n6.2. ユーザー間の紛争はプロジェクトチームが解決します。当事者が合意に至らない場合や、警告後も紛争を継続した場合、発端がどちらにあるかを問わず、紛争参加者全員がブロックされます。\n6.3. ユーザー保護はチーム保護と同じ手続きに従います。決定はプロジェクトチームが行い、オーナーの言葉は常に絶対です（第12条）。\n6.4. ユーザーは他のユーザーに対する苦情を[サポート]({support_url})に申し立てることができます。審査および措置はプロジェクトチームが決定します。"
         },
         {
-          "content": "7.1. {vpnName}はNo-Logsポリシーを遵守しています：\n- 訪問したウェブサイトの履歴は記録されません\n- インターネットトラフィックの内容は分析されません\n- 接続ログは保存されません\n\n7.2. サービスの運営のために、以下が処理されます：\n- ユーザーのTelegram ID\n- プランおよびサブスクリプション期間に関するデータ\n- トラフィック量の集計指標\n- 支払いデータ（支払い確認のみ）\n\n7.3. 詳細はプライバシーポリシーに記載されています。",
-          "title": "7. 機密性とデータ処理"
+          "title": "7. サービスの呼称と素材",
+          "content": "7.1. {vpnName} の名称、ロゴ、ドメイン、ブランドアイデンティティはサービスの呼称です。公式な代理関係にあるかのような印象を与える使用は、運営管理部の書面による同意がある場合のみ許可されます。\n7.2. サービスから発行されたサブスクリプションリンクおよび設定ファイルは個人利用を目的としており、公開または転売することはできません。\n7.3. ソースコードは MIT ライセンスの下で公開されており、同ライセンスの範囲内で複製および利用が可能です。本規約はオープンソースコードに追加の制限を課すものではなく、ホスト型サービスには適用されません。"
         },
         {
-          "content": "8.1. サービスは以下を使用します：\n- プロトコル：VLESSおよびShadowsocks\n- トランスポート：XHTTP\n- 暗号化プラグイン：REALITY\n- コア：XRay（現行バージョン）\n\n8.2. {vpnName}は以下の権利を留保します：\n- 使用するプロトコルおよび技術を変更する\n- 必要に応じて代替ソリューションに切り替える\n- Telegramチャンネルおよび/またはボットでの事前通知をもってメンテナンスを実施する",
-          "title": "8. サービスの技術的特性"
+          "title": "8. チャットおよびコミュニティのルール",
+          "content": "8.1. サポートチャット、チャンネル、その他のサービスコミュニティでは以下が禁止されています:\n- スパム、フラッディング、一斉送信、広告、および承認なく自らのサービスを押し付けるあらゆる行為\n- 口論、挑発、無礼な態度、侮辱、脅迫、嫌がらせ、差別、他人の個人データの公開\n- 通常のコミュニケーションを妨げる不適切な行為や発言、および成立しない対話\n- 違法コンテンツ、悪意あるファイル、不正利用や攻撃の手順\n- 運営管理部や他ユーザーへのなりすまし\n- 他人のサブスクリプションリンク、トークン、QRコード、支払い情報の公開\n\n8.2. 口論の誘発、スパム、不適切な行為、対話不能などチャットルールに違反する参加者はチャットからブロックされます。警告は不要です。決定はプロジェクトチームが行い（第12条）、オーナーの言葉は常に絶対です。\n8.3. モデレーションはメッセージの削除、警告の発行、一時的または恒久的なチャットアクセス制限、および問い合わせの濫用時のサポート制限を行う権利を有します。最終的なモデレーション決定は個々のモデレーターではなくプロジェクトチームが行います。\n8.4. サービスサポートは緊急通報機関ではありません。チャットでの重大な違反は、アカウントおよびサービスへのアクセスのブロックを含む本規約に基づく措置の対象となります。"
         },
         {
-          "content": "9.1. 支払いは、選択したプランおよび支払い方法に従って行われます。\n9.2. 現在、支払いは手動で処理されています。\n9.3. 返金は、管理者またはサポートの判断により、例外的な場合に行われます。\n9.4. ユーザーがサービス条件に違反した場合、返金は行われません。\n9.5. 返金に関する質問はTelegramサポートに送られます。",
-          "title": "9. 支払いと返金"
+          "title": "9. プライバシー",
+          "content": "9.1. ノーログポリシーは厳格に遵守されます。ユーザーデータは一切記録されません。インターネット通信の内容は収集されず、詳細な閲覧履歴も保持されず、詳細な接続ログも保存されません。\n9.2. サービスの運営には集計されたアカウントデータおよび技術データのみが処理されます。その項目、目的、保存期間、およびユーザーの権利については {vpnName} プライバシーポリシーに記載されています。"
         },
         {
-          "content": "10.1. {vpnName}は以下について責任を負いません：\n- 技術的理由によるサービスの一時的な利用不能\n- 第三者の行為（プロバイダー、規制当局）\n- ユーザーの間接的損失\n- ユーザーによる違法目的でのサービスの使用\n\n10.2. ユーザーは以下について全責任を負います：\n- サービスの利用時における自身の行為\n- VPN接続の使用による結果\n\n10.3. サービスは「現状のまま」（as is）提供され、98%を超える稼働率は保証されません。",
-          "title": "10. 当事者の責任"
+          "title": "10. 稼働率と責任",
+          "content": "10.1. 暦月あたり 98% のサービス稼働率を保証します。実際の稼働率が 98% を下回る場合、サブスクリプション期間を比例延長することでダウンタイムを補償します。補償手続きとダウンタイムの算出は[サポート]({support_url})を通じて確認されます。\n10.2. 10.1項の保証を除き、サービスは「現状有姿」で提供されます。プラン条件に明示的な記載がない限り、通信速度、無中断性、個別のロケーションやリソースの利用可能性は保証されません。\n10.3. 運営管理部は、ネットワーク、機器、プロバイダの障害、規制当局や第三者の行為、間接的損害について責任を負いません。\n10.4. 10.1項の稼働率保証を除き、運営管理部の責任は適用法令が許容する範囲に制限されます。\n10.5. サービス利用の適法性およびご自身の行為の結果については、お客様が全責任を負います。"
         },
         {
-          "content": "11.1. 管理者は、以下の場合に事前通知なしにユーザーのサービスへのアクセスを一時停止または終了する権利を有します：\n- 本条件の違反\n- 不正行為の疑い\n- セクション5（チームに関する情報の保護）の違反\n- サービスのリソースの濫用\n- 技術的必要性\n\n11.2. 条件違反によるブロックの場合、資金は返金されません。\n11.3. ユーザーはサポートを通じてブロックに異議を申し立てる権利を有します。",
-          "title": "11. アクセスの一時停止と終了"
+          "title": "11. アクセスの一時停止および終了",
+          "content": "11.1. 運営管理部は、本規約への違反、不正の兆候、リソースの不正利用がある場合、または技術的理由やセキュリティ上の脅威がある場合、事前通知なくアクセスを一時停止または終了する権利を有します。\n11.2. アクセス終了時の返金は利用規約（オファー）に従います。法令で認められる範囲において、本規約違反時には料金が返金されない場合があります。\n11.3. 決定に対しては、サービスインターフェースに記載された[サポート]({support_url})を通じて異議を申し立てることができます。決定は第12条に従いプロジェクトチームが行い、プロジェクトオーナーの言葉は常に絶対です。"
         },
         {
-          "content": "12.1. {vpnName}は、本条件を一方的に変更する権利を留保します。\n12.2. 新しい版は、ウェブサイトでの公開時点で発効します。\n12.3. 変更後もサービスを継続して利用することは、新しい版への同意を意味します。\n12.4. 重大な変更がある場合、ユーザーに個別に通知されることがあります。",
-          "title": "12. 条件の変更"
+          "title": "12. 意思決定手続き",
+          "content": "12.1. サービス、そのルール、プラン、料金、モデレーション、BAN、紛争に関する最終決定は、70% がプロジェクトオーナーの決定に基づき、サポートおよびモデレーターに依存するのはわずか 10% です。残りの 20% は技術的および経済的状況によって決まります。\n12.2. プロジェクトオーナーの言葉は常に絶対であり最終的です。サポートまたはモデレーターが作成した決定は、オーナーの承認またはオーナーが定めた手続きにより効力を生じます。\n12.3. サポートおよびモデレーターはチームの決定を実行するものであり、独自の裁量でサービスルールを変更することはできません。\n12.4. すべてのお問い合わせ、苦情、紛争はプロジェクトチームが審査します。チームの決定は最終的なものであり、第三者による再審査の対象とはなりません。"
         },
         {
-          "content": "13.1. 当事者は、不可抗力の状況が発生した場合に責任を免除されます：\n- 自然災害\n- 軍事行動\n- 国家機関の決定\n- 大規模な技術的障害\n- 第三者の行為（攻撃、ブロック）\n\n13.2. 義務の履行期限は、不可抗力の期間だけ延長されます。",
-          "title": "13. 不可抗力"
+          "title": "13. 適用文書および変更",
+          "content": "13.1. サービスの提供手続き、支払い、期間、返金は {vpnName} の利用規約（オファー）に従います。データ処理はプライバシーポリシーに従います。具体的なプラン条件はサービスインターフェースに掲載されます。\n13.2. 運営管理部は本規約を一方的に変更する権利を有します。新しい版は、Webサイトまたは Bot への掲載と同時に効力を生じます。\n13.3. 変更掲載後もサービスを継続利用した場合、新しい版を承諾したものとみなされます。\n13.4. 本規約のいずれかの条項が無効とされても、残りの条項は効力を維持します。セクション見出しは便宜上設けられたものであり、解釈に影響を与えません。"
         },
         {
-          "content": "14.1. すべての紛争および意見の相違は、Telegramサポートを通じた交渉によって解決されます。\n14.2. 合意に至らない場合、紛争は管理者の審査に付されます。\n14.3. ユーザーは、紛争の裁判外解決に同意します。",
-          "title": "14. 紛争解決"
-        },
-        {
-          "content": "15.1. 条件のいずれかの条項が無効と認められた場合でも、他の条項の有効性には影響しません。\n15.2. {vpnName}は、特定の地域におけるサービスの利用不能について責任を負いません。\n15.3. ユーザーは、条件に基づく自身の権利および義務を第三者に譲渡することはできません。\n15.4. セクションの見出しは便宜のために提供されており、条件の解釈には影響しません。",
-          "title": "15. 最終条項"
-        },
-        {
-          "content": "16.1. すべてのご質問は、ボットまたはウェブサイト経由でTelegramサポートにお問い合わせください。\n16.2. 応答時間：通常1時間以内。\n16.3. 支払い処理を迅速化するために、支払い後5〜10分以内に領収書を添付してサポートに連絡することをお勧めします（任意）。\n16.4. プロジェクトチームは、技術的および個別の問題について常に喜んでお手伝いします。",
-          "title": "16. 連絡先"
+          "title": "14. 連絡先",
+          "content": "14.1. すべてのお問い合わせは、サポートまたはその他の公式連絡先までお寄せください: {contact_links}。\n14.2. 連絡先は、Webサイトの「連絡先」セクションおよびサービスインターフェースでも確認できます。\n14.3. 具体的な返信時間は保証されず、サポートの混雑状況に依存します。"
         }
       ],
-      "subtitle": "{vpnName} - サービス利用規則",
-      "title": "利用条件"
+      "subtitle": "{vpnName} — サービス利用ルール",
+      "title": "利用規約"
     }
   },
   "qa": {
@@ -593,12 +740,12 @@
         "title": "はじめに",
         "content": {
           "1": {
-            "question": "支払ったのにサブスクリプションが表示されない場合はどうすればよいですか？",
-            "answer": "支払いの確認をお待ちください。現在、支払いは手動で処理されているため、しばらく時間がかかる場合があります。"
+            "question": "支払い済みなのにサブスクリプションが反映されない場合はどうすればよいですか？",
+            "answer": "Platega が支払いを確定すると、サブスクリプションは自動的に反映されます。支払いが確定しているにもかかわらず反映されない場合は、サポートまでお問い合わせください。"
           },
           "2": {
-            "question": "トラフィックと同時接続数から、どのプランが自分に合っているかをどう判断すればよいですか？",
-            "answer": "ニーズに応じてプランを選択してください。VPNを複数のデバイスで同時に使用する予定の場合は、同時接続数の上限（IP）に注意してください。大容量のトラフィックを伴うアクティブな使用には、無制限トラフィックのプランを選択することをお勧めします。"
+            "question": "自分の通信量や同時接続数のニーズに合ったプランをどうやって選べばよいですか？",
+            "answer": "ご自身の要件に合わせてプランをお選びください。複数の端末で同時にVPNを利用する場合は、同時接続数（IP）の上限にご注意ください。大容量通信を伴うヘビー利用には、大容量または無制限プランをお選びください。これらのプランは通常の個人利用を目的としており、異常な消費が見られる場合、プロジェクトチームの判断（オーナーの言葉は常に絶対です）によりフェアユース制限が適用されることがあります。"
           }
         }
       },
@@ -606,78 +753,74 @@
         "title": "サブスクリプションと設定",
         "content": {
           "3": {
-            "question": "クライアントが新しいノード、ポート、キー、またはSNIを取得しなかったのはなぜですか？",
-            "answer": "クライアントの該当するボタンでサブスクリプションを更新してみてください。問題が解決しない場合は、最新のサブスクリプションリンクを使用していること、およびインターネット接続があることを確認してください。問題が解決しない場合は、問題の説明を添えてサポートにお問い合わせください。"
+            "question": "クライアントが新しいノード、ポート、鍵、SNIを取得しないのはなぜですか？",
+            "answer": "クライアント内の該当ボタンからサブスクリプションの更新をお試しください。解決しない場合は、最新のサブスクリプションリンクを使用していることと、インターネットに接続されていることをご確認ください。それでも解決しない場合は、状況を添えてサポートまでお問い合わせください。"
           },
           "4": {
-            "question": "1つのサブスクリプションリンクを複数のデバイスで使用できますか？",
-            "answer": "はい、1つのサブスクリプションリンクを複数のデバイスで使用できますが、プランに指定された同時接続数の上限（IP）に注意してください。この上限を超えると、新しい接続が古い接続を上書きし始めます（サーバーは古い接続のトラフィックをリセットします）。"
+            "question": "1つのサブスクリプションリンクを複数の端末で使えますか？",
+            "answer": "はい、複数の端末で1つのサブスクリプションリンクを使用できますが、プランに記載されている同時接続数（IP）の上限にご注意ください。上限を超えると、新しい接続が古い接続を上書きするようになります（サーバー側で古い接続の通信が切断・リセットされます）。"
           },
           "5": {
             "question": "サブスクリプションリンクが漏洩した場合はどうすればよいですか？",
-            "answer": "サブスクリプションリンクが侵害された場合は、直ちにサポートに連絡して新しいリンクを取得することをお勧めします。古いリンクを取り消し、新しいリンクを発行して、接続のセキュリティを確保することができます。"
+            "answer": "サブスクリプションリンクが漏洩・侵害された可能性がある場合は、すぐにサポートへ連絡して新しいリンクの発行をご依頼ください。接続の安全性を保つため、古いリンクを無効化し、新しいリンクを発行できます。"
           },
           "6": {
-            "question": "古いサブスクリプションを取り消して新しいものを発行できますか？",
-            "answer": "はい、古いサブスクリプションを取り消して新しいものを発行できます。この件についてはサポートにお問い合わせください。"
+            "question": "古いサブスクリプションを無効化して新しいものを発行できますか？",
+            "answer": "はい、古いサブスクリプションを無効化して新しいものを発行できます。サポートまでお問い合わせください。"
           }
         }
       },
       "clients_and_devices": {
-        "title": "クライアントとデバイス",
+        "title": "クライアントと端末",
         "content": {
           "7": {
-            "question": "公式に推奨されているクライアントはどれで、なぜですか？",
-            "answer": "公式に推奨されているのはINCYで、予備としてHappがあります。INCYは軽量で使いやすく、当サービスで必要なすべての機能をサポートしています。Happは、何らかの理由でINCYが適さない、または動作しない場合（一時的な問題やクライアントアップデートのバグなど）の予備クライアントとして使用できますが、更新が少なくXRayコアが「削られている」ため、メインクライアントとしては推奨されません。"
+            "question": "公式に推奨されているクライアントはどれですか？またその理由は何ですか？",
+            "answer": "公式推奨クライアントは INCY、バックアップとしては Happ です。INCY は軽量で使いやすく、当サービスに必要なすべての機能をサポートしています。Happ は、INCY が合わない場合や一時的な不具合・アップデート時のバグがある場合のバックアップとして利用できますが、アップデートの頻度が低いことや XRay コアが「削られている（trimmed）」点から、メインクライアントとしては推奨していません。設定は継続的に改善しており、独自VPNクライアントも開発中です。将来的には 3X-UI ベースの独自パネルや XRay ベースの独自コアも計画しています。"
           },
           "8": {
-            "question": "INCYはv2rayN、NekoBox、Shadowrocket、Clash、sing-boxとどう違いますか？",
-            "answer": "まず線を引いておきます：sing-boxとclashは独立したコアです。技術的にはXRayとの後方互換性がありますが、私たちが使用するすべての機能やプラグインをサポートしているわけではありません。v2rayNとShadowrocketはXRayコアを使用するクライアントですが、INCYほどの機能性と使いやすさを提供しないため推奨されません。INCYは私たちのすべての技術を完全にサポートし、最高のサービス体験を提供します。"
+            "question": "INCY は v2rayN、NekoBox、Shadowrocket、Clash、sing-box とどう違いますか？",
+            "answer": "まず明確な違いとして、sing-box と clash は別のコアです。技術的には XRay との後方互換性がありますが、私たちが使用しているすべての機能やプラグインをサポートしているわけではありません。v2rayN と Shadowrocket は XRay コアを使用するクライアントですが、INCY ほどの機能性と快適性を備えていないため推奨していません。一方、INCY は私たちの技術を完全にサポートし、最良の利用体験を提供します。"
           },
           "9": {
-            "question": "銀行、行政サービス、ローカルサービスが正しく動作するように、アプリごとのプロキシを設定するにはどうすればよいですか？",
-            "answer": "当サービスは他と異なり、サブスクリプション自体にアプリごとのバイパスを早已に組み込んでいます（「Antifraud 2.0」に該当する174のアプリがバイパスされます）。追加の設定は不要です（VPNなしの方がpingが低い場合のゲームごとのバイパスを除く）。特定のアプリへのアクセスに問題がある場合は、状況を説明してサポートにお問い合わせください。"
+            "question": "銀行、行政サービス、ローカルサービスが正しく動作するようアプリ別プロキシを設定するにはどうすればよいですか？",
+            "answer": "他のサービスとは異なり、当サービスではかなり以前からサブスクリプション自体にアプリ別バイパスを組み込んでいます（「Anti-Fraud 2.0」に該当する174個のアプリがバイパスされます）。追加設定は不要です（VPNなしの方が Ping が低い場合のゲーム別バイパスを除く）。特定アプリへのアクセスに問題がある場合は、詳細を添えてサポートへご連絡ください。"
           },
           "10": {
-            "question": "VPNを有効にするとロシアのサイトが開かない、または逆に海外のサイトが開かないのはなぜですか？",
-            "answer": "これはDNS設定やトラフィックルーティングに関連している可能性があります。正しいDNSサーバーを使用していること、およびクライアントがニーズに応じてフルトンネルまたはスプリットトンネルに設定されていること（「Proxy」モードではないこと）を確認してください。問題が解決しない場合は、問題の説明を添えてサポートにお問い合わせください。"
+            "question": "VPNをオンにした後、一部のWebサイトが開かないのはなぜですか？",
+            "answer": "DNS設定やトラフィックルーティングが関係している可能性があります。適切なDNSサーバーを使用しているか、用途に合わせてクライアントがフルtunnelまたはスプリットtunnelに設定されているか（「Proxy」モードではないか）をご確認ください。問題が続く場合は、状況を添えてサポートにお問い合わせください。"
           },
           "11": {
-            "question": "Kill Switchを有効にして、実際にリークをブロックしていることを確認するにはどうすればよいですか？",
-            "answer": "Kill Switchはクライアント設定で有効にできます。実際にリークをブロックしているかを確認するには、VPNを無効にしてリソースを使おうとしてみてください。アクセスが提供されなければ、Kill Switchは正しく動作しています。"
+            "question": "キルスイッチを有効にし、実際にリークをブロックするか確認するにはどうすればよいですか？",
+            "answer": "キルスイッチはクライアントの設定から有効にできます。実際にリークをブロックするか確認するには、VPNをオフにした状態で通信を試みてください。アクセスが遮断されれば、キルスイッチは正常に機能しています。"
           },
           "12": {
-            "question": "複数のプロファイル（仕事、ストリーミング、トレント、ゲーム）を保持できますか？",
-            "answer": "もちろんです！私たちの設定は汎用的です。私たちはユーザーを制限したり、自分の無能を「機能」と偽ったりすることはありません。個別のシナリオ用の設定はありません。それは意味がないからです。仕事、ストリーミング、トレント、ゲームなど、どの目的にも同じ設定を使用できます。"
+            "question": "仕事用、動画配信、Torrent、ゲーム用など複数のプロファイルを使い分けられますか？",
+            "answer": "もちろんです！私たちの設定は汎用性が高く、仕事、動画配信、Torrent、ゲームに適しています。日常のあらゆる用途に同じ設定をお使いいただけます。"
           },
           "13": {
-            "question": "問題がクライアント、OS、プロバイダー、またはサーバーのどれにあるかをどう判断すればよいですか？",
-            "answer": "初心者や一般の方には難しいかもしれません。問題の説明、使用しているクライアント、OS、ネットワーク、プロバイダー、地域を添えてサポートにお問い合わせいただくことをお勧めします。問題の原因を特定し、解決策を提案します。何らかの理由で診断データを提供したくない場合は、その旨をサポートに書いてください。データなしで支援を試みますが、時間がかかります。"
+            "question": "問題がクライアント、OS、プロバイダ、サーバーのどこにあるか見分けるにはどうすればよいですか？",
+            "answer": "初心者やライトユーザーにとっては判断が難しい場合があります。使用しているクライアント、OS、ネットワーク、プロバイダ、地域を明記のうえ、問題の詳細を添えてサポートへご連絡いただくことをおすすめします。原因の特定と解決策の提示をお手伝いします。何らかの理由で診断情報の共有を希望されない場合もサポートへお知らせください — 情報なしでも対応を試みますが、解決まで時間がかかる場合があります。"
           }
         }
       },
       "protocols_and_dpi": {
-        "title": "プロトコルとDPIバイパス",
+        "title": "プロトコルと暗号化",
         "content": {
           "14": {
             "question": "VPNスタックとして何を使用していますか？",
-            "answer": "3X-UIコントロールパネル、XRayコア、VLESSプロトコル（ML-KEM-768（random）暗号化）とShadowsocks（chacha20-ietf-poly1305暗号化）、XHTTPトランスポート、REALITY暗号化プラグインを使用しています。しかし、ご存知かもしれませんが、XRayは柔軟なものです。私たちは、可能な限り効率的な動作と快適なUXを確保するために、MUX、Sockopt、Sniffingなどを設定しています。"
+            "answer": "3X-UI 3.11.0 コントロールパネル、XRay 26.11.9 コア、および ML-KEM-768（random）暗号化を採用した VLESS プロトコルを使用しています。XHTTP トランスポートは 2 つのモードで動作します: POST + REALITY（ポート 8443）と、CDN Video 経由の PUT + TLS（ポート 443）です。さらに、xPadding、セッションID、xMUX、スニッフィング（http/tls/quic/fakedns）、BBR 付き sockopt、独自 DNS プロキシを設定しています。サーバーのインバウンドIPはアウトバウンドIPと異なりますが、同一サーバー上にあります。"
           },
           "15": {
             "question": "どのような暗号化を使用していますか？",
-            "answer": "何を意味するかによります。一般的に、VLESSにはML-KEM-768（random）暗号化を、Shadowsocksにはchacha20-ietf-poly1305を使用しています。また、標準設定にはREALITYマスキングプラグインが使用され、追加の保護層を提供しDPIの回避に役立ち、ホワイトリストの回避には適切に設定されたTLSが使用されます。"
+            "answer": "VLESS にはポスト量子暗号 ML-KEM-768（random）を使用しています。また、CDN Video 経由の TLS も適用しています。Shadowsocks プロトコルは使用していません。"
           },
           "16": {
-            "question": "RealityはDPIやホワイトリストの回避にどのように役立ちますか？",
-            "answer": "Realityプラグインは、サードパーティリソースの証明書（SNIで指定）を使用して、Target Hostで指定された通常のHTTPSサイトに接続しているかのように接続をマスクします。また、Target Hostへの非承認接続を破棄する組み込みプロキシがあり、アクティブプロービングとパッシブDPIの両方を大幅に困難にします。全体として、RealityはVPN使用の事実を隠し、そのトラフィックを通常のHTTPSトラフィックのように見せることができます。"
+            "question": "REALITY プラグインは何のために使われますか？",
+            "answer": "REALITY プラグインは、Target Host に指定された HTTPS サイトへ接続する際に、サードパーティリソース（SNI に指定）の証明書を利用します。組み込みプロキシが Target Host への不正な接続を拒否することで、接続耐性を高めています。Self-SNI も併用されています。REALITY は TLS を提供し、ハンドシェイクを偽装します。"
           },
           "17": {
-            "question": "XHTTPとは何で、トランスポートでなぜ必要ですか？",
-            "answer": "XHTTPトランスポートは、VPNトラフィックを通常のHTTP/HTTPSにパッケージ化（カプセル化）し、CDNを通過できるようにします。また、アップロードとダウンロードを独立したチャネルとプロトコルに分離し、TLS-in-TLSの対称パターン分析のヒューリスティクスを破ります。"
-          },
-          "18": {
-            "question": "プロバイダーは私がVPNを使用していることを検出できますか？",
-            "answer": "まあ、理論的には可能ですが、彼らの頭はそこまで回っていません。また技術的には、そのようなアップデートを展開する前にTSPUのハードウェア部分を大幅に改善する必要があります（Telegramのブロック時でさえ死んでいたことを覚えていますよね）。"
+            "question": "XHTTP とは何で、トランスポートにおいてなぜ必要ですか？",
+            "answer": "XHTTP トランスポートは VPN トラフィックを HTTP/HTTPS にカプセル化し、CDN 経由で動作します。アップロードとダウンロードを独立したチャネルに分離し、xPadding、セッションID、xmux が負荷分散に役立ちます。"
           }
         }
       },
@@ -686,35 +829,35 @@
         "content": {
           "19": {
             "question": "本当にログを保存していないのですか？",
-            "answer": "はい。No-Logsポリシーは厳格に遵守されています。つまり、接続ログを一切記録せず、トラフィックを分析せず、接続されたIPの履歴などを保存しません。サーバー上のログは完全に無効になっています。"
+            "answer": "はい。本当にログは保存していません。ノーログポリシーを厳格に遵守しており、ユーザーデータは一切記録されません。通信内容は収集せず、閲覧履歴も保持しません。プライバシーポリシーに記載された限定的なアカウントデータおよび技術データのみが処理されます。"
           },
           "20": {
-            "question": "3X-UI、ボット、ウェブサイト、サーバーにどのようなデータが保存されていますか？",
-            "answer": "3X-UIには、サービスの運営に必要なサブスクリプションとトラフィックに関する集計データのみが保存されます。ボットとウェブサイトには、ユーザー、そのサブスクリプション、支払いに関するデータ（支払い確認のみ）が保存されます。サーバーには接続ログや訪問したウェブサイトの履歴は保存されません。"
+            "question": "3X-UI、Bot、Webサイト、サーバーにはどのようなデータが保存されますか？",
+            "answer": "3X-UI には、サービス運用に必要なサブスクリプションおよび通信量の集計データのみが保存されます。Bot と Webサイトには、ユーザーデータ、サブスクリプション、支払い情報（支払い確認のためのみ）が保存されます。サーバーには接続ログや閲覧履歴は保存されません — ユーザーデータは一切記録されません。"
           },
           "21": {
-            "question": "IP、接続時間、DNS、訪問したウェブサイト、ドメインごとの量は記録されますか？",
-            "answer": "いいえ、私たちは接続ログを記録せず、訪問したウェブサイトの履歴を保存せず、ネットワーク上のユーザー活動を追跡しません。サービスの正確な動作のために、トラフィック量の集計指標とサブスクリプションステータスのみを収集します。"
+            "question": "IPアドレス、接続時刻、DNS、アクセスしたサイト、ドメイン別通信量は記録されますか？",
+            "answer": "いいえ、接続ログの保持、閲覧履歴の保存、オンラインアクティビティの追跡は一切行いません。ノーログポリシーは厳格に遵守されており、ユーザーデータは一切記録されません。サービスの適切な運用のため、集計された通信量指標とサブスクリプションステータスのみを収集します。"
           },
           "22": {
-            "question": "詳細なログを保存せずにトラフィックはどのように計算されますか？",
-            "answer": "トラフィックは、クライアントとサーバー間のデータ転送に関する集計データに基づいて計算されます。私たちは詳細なログを保存しないため、正確なトラフィックの計算は、個人情報を含まないメトリクスを通じて行われます。"
+            "question": "詳細なログを保存せずにどうやって通信量を計測しているのですか？",
+            "answer": "通信量は、クライアントとサーバー間の集計されたデータ転送指標に基づいて計測されます。詳細なログは保存せず、ユーザーデータは一切記録されないため、個人情報を含まないメトリクスによって正確な通信量計測を行っています。"
           },
           "23": {
-            "question": "パネル管理者やサーバーオペレーターは私の実際のIPやトラフィックの内容を見ることができますか？",
-            "answer": "いいえ、パネル管理者およびサーバーオペレーターは、あなたの実際のIPアドレスやトラフィックの内容を見ることはできません。すべてのデータは暗号化され、プライバシーポリシーに従って処理されます。"
+            "question": "パネル管理者やサーバー運営者は私の本当のIPや通信内容を見ることができますか？",
+            "answer": "通信内容にはアクセスできません。分析も行わず、閲覧履歴も保存しません。ノーログポリシーは厳格に遵守されており、ユーザーデータは一切記録されません。限定的な技術データはプライバシーポリシーの記載に従って処理されます。"
           },
           "24": {
             "question": "パネル、データベース、サーバー、出口ノードはどこにありますか？",
-            "answer": "メインパネル、データベース、ウェブサイト、ボットはスイスのメインサーバーにあります。ノードとそのパネルはさまざまな国にあります（正確な国はプランをご覧ください）。メインパネルはノードとしても機能します。"
+            "answer": "メインパネル、データベース、Webサイト、Bot はスイスのメインサーバーにあります。ノードとそのパネルは各国（スイス、アイスランド、フィンランド、オランダ、ポーランド — 正確な国はプランをご確認ください）に配置されています。メインパネルもノードとして機能します。ルーティングはアプリ、サイト、IPごとに行われ、ロシア向けリソースは直接通信、海外リソースは VPN 経由となります。サーバー上ではロシアのサイトおよび IP アドレスへのアウトバウンド通信はブロックされています。広告やテレメトリもブロックされますが、効果は限定的です。"
           },
           "25": {
-            "question": "サービスがユーザーデータの提供を要求された場合はどうなりますか？",
-            "answer": "何もありません。私たちは接続ログ、訪問したウェブサイトの履歴、その他の個人情報を保存していないため、提示するものがありません。これは私たちのNo-Logsポリシーから直接導かれるものです。"
+            "question": "サービスに対してユーザーデータの開示が求められた場合はどうなりますか？",
+            "answer": "閲覧履歴や詳細な接続ログは保存していないため、そのようなデータを提供することはできません — そもそも存在しないからです。ノーログポリシーは厳格に遵守されています。権限ある機関からの要請には、適用法令およびプライバシーポリシーに従って対応します。"
           },
           "26": {
             "question": "アカウントを削除するにはどうすればよいですか？",
-            "answer": "そのためには、Telegramのサポートにアカウントの削除を依頼してください。アカウントの削除を調整し、あなたに関連するすべてのデータを削除します。"
+            "answer": "Telegram のサポートまでアカウント削除のご希望をお問い合わせください。削除手続きを調整のうえ、関連するすべてのデータを削除します。"
           }
         }
       },
@@ -722,102 +865,98 @@
         "title": "プランと支払い",
         "content": {
           "27": {
-            "question": "なぜ（通常のように）HWIDではなくIP接続による制限なのですか？",
-            "answer": "HWIDによる制限には、これまでサブスクリプションに接続されたユーザーデバイスの一意の識別子を保存する必要があり、プライバシーとNo-Logsポリシーの原則に反します。IP接続による制限は、識別子を保存したり分析したりすることなく、その場での制限とチェックです。また、デバイスをサブスクリプションから解除する必要がないため、ユーザー体験が向上し、制限は全体的に公正です。"
+            "question": "（よくある）HWID ではなく IP 接続数で制限する理由は何ですか？",
+            "answer": "HWID による制限では、過去にサブスクリプションへ接続した固有の端末識別子を保存する必要があり、プライバシー原則やノーログポリシーに反するためです。IP 接続数による制限は、識別子を保存・分析することなく、その場で上限を確認・適用します。端末の紐付け解除の手間もなく UX が向上し、全体としてより公平な制限になります。"
           },
           "28": {
-            "question": "上限を超えた場合の「新しい接続が古い接続を上書きする」とはどういう意味ですか？",
-            "answer": "これは、同時接続の最大数に達すると、新しい接続が新しいためのスペースを空けるために古い接続を置き換えることを意味します。たとえば、接続上限が3で4台目のデバイスから接続すると、最も古い接続が切断され、新しい接続が確立されます。"
+            "question": "上限超過時の「新しい接続が古い接続を上書きする」とはどういう意味ですか？",
+            "answer": "同時接続数の上限に達した際、新しい接続のための枠を作るために新しい接続が古い接続に置き換わるという意味です。たとえば上限が 3 接続の状態で 4 台目の端末から接続すると、新しい接続を確立するために最も古い接続が切断されます。"
           },
           "29": {
-            "question": "トラフィックが枯渇するとどうなりますか：ブロック、一時停止、または速度制限？",
-            "answer": "トラフィックが枯渇すると、サブスクリプションは削除され、信頼ポイントの一部が差し引かれ、サブスクリプションを再購入する必要があります。また、個別に対応し、例外としてサブスクリプション終了までトラフィックを追加することも可能ですが、事前にご連絡いただいた場合に限ります。ただし、サポートには義務がないことを覚えておいてください。不快な状況に陥らないよう、事前に考慮することをお勧めします。"
+            "question": "通信量が尽きた場合はどうなりますか？ブロック、一時停止、それとも速度制限ですか？",
+            "answer": "通信量が尽きるとサブスクリプションは削除され、信頼ポイントの一部が減算されるため、再度サブスクリプションを購入する必要があります。また、事前にご連絡いただいた場合に限り、例外としてサブスクリプション終了まで通信量を追加する個別対応を検討することもありますが、サポートにはその義務はなく、不都合を避けるため計画的にご利用ください。"
           },
           "30": {
             "question": "割引、プロモコード、信頼ポイントは自動的に適用されますか？",
-            "answer": "はい。信頼ポイントはサブスクリプション手続き時に自動的に割引に変換されます - 追加で入力する必要はありません。"
+            "answer": "はい。信頼ポイントは購入手続き時に自動的に割引へ換算されるため、追加の入力は不要です。"
           },
           "31": {
-            "question": "信頼ポイントシステムはどのように機能しますか？",
-            "answer": "信頼ポイントシステムは、常連客向けの累積割引の原則で機能します。詳細はサポートにお問い合わせください。"
+            "question": "信頼ポイント制度はどのように機能しますか？",
+            "answer": "信頼ポイント制度は、リピーター向けの累積割引として機能します。詳細はサポートまでお問い合わせください。"
           },
           "32": {
-            "question": "利用可能な支払い方法は何で、なぜすべての支払いが手動で確認され、プロセスをどのように迅速化できますか？",
-            "answer": "現在、サービスではP2P（カード番号によるカード間送金）とYooMoney（カード情報を入力してYooMoneyサービス経由）での支払いが可能です。決済サービスとの統合がないため、すべての支払いは手動で確認されます（すべての要件を満たせないため、断念せざるを得ませんでした）。支払いプロセスを迅速化するために、支払い後5〜10分以内にリマインダーとしてサポートに連絡することをお勧めします。銀行からの通知が常に届くとは限らないためです。"
+            "question": "どのような支払い方法が利用できますか？",
+            "answer": "支払いは QRコードまたはリンクを用い Platega (SBP) 経由で行われます。メールアドレスは支払い作成にのみ使用され、サーバーには保存されません。決済事業者による支払い確定後、サブスクリプションは自動的に反映されます。"
           },
           "33": {
-            "question": "サブスクリプションをキャンセルして返金を受けることはできますか？",
-            "answer": "はい。返金は、サービスの規則およびオファーに従い、管理者またはサポートの判断により個別に行われます。サービス条件に違反した場合、返金は行われません。返金をリクエストするには、理由を添えてサポートにお問い合わせください。"
+            "question": "サブスクリプションを解約して返金を受けることはできますか？",
+            "answer": "はい。返金は、実際のサービス提供状況、オファー条件、および適用法令を考慮して個別に審査されます。規約違反があった場合、法令の許す範囲で返金が拒否されることがあります。理由を添えてサポートまでお問い合わせください。最終決定はプロジェクトチームが行い、オーナーの言葉は常に絶対です。"
           }
         }
       },
       "speed_and_use_cases": {
-        "title": "速度とユースケース",
+        "title": "速度と利用シーン",
         "content": {
           "38": {
-            "question": "人工的な速度制限やフェアユースはありますか？",
-            "answer": "いいえ、そのようなナンセンスはしません。無制限のトラフィックを提供し、接続速度を人為的に制限しません。"
+            "question": "人為的な速度制限やフェアユースはありますか？",
+            "answer": "いいえ、プランの範囲内で人為的に速度を制限することはありません。インフラに負荷をかける異常な通信量消費が見られる場合、利用規約のフェアユース規定に基づき一時的に速度が制限されることがあります。最終決定はプロジェクトチームが行い、オーナーの言葉は常に絶対です。"
           },
           "39": {
-            "question": "Netflix、YouTube、Twitch、4Kに適していますか？",
-            "answer": "はい、これらのプラットフォームでの使用に適しています。安定した接続と最小限の遅延を提供します。プロジェクトオーナーも常にYouTubeとTwitchを見ています。"
+            "question": "Netflix、YouTube、Twitch、4K視聴に適していますか？",
+            "answer": "はい、これらのプラットフォームでの利用に適しています。安定した接続と最小限のレイテンシを提供しています。プロジェクトオーナー自身も日常的に YouTube や Twitch を視聴しています。"
           },
           "40": {
-            "question": "トレントは許可されていますか？",
-            "answer": "はい、トレントは許可されています。オーナーも使用しています。"
+            "question": "Torrent は許可されていますか？",
+            "answer": "はい、Torrent は許可されています。オーナー自身も利用しています。"
           },
           "41": {
-            "question": "重大なラグなしでオンラインゲームをプレイできますか？VPNはアンチチートに影響しますか？",
-            "answer": "プレイはもちろん可能ですが、すべてはサーバーの地理的位置によります。一部のアンチチートやアンチボットシステムは、IPの変更、IPの国変更に悪反応したり、ASNをチェックしたりする場合があります。このようなリスクは、ゲームを含むすべてのサービスに存在します。サービスやゲームを特定のサーバーやVPNとの互換性について確認することをお勧めします。このような問題は私たちだけでなく他のVPNでも発生しますが、他のVPNはゲームに最適だと嘘をつき、私たちは事実を述べます。"
+            "question": "深刻なラグなしでオンラインゲームができますか？また、VPN はアンチチートに影響しませんか？",
+            "answer": "オンラインゲームは十分可能ですが、サーバーの地理的位置に左右されます。一部のアンチチートやアンチボットシステムは、IP変更や IP の国変更に敏感に反応したり、ASN を確認したりすることがあります。こうしたリスクはゲームを含むあらゆるサービスに存在します。特定のサーバーや VPN との互換性を事前にテストすることをおすすめします。こうした問題は他の VPN でも起きますが、他社はゲームに最適だと嘘をつくのに対し、私たちはありのままをお伝えしています。"
           },
           "42": {
-            "question": "銀行、暗号通貨取引所、2FAにVPNを使用するのは安全ですか？",
-            "answer": "はい。私たちのVPNはこれに十分適しています。ただし、銀行には注意してください - すべてのロシアの銀行およびその他の政府アプリは「Antifraud 2.0」プログラムによりVPNをブロックする可能性があるため、サブスクリプションに組み込まれているアプリごとのバイパスを使用し、その設定を変更しないことをお勧めします。"
-          },
-          "43": {
-            "question": "特定のウェブサイトへのアクセスをブロックしていますか？",
-            "answer": "いいえ。そのようなナンセンスはしません。すべてのウェブサイトとサービスへのアクセスを制限なく提供します。これが私たちの哲学です - インターネットの自由。検閲は行わず、いかなるリソースへのアクセスも制限しません。"
+            "question": "銀行、暗号資産取引所、2FA に VPN を使っても安全ですか？",
+            "answer": "はい。当 VPN は銀行、暗号資産取引所、2FA にご利用いただけます。サービス側で VPN 接続が制限されている場合は、アプリのルーティング設定を利用するか、サポートへお問い合わせください。"
           }
         }
       },
       "bot_site_support_trust": {
-        "title": "ボット、ウェブサイト、サポート、信頼",
+        "title": "Bot、Webサイト、サポート、信頼性",
         "content": {
           "44": {
-            "question": "インシデントの通知は届きますか？解決後はどうなりますか？",
-            "answer": "はい、Telegramボットとチャンネルを通じて、あらゆるインシデントについてユーザーに迅速に通知するよう努めています。インシデント解決後は、サービスの復旧についてユーザーに通知し、原因と私たちが取った措置の詳細を提供します。また、すべてのアクティブユーザーにダウンタイム分のサブスクリプション日数を補償として付与します。"
+            "question": "障害通知は届きますか？また、復旧後はどうなりますか？",
+            "answer": "はい、障害発生時は Telegram Bot およびチャンネルを通じて迅速にユーザーへお知らせするよう努めています。障害復旧後もサービス再開をお知らせし、原因と実施した対策の詳細を共有します。さらに、有効なサブスクリプションをお持ちのユーザー全員に、ダウンタイム分のサブスクリプション日数を補償として付与します。"
           },
           "45": {
-            "question": "プライバシーのリスクなしにサポートに送信できるログや診断情報は何ですか？",
-            "answer": "実際には - 何もありません。必要なものはすべて私たちが持っており、あなたから必要なものは私たちが要求できます。実際には、何を共有してもかまいません。サポートの外に漏れることはなく、サポート自体がそれを不利に使用することはありません。"
+            "question": "プライバシーを損なわずにサポートへ送れるログや診断情報は何ですか？",
+            "answer": "実質的には何も制限はありません。必要な情報はすでに揃っていますし、こちらから追加でお尋ねすることもできます。実際には何を共有していただいても構いません。サポート外に漏れることはなく、不利に利用されることもありません。"
           },
           "46": {
-            "question": "サポートはどのくらいの速さで応答しますか？エンジニアへのエスカレーションはありますか？",
-            "answer": "サポートは通常ほぼ即座に応答します（5分以内）。時には長くかかることもありますが、全体としてできるだけ迅速に応答するよう努めています。サポート、開発者、プロジェクトオーナー、管理者は同一人物であるため、エスカレーションは不要です。"
+            "question": "サポートの返信はどのくらい早いですか？エンジニアへのエスカレーションはありますか？",
+            "answer": "サポートは Telegram を通じて受付順に返信します。できるだけ早く返信するよう努めていますが、具体的な返信時間は保証されていません。エスカレーションは不要です。サポート、開発者、プロジェクトオーナー、運営管理部はすべて同一人物だからです。サービスの最終決定は 70% がプロジェクトオーナーに基づき、サポートとモデレーターに依存するのはわずか 10% であり、オーナーの言葉は常に絶対です。"
           },
           "47": {
-            "question": "ステータスページ、インシデントチャンネル、公開changelogはありますか？",
-            "answer": "内部インフラストラクチャのステータスページは、ウェブサイトのトップページです。すべてのニュース（変更やインシデント情報を含む）はTelegramチャンネルに公開されます。"
+            "question": "ステータスページ、障害チャンネル、公開チェンジログはありますか？",
+            "answer": "内部インフラのステータスページとして Webサイトのトップページが機能しています。変更や障害情報を含むすべてのニュースは Telegram チャンネルに掲載されます。"
           },
           "48": {
-            "question": "プロジェクトの背後には誰がいますか？企業ですか、個人ですか？",
-            "answer": "一人の人物、個人、自分と他の人々のために便利で高速、プライベートで、あらゆる面で最高のVPNサービスを作りたいと願う普通の愛好家です。プロジェクトはオープンソースで、すべてのソースコードはMITライセンスの下にあります。そのため、サポートにすべてを送るよう依頼すれば、誰でもコード、設定、スクリプトを確認できます。"
+            "question": "プロジェクトを運営しているのは誰ですか？",
+            "answer": "このプロジェクトは独立した愛好家によって立ち上げられ、オープンソースコードで開発されています。すべてのソースファイル（Bot、Webサイト、設定、スクリプト）は MIT ライセンスの下で配布されており、サポートに送付を依頼すれば誰でもコード、設定、スクリプトを確認できます。ホスト型サービスの利用ルールは利用規約に別途記載されており、MIT ライセンスを変更するものではありません。"
           },
           "49": {
-            "question": "大企業ではなく一人の人物が作ったサービスをなぜ信頼すべきですか？",
-            "answer": "大企業は他のサービスと同様、99.99%の場合、ユーザーから最大限の利益を得ようとします。私たちはお金のためではなく、人々のためのサービスを作っています。利益ではなく品質が重要であり、そのためオーナーは赤字であってもサービスに投資する用意があります。"
+            "question": "大企業ではなく個人が作るサービスを信頼すべき理由は何ですか？",
+            "answer": "大企業や他の多くのサービスは、99.99% のケースでユーザーから最大限の利益を引き出そうとします。一方、私たちは金銭のためではなく人のためにサービスを作っています。利益よりも品質を重視しているため、赤字運営であってもオーナーはサービスへ投資する姿勢を持っています。"
           },
           "50": {
-            "question": "なぜ業界で最高なのですか？",
-            "answer": "これを書くにはめちゃくちゃ時間がかかります。この質問については、サポートにお問い合わせください。すべて詳しく説明します。"
+            "question": "なぜ業界最高だと言えるのですか？",
+            "answer": "長々と説明する必要はありません。詳しくはサポートへお問い合わせいただければ、すべてお伝えします。"
           },
           "51": {
-            "question": "ソースコード、設定、スクリプトは公開されていますか？確認できますか？",
-            "answer": "はい。ソースコード、設定、スクリプトなどすべてを入手するには、サポートにお問い合わせください。"
+            "question": "ソースコード、設定、スクリプトは公開されており、確認できますか？",
+            "answer": "はい。ソースコード、設定、スクリプトなどすべてを入手するには、サポートまでお問い合わせください。"
           },
           "52": {
-            "question": "アカウントの侵害、サブスクリプションの漏洩、または詐欺を疑う場合はどこに連絡すればよいですか？",
-            "answer": "もちろんサポートです。状況を詳しく説明してください。お手伝いします。"
+            "question": "アカウントの乗っ取り、サブスクリプション漏洩、詐欺が疑われる場合はどこへ連絡すればよいですか？",
+            "answer": "もちろんサポートまでご連絡ください。状況を詳しくご説明いただければ、対応いたします。"
           }
         }
       }
@@ -825,56 +964,56 @@
   },
   "seo": {
     "client": {
-      "title": "クライアント設定",
-      "description": "Windows、macOS、Linux、iOS、Android、ルーター向けのVPNクライアントをダウンロード。INCY、Happ、v2RayTunの詳細な設定ガイド。"
+      "title": "ダウンロード方法とアプリ",
+      "description": "Windows、macOS、Linux、iOS、Android、ルーター向けに INCY をダウンロード。サブスクリプションリンクを貼り付けるだけで VPN が使えます。"
     },
     "coOwners": {
       "title": "共同オーナー",
-      "description": "共同所有者向け：招待ユーザーの一覧とCSVエクスポート。"
+      "description": "共同オーナー管理画面: 招待ユーザー一覧と CSV データエクスポート。"
     },
     "login": {
-      "title": "アカウントにログイン",
-      "description": "ログインとパスワード、またはTelegramでログインしてVPNアカウントにアクセスします。"
+      "title": "アカウントログイン",
+      "description": "ログインIDとパスワード、または Telegram でサインインして VPN マイページにアクセスします。"
     },
     "offer": {
-      "title": "公開オファー",
-      "description": "VPNサービス提供に関する公開オファーの全文：条件、支払い、期間、責任、返金。"
+      "title": "利用規約（オファー）",
+      "description": "VPNサービスの利用規約（オファー）全文: 条件、支払い、期間、責任、返金について。"
     },
     "partner": {
       "title": "パートナープログラム",
-      "description": "パートナーになりましょう：招待ユーザーへのボーナス、コミッション、統計、専用ダッシュボード。"
+      "description": "サービスのパートナーになる: 紹介ボーナス、報酬、統計、専用ダッシュボード。"
     },
     "payment": {
-      "title": "プランを選択して支払う",
-      "description": "サブスクリプションの支払い方法、支払い手順、返金条件について。"
+      "title": "プラン選択と支払い",
+      "description": "利用可能なサブスクリプション支払い方法、支払い手続き、返金条件。"
     },
     "privacy": {
       "title": "プライバシーポリシー",
-      "description": "収集するデータ、利用方法、ノーログ方針、データ保護、ユーザーの権利。"
+      "description": "収集するデータ、利用目的、ノーログポリシー、データセキュリティ、ユーザーの権利について。"
     },
     "profile": {
       "title": "マイプロフィール",
-      "description": "マイアカウント：サブスクリプションのステータス、トラフィック統計、サブスクリプションリンク、更新。"
+      "description": "マイページ: サブスクリプション状況、通信量統計、サブスクリプションリンク、更新。"
     },
     "referral": {
       "title": "紹介プログラム",
-      "description": "友達を招待してボーナス日数を獲得。紹介リンク、招待統計、付与されたボーナス。"
+      "description": "友人を招待してボーナス日数を獲得。紹介リンク、招待統計、獲得ボーナス。"
     },
     "register": {
-      "title": "登録",
-      "description": "ログインIDとパスワードでアカウントを作成し、VPN、紹介プログラム、パートナープログラムを利用しましょう。"
+      "title": "新規登録",
+      "description": "ログインIDとパスワードでアカウントを作成し、VPN、紹介プログラム、パートナープログラムを利用します。"
     },
     "settings": {
       "title": "設定",
-      "description": "アカウント設定：言語、テーマ、Telegram連携、パスワード、セキュリティ。"
+      "description": "アカウント設定: 言語、テーマ、Telegram連携、パスワード、セキュリティ。"
     },
     "subscription": {
       "title": "マイサブスクリプション",
-      "description": "VPNサブスクリプションの管理：状態、トラフィック、有効期限、更新、プラン変更。"
+      "description": "VPNサブスクリプションの管理: ステータス、通信量、有効期限、更新、プラン変更。"
     },
     "tos": {
       "title": "利用規約",
-      "description": "サービスの利用規則、権利と義務、責任、支払いと返金。"
+      "description": "サービス利用ルール、当事者の権利と義務、責任、支払い、返金について。"
     }
   }
 }

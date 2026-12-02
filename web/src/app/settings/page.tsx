@@ -3,6 +3,7 @@
 import Header from "@/components/Header";
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useRouter } from "next/navigation";
+import { safeHref } from "@/lib/safe-next";
 import { useAuth } from "@/contexts/AuthContext";
 import { useTheme } from "@/contexts/ThemeContext";
 import {
@@ -68,6 +69,8 @@ export default function SettingsPage() {
   const [oldPassword, setOldPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmNewPassword, setConfirmNewPassword] = useState("");
+  const [changingPassword, setChangingPassword] = useState(false);
+  const [changingLanguage, setChangingLanguage] = useState<string | null>(null);
   const [tglinkUrl, setTglinkUrl] = useState<string | null>(null);
   const [tglinkState, setTglinkState] = useState<string | null>(null);
   const [tglinkLoading, setTglinkLoading] = useState(false);
@@ -75,6 +78,11 @@ export default function SettingsPage() {
   const [tglinkWaiting, setTglinkWaiting] = useState(false);
   const linkPollIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const linkPollTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const linkPollInFlightRef = useRef(false);
+  const tglinkRequestRef = useRef(false);
+  const tglinkUserKeyRef = useRef("");
+  const linkPollAbortRef = useRef<AbortController | null>(null);
+  const messageTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const languages = getAvailableLanguages().map((code) => ({
     code,
@@ -93,25 +101,61 @@ export default function SettingsPage() {
     setTglinkWaiting(false);
   }, []);
 
+  const abortlinkPolling = useCallback(() => {
+    linkPollAbortRef.current?.abort();
+    linkPollAbortRef.current = null;
+  }, []);
+
+  const scheduleMessageClear = useCallback(() => {
+    if (messageTimeoutRef.current !== null) {
+      clearTimeout(messageTimeoutRef.current);
+    }
+    messageTimeoutRef.current = setTimeout(() => {
+      messageTimeoutRef.current = null;
+      setMessage("");
+    }, 3000);
+  }, []);
+
   const startlinkPolling = useCallback(
     (state: string) => {
+      abortlinkPolling();
       stoplinkPolling();
+      const controller = new AbortController();
+      linkPollAbortRef.current = controller;
       setTglinkWaiting(true);
       let elapsed = 0;
       linkPollIntervalRef.current = setInterval(async () => {
+        if (linkPollInFlightRef.current) return;
+        linkPollInFlightRef.current = true;
+        elapsed += link_POLL_INTERVAL;
         try {
-          const res = await pollTelegramAuth(state);
+          const res = await pollTelegramAuth(state, controller.signal);
+          if (controller.signal.aborted) return;
           if (res.status === "completed") {
             stoplinkPolling();
-
-            router.refresh();
             await refreshUser();
+            if (controller.signal.aborted) return;
             setMessage(t("texts.telegram_linked_success"));
             setMessageType("success");
-            setTimeout(() => setMessage(""), 3000);
+            scheduleMessageClear();
+            return;
           }
-        } catch {}
-        elapsed += link_POLL_INTERVAL;
+          if (res.status === "timeout" || res.status === "expired") {
+            stoplinkPolling();
+            setMessage(t("texts.login_timeout"));
+            setMessageType("Error");
+            return;
+          }
+        } catch (err) {
+          if (controller.signal.aborted) return;
+          stoplinkPolling();
+          setMessage(getErrorMessage(err));
+          setMessageType("Error");
+          return;
+        } finally {
+          linkPollInFlightRef.current = false;
+        }
+        if (controller.signal.aborted) return;
         if (elapsed >= link_POLL_TIMEOUT) {
           stoplinkPolling();
           setMessage(t("texts.login_timeout"));
@@ -121,33 +165,48 @@ export default function SettingsPage() {
 
       linkPollTimeoutRef.current = setTimeout(() => {
         stoplinkPolling();
+        setMessage(t("texts.login_timeout"));
+        setMessageType("Error");
       }, link_POLL_TIMEOUT);
     },
-    [stoplinkPolling, refreshUser, router, t],
+    [abortlinkPolling, stoplinkPolling, refreshUser, scheduleMessageClear, t],
   );
 
   useEffect(() => {
     return () => {
+      abortlinkPolling();
       stoplinkPolling();
+      if (messageTimeoutRef.current !== null) {
+        clearTimeout(messageTimeoutRef.current);
+        messageTimeoutRef.current = null;
+      }
     };
-  }, [stoplinkPolling]);
+  }, [abortlinkPolling, stoplinkPolling]);
 
-  const fetchTglinkUrl = useCallback(async () => {
-    if (!authUser || authUser.telegram_id > 0) return;
-    setTglinkLoading(true);
-    setTglinkError(false);
-    try {
-      const res = await startTelegramLink();
-      setTglinkUrl(res.url);
-      setTglinkState(res.state);
-    } catch {
-      setTglinkUrl(null);
-      setTglinkState(null);
-      setTglinkError(true);
-    } finally {
-      setTglinkLoading(false);
-    }
-  }, [authUser]);
+  const fetchTglinkUrl = useCallback(
+    async (force = false) => {
+      if (!authUser || authUser.telegram_id > 0) return;
+      const userKey = `${authUser.user_id}:${authUser.telegram_id}`;
+      if (tglinkRequestRef.current || (!force && tglinkUserKeyRef.current === userKey)) return;
+      tglinkRequestRef.current = true;
+      tglinkUserKeyRef.current = userKey;
+      setTglinkLoading(true);
+      setTglinkError(false);
+      try {
+        const res = await startTelegramLink();
+        setTglinkUrl(res.url);
+        setTglinkState(res.state);
+      } catch {
+        setTglinkUrl(null);
+        setTglinkState(null);
+        setTglinkError(true);
+      } finally {
+        tglinkRequestRef.current = false;
+        setTglinkLoading(false);
+      }
+    },
+    [authUser],
+  );
 
   useEffect(() => {
     if (authLoading) return;
@@ -159,27 +218,32 @@ export default function SettingsPage() {
   useEffect(() => {
     if (authLoading || !authUser || authUser.telegram_id > 0) return;
 
-    void fetchTglinkUrl();
+    queueMicrotask(() => {
+      void fetchTglinkUrl();
+    });
   }, [authLoading, authUser, fetchTglinkUrl]);
 
   const handlelanguageChange = async (lang: string) => {
-    if (!authUser) return;
+    if (!authUser || changingLanguage) return;
 
+    setChangingLanguage(lang);
     try {
       await changeLanguage(lang);
       setCurrentLang(lang);
       setUser((prev) => (prev ? { ...prev, language: lang } : prev));
-      setMessage(t("texts.language_changed", { name: getLanguageDisplayName(lang) }));
+      setMessage(t("texts.language_changed", { name: getLanguageDisplayName(lang) }, lang));
       setMessageType("success");
-      setTimeout(() => setMessage(""), 3000);
+      scheduleMessageClear();
     } catch (err) {
       setMessage(getErrorMessage(err));
       setMessageType("Error");
+    } finally {
+      setChangingLanguage(null);
     }
   };
 
   const handleChangePassword = async () => {
-    if (!authUser) return;
+    if (!authUser || changingPassword) return;
     if (newPassword.length < 10) {
       setMessage(t("texts.password_too_short"));
       setMessageType("Error");
@@ -191,6 +255,7 @@ export default function SettingsPage() {
       return;
     }
 
+    setChangingPassword(true);
     try {
       await changePassword({
         old_password: oldPassword,
@@ -198,13 +263,15 @@ export default function SettingsPage() {
       });
       setMessage(t("texts.password_changed_success"));
       setMessageType("success");
-      setTimeout(() => setMessage(""), 3000);
+      scheduleMessageClear();
       setOldPassword("");
       setNewPassword("");
       setConfirmNewPassword("");
     } catch (err) {
       setMessage(getErrorMessage(err));
       setMessageType("Error");
+    } finally {
+      setChangingPassword(false);
     }
   };
 
@@ -238,7 +305,11 @@ export default function SettingsPage() {
           </div>
 
           {message && (
-            <div className={messageType === "success" ? "success-message" : "error-message"}>
+            <div
+              className={messageType === "success" ? "success-message" : "error-message"}
+              role={messageType === "success" ? "status" : "alert"}
+              aria-live={messageType === "success" ? "polite" : "assertive"}
+            >
               {message}
             </div>
           )}
@@ -254,6 +325,8 @@ export default function SettingsPage() {
                       key={lang.code}
                       type="button"
                       onClick={() => handlelanguageChange(lang.code)}
+                      disabled={changingLanguage !== null}
+                      aria-pressed={isActive}
                       style={{
                         display: "flex",
                         alignItems: "center",
@@ -325,7 +398,9 @@ export default function SettingsPage() {
                 }}
               >
                 <button
+                  type="button"
                   onClick={() => setTheme("dark")}
+                  aria-pressed={theme === "dark"}
                   style={{
                     display: "flex",
                     alignItems: "center",
@@ -352,7 +427,9 @@ export default function SettingsPage() {
                   </span>
                 </button>
                 <button
+                  type="button"
                   onClick={() => setTheme("light")}
+                  aria-pressed={theme === "light"}
                   style={{
                     display: "flex",
                     alignItems: "center",
@@ -383,7 +460,7 @@ export default function SettingsPage() {
           </div>
 
           <div className="pinned-section fade-in delay-2">
-            <h2>{t("buttons.change_password")}</h2>
+            <h2>{t("texts.change_password_title")}</h2>
             <div className="pinned-content">
               <div
                 style={{
@@ -423,17 +500,18 @@ export default function SettingsPage() {
                 <button
                   type="button"
                   onClick={handleChangePassword}
+                  disabled={changingPassword}
                   className="button"
                   style={{ width: "100%" }}
                 >
-                  {t("buttons.change_password")}
+                  {changingPassword ? t("buttons.loading") : t("buttons.change_password")}
                 </button>
               </div>
             </div>
           </div>
 
           <div className="pinned-section fade-in delay-2">
-            <h2>{t("buttons.link_telegram")}</h2>
+            <h2>{t("texts.link_telegram_title")}</h2>
             <div className="pinned-content">
               <div style={{ marginTop: "16px" }}>
                 <p
@@ -500,7 +578,7 @@ export default function SettingsPage() {
                           {t("texts.telegram_link_failed")}
                         </div>
                         <button
-                          onClick={fetchTglinkUrl}
+                          onClick={() => void fetchTglinkUrl(true)}
                           className="button"
                           style={{ width: "100%" }}
                         >
@@ -509,9 +587,11 @@ export default function SettingsPage() {
                       </div>
                     ) : tglinkUrl ? (
                       <a
-                        href={tglinkUrl}
+                        href={safeHref(tglinkUrl, "")}
                         target="_blank"
                         rel="noopener noreferrer"
+                        aria-label={`${t("buttons.link_telegram")} - ${t("texts.opens_in_new_tab")}`}
+                        title={t("texts.opens_in_new_tab")}
                         className="button"
                         style={{
                           width: "100%",

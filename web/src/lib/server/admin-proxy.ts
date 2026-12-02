@@ -2,10 +2,18 @@ import "server-only";
 
 import { NextRequest, NextResponse } from "next/server";
 
-import { fetchServerProfileResult, getBotApiBase, readCappedResponseText } from "./bot-proxy";
+import {
+  fetchServerProfileResult,
+  getBotApiBase,
+  invalidateProfileCache,
+  isTimeoutError,
+  readCappedResponseText,
+} from "./bot-proxy";
 import { SESSION_COOKIE_NAME } from "../constants";
+import { isCrossSiteRequest } from "./request-origin";
 
 const REQUEST_TIMEOUT_MS = 10_000;
+const MUTATING_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
 function sanitizePath(path: string): string {
   const cleaned = path
@@ -16,28 +24,29 @@ function sanitizePath(path: string): string {
 }
 
 function extractSessionToken(request: NextRequest): string | null {
-  const fromCookie = request.cookies.get(SESSION_COOKIE_NAME)?.value;
-  if (fromCookie) return fromCookie;
-
-  const authorization = request.headers.get("authorization");
-  if (authorization?.startsWith("Bearer ")) {
-    return authorization.slice("Bearer ".length);
-  }
-  return null;
+  const value = request.cookies.get(SESSION_COOKIE_NAME)?.value;
+  return value && value.trim() ? value : null;
 }
 
-async function readUpstreamResponse(response: Response): Promise<unknown> {
+function isMutating(method: string | undefined): boolean {
+  return MUTATING_METHODS.has((method || "").toUpperCase());
+}
+
+async function readUpstreamResponse(
+  response: Response,
+): Promise<{ data: unknown; malformed: boolean }> {
   const contentType = response.headers.get("content-type") || "";
   const text = await readCappedResponseText(response);
-  if (text === null) return { Error: "bot_response_too_large" };
+  if (text === null) return { data: { code: "bot_response_too_large" }, malformed: true };
   if (contentType.includes("application/json")) {
     try {
-      return text ? JSON.parse(text) : null;
+      const data: unknown = text ? JSON.parse(text) : null;
+      return { data, malformed: data === null };
     } catch {
-      return null;
+      return { data: null, malformed: true };
     }
   }
-  return { Error: "bot_response_invalid" };
+  return { data: { code: "bot_response_invalid" }, malformed: true };
 }
 
 interface VerifyAdminResult {
@@ -47,15 +56,31 @@ interface VerifyAdminResult {
 
 async function verifyAdmin(token: string): Promise<VerifyAdminResult> {
   try {
+    // Короткий TTL профиля (3 с) и инвалидация при мутациях заменяют принудительный
+    // повторный запрос: проверка прав остаётся на боте и здесь.
     const result = await fetchServerProfileResult(token);
-    const user = result.user as { is_admin?: boolean } | null;
+    const user = result.user;
     return {
-      isAdmin: result.status === 200 && !!user && !!user.is_admin,
+      isAdmin:
+        result.status === 200 &&
+        !!user &&
+        typeof user.is_admin === "boolean" &&
+        user.is_admin === true,
       status: result.status,
     };
   } catch {
     return { isAdmin: false, status: 503 };
   }
+}
+
+function adminDeniedResponse(status: number): NextResponse {
+  if (status === 401) {
+    return NextResponse.json({ code: "unauthorized", auth_expired: true }, { status: 401 });
+  }
+  if (status >= 500) {
+    return NextResponse.json({ code: "bot_api_unavailable" }, { status: 503 });
+  }
+  return NextResponse.json({ code: "forbidden" }, { status: 403 });
 }
 
 export async function proxyAdminRequest(
@@ -64,9 +89,15 @@ export async function proxyAdminRequest(
   init: RequestInit = {},
 ): Promise<NextResponse> {
   const token = extractSessionToken(request);
+  const mutation = isMutating(init.method || request.method);
 
   if (!token) {
-    return NextResponse.json({ Error: "Unauthorized" }, { status: 401 });
+    return NextResponse.json({ code: "unauthorized" }, { status: 401 });
+  }
+
+  // Кросс-сайтные мутации отклоняются до обращения к боту.
+  if (mutation && isCrossSiteRequest(request)) {
+    return NextResponse.json({ code: "forbidden" }, { status: 403 });
   }
 
   const authorization = `Bearer ${token}`;
@@ -75,8 +106,7 @@ export async function proxyAdminRequest(
     const { isAdmin, status } = await verifyAdmin(token);
 
     if (!isAdmin) {
-      const ErrorMessage = status === 401 ? "Unauthorized" : "Forbidden";
-      return NextResponse.json({ Error: ErrorMessage }, { status });
+      return adminDeniedResponse(status);
     }
 
     const sanitized = sanitizePath(path);
@@ -89,15 +119,17 @@ export async function proxyAdminRequest(
       headers,
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
-    const data = await readUpstreamResponse(response);
+    const { data, malformed } = await readUpstreamResponse(response);
+    if (mutation && response.ok) invalidateProfileCache(token);
 
-    return NextResponse.json(data, { status: response.status });
-  } catch (Error) {
-    const isTimeout = Error instanceof DOMException && Error.name === "TimeoutError";
+    const responseStatus = malformed ? 502 : response.status;
+    return NextResponse.json(data, { status: responseStatus });
+  } catch (err) {
+    const isTimeout = isTimeoutError(err);
 
     return NextResponse.json(
       {
-        Error: isTimeout ? "Bot API request timed out" : "Bot API unavailable",
+        code: isTimeout ? "bot_api_timeout" : "bot_api_unavailable",
       },
       { status: isTimeout ? 504 : 503 },
     );

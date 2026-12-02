@@ -7,6 +7,7 @@ import { tServer, resolvelanguage } from "@/lib/i18n-server";
 import LiveStatusBar from "@/components/LiveStatusBar";
 import NodeStatus from "@/components/NodeStatus";
 import TariffGridClient from "@/components/TariffGridClient";
+import TrialAvailableNotice from "@/components/TrialAvailableNotice";
 
 const telegramIcon = (
   <svg width="20" height="20" fill="currentColor" viewBox="0 0 30 30">
@@ -88,7 +89,7 @@ export default async function Home() {
             <div className="pinned-content">
               <p>{t("texts.about_text")}</p>
               <p>{t("texts.about_text_2")}</p>
-              <p>{t("texts.trial_available")}</p>
+              <TrialAvailableNotice />
               <blockquote>&quot;{t("texts.quote")}&quot;</blockquote>
             </div>
           </div>

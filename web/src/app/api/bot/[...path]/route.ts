@@ -1,9 +1,17 @@
 import { NextRequest } from "next/server";
 
-import { MAX_REQUEST_BODY_BYTES, proxyBotRequest, type ProxyOptions } from "@/lib/server/bot-proxy";
+import {
+  MAX_REQUEST_BODY_BYTES,
+  proxyBotRequest,
+  sanitizeApiPath,
+  type ProxyOptions,
+} from "@/lib/server/bot-proxy";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
+
+const ALLOWED_METHODS = new Set(["GET", "POST", "PATCH", "PUT", "DELETE"]);
+const FORBIDDEN_SEGMENTS = new Set(["admin", "debug"]);
 
 interface BodyResult {
   body: ArrayBuffer | undefined;
@@ -53,12 +61,24 @@ async function handle(
   context: { params: Promise<{ path?: string[] }> },
 ): Promise<Response> {
   const { path = [] } = await context.params;
+
+  if (!ALLOWED_METHODS.has(request.method)) {
+    return Response.json({ code: "method_not_allowed" }, { status: 405 });
+  }
+
+  // Админ-роуты бота уже проверяют права, но веб-прокси не должен к ним обращаться.
+  // Проверяем уже санитизированный путь: %00/%2f превращаются в разделители позже.
+  const sanitizedPath = sanitizeApiPath(path);
+  if (sanitizedPath.split("/").some((segment) => FORBIDDEN_SEGMENTS.has(segment.toLowerCase()))) {
+    return Response.json({ code: "forbidden" }, { status: 403 });
+  }
+
   const { body, tooLarge, failed } = await readBody(request);
   if (tooLarge) {
-    return Response.json({ Error: "request_body_too_large" }, { status: 413 });
+    return Response.json({ code: "request_body_too_large" }, { status: 413 });
   }
   if (failed) {
-    return Response.json({ Error: "request_body_read_failed" }, { status: 400 });
+    return Response.json({ code: "request_body_read_failed" }, { status: 400 });
   }
 
   const options: ProxyOptions = {

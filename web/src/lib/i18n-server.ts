@@ -52,7 +52,7 @@ function replacePlaceholders(text: string, params?: Record<string, string | numb
   if (params) {
     Object.entries(params).forEach(([k, v]) => {
       const escapedK = k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-      result = result.replace(new RegExp(`\\{${escapedK}\\}`, "g"), String(v));
+      result = result.replace(new RegExp(`\\{${escapedK}\\}`, "g"), () => String(v));
     });
   }
 
@@ -73,6 +73,9 @@ function resolveTranslation(data: TranslationData | undefined, key: string): str
   }
   if (key.startsWith("seo.")) {
     return resolveNested(data.seo || {}, key.replace("seo.", ""));
+  }
+  if (key.startsWith("qa.")) {
+    return resolveNested(data.qa || {}, key.replace("qa.", ""));
   }
   return undefined;
 }

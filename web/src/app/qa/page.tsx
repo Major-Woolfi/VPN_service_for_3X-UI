@@ -3,6 +3,7 @@ import Header from "@/components/Header";
 import FaqList from "@/components/FaqList";
 import { tServer, resolvelanguage } from "@/lib/i18n-server";
 import { getOpenGraphLocale } from "@/lib/locale";
+import { buildSiteUrl, getServerSiteOrigin } from "@/lib/site-url";
 
 export async function generateMetadata() {
   const cookieStore = await cookies();
@@ -13,28 +14,28 @@ export async function generateMetadata() {
   );
   const t = (key: string, params?: Record<string, string | number>) => tServer(lang, key, params);
 
-  const siteName = process.env.NEXT_PUBLIC_VPN_NAME || "VPN Service";
-  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://vpn.local";
+  const siteName = process.env.NEXT_PUBLIC_VPN_NAME || "VPN";
+  const siteUrl = await getServerSiteOrigin();
 
   return {
     title: `${t("texts.qa")} - ${siteName}`,
     description: t("texts.qa_subtitle"),
     keywords: ["faq", t("texts.qa"), siteName, `${siteName} faq`],
     alternates: {
-      canonical: `${siteUrl}/qa`,
+      canonical: buildSiteUrl(siteUrl, "/qa"),
     },
     openGraph: {
       type: "website",
       locale: getOpenGraphLocale(lang),
-      url: `${siteUrl}/qa`,
+      url: buildSiteUrl(siteUrl, "/qa"),
       siteName,
       title: `${t("texts.qa")} - ${siteName}`,
       description: t("texts.qa_subtitle"),
       images: [
         {
           url: "/icon.jpg",
-          width: 512,
-          height: 512,
+          width: 1024,
+          height: 1024,
           alt: `${siteName} FAQ`,
         },
       ],

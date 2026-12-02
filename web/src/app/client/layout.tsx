@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { cookies, headers } from "next/headers";
 import { getServerPageSeo, resolvelanguage } from "@/lib/i18n-server";
 import { getOpenGraphLocale } from "@/lib/locale";
+import { buildSiteUrl, getServerSiteOrigin } from "@/lib/site-url";
 
 export async function generateMetadata(): Promise<Metadata> {
   const cookieStore = await cookies();
@@ -11,7 +12,7 @@ export async function generateMetadata(): Promise<Metadata> {
     headerStore.get("accept-language") || undefined,
   );
   const siteName = process.env.NEXT_PUBLIC_VPN_NAME || "VPN Service";
-  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://vpn.local";
+  const siteUrl = await getServerSiteOrigin();
   const seo = getServerPageSeo(lang, "client");
 
   return {
@@ -20,7 +21,7 @@ export async function generateMetadata(): Promise<Metadata> {
     openGraph: {
       type: "website",
       locale: getOpenGraphLocale(lang),
-      url: `${siteUrl}/client`,
+      url: buildSiteUrl(siteUrl, "/client"),
       siteName,
       title: seo.title,
       description: seo.description,
@@ -35,8 +36,8 @@ export async function generateMetadata(): Promise<Metadata> {
       site: siteName,
     },
     robots: {
-      index: true,
-      follow: true,
+      index: false,
+      follow: false,
     },
   };
 }
