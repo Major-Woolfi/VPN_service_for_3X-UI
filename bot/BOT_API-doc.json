@@ -25,7 +25,7 @@
             "type": "string"
           },
           "ref_code": {
-            "description": "Реферальный код",
+            "description": "Реферальный код: 8 hex-символов (^[0-9a-f]{8}$)",
             "type": "string"
           }
         },
@@ -661,6 +661,7 @@
             "type": "integer"
           },
           "ref_code": {
+            "description": "Реферальный код: 8 hex-символов (^[0-9a-f]{8}$)",
             "type": "string"
           },
           "telegram_link": {
@@ -700,6 +701,7 @@
         "description": "Обновленные реферальные ссылки со-владельца.",
         "properties": {
           "ref_code": {
+            "description": "Реферальный код: 8 hex-символов (^[0-9a-f]{8}$)",
             "type": "string"
           },
           "telegram_link": {
@@ -820,7 +822,7 @@
           "error_count"
         ]
       },
-      "CoOwnerUser": {
+      "CoOwnerUserItem": {
         "type": "object",
         "description": "Приглашённый пользователь в дереве со-владельца с точно теми полями, что показаны в веб-таблице.",
         "properties": {
@@ -873,7 +875,7 @@
           "users": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/CoOwnerUser"
+              "$ref": "#/components/schemas/CoOwnerUserItem"
             }
           },
           "total": {
@@ -885,7 +887,7 @@
           "total"
         ]
       },
-      "CoOwnerPayment": {
+      "CoOwnerPaymentItem": {
         "type": "object",
         "properties": {
           "payment_id": {
@@ -927,7 +929,7 @@
           "payments": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/CoOwnerPayment"
+              "$ref": "#/components/schemas/CoOwnerPaymentItem"
             }
           },
           "total": {
@@ -1139,30 +1141,18 @@
         }
       }
     },
-    "/ws/admin/{admin_key}": {
+    "/ws/admin": {
       "get": {
         "tags": [
           "WebSocket"
         ],
         "summary": "Административный WebSocket",
-        "description": "Эндпоинт WebSocket для административных соединений. Аутентификация выполняется через заголовок `Authorization: Bearer <BOT_ADMIN_KEY>` (рекомендуется). Параметр пути `{admin_key}` УСТАРЕЛ и будет удалён в будущем выпуске; не используйте его в новых клиентах.",
+        "description": "Эндпоинт WebSocket для административных соединений. Аутентификация выполняется только через заголовок `Authorization: Bearer <BOT_ADMIN_KEY>`. Передача ключа в пути или query не поддерживается.",
         "operationId": "ws_admin",
         "x-websocket": true,
         "security": [
           {
             "adminApiKey": [ ]
-          }
-        ],
-        "parameters": [
-          {
-            "name": "admin_key",
-            "in": "path",
-            "required": true,
-            "deprecated": true,
-            "description": "УСТАРЕЛО: вместо этого передавайте BOT_ADMIN_KEY в заголовке Authorization.",
-            "schema": {
-              "type": "string"
-            }
           }
         ],
         "responses": {
@@ -1971,7 +1961,7 @@
           "Payments"
         ],
         "summary": "Создать оформление оплаты",
-        "description": "Создать платёжную сессию одним из доступных способов: p2p, yoomoney или platega_sbp. Генерирует payment_id и возвращает суммы, payment_method и payment_details. Для platega_sbp поле email обязательно, валидируется на сервере, передаётся в Platega как metadata.user_email и не сохраняется на сервере; ответ дополнительно содержит checkout_url, payment_url, qr_data_url (data:image/png;base64,...), provider_transaction_id, provider_status и expires_at. Для p2p и yoomoney создаётся платёж со статусом pending, provider=manual и реквизитами в payment_details; подтверждение выполняет администратор в боте, QR и провайдерские поля отсутствуют. Стоимость пересчитывается на сервере (применяется скидка за очки доверия, стоимость пользовательского тарифа рассчитывается по параметрам). Если доступных способов нет, запрос возвращает 404 с кодом no_payment_methods; недоступный запрошенный способ - 404 payment_method_unavailable. Повторный запрос при активном платеже возвращает 409 с кодом payment_pending_block и данными уже созданного платежа вместо создания второй транзакции. Требуется токен сессии пользователя; админский токен не принимается.",
+        "description": "Создать платёжную сессию одним из доступных способов: p2p, yoomoney или platega_sbp. Генерирует payment_id и возвращает суммы, payment_method и payment_details. Для platega_sbp поле email обязательно, валидируется на сервере, передаётся в Platega как metadata.user_email и не сохраняется на сервере; ответ дополнительно содержит checkout_url, payment_url, qr_data_url (data:image/png;base64,...), provider_transaction_id, provider_status и expires_at. Для p2p и yoomoney создаётся платёж со статусом pending, provider=manual и реквизитами в payment_details; для yoomoney checkout_url содержит ссылку быстрой оплаты ЮMoney; QR и провайдерские поля отсутствуют. Стоимость пересчитывается на сервере (применяется скидка за очки доверия, стоимость пользовательского тарифа рассчитывается по параметрам). Если доступных способов нет, запрос возвращает 404 с кодом no_payment_methods; недоступный запрошенный способ - 404 payment_method_unavailable. Повторный запрос при активном платеже возвращает 409 с кодом payment_pending_block и данными уже созданного платежа вместо создания второй транзакции. Требуется токен сессии пользователя; админский токен не принимается.",
         "operationId": "create_checkout",
         "security": [
           {
@@ -2009,7 +1999,7 @@
             "description": "Не найдено. Коды: no_payment_methods - нет доступных способов оплаты; payment_method_unavailable - запрошенный способ недоступен."
           },
           "409": {
-            "description": "Конфликт. Коды: active_subscription_exists, payment_pending_block. Во втором случае возвращаются payment_id, payment_method, payment_details, суммы платежа и, для Platega, checkout_url, payment_url, qr_data_url, provider_transaction_id, provider_status, expires_at."
+            "description": "Конфликт. Коды: active_subscription_exists, payment_pending_block. Во втором случае возвращаются payment_id, payment_method, payment_details, суммы платежа, checkout_url (для Platega и yoomoney), payment_url (для Platega), qr_data_url, provider_transaction_id, provider_status, expires_at."
           },
           "500": {
             "description": "Внутренняя ошибка сервера"
@@ -3689,7 +3679,10 @@
                     "type": "string",
                     "description": "Текст сообщения"
                   }
-                }
+                },
+                "required": [
+                  "text"
+                ]
               }
             }
           }
@@ -5343,10 +5336,12 @@
                 "properties": {
                   "ip_limit": {
                     "type": "integer",
-                    "minimum": 1
+                    "minimum": 1,
+                    "description": "Абсолютный IP-лимит; имеет приоритет над delta"
                   },
                   "delta": {
-                    "type": "integer"
+                    "type": "integer",
+                    "description": "Относительное изменение: положительное значение добавляет IP, отрицательное удаляет"
                   }
                 }
               }

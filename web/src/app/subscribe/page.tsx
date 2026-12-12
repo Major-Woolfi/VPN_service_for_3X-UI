@@ -301,6 +301,9 @@ export default function SubscribePage() {
   const plategaPaymentHref = isPlategaCheckout
     ? safePaymentUrl(checkoutResult?.payment_url ?? "")
     : "#";
+  const manualPaymentHref = !isPlategaCheckout
+    ? safeHref(checkoutResult?.checkout_url ?? "", "")
+    : "";
   const paymentStatusText =
     plategaStatus === "accepted"
       ? t("texts.platega_payment_confirmed")
@@ -1254,11 +1257,8 @@ export default function SubscribePage() {
                     </p>
                   </div>
                   <p className="text-secondary" style={{ fontSize: "14px", lineHeight: "1.6" }}>
-                    {t("texts.offer_text_1")} {t("texts.offer_text_2")} {t("texts.offer_text_3")}
+                    {t("texts.offer_text_1")} {t("texts.offer_text_3")}
                   </p>
-                  <blockquote className="mt-4">
-                    {t("texts.offer_section_2")}: {t("texts.offer_text_2")}
-                  </blockquote>
                   <div className="flex-center gap-3 mt-4">
                     <button
                       onClick={handleBackToSelect}
@@ -1418,20 +1418,69 @@ export default function SubscribePage() {
                         </p>
                       )}
                       {!trialDone && (
-                        <p className="text-secondary" style={{ fontSize: "14px" }}>
-                          {t("texts.payment_id_label")}: <code>{checkoutResult?.payment_id}</code>
+                        <>
+                          <p className="text-secondary" style={{ fontSize: "14px" }}>
+                            {t("texts.payment_id_label")}: <code>{checkoutResult?.payment_id}</code>
+                          </p>
+                          {!isPlategaCheckout &&
+                            checkoutResult?.payment_method === "p2p" &&
+                            checkoutResult.payment_details && (
+                              <div
+                                className="text-secondary"
+                                style={{
+                                  fontSize: "14px",
+                                  marginTop: "8px",
+                                  display: "flex",
+                                  alignItems: "center",
+                                  gap: "8px",
+                                  flexWrap: "wrap",
+                                }}
+                              >
+                                <span>{t("texts.p2p")}:</span>
+                                <code>{checkoutResult.payment_details}</code>
+                                <button
+                                  type="button"
+                                  className="link-button"
+                                  onClick={() => copy(checkoutResult.payment_details || "")}
+                                >
+                                  {copied === checkoutResult.payment_details
+                                    ? t("buttons.copied")
+                                    : t("buttons.copy")}
+                                </button>
+                              </div>
+                            )}
+                        </>
+                      )}
+                      {!trialDone && !isPlategaCheckout && (
+                        <p
+                          className="text-secondary"
+                          style={{ fontSize: "14px", marginTop: "8px" }}
+                        >
+                          {t("texts.redirecting_to_profile")}
                         </p>
                       )}
-                      {!trialDone && checkoutResult?.payment_details && (
-                        <p className="text-secondary" style={{ fontSize: "14px" }}>
-                          <code>{checkoutResult.payment_details}</code>
-                        </p>
+                      {!trialDone && !isPlategaCheckout && manualPaymentHref && (
+                        <a
+                          href={manualPaymentHref}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="button"
+                          style={{
+                            width: "100%",
+                            display: "block",
+                            textAlign: "center",
+                            textDecoration: "none",
+                            marginTop: "12px",
+                          }}
+                        >
+                          {t("texts.pay_now")}
+                        </a>
                       )}
-                      <Link href="/profile" className="link-button">
-                        {t("buttons.account")}
-                      </Link>
                       {isPlategaCheckout && (
                         <>
+                          <Link href="/profile" className="link-button">
+                            {t("buttons.account")}
+                          </Link>
                           <p
                             className="text-secondary"
                             style={{ fontSize: "14px", marginTop: "8px" }}

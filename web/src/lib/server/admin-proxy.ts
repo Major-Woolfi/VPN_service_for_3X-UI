@@ -10,6 +10,7 @@ import {
   readCappedResponseText,
 } from "./bot-proxy";
 import { SESSION_COOKIE_NAME } from "../constants";
+import { getClientIp } from "../rate-limit";
 import { isCrossSiteRequest } from "./request-origin";
 
 const REQUEST_TIMEOUT_MS = 10_000;
@@ -56,9 +57,9 @@ interface VerifyAdminResult {
 
 async function verifyAdmin(token: string): Promise<VerifyAdminResult> {
   try {
-    // Короткий TTL профиля (3 с) и инвалидация при мутациях заменяют принудительный
-    // повторный запрос: проверка прав остаётся на боте и здесь.
-    const result = await fetchServerProfileResult(token);
+    // Для админ-доступа кэш профиля не используем: после снятия прав пользователь
+    // не должен дорабатывать окно TTL. Проверка прав остаётся на боте и здесь.
+    const result = await fetchServerProfileResult(token, true);
     const user = result.user;
     return {
       isAdmin:
@@ -112,6 +113,11 @@ export async function proxyAdminRequest(
     const sanitized = sanitizePath(path);
     const headers = new Headers(init.headers);
     headers.set("Authorization", authorization);
+    const clientIp = getClientIp(request.headers);
+    if (clientIp !== "unknown") {
+      headers.set("X-Real-IP", clientIp);
+      headers.set("X-Forwarded-For", clientIp);
+    }
 
     const response = await fetch(`${getBotApiBase()}${sanitized}`, {
       ...init,

@@ -1,5 +1,11 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { SESSION_COOKIE_NAME } from "@/lib/constants";
+import {
+  consumeRateLimit,
+  getApiRateLimit,
+  getClientIp,
+  type RateLimitResult,
+} from "@/lib/rate-limit";
 import { getSiteOrigin } from "@/lib/site-url";
 import { safeNextPath } from "@/lib/safe-next";
 
@@ -26,16 +32,59 @@ function createNonce(): string {
 
 function buildContentSecurityPolicy(nonce: string): string {
   const scriptSrc = `'self' 'nonce-${nonce}'${IS_DEV ? " 'unsafe-eval'" : ""}`;
+  const connectSrc = IS_DEV ? "'self' ws: wss:" : "'self'";
   return [
     "default-src 'self'",
     `script-src ${scriptSrc}`,
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: blob:",
     "font-src 'self' data:",
-    "connect-src 'self'",
+    `connect-src ${connectSrc}`,
+    "media-src 'self'",
+    "worker-src 'self' blob:",
+    "manifest-src 'self'",
+    "object-src 'none'",
+    "frame-src 'none'",
     "frame-ancestors 'none'",
+    "form-action 'self'",
     "base-uri 'self'",
+    ...(IS_DEV ? [] : ["upgrade-insecure-requests"]),
   ].join("; ");
+}
+
+function applyRateLimitHeaders(response: NextResponse, result: RateLimitResult): void {
+  response.headers.set("X-RateLimit-Limit", String(result.limit));
+  response.headers.set("X-RateLimit-Remaining", String(result.remaining));
+  if (!result.allowed) {
+    response.headers.set("Retry-After", String(result.retryAfterSec));
+  }
+}
+
+function handleApiRequest(request: NextRequest): NextResponse {
+  const { pathname } = request.nextUrl;
+  const limit = getApiRateLimit(pathname);
+  if (!limit) {
+    return NextResponse.next();
+  }
+
+  const clientIp = getClientIp(request.headers);
+  const result = consumeRateLimit(`${limit.scope}:${clientIp}`, limit.rule);
+
+  if (!result.allowed) {
+    const response = NextResponse.json(
+      { code: "rate_limited", retry_after: result.retryAfterSec },
+      { status: 429 },
+    );
+    response.headers.set("Cache-Control", "no-store");
+    applyRateLimitHeaders(response, result);
+    return response;
+  }
+
+  const requestHeaders = new Headers(request.headers);
+  requestHeaders.set("x-client-ip", clientIp);
+  const response = NextResponse.next({ request: { headers: requestHeaders } });
+  applyRateLimitHeaders(response, result);
+  return response;
 }
 
 function withCsp(response: NextResponse, csp: string): NextResponse {
@@ -69,6 +118,10 @@ function getSafeNextTarget(request: NextRequest): string {
 
 export function proxy(request: NextRequest): NextResponse {
   const { pathname } = request.nextUrl;
+  if (pathname.startsWith("/api/")) {
+    return handleApiRequest(request);
+  }
+
   const authenticated = hasSessionCookie(request);
   const nonce = createNonce();
   const csp = buildContentSecurityPolicy(nonce);
@@ -108,6 +161,6 @@ export function proxy(request: NextRequest): NextResponse {
 
 export const config = {
   matcher: [
-    "/((?!_next/static|_next/image|_next/data|favicon.ico|icon.jpg|icon-512.jpg|robots.txt|sitemap.xml|manifest.json|translations|api).*)",
+    "/((?!_next/static|_next/image|_next/data|favicon.ico|icon.jpg|icon-512.jpg|robots.txt|sitemap.xml|manifest.json|translations).*)",
   ],
 };

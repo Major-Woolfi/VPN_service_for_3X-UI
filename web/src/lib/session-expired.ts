@@ -6,10 +6,22 @@ import { safeNextPath } from "./safe-next";
 
 const DEV_SIGNING_SECRET = "development-secret";
 
+let warnedMissingSecret = false;
+
 function getSigningSecret(): string | null {
   const secret = process.env.SESSION_SIGNING_SECRET;
   if (secret) return secret;
-  return process.env.NODE_ENV === "production" ? null : DEV_SIGNING_SECRET;
+  if (process.env.NODE_ENV === "production") {
+    if (!warnedMissingSecret) {
+      warnedMissingSecret = true;
+      console.warn(
+        "[session-expired] SESSION_SIGNING_SECRET не задан: signed redirect отключён. " +
+          "Задайте секрет не короче 32 символов.",
+      );
+    }
+    return null;
+  }
+  return DEV_SIGNING_SECRET;
 }
 
 function signNext(next: string): string {

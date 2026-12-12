@@ -3,8 +3,12 @@ import test from "node:test";
 import { NextRequest } from "next/server";
 
 import { SESSION_COOKIE_NAME } from "./constants";
+import { resetRateLimits } from "./rate-limit";
 import { getSiteOrigin } from "./site-url";
 import { proxy } from "../proxy";
+
+// Тесты эмулируют запросы за edge-прокси, который выставляет X-Real-IP.
+process.env.TRUST_PROXY_COUNT = "1";
 
 function redirectedTarget(next: string): string {
   const url = new URL("http://localhost:2010/login");
@@ -97,6 +101,43 @@ test("getSiteOrigin falls back to the request origin only outside production", (
     assert.equal(getSiteOrigin(), "");
   } finally {
     restoreSiteUrl();
+  }
+});
+
+test("proxy rate limits sensitive API requests per client IP", () => {
+  resetRateLimits();
+  const request = () =>
+    new NextRequest("http://localhost:2010/api/bot/auth/login", {
+      headers: { "x-real-ip": "203.0.113.50" },
+    });
+
+  for (let i = 0; i < 20; i += 1) {
+    const response = proxy(request());
+    assert.equal(response.status, 200, `request ${i + 1}`);
+  }
+
+  const blocked = proxy(request());
+  assert.equal(blocked.status, 429);
+  assert.equal(blocked.headers.get("retry-after"), "60");
+  assert.equal(blocked.headers.get("x-ratelimit-remaining"), "0");
+
+  const otherClient = proxy(
+    new NextRequest("http://localhost:2010/api/bot/auth/login", {
+      headers: { "x-real-ip": "203.0.113.51" },
+    }),
+  );
+  assert.equal(otherClient.status, 200);
+});
+
+test("proxy does not rate limit the health endpoint", () => {
+  resetRateLimits();
+  for (let i = 0; i < 300; i += 1) {
+    const response = proxy(
+      new NextRequest("http://localhost:2010/api/health", {
+        headers: { "x-real-ip": "203.0.113.60" },
+      }),
+    );
+    assert.equal(response.status, 200, `request ${i + 1}`);
   }
 });
 

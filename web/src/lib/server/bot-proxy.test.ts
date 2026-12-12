@@ -215,6 +215,42 @@ test("proxyBotRequest does not fetch with an invalid BOT_API_URL", async () => {
   }
 });
 
+test("getBotApiBase allows an internal docker hostname over http in production", () => {
+  const env = process.env as Record<string, string | undefined>;
+  const previousNodeEnv = env.NODE_ENV;
+  const restoreEnv = installBotApiUrl("http://bot:2005/api/v1");
+  env.NODE_ENV = "production";
+
+  try {
+    assert.equal(getBotApiBase(), "http://bot:2005");
+  } finally {
+    if (previousNodeEnv === undefined) {
+      delete env.NODE_ENV;
+    } else {
+      env.NODE_ENV = previousNodeEnv;
+    }
+    restoreEnv();
+  }
+});
+
+test("getBotApiBase rejects a public http upstream in production", () => {
+  const env = process.env as Record<string, string | undefined>;
+  const previousNodeEnv = env.NODE_ENV;
+  const restoreEnv = installBotApiUrl("http://api.example.com/api/v1");
+  env.NODE_ENV = "production";
+
+  try {
+    assert.equal(getBotApiBase(), "");
+  } finally {
+    if (previousNodeEnv === undefined) {
+      delete env.NODE_ENV;
+    } else {
+      env.NODE_ENV = previousNodeEnv;
+    }
+    restoreEnv();
+  }
+});
+
 test("proxyBotRequest marks an upstream 401 with a session as expired", async () => {
   const restoreEnv = installBotApiUrl(PROXY_BASE);
   let requestedUrl = "";

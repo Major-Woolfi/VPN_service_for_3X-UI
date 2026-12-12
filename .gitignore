@@ -1,11 +1,32 @@
 .agents/
+.env
+.env.local
+.env.*.local
 
 bot/__pycache__/
 bot/.ruff_cache/
-bot/data/
 bot/logs/
 bot/ssh/
 bot/.env
+
+# Данные и конфиденциальные файлы - не в репозитории.
+# Справочники (servers.json, tarifs*.json, qr_settings.json, qr-assets/) хранятся в репозитории.
+bot/data/users.db*
+bot/data/await_payments.json
+bot/data/partner_operations.json
+bot/data/co_owners.json
+bot/data/*.db-journal
+bot/data/*.db.bak
+bot/data/*.csv
+bot/data/*.log
+bot/data/*.tmp
+
+# Локальные переопределения Next.js с секретами (известный риск из .agents/AGENTS.md).
+web/.env.local
+web/.env.*.local
+web/.env.development.local
+web/.env.test.local
+web/.env.production.local
 
 web/.next/
 web/node_modules/

@@ -1,0 +1,67 @@
+{
+  "servers": [
+    {
+      "code": "CH",
+      "flag": "🇨🇭",
+      "name": "Switzerland",
+      "label": "🇨🇭 CH",
+      "price_per_day_rub": 0.2
+    },
+    {
+      "code": "IS",
+      "flag": "🇮🇸",
+      "name": "Iceland",
+      "label": "🇮🇸 IS",
+      "price_per_day_rub": 0.2
+    },
+    {
+      "code": "IS_WL",
+      "flag": "🇮🇸 📄",
+      "name": "Iceland WhiteList",
+      "label": "🇮🇸 📄 IS WL",
+      "price_per_day_rub": 0.2
+    },
+    {
+      "code": "FI",
+      "flag": "🇫🇮",
+      "name": "Finland",
+      "label": "🇫🇮 FI",
+      "price_per_day_rub": 0.2
+    },
+    {
+      "code": "FI_WL",
+      "flag": "🇫🇮 📄",
+      "name": "Finland WhiteList",
+      "label": "🇫🇮 📄 FI WL",
+      "price_per_day_rub": 0.2
+    },
+    {
+      "code": "NL",
+      "flag": "🇳🇱",
+      "name": "Netherlands",
+      "label": "🇳🇱 NL",
+      "price_per_day_rub": 0.2
+    },
+    {
+      "code": "NL_WL",
+      "flag": "🇳🇱 📄",
+      "name": "Netherlands WhiteList",
+      "label": "🇳🇱 📄 NL WL",
+      "price_per_day_rub": 0.2
+    },
+    {
+      "code": "PL",
+      "flag": "🇵🇱",
+      "name": "Poland",
+      "label": "🇵🇱 PL",
+      "price_per_day_rub": 0.2
+    },
+    {
+      "code": "PL_WL",
+      "flag": "🇵🇱 📄",
+      "name": "Poland WhiteList",
+      "label": "🇵🇱 📄 PL WL",
+      "price_per_day_rub": 0.2
+    }
+  ]
+}

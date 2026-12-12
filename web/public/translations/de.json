@@ -39,7 +39,6 @@
     "partner": "Partner",
     "partner_apply_submit": "Bewerbung absenden",
     "password_login": "Mit Login",
-    "pay_now": "Jetzt bezahlen",
     "platega_pay": "Jetzt bezahlen",
     "platega_sbp": "Platega (SBP)",
     "privacy": "Datenschutzerklärung",
@@ -61,7 +60,8 @@
     "tos": "ToS",
     "waiting": "Warten...",
     "withdraw": "Auszahlen",
-    "youtube": "YouTube"
+    "youtube": "YouTube",
+    "download_app": "INCY herunterladen"
   },
   "texts": {
     "3x_ui": "3X-UI",
@@ -82,7 +82,7 @@
     "admin_panel": "Admin-Panel",
     "admin_plan": "Admin",
     "admin_section": "Admin",
-    "admin_test_mode_hint": "Für Administratoren — Testbestellung ohne Zahlung.",
+    "admin_test_mode_hint": "Für Administratoren - Testbestellung ohne Zahlung.",
     "all_users": "Nutzer gesamt",
     "alt_client": "v2RayTun (veraltet)",
     "alt_client_text": "Veralteter Client mit möglichen Problemen. Herunterladen, Einstellungen aus Backup wiederherstellen, Routing konfigurieren, Abo einfügen.",
@@ -91,6 +91,7 @@
     "api_account_already_linked_to_different_telegram": "Dieses Webkonto ist bereits mit einem anderen Telegram-Konto verknüpft.",
     "api_account_banned": "Konto gesperrt.",
     "api_active_subscription_exists": "Sie haben bereits ein aktives Abo.",
+    "api_add_traffic_failed": "Traffic konnte nicht hinzugefügt werden.",
     "api_added_gb": "{gb} GB Traffic hinzugefügt.",
     "api_admin_only_feature": "Nur für Administratoren.",
     "api_admin_required": "Administratorrechte erforderlich.",
@@ -99,6 +100,7 @@
     "api_amount_must_be_positive": "Der Betrag muss größer als null sein.",
     "api_application_submitted": "Bewerbung eingereicht.",
     "api_bad_request": "Ungültige Anfrage.",
+    "api_ban_failed": "Benutzer konnte nicht gesperrt werden.",
     "api_bank_required": "Geben Sie den Namen der Bank an.",
     "api_bot_api_timeout": "Der Server antwortet zu langsam. Bitte versuchen Sie es erneut.",
     "api_bot_api_unavailable": "Der Dienst ist vorübergehend nicht verfügbar. Bitte versuchen Sie es in einigen Sekunden erneut.",
@@ -144,6 +146,8 @@
     "api_csv_import_failed": "Importfehler: {count}.",
     "api_csv_import_item": "{user}: {url}",
     "api_custom_tariffs_disabled": "Individuelle Tarife sind vorübergehend deaktiviert.",
+    "api_delete_failed": "Benutzer konnte nicht gelöscht werden.",
+    "api_delete_subscription_failed": "Abonnement konnte nicht gelöscht werden.",
     "api_disabled": "API ist deaktiviert.",
     "api_empty_message": "Die Nachricht darf nicht leer sein.",
     "api_failed_to_add_channel": "Kanal konnte nicht hinzugefügt werden.",
@@ -159,6 +163,8 @@
     "api_internal_server_error": "Interner Serverfehler.",
     "api_invalid_credentials": "Ungültige Zugangsdaten.",
     "api_invalid_custom_tariff_limits": "Ungültige Limits für den individuellen Tarif.",
+    "api_invalid_gb": "Das Datenvolumen muss größer als null sein.",
+    "api_invalid_ip_limit": "Ungültiges IP-Limit.",
     "api_invalid_json": "Ungültiges JSON.",
     "api_invalid_server_locations": "Ungültige Standortliste.",
     "api_invalid_session": "Ungültige Sitzung.",
@@ -170,12 +176,15 @@
     "api_link_telegram_for_renewal": "Verknüpfen Sie zuerst Telegram, um Ihr Abo zu verlängern.",
     "api_link_telegram_for_trial": "Verknüpfen Sie zuerst Telegram, um einen Testtarif zu erhalten.",
     "api_logged_out": "Sitzung beendet.",
+    "api_manual_payment_failed": "Zahlung konnte nicht erstellt werden.",
     "api_message_failed": "Nachricht konnte nicht gesendet werden.",
     "api_message_sent": "Nachricht gesendet.",
     "api_method_not_allowed": "Methode nicht erlaubt.",
     "api_nickname_english_letters_digits": "Der Nickname darf nur lateinische Buchstaben, Ziffern und _ enthalten.",
     "api_no_active_subscription": "Kein aktives Abo.",
     "api_no_payment_methods": "Zahlung über Platega (SBP) ist vorübergehend nicht verfügbar.",
+    "api_no_subscription": "Kein aktives Abonnement.",
+    "api_no_telegram_id": "Der Benutzer hat kein Telegram-Konto.",
     "api_not_a_co_owner": "Sie sind kein Mitinhaber.",
     "api_not_a_partner": "Sie sind kein Partner.",
     "api_not_found": "Nicht gefunden.",
@@ -198,41 +207,52 @@
     "api_password_changed": "Passwort geändert.",
     "api_password_incorrect": "Falsches Passwort.",
     "api_payment_amount_exceeds_limit": "Der Zahlungsbetrag darf {max_amount} ₽ nicht überschreiten.",
+    "api_payment_method_unavailable": "Die Zahlungsmethode ist vorübergehend nicht verfügbar.",
     "api_payment_not_found": "Zahlung nicht gefunden.",
     "api_payment_pending_block": "Sie haben bereits eine aktive Zahlung. Warten Sie auf die Zahlungsbestätigung.",
     "api_phone_required": "Geben Sie eine Telefonnummer für die Auszahlung an.",
     "api_platega_payment_failed": "Platega-Zahlung konnte nicht erstellt werden. Bitte versuchen Sie es erneut.",
     "api_rate_limited": "Anfragelimit überschritten. Bitte warten Sie einen Moment.",
+    "api_referral_reset": "Empfehlungsverknüpfung zurückgesetzt.",
     "api_renew_plan_not_supported": "Verlängerung wird für diesen Abotyp nicht unterstützt.",
     "api_request_body_read_failed": "Datei konnte nicht gelesen werden.",
     "api_request_body_too_large": "Die Datei ist zu groß.",
+    "api_reset_referral_failed": "Empfehlungsverknüpfung konnte nicht zurückgesetzt werden.",
+    "api_reset_trial_failed": "Testtarif konnte nicht zurückgesetzt werden.",
     "api_social_links_and_nickname_required": "Links zu sozialen Netzwerken und ein Nickname sind erforderlich.",
     "api_state_error": "Statusfehler. Bitte beginnen Sie von vorn.",
+    "api_subscription_deleted": "Abonnement gelöscht.",
     "api_tariff_not_found": "Tarif nicht gefunden.",
     "api_tariff_not_found_or_inactive": "Tarif nicht gefunden oder inaktiv.",
     "api_tech_work": "Wartungsarbeiten laufen. Bitte versuchen Sie es später erneut.",
     "api_telegram_already_linked": "Dieses Telegram-Konto ist bereits mit einem anderen Nutzer verknüpft.",
     "api_telegram_auth_not_configured": "Die Telegram-Authentifizierung ist nicht konfiguriert.",
     "api_telegram_linked": "Telegram verknüpft.",
-    "api_test_subscription_created_short": "Test-Abo „{plan_name}“ erstellt.",
+    "api_test_subscription_created_short": "Test-Abo \"{plan_name}\" erstellt.",
     "api_text_required": "Geben Sie den Text für den Rundruf ein.",
     "api_timeout": "Der Server antwortet zu langsam. Bitte versuchen Sie es erneut.",
     "api_too_many_attempts": "Zu viele Versuche. Versuchen Sie es in {lockout} Sek. erneut.",
     "api_too_many_registrations_from_ip": "Zu viele Registrierungen von dieser IP.",
+    "api_traffic_added": "Traffic hinzugefügt.",
     "api_traffic_suspended_guard": "Abo wegen Überschreitung des Traffic-Limits ausgesetzt. Der Zugriff wird nach dem Traffic-Reset fortgesetzt.",
     "api_trial_already_used_or_has_subscription": "Testtarif bereits genutzt oder Sie haben bereits ein Abo.",
     "api_trial_for_admins_via_telegram_bot": "Der Testtarif für Administratoren wird über den Bot ausgestellt.",
     "api_trial_note": "Der Testtarif wird separat bestellt.",
     "api_trial_plan_not_found": "Testtarif nicht gefunden oder nicht verfügbar.",
+    "api_trial_reset": "Testtarif zurückgesetzt.",
     "api_trial_subscription_created": "Test-Abo erstellt. Tarif: {plan_name}. IP-Adressen: bis zu {ip_limit}. Traffic: {traffic}. Standorte: {servers}. Dauer: {duration}.",
     "api_unauthorized": "Nicht autorisiert.",
     "api_unavailable": "Der Dienst ist vorübergehend nicht verfügbar. Bitte versuchen Sie es in einigen Sekunden erneut.",
+    "api_unban_failed": "Benutzer konnte nicht entsperrt werden.",
     "api_unexpected_error": "Serverfehler (HTTP {status}).",
     "api_update_failed": "Aktualisierung fehlgeschlagen.",
     "api_use_checkout_endpoint": "Dieser Endpunkt ist veraltet. Zahlungen sind nur über Platega (SBP) möglich.",
     "api_use_trial_endpoint_for_trial_plans": "Verwenden Sie den speziellen Link für Testtarife.",
+    "api_user_banned": "Benutzer gesperrt.",
+    "api_user_deleted": "Benutzer gelöscht.",
     "api_user_id_required": "Geben Sie eine gültige Nutzer-UID an.",
     "api_user_not_found": "Nutzer nicht gefunden.",
+    "api_user_unbanned": "Benutzer entsperrt.",
     "api_validation_error": "Ungültige Anfrage. Fehler: {count}.",
     "api_web_login_already_registered": "Der Benutzername ist bereits vergeben.",
     "api_web_login_and_password_required": "Benutzername und Passwort sind erforderlich.",
@@ -300,10 +320,10 @@
     "custom_tariff_formula_params": "Formelparameter:",
     "custom_tariff_location_price_line": "• {label}: +{price} ₽/Tag",
     "custom_tariff_no_locations": "Keine Standorte ausgewählt.",
-    "custom_tariff_param_days": "• <strong>D</strong> — Abodauer in Tagen (1-365)",
-    "custom_tariff_param_gb": "• <strong>GB</strong> — Traffic-Volumen (1-36500)",
-    "custom_tariff_param_ip": "• <strong>IP</strong> — Gerätelimit (1-30)",
-    "custom_tariff_param_locations": "• <strong>LOC</strong> — ausgewählte Standorte:",
+    "custom_tariff_param_days": "• <strong>D</strong> - Abodauer in Tagen (1-365)",
+    "custom_tariff_param_gb": "• <strong>GB</strong> - Traffic-Volumen (1-36500)",
+    "custom_tariff_param_ip": "• <strong>IP</strong> - Gerätelimit (1-30)",
+    "custom_tariff_param_locations": "• <strong>LOC</strong> - ausgewählte Standorte:",
     "days": "Tage",
     "discount": "Rabatt",
     "duration_days": "{days} Tg.",
@@ -331,10 +351,10 @@
     "feature_5": "Post-Quanten-Verschlüsselung ML-KEM-768 (random)",
     "feature_6": "xPadding- und Session-ID-Parameter im Cookie",
     "feature_7": "xMUX-Multiplexing",
-    "feature_8": "No-Logs-Richtlinie — Nutzerdaten werden absolut nicht protokolliert",
+    "feature_8": "No-Logs-Richtlinie - Nutzerdaten werden absolut nicht protokolliert",
     "feature_9": "Zentralserver in der Schweiz",
     "features": "Was bietet Ihnen {vpnName}?",
-    "guide": "Laden Sie INCY oder Happ aus einer offiziellen Quelle herunter — Links für Ihre Plattform finden Sie unten.\n\nÖffnen Sie die App, fügen Sie Ihren Abo-Link ein und tippen Sie auf „Anwenden“ — das VPN funktioniert. Optional können Sie eine Konfiguration importieren und unter „Einstellungen“ das Proxy-Verhalten pro App festlegen.\n\nLinks mit latest verweisen immer auf die neueste stabile Version.\n\niOS — INCY im App Store: https://apps.apple.com/ru/app/incy/id6756943388\niOS — Happ im App Store (USA): https://apps.apple.com/us/app/happ-proxy-utility/id6504287215\niOS — Happ im App Store (Russland): https://apps.apple.com/ru/app/happ-lite/id6799917773\n\nFalls die Apps nicht sichtbar sind, ändern Sie das Land Ihres Apple-Accounts. Stellen Sie vorher sicher, dass Sie das Passwort Ihres Apple-Accounts kennen.\n\n1. Einstellungen — Apple-Account — Medien & Käufe — Account anzeigen.\n2. Land/Region — Vereinigte Staaten — Fortfahren — Akzeptieren.\n3. Zahlungsmethode — Keine — tippen Sie oben rechts auf den blauen Haken.\n4. Falls das System Sie nicht durchlässt, wählen Sie den Bundesstaat Alaska.\n\nAdresse: 2242 Abbot Rd\nStadt: Anchorage\nBundesstaat: Alaska\nPLZ: 99507\nTelefonnummer: 907336-XXX\n\nDanach erscheint eine Aufforderung zur Account-Bestätigung. Geben Sie das Passwort Ihres Apple-Accounts ein.\n\nAndroid — INCY bei Google Play: https://play.google.com/store/apps/details?id=llc.itdev.incy\nINCY — APK: https://github.com/INCY-DEV/incy-platforms/releases/download/latest/Incy.apk\nHapp bei Google Play: https://play.google.com/store/apps/details?id=com.happproxy\nHapp — universelle APK (neueste Version): https://github.com/Happ-proxy/happ-android/releases/download/latest/Happ.apk\n\nWenn der Store nicht verfügbar ist oder die App nicht installiert, installieren Sie die APK von GitHub.\n\nWindows — INCY, Installationsprogramm: https://github.com/INCY-DEV/incy-platforms/releases/download/latest/incy-windows-setup.exe\nINCY, Portable ZIP: https://github.com/INCY-DEV/incy-platforms/releases/download/latest/incy-windows-portable.zip\nHapp, x64 (neueste Version): https://github.com/Happ-proxy/happ-desktop/releases/download/latest/setup-Happ.x64.exe\nHapp, ARM64 (neueste Version): https://github.com/Happ-proxy/happ-desktop/releases/download/latest/setup-Happ.arm64.exe\n\nLinux (x64) — INCY, DEB: https://github.com/INCY-DEV/incy-platforms/releases/download/latest/incy-linux-x64.deb\nINCY, RPM: https://github.com/INCY-DEV/incy-platforms/releases/download/latest/incy-linux-x64.rpm\nINCY, Portable ZIP: https://github.com/INCY-DEV/incy-platforms/releases/download/latest/incy-linux-x64-portable.zip\nHapp, DEB x64 (neueste Version): https://github.com/Happ-proxy/happ-desktop/releases/download/latest/Happ.linux.x64.deb\nHapp, DEB ARM64 (neueste Version): https://github.com/Happ-proxy/happ-desktop/releases/download/latest/Happ.linux.arm64.deb\nHapp, RPM x64 (neueste Version): https://github.com/Happ-proxy/happ-desktop/releases/download/latest/Happ.linux.x64.rpm\nHapp, RPM ARM64 (neueste Version): https://github.com/Happ-proxy/happ-desktop/releases/download/latest/Happ.linux.arm64.rpm\n\nBenötigen Sie weitere Hilfe — wenden Sie sich an den Support.\n\nWichtig: Wir verwenden XRay 26.11.9 (3X-UI 3.11.0) mit XHTTP-Transport und REALITY-Plugin.",
+    "guide": "Laden Sie INCY oder Happ aus einer offiziellen Quelle herunter - Links für Ihre Plattform finden Sie unten.\n\nÖffnen Sie die App, fügen Sie Ihren Abo-Link ein und tippen Sie auf \"Anwenden\" - das VPN funktioniert. Optional können Sie eine Konfiguration importieren und unter \"Einstellungen\" das Proxy-Verhalten pro App festlegen.\n\nLinks mit latest verweisen immer auf die neueste stabile Version.\n\niOS - INCY im App Store: https://apps.apple.com/ru/app/incy/id6756943388\niOS - Happ im App Store (USA): https://apps.apple.com/us/app/happ-proxy-utility/id6504287215\niOS - Happ im App Store (Russland): https://apps.apple.com/ru/app/happ-lite/id6799917773\n\nFalls die Apps nicht sichtbar sind, ändern Sie das Land Ihres Apple-Accounts. Stellen Sie vorher sicher, dass Sie das Passwort Ihres Apple-Accounts kennen.\n\n1. Einstellungen - Apple-Account - Medien & Käufe - Account anzeigen.\n2. Land/Region - Vereinigte Staaten - Fortfahren - Akzeptieren.\n3. Zahlungsmethode - Keine - tippen Sie oben rechts auf den blauen Haken.\n4. Falls das System Sie nicht durchlässt, wählen Sie den Bundesstaat Alaska.\n\nAdresse: 2242 Abbot Rd\nStadt: Anchorage\nBundesstaat: Alaska\nPLZ: 99507\nTelefonnummer: 907336-XXX\n\nDanach erscheint eine Aufforderung zur Account-Bestätigung. Geben Sie das Passwort Ihres Apple-Accounts ein.\n\nAndroid - INCY bei Google Play: https://play.google.com/store/apps/details?id=llc.itdev.incy\nINCY - APK: https://github.com/INCY-DEV/incy-platforms/releases/download/latest/Incy.apk\nHapp bei Google Play: https://play.google.com/store/apps/details?id=com.happproxy\nHapp - universelle APK (neueste Version): https://github.com/Happ-proxy/happ-android/releases/download/latest/Happ.apk\n\nWenn der Store nicht verfügbar ist oder die App nicht installiert, installieren Sie die APK von GitHub.\n\nWindows - INCY, Installationsprogramm: https://github.com/INCY-DEV/incy-platforms/releases/download/latest/incy-windows-setup.exe\nINCY, Portable ZIP: https://github.com/INCY-DEV/incy-platforms/releases/download/latest/incy-windows-portable.zip\nHapp, x64 (neueste Version): https://github.com/Happ-proxy/happ-desktop/releases/download/latest/setup-Happ.x64.exe\nHapp, ARM64 (neueste Version): https://github.com/Happ-proxy/happ-desktop/releases/download/latest/setup-Happ.arm64.exe\n\nLinux (x64) - INCY, DEB: https://github.com/INCY-DEV/incy-platforms/releases/download/latest/incy-linux-x64.deb\nINCY, RPM: https://github.com/INCY-DEV/incy-platforms/releases/download/latest/incy-linux-x64.rpm\nINCY, Portable ZIP: https://github.com/INCY-DEV/incy-platforms/releases/download/latest/incy-linux-x64-portable.zip\nHapp, DEB x64 (neueste Version): https://github.com/Happ-proxy/happ-desktop/releases/download/latest/Happ.linux.x64.deb\nHapp, DEB ARM64 (neueste Version): https://github.com/Happ-proxy/happ-desktop/releases/download/latest/Happ.linux.arm64.deb\nHapp, RPM x64 (neueste Version): https://github.com/Happ-proxy/happ-desktop/releases/download/latest/Happ.linux.x64.rpm\nHapp, RPM ARM64 (neueste Version): https://github.com/Happ-proxy/happ-desktop/releases/download/latest/Happ.linux.arm64.rpm\n\nBenötigen Sie weitere Hilfe - wenden Sie sich an den Support.\n\nWichtig: Wir verwenden XRay 26.11.9 (3X-UI 3.11.0) mit XHTTP-Transport und REALITY-Plugin.",
     "guide_title": "Was und wie herunterladen",
     "have_account": "Haben Sie bereits ein Konto?",
     "how_it_works": "So funktioniert es",
@@ -345,7 +365,7 @@
     "ips": "IP-Adressen",
     "language": "Oberflächensprache",
     "language_changed": "Sprache geändert in {name}",
-    "legal_contacts_fallback": "Abschnitt „Kontakte“ auf der Website",
+    "legal_contacts_fallback": "Abschnitt \"Kontakte\" auf der Website",
     "link_telegram_title": "Telegram verknüpfen",
     "loading": "Laden...",
     "loading_nodes": "Nodes werden geladen...",
@@ -356,7 +376,7 @@
     "login_timeout": "Zeitüberschreitung bei der Anmeldung. Bitte versuchen Sie es erneut.",
     "login_title": "Kontoanmeldung",
     "main_client": "INCY",
-    "main_client_text": "Empfohlener Client für alle Geräte. Herunterladen und Abo-Link einfügen — fertig. Optional eine Konfiguration aus dem Beitrag importieren und App-Proxy einrichten.",
+    "main_client_text": "Empfohlener Client für alle Geräte. Herunterladen und Abo-Link einfügen - fertig. Optional eine Konfiguration aus dem Beitrag importieren und App-Proxy einrichten.",
     "main_server": "Hauptserver",
     "menu_login_label": "Anmelden oder Menü öffnen",
     "menu_profile_label": "Profil {username}",
@@ -369,9 +389,9 @@
     "no": "Nein",
     "no_account": "Noch kein Konto?",
     "no_data": "Keine Daten",
-    "no_payment_methods": "Zahlung über Platega (SBP) ist vorübergehend nicht verfügbar.",
+    "no_payment_methods": "Derzeit sind keine Zahlungsmethoden verfügbar. Wenden Sie sich an den Administrator.",
     "no_subscription": "Sie haben kein aktives Abo",
-    "no_subscription_text": "Schließen Sie ein Abo direkt auf der Website ab — das dauert nur ein paar Minuten.",
+    "no_subscription_text": "Schließen Sie ein Abo direkt auf der Website ab - das dauert nur ein paar Minuten.",
     "no_tariffs_available": "Noch keine Tarife verfügbar.",
     "node_fallback": "Node",
     "node_status_failed": "Node-Status konnte nicht geladen werden",
@@ -380,9 +400,7 @@
     "not_found": "Seite nicht gefunden",
     "not_found_text": "Die angeforderte Seite existiert nicht oder wurde verschoben.",
     "not_specified": "Nicht angegeben",
-    "offer_section_2": "2. Zahlungsablauf",
     "offer_text_1": "Dieses Angebot ist ein offizieller Vorschlag von {vpnName} zum Abschluss eines Dienstleistungsvertrags.",
-    "offer_text_2": "Die Zahlung erfolgt über eine der im Zahlungsbereich aufgeführten verfügbaren Methoden.",
     "offer_text_3": "Rückerstattungen erfolgen nach Entscheidung des Administrators, wenn die Leistung nicht erbracht oder nicht genutzt wurde.",
     "offer_title": "Öffentliches Angebot",
     "old_password": "Altes Passwort",
@@ -426,9 +444,9 @@
     "password_too_short": "Das Passwort muss mindestens 10 Zeichen lang sein",
     "passwords_mismatch": "Passwörter stimmen nicht überein",
     "payment_id_label": "Zahlungs-ID",
-    "payment_methods": "Zahlungsmethode",
-    "payment_request_received": "Zahlung erstellt. Das Abo erscheint, sobald Platega die Zahlung bestätigt.",
-    "payment_subtitle": "Abo über Platega (SBP) bezahlen",
+    "payment_methods": "Zahlungsmethoden",
+    "payment_request_received": "Zahlungsanfrage erstellt. Nach Prüfung durch den Administrator erhalten Sie das Abo.",
+    "payment_subtitle": "Verfügbare Zahlungsmethoden für das Abo",
     "payment_title": "Zahlung",
     "payments": "Zahlungen",
     "pending": "Ausstehend",
@@ -469,26 +487,23 @@
     "qa_show_count": "Angezeigt: {count} von {total}",
     "qa_subtitle": "Antworten auf häufig gestellte Fragen",
     "quote": "Je näher ein Imperium dem Zusammenbruch ist, desto verrückter sind seine Gesetze.",
-    "rate_limited": "Anfragelimit überschritten. Bitte warten Sie einen Moment.",
     "recommended_apps": "Empfohlene Apps",
-    "redirecting_to_profile": "Weiterleitung zum Profil...",
     "referral_link": "Empfehlungslink",
     "referral_link_unavailable": "Empfehlungslink nicht verfügbar",
     "referral_program": "Empfehlungsprogramm",
     "referral_program_text": "Laden Sie Freunde ein und erhalten Sie Bonustage",
-    "referral_share_hint": "Teilen Sie den Link mit Freunden — der Bonus wird automatisch gutgeschrieben, sobald der Eingeladene einen Tarif bezahlt.",
+    "referral_share_hint": "Teilen Sie den Link mit Freunden - der Bonus wird automatisch gutgeschrieben, sobald der Eingeladene einen Tarif bezahlt.",
     "refund": "Rückerstattung",
     "refund_text": "Rückerstattungen erfolgen nach Entscheidung des Administrators, falls die Leistung nicht erbracht oder der Dienst nicht genutzt wurde.",
     "register_subtitle": "Erstellen Sie ein Konto für den Zugriff auf den Dienst",
     "register_title": "Registrierung",
-    "renew_subscription_title": "Abo verlängern",
     "search_no_results": "Nichts gefunden",
-    "search_placeholder": "UID, TID, Nutzernamen, Login, Ref-Code oder VPN-Link eingeben",
+    "search_placeholder": "UID oder TID eingeben",
     "session_expired": "Sitzung abgelaufen. Bitte melden Sie sich erneut an.",
     "settings_subtitle": "Sprache, Design, Telegram-Verknüpfung",
     "settings_title": "Einstellungen",
-    "siteDescription": "{vpnName} — VPN-Dienst auf Basis von XRay mit VLESS, REALITY, XHTTP und Post-Quanten-Schutz ML-KEM-768. Strikte No-Logs-Richtlinie — Nutzerdaten werden absolut nicht protokolliert.",
-    "siteTitle": "{vpnName} — XRay-VPN-Dienst",
+    "siteDescription": "{vpnName} - VPN-Dienst auf Basis von XRay mit VLESS, REALITY, XHTTP und Post-Quanten-Schutz ML-KEM-768. Strikte No-Logs-Richtlinie - Nutzerdaten werden absolut nicht protokolliert.",
+    "siteTitle": "{vpnName} - XRay-VPN-Dienst",
     "stats": "Statistik",
     "status": "Status",
     "status_active": "Aktiv",
@@ -513,7 +528,6 @@
     "telegram_username_label": "Nutzername",
     "telegram_waiting": "Warten auf Bestätigung von Telegram...",
     "test_subscription": "Test-Abo",
-    "test_subscription_created_short": "Test-Abo „{plan_name}“ erstellt.",
     "theme": "Design",
     "total_earned": "Insgesamt verdient",
     "total_refs": "Insgesamt eingeladen",
@@ -545,7 +559,62 @@
     "xray_label": "XRay-Version",
     "yes": "Ja",
     "yoomoney": "Früher: YooMoney",
-    "your_ref_link": "Ihr Empfehlungslink"
+    "your_ref_link": "Ihr Empfehlungslink",
+    "pay_now": "Bezahlen",
+    "redirecting_to_profile": "Weiterleitung zum Profil...",
+    "calculate_price": "Preis berechnen",
+    "client_setup": "Client-Einrichtung",
+    "client_setup_text": "Befolgen Sie die Schritte genau nach der Anleitung für Ihren Client",
+    "co_owner_active_subs": "Aktive Abonnements",
+    "co_owner_amount": "Betrag",
+    "co_owner_empty": "Keine Daten",
+    "co_owner_has_subscription": "Abonnement",
+    "co_owner_payment_id": "Zahlungs-ID",
+    "co_owner_payments": "Zahlungen",
+    "co_owner_stats": "Statistik",
+    "co_owner_subscription": "Abonnement",
+    "co_owner_title": "Mitinhaber",
+    "co_owner_traffic": "Traffic",
+    "csv_clear_all": "Alle abwählen",
+    "csv_fields": "Exportfelder",
+    "csv_select_all": "Alle auswählen",
+    "custom_tariff_collect": "Individuellen Tarif zusammenstellen",
+    "guide_happ": "Happ",
+    "guide_happ_step_1": "Laden Sie Happ für Ihr Betriebssystem herunter.",
+    "guide_happ_step_2": "Öffnen Sie Happ.",
+    "guide_happ_step_4": "Konfigurieren Sie Routing und App-Proxying.",
+    "guide_incy": "INCY (empfohlen)",
+    "guide_incy_step_1": "Laden Sie INCY für Ihr Betriebssystem herunter.",
+    "guide_incy_step_2": "Öffnen Sie INCY.",
+    "guide_incy_step_3": "Fügen Sie den Abo-Link in den Client ein.",
+    "guide_incy_step_4": "Klicken Sie auf Anwenden, um zu aktivieren.",
+    "guide_incy_step_5": "Optional: konfigurieren Sie App-Proxying.",
+    "guide_incy_step_6": "Fertig - VPN funktioniert.",
+    "guide_intro": "Kurzer Weg: Fügen Sie den Abo-Link in den Client ein, und das VPN funktioniert. Die ausführlichen Anleitungen unten sind nur nötig, wenn Sie zusätzliches Routing und App-Proxying einrichten möchten.",
+    "guide_support_hint": "Für Hilfe mit einem anderen Client oder zusätzliche Hilfe zu INCY, Happ und v2RayTun wenden Sie sich an den Support.",
+    "guide_v2raytun": "v2RayTun (veralteter Kern, Probleme möglich)",
+    "guide_v2raytun_step_1": "Laden Sie die v2RayTun-Datei herunter.",
+    "guide_v2raytun_step_2": "Öffnen Sie v2RayTun.",
+    "guide_v2raytun_step_4": "Optional: Einstellungen → App-Einstellungen → Einstellungen wiederherstellen.",
+    "guide_v2raytun_step_5": "Optional: Einstellungen → Routing und pro-russische Apps auswählen, die nicht mit VPN funktionieren.",
+    "p2p_text": "Überweisung auf eine Bankkarte. Manuelle Bestätigung - meist einige Minuten.",
+    "public_offer": "Öffentliches Angebot",
+    "rate_limited": "Anfragelimit überschritten. Warten Sie einen Moment.",
+    "renew_check_status": "Status prüfen",
+    "renew_request_sent": "Verlängerungsantrag erstellt.",
+    "renew_unavailable_for_plan": "Die Verlängerung dieses Tarifs ist im Web nicht verfügbar. Nutzen Sie den Bot oder wählen Sie einen anderen Tarif.",
+    "renew_wait_admin": "Das Abo wird nach Bestätigung der Zahlung durch den Administrator verlängert. Vertrauenspunkte werden erst nach Bestätigung gutgeschrieben.",
+    "select_custom_tariff": "Auswählen",
+    "setup_client": "Client einrichten",
+    "step_1": "Wählen Sie einen Tarif auf der Abo-Seite.",
+    "step_2": "Bezahlen Sie per P2P oder YooMoney.",
+    "step_3": "Das Abo wird nach der Zahlung automatisch aktiviert.",
+    "step_4": "Öffnen Sie den Abschnitt „Client“, um die Verbindung einzurichten.",
+    "steps": "Einrichtungsanleitung",
+    "test_subscription_awaiting_admin": "Das Abo wird nach Bestätigung durch den Administrator ausgegeben. Der Link erscheint im Abschnitt „Konto“.",
+    "test_subscription_created_short": "Test-Abo „{plan_name}“ erstellt.",
+    "waiting": "Wartezeit abgelaufen",
+    "yoomoney_text": "Sichere Zahlung über YooMoney. Manuelle Bestätigung - meist einige Minuten."
   },
   "legal": {
     "offer": {
@@ -608,7 +677,7 @@
           "title": "13. Kontakte"
         }
       ],
-      "subtitle": "{vpnName} — Bedingungen der Leistungserbringung",
+      "subtitle": "{vpnName} - Bedingungen der Leistungserbringung",
       "title": "Öffentliches Angebot"
     },
     "privacy": {
@@ -623,7 +692,7 @@
           "title": "1. Allgemeine Bestimmungen"
         },
         {
-          "content": "2.1. Für den Betrieb des Dienstes können verarbeitet werden:\n- Telegram-ID und Nutzername des Nutzers\n- Angaben zum gewählten Tarif und technischer Status des Abos\n- Zahlungs- und Statusdaten, die für die Zahlungsbuchhaltung erforderlich sind; Bankkartendaten werden vom Zahlungsanbieter verarbeitet\n- Technische Verbindungsinformationen\n\n2.2. Wir erfassen NICHT:\n- Ausweis- oder Passdaten\n- Telefonnummern, Bankverbindungen und vollständige Namen — nur bei der Abwicklung von Auszahlungen im Partnerprogramm\n- E-Mail-Adressen — nur bei der Erstellung einer Zahlung, weitergegeben an den Zahlungsanbieter\n- Sonstige nicht in Punkt 2.1 genannte Informationen",
+          "content": "2.1. Für den Betrieb des Dienstes können verarbeitet werden:\n- Telegram-ID und Nutzername des Nutzers\n- Angaben zum gewählten Tarif und technischer Status des Abos\n- Zahlungs- und Statusdaten, die für die Zahlungsbuchhaltung erforderlich sind; Bankkartendaten werden vom Zahlungsanbieter verarbeitet\n- Technische Verbindungsinformationen\n\n2.2. Wir erfassen NICHT:\n- Ausweis- oder Passdaten\n- Telefonnummern, Bankverbindungen und vollständige Namen - nur bei der Abwicklung von Auszahlungen im Partnerprogramm\n- E-Mail-Adressen - nur bei der Erstellung einer Zahlung, weitergegeben an den Zahlungsanbieter\n- Sonstige nicht in Punkt 2.1 genannte Informationen",
           "title": "2. Welche Daten verarbeitet werden"
         },
         {
@@ -663,7 +732,7 @@
           "title": "11. Kontakte"
         }
       ],
-      "subtitle": "{vpnName} — Verarbeitung von Nutzerdaten",
+      "subtitle": "{vpnName} - Verarbeitung von Nutzerdaten",
       "title": "Datenschutzerklärung"
     },
     "tos": {
@@ -671,7 +740,7 @@
       "sections": [
         {
           "title": "Nutzungsbedingungen des VPN-Dienstes {vpnName}",
-          "content": "Diese Nutzungsbedingungen (nachfolgend — Bedingungen, Terms of Service) legen die Regeln für den Zugriff auf und die Nutzung des Dienstes {vpnName} fest. Die Bedingungen ersetzen nicht das öffentliche Angebot und die Datenschutzerklärung, die gesondert veröffentlicht werden. Durch die Nutzung des Dienstes bestätigen Sie, dass Sie die Bedingungen gelesen haben und annehmen. Wenn Sie mit den Bedingungen nicht einverstanden sind, stellen Sie die Nutzung des Dienstes ein."
+          "content": "Diese Nutzungsbedingungen (nachfolgend - Bedingungen, Terms of Service) legen die Regeln für den Zugriff auf und die Nutzung des Dienstes {vpnName} fest. Die Bedingungen ersetzen nicht das öffentliche Angebot und die Datenschutzerklärung, die gesondert veröffentlicht werden. Durch die Nutzung des Dienstes bestätigen Sie, dass Sie die Bedingungen gelesen haben und annehmen. Wenn Sie mit den Bedingungen nicht einverstanden sind, stellen Sie die Nutzung des Dienstes ein."
         },
         {
           "title": "1. Allgemeine Bestimmungen",
@@ -695,7 +764,7 @@
         },
         {
           "title": "6. Schutz der Projektnutzer",
-          "content": "6.1. Das Projekt schützt seine Nutzer. Jegliche unangemessenen Handlungen gegenüber Nutzern — Beleidigungen, Drohungen, Hetze, Diskriminierung, Veröffentlichung ihrer personenbezogenen Daten, Betrug und Provokationen — werden vom Team strikt unterbunden.\n6.2. Konflikte zwischen Nutzern werden vom Projektteam gelöst. Einigen sich die Parteien nicht oder setzen den Konflikt nach einer Verwarnung fort, werden alle Konfliktteilnehmer gesperrt, unabhängig davon, wer ihn begonnen hat.\n6.3. Der Schutz der Nutzer erfolgt nach demselben Verfahren wie der Schutz des Teams: Die Entscheidung trifft das Projektteam, das Wort des Eigentümers ist stets Gesetz (Abschnitt 12).\n6.4. Ein Nutzer kann sich mit einer Beschwerde über einen anderen Nutzer an den [Support]({support_url}) wenden. Prüfung und Maßnahmen werden vom Projektteam festgelegt."
+          "content": "6.1. Das Projekt schützt seine Nutzer. Jegliche unangemessenen Handlungen gegenüber Nutzern - Beleidigungen, Drohungen, Hetze, Diskriminierung, Veröffentlichung ihrer personenbezogenen Daten, Betrug und Provokationen - werden vom Team strikt unterbunden.\n6.2. Konflikte zwischen Nutzern werden vom Projektteam gelöst. Einigen sich die Parteien nicht oder setzen den Konflikt nach einer Verwarnung fort, werden alle Konfliktteilnehmer gesperrt, unabhängig davon, wer ihn begonnen hat.\n6.3. Der Schutz der Nutzer erfolgt nach demselben Verfahren wie der Schutz des Teams: Die Entscheidung trifft das Projektteam, das Wort des Eigentümers ist stets Gesetz (Abschnitt 12).\n6.4. Ein Nutzer kann sich mit einer Beschwerde über einen anderen Nutzer an den [Support]({support_url}) wenden. Prüfung und Maßnahmen werden vom Projektteam festgelegt."
         },
         {
           "title": "7. Kennzeichnungen und Materialien des Dienstes",
@@ -711,7 +780,7 @@
         },
         {
           "title": "10. Verfügbarkeit und Haftung",
-          "content": "10.1. Wir garantieren eine Dienstverfügbarkeit von 98 % pro Kalendermonat. Liegt die tatsächliche Verfügbarkeit unter 98 %, kompensieren wir die Ausfallzeit durch eine anteilige Verlängerung des Abos. Das Ausgleichsverfahren und die Berechnung der Ausfallzeit werden über den [Support]({support_url}) geklärt.\n10.2. Abgesehen von der Garantie aus Punkt 10.1 wird der Dienst „wie besehen“ bereitgestellt. Geschwindigkeit, Unterbrechungsfreiheit und Verfügbarkeit einzelner Standorte oder Ressourcen werden nicht garantiert, sofern in den Tarifbedingungen nichts anderes ausdrücklich angegeben ist.\n10.3. Die Verwaltung haftet nicht für Ausfälle von Netzen, Hardware oder Providern, Maßnahmen von Regulierungsbehörden oder Dritten sowie für indirekte Schäden.\n10.4. Die Haftung der Verwaltung ist im gesetzlich zulässigen Umfang beschränkt, mit Ausnahme der Verfügbarkeitsgarantie aus Punkt 10.1.\n10.5. Sie tragen die volle Verantwortung für die Rechtmäßigkeit der Nutzung des Dienstes und für die Folgen Ihres Handelns."
+          "content": "10.1. Wir garantieren eine Dienstverfügbarkeit von 98 % pro Kalendermonat. Liegt die tatsächliche Verfügbarkeit unter 98 %, kompensieren wir die Ausfallzeit durch eine anteilige Verlängerung des Abos. Das Ausgleichsverfahren und die Berechnung der Ausfallzeit werden über den [Support]({support_url}) geklärt.\n10.2. Abgesehen von der Garantie aus Punkt 10.1 wird der Dienst \"wie besehen\" bereitgestellt. Geschwindigkeit, Unterbrechungsfreiheit und Verfügbarkeit einzelner Standorte oder Ressourcen werden nicht garantiert, sofern in den Tarifbedingungen nichts anderes ausdrücklich angegeben ist.\n10.3. Die Verwaltung haftet nicht für Ausfälle von Netzen, Hardware oder Providern, Maßnahmen von Regulierungsbehörden oder Dritten sowie für indirekte Schäden.\n10.4. Die Haftung der Verwaltung ist im gesetzlich zulässigen Umfang beschränkt, mit Ausnahme der Verfügbarkeitsgarantie aus Punkt 10.1.\n10.5. Sie tragen die volle Verantwortung für die Rechtmäßigkeit der Nutzung des Dienstes und für die Folgen Ihres Handelns."
         },
         {
           "title": "11. Aussetzung und Beendigung des Zugangs",
@@ -727,10 +796,10 @@
         },
         {
           "title": "14. Kontakte",
-          "content": "14.1. Bei allen Fragen wenden Sie sich an den Support oder an andere offizielle Kontakte des Dienstes: {contact_links}.\n14.2. Die Kontakte sind auch im Abschnitt „Kontakte“ auf der Website und in der Benutzeroberfläche des Dienstes verfügbar.\n14.3. Konkrete Antwortzeiten werden nicht garantiert und hängen von der Auslastung des Supports ab."
+          "content": "14.1. Bei allen Fragen wenden Sie sich an den Support oder an andere offizielle Kontakte des Dienstes: {contact_links}.\n14.2. Die Kontakte sind auch im Abschnitt \"Kontakte\" auf der Website und in der Benutzeroberfläche des Dienstes verfügbar.\n14.3. Konkrete Antwortzeiten werden nicht garantiert und hängen von der Auslastung des Supports ab."
         }
       ],
-      "subtitle": "{vpnName} — Nutzungsregeln des Dienstes",
+      "subtitle": "{vpnName} - Nutzungsregeln des Dienstes",
       "title": "Nutzungsbedingungen"
     }
   },
@@ -775,7 +844,7 @@
         "content": {
           "7": {
             "question": "Welche Clients werden offiziell empfohlen und warum?",
-            "answer": "Offiziell empfohlen werden die Clients INCY und als Backup Happ. INCY ist leichtgewichtig, einfach zu bedienen und unterstützt alle für unseren Dienst erforderlichen Funktionen. Happ kann als Backup-Client genutzt werden, falls INCY aus irgendeinem Grund nicht passt oder vorübergehende Probleme / Update-Bugs aufweist, wird aber wegen seltener Updates und eines „beschnittenen“ XRay-Kerns nicht als Hauptclient empfohlen. Wir verbessern laufend Konfigurationen und entwickeln einen eigenen VPN-Client. Geplant sind außerdem ein eigenes Panel auf Basis von 3X-UI und ein eigener Kern auf Basis von XRay."
+            "answer": "Offiziell empfohlen werden die Clients INCY und als Backup Happ. INCY ist leichtgewichtig, einfach zu bedienen und unterstützt alle für unseren Dienst erforderlichen Funktionen. Happ kann als Backup-Client genutzt werden, falls INCY aus irgendeinem Grund nicht passt oder vorübergehende Probleme / Update-Bugs aufweist, wird aber wegen seltener Updates und eines \"beschnittenen\" XRay-Kerns nicht als Hauptclient empfohlen. Wir verbessern laufend Konfigurationen und entwickeln einen eigenen VPN-Client. Geplant sind außerdem ein eigenes Panel auf Basis von 3X-UI und ein eigener Kern auf Basis von XRay."
           },
           "8": {
             "question": "Worin unterscheidet sich INCY von v2rayN, NekoBox, Shadowrocket, Clash und sing-box?",
@@ -783,11 +852,11 @@
           },
           "9": {
             "question": "Wie richte ich App-Proxy ein, damit Banken, Behördendienste und lokale Dienste korrekt funktionieren?",
-            "answer": "Im Gegensatz zu anderen hat unser Dienst den App-Bypass bereits vor langer Zeit direkt im Abo integriert (174 Apps, die unter „Anti-Fraud 2.0“ fallen, werden umgangen). Zusätzliche Einstellungen sind nicht erforderlich (außer einem Bypass für Spiele, falls Ihr Ping ohne VPN niedriger ist). Wenn Sie Probleme beim Zugriff auf bestimmte Apps haben, wenden Sie sich mit Details an den Support."
+            "answer": "Im Gegensatz zu anderen hat unser Dienst den App-Bypass bereits vor langer Zeit direkt im Abo integriert (174 Apps, die unter \"Anti-Fraud 2.0\" fallen, werden umgangen). Zusätzliche Einstellungen sind nicht erforderlich (außer einem Bypass für Spiele, falls Ihr Ping ohne VPN niedriger ist). Wenn Sie Probleme beim Zugriff auf bestimmte Apps haben, wenden Sie sich mit Details an den Support."
           },
           "10": {
             "question": "Warum öffnen sich nach dem Einschalten des VPN einige Websites nicht?",
-            "answer": "Das kann mit DNS-Einstellungen oder Traffic-Routing zusammenhängen. Stellen Sie sicher, dass Sie die richtigen DNS-Server verwenden und Ihr Client je nach Bedarf auf Full-Tunnel oder Split-Tunnel eingestellt ist (nicht auf den Modus „Proxy“). Wenn das Problem weiterhin besteht, wenden Sie sich mit einer Beschreibung an den Support."
+            "answer": "Das kann mit DNS-Einstellungen oder Traffic-Routing zusammenhängen. Stellen Sie sicher, dass Sie die richtigen DNS-Server verwenden und Ihr Client je nach Bedarf auf Full-Tunnel oder Split-Tunnel eingestellt ist (nicht auf den Modus \"Proxy\"). Wenn das Problem weiterhin besteht, wenden Sie sich mit einer Beschreibung an den Support."
           },
           "11": {
             "question": "Wie aktiviere ich den Kill-Switch und prüfe, ob er Leaks wirklich blockiert?",
@@ -799,7 +868,7 @@
           },
           "13": {
             "question": "Wie erkenne ich, ob das Problem beim Client, Betriebssystem, Provider oder Server liegt?",
-            "answer": "Für Einsteiger oder Gelegenheitsnutzer kann das schwierig sein. Wir empfehlen, sich mit einer Problembeschreibung an den Support zu wenden und den genutzten Client, das Betriebssystem, das Netzwerk, den Provider und die Region anzugeben. Wir helfen dabei, die Ursache zu ermitteln, und bieten eine Lösung an. Wenn Sie aus irgendeinem Grund keine Diagnosedaten mitteilen möchten, schreiben Sie das bitte ebenfalls an den Support — wir versuchen, auch ohne sie zu helfen, es dauert dann aber länger."
+            "answer": "Für Einsteiger oder Gelegenheitsnutzer kann das schwierig sein. Wir empfehlen, sich mit einer Problembeschreibung an den Support zu wenden und den genutzten Client, das Betriebssystem, das Netzwerk, den Provider und die Region anzugeben. Wir helfen dabei, die Ursache zu ermitteln, und bieten eine Lösung an. Wenn Sie aus irgendeinem Grund keine Diagnosedaten mitteilen möchten, schreiben Sie das bitte ebenfalls an den Support - wir versuchen, auch ohne sie zu helfen, es dauert dann aber länger."
           }
         }
       },
@@ -833,7 +902,7 @@
           },
           "20": {
             "question": "Welche Daten werden in 3X-UI, Bot, Website und auf Servern gespeichert?",
-            "answer": "In 3X-UI werden nur aggregierte Daten zu Abos und Traffic gespeichert, die für den Betrieb des Dienstes erforderlich sind. Im Bot und auf der Website werden Nutzerdaten, deren Abos und Zahlungen gespeichert (nur zur Zahlungsbestätigung). Auf den Servern werden keine Verbindungslogs oder Browserverläufe gespeichert — Nutzerdaten werden absolut nicht protokolliert."
+            "answer": "In 3X-UI werden nur aggregierte Daten zu Abos und Traffic gespeichert, die für den Betrieb des Dienstes erforderlich sind. Im Bot und auf der Website werden Nutzerdaten, deren Abos und Zahlungen gespeichert (nur zur Zahlungsbestätigung). Auf den Servern werden keine Verbindungslogs oder Browserverläufe gespeichert - Nutzerdaten werden absolut nicht protokolliert."
           },
           "21": {
             "question": "Werden IP-Adressen, Verbindungszeiten, DNS, besuchte Websites und Volumen nach Domains protokolliert?",
@@ -849,11 +918,11 @@
           },
           "24": {
             "question": "Wo befinden sich Panel, Datenbank, Server und Exit-Nodes?",
-            "answer": "Hauptpanel, Datenbanken, Website und Bot befinden sich auf dem Hauptserver in der Schweiz. Nodes und deren Panels befinden sich in verschiedenen Ländern — Schweiz, Island, Finnland, Niederlande, Polen (genaue Länder siehe Tarife). Das Hauptpanel fungiert ebenfalls als Node. Das Routing arbeitet nach Apps, Websites und IP: Russische Ressourcen laufen direkt, ausländische über das VPN. Auf dem Server ist der Ausgang zu russischen Websites und IPs gesperrt. Werbung und Telemetrie werden ebenfalls blockiert, der Effekt ist jedoch gering."
+            "answer": "Hauptpanel, Datenbanken, Website und Bot befinden sich auf dem Hauptserver in der Schweiz. Nodes und deren Panels befinden sich in verschiedenen Ländern - Schweiz, Island, Finnland, Niederlande, Polen (genaue Länder siehe Tarife). Das Hauptpanel fungiert ebenfalls als Node. Das Routing arbeitet nach Apps, Websites und IP: Russische Ressourcen laufen direkt, ausländische über das VPN. Auf dem Server ist der Ausgang zu russischen Websites und IPs gesperrt. Werbung und Telemetrie werden ebenfalls blockiert, der Effekt ist jedoch gering."
           },
           "25": {
             "question": "Was passiert, wenn vom Dienst Nutzerdaten verlangt werden?",
-            "answer": "Wir speichern keinen Browserverlauf und keine detaillierten Verbindungslogs, daher können wir solche Daten nicht bereitstellen — sie existieren schlicht nicht. Die No-Logs-Richtlinie wird strikt eingehalten. Anfragen zuständiger Behörden werden gemäß anwendbarem Recht und der Datenschutzerklärung bearbeitet."
+            "answer": "Wir speichern keinen Browserverlauf und keine detaillierten Verbindungslogs, daher können wir solche Daten nicht bereitstellen - sie existieren schlicht nicht. Die No-Logs-Richtlinie wird strikt eingehalten. Anfragen zuständiger Behörden werden gemäß anwendbarem Recht und der Datenschutzerklärung bearbeitet."
           },
           "26": {
             "question": "Wie lösche ich mein Konto?",
@@ -869,7 +938,7 @@
             "answer": "Eine Begrenzung nach HWID erfordert das Speichern eindeutiger Gerätekennungen von Nutzern, die jemals mit einem Abo verbunden waren, was den Grundsätzen des Datenschutzes und der No-Logs-Richtlinie widerspricht. Das Limit nach IP-Verbindungen prüft und setzt das Limit hier und jetzt durch, ohne Kennungen zu speichern oder zu analysieren. Zudem verbessert es die Nutzererfahrung, da Geräte nicht vom Abo getrennt werden müssen, und das Limit ist insgesamt fairer."
           },
           "28": {
-            "question": "Was bedeutet „neue Verbindungen verdrängen alte“ bei Überschreitung des Limits?",
+            "question": "Was bedeutet \"neue Verbindungen verdrängen alte\" bei Überschreitung des Limits?",
             "answer": "Das bedeutet, dass beim Erreichen des Limits für gleichzeitige Verbindungen neue Verbindungen ältere ersetzen, um Platz für neue zu schaffen. Wenn Sie beispielsweise ein Limit von 3 Verbindungen haben und sich von einem vierten Gerät verbinden, wird die älteste Verbindung getrennt, damit die neue aufgebaut werden kann."
           },
           "29": {
@@ -878,7 +947,7 @@
           },
           "30": {
             "question": "Werden Rabatte, Promo-Codes und Vertrauenspunkte automatisch angewendet?",
-            "answer": "Ja. Vertrauenspunkte werden beim Abschluss des Abos automatisch in einen Rabatt umgerechnet — es muss nichts zusätzlich eingegeben werden."
+            "answer": "Ja. Vertrauenspunkte werden beim Abschluss des Abos automatisch in einen Rabatt umgerechnet - es muss nichts zusätzlich eingegeben werden."
           },
           "31": {
             "question": "Wie funktioniert das Vertrauenspunktesystem?",
@@ -911,7 +980,7 @@
           },
           "41": {
             "question": "Kann man online ohne kritische Lags spielen und beeinträchtigt das VPN Anti-Cheats?",
-            "answer": "Online-Spielen ist durchaus möglich, hängt aber von der geografischen Lage des Servers ab. Manche Anti-Cheat- und Anti-Bot-Systeme reagieren ungünstig auf IP-Wechsel, Wechsel des IP-Landes oder prüfen sogar die ASN. Solche Risiken bestehen bei allen Diensten, einschließlich Spielen. Wir empfehlen, Dienste und Spiele auf Kompatibilität mit bestimmten Servern und VPNs zu testen. Solche Probleme gibt es nicht nur bei uns, sondern auch bei anderen VPNs — andere lügen nur und behaupten, sie seien ideal für Spiele, während wir es realistisch sagen."
+            "answer": "Online-Spielen ist durchaus möglich, hängt aber von der geografischen Lage des Servers ab. Manche Anti-Cheat- und Anti-Bot-Systeme reagieren ungünstig auf IP-Wechsel, Wechsel des IP-Landes oder prüfen sogar die ASN. Solche Risiken bestehen bei allen Diensten, einschließlich Spielen. Wir empfehlen, Dienste und Spiele auf Kompatibilität mit bestimmten Servern und VPNs zu testen. Solche Probleme gibt es nicht nur bei uns, sondern auch bei anderen VPNs - andere lügen nur und behaupten, sie seien ideal für Spiele, während wir es realistisch sagen."
           },
           "42": {
             "question": "Ist die Nutzung des VPN für Banken, Krypto-Börsen und 2FA sicher?",
@@ -948,7 +1017,7 @@
           },
           "50": {
             "question": "Warum sind Sie die Besten in der Branche?",
-            "answer": "Da gibt es nicht viel lang zu erklären. Für Details wenden Sie sich am besten an den Support — dort sagt man Ihnen alles."
+            "answer": "Da gibt es nicht viel lang zu erklären. Für Details wenden Sie sich am besten an den Support - dort sagt man Ihnen alles."
           },
           "51": {
             "question": "Sind Quellcode, Konfigurationen oder Skripte offen und kann man sie prüfen?",
@@ -965,7 +1034,7 @@
   "seo": {
     "client": {
       "title": "Was und wie herunterladen",
-      "description": "Laden Sie INCY für Windows, macOS, Linux, iOS, Android und Router herunter. Fügen Sie Ihren Abo-Link ein — und das VPN ist einsatzbereit."
+      "description": "Laden Sie INCY für Windows, macOS, Linux, iOS, Android und Router herunter. Fügen Sie Ihren Abo-Link ein - und das VPN ist einsatzbereit."
     },
     "coOwners": {
       "title": "Mitinhaber",

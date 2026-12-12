@@ -1318,7 +1318,7 @@
       "post": {
         "operationId": "complete_h2_h_card3_ds",
         "summary": "Завершить шаг 3-D Secure",
-        "description": "Передаёт continuationParameters, полученные после обработки ответа банка/3-D Secure. Вызывается только для шага complete; для challenge требуется показать challenge пользователю, для method — отправить formParameters на указанный URL.",
+        "description": "Передаёт continuationParameters, полученные после обработки ответа банка/3-D Secure. Вызывается только для шага complete; для challenge требуется показать challenge пользователю, для method - отправить formParameters на указанный URL.",
         "tags": [
           "H2H"
         ],
@@ -1736,7 +1736,7 @@
       "get": {
         "operationId": "list_saved_cards",
         "summary": "Получить сохранённые карты",
-        "description": "Возвращает сохранённые карты получателей. Query onlyActive по умолчанию true. В опубликованном примере ответа тело — один объект SavedCard; по умолчанию onlyActive=true, false добавляет DISABLED и PENDING.",
+        "description": "Возвращает сохранённые карты получателей. Query onlyActive по умолчанию true. В опубликованном примере ответа тело - один объект SavedCard; по умолчанию onlyActive=true, false добавляет DISABLED и PENDING.",
         "tags": [
           "Payouts"
         ],
@@ -1791,7 +1791,7 @@
       "post": {
         "operationId": "create_crypto_payout",
         "summary": "Создать криптовалютную выплату",
-        "description": "Создаёт выплату USDT в выбранной сети. Получателя можно передать через walletId или walletAddress. Для TON допускается memo. Секрет HMAC для crypto — отдельный от других направлений. payoutMethod=CRYPTO обязателен; при walletAddress также обязательны currency=USDT и network.",
+        "description": "Создаёт выплату USDT в выбранной сети. Получателя можно передать через walletId или walletAddress. Для TON допускается memo. Секрет HMAC для crypto - отдельный от других направлений. payoutMethod=CRYPTO обязателен; при walletAddress также обязательны currency=USDT и network.",
         "tags": [
           "Payouts"
         ],
@@ -2210,7 +2210,7 @@
       "post": {
         "operationId": "receive_payment_confirmed_callback",
         "summary": "Платёж подтверждён",
-        "description": "CONFIRMED: подтверждённая оплата. Для списаний подписки могут присутствовать subscriptionId и nextChargeAt; для пробного платежа — isTrial=true; для оплаты по ссылке — paymentLinkId. Callback URL настраивается в кабинете мерчанта; Platega отправляет POST на URL мерчанта. Таймаут ожидания ответа - 30 секунд, 3 попытки, интервалы повторов 5, 10, 15 минут. Матрица переходов: PENDING -> CONFIRMED/CANCELED; CONFIRMED -> DISPUTED/PARTIALLY_REFUNDED/CHARGEBACKED; DISPUTED -> CONFIRMED/CHARGEBACKED.",
+        "description": "CONFIRMED: подтверждённая оплата. Для списаний подписки могут присутствовать subscriptionId и nextChargeAt; для пробного платежа - isTrial=true; для оплаты по ссылке - paymentLinkId. Callback URL настраивается в кабинете мерчанта; Platega отправляет POST на URL мерчанта. Таймаут ожидания ответа - 30 секунд, 3 попытки, интервалы повторов 5, 10, 15 минут. Матрица переходов: PENDING -> CONFIRMED/CANCELED; CONFIRMED -> DISPUTED/PARTIALLY_REFUNDED/CHARGEBACKED; DISPUTED -> CONFIRMED/CHARGEBACKED.",
         "parameters": [
           {
             "name": "X-MerchantId",
@@ -2807,7 +2807,7 @@
           13,
           14
         ],
-        "description": "Опубликованные значения: 2 — СБП QR; 3 — ЕРИП; 11 — карточный эквайринг; 12 — международные карты; 13 — криптовалюта; 14 — SberPay."
+        "description": "Опубликованные значения: 2 - СБП QR; 3 - ЕРИП; 11 - карточный эквайринг; 12 - международные карты; 13 - криптовалюта; 14 - SberPay."
       },
       "SubscriptionPaymentMethod": {
         "type": "integer",
@@ -2853,7 +2853,7 @@
           "3",
           "4"
         ],
-        "description": "Опубликованная схема Platega: 1 — день, 2 — неделя, 3 — месяц (30 дней), 4 — год. В CreateSubscriptionRequest руководство использует числовой тип; см. SubscriptionIntervalNumber."
+        "description": "Опубликованная схема Platega: 1 - день, 2 - неделя, 3 - месяц (30 дней), 4 - год. В CreateSubscriptionRequest руководство использует числовой тип; см. SubscriptionIntervalNumber."
       },
       "SubscriptionIntervalNumber": {
         "type": "integer",
@@ -2863,7 +2863,7 @@
           3,
           4
         ],
-        "description": "Формат значения в запросе создания подписки: 1 — день, 2 — неделя, 3 — месяц, 4 — год."
+        "description": "Формат значения в запросе создания подписки: 1 - день, 2 - неделя, 3 - месяц, 4 - год."
       },
       "PaymentDetails": {
         "type": "object",
@@ -3053,7 +3053,7 @@
                   3,
                   4
                 ],
-                "description": "Период: 1 — день, 2 — неделя, 3 — месяц, 4 — год. В документированной схеме SubscriptionInterval этот enum указан строками."
+                "description": "Период: 1 - день, 2 - неделя, 3 - месяц, 4 - год. В документированной схеме SubscriptionInterval этот enum указан строками."
               },
               "intervalCount": {
                 "type": "integer",
@@ -3063,7 +3063,7 @@
               "trialPeriodDays": {
                 "type": "integer",
                 "minimum": 0,
-                "description": "0 или отсутствие — без trial; иначе от 1 до maxTrialPeriodDays и не больше одного периода подписки."
+                "description": "0 или отсутствие - без trial; иначе от 1 до maxTrialPeriodDays и не больше одного периода подписки."
               },
               "trialAmount": {
                 "type": "number",
@@ -3912,7 +3912,7 @@
               1
             ],
             "default": 0,
-            "description": "0 — многоразовая ссылка; 1 — одноразовая."
+            "description": "0 - многоразовая ссылка; 1 - одноразовая."
           },
           "paymentMode": {
             "type": "integer",
@@ -3920,7 +3920,7 @@
               0,
               1
             ],
-            "description": "0 — покупатель выбирает метод; 1 — метод фиксирован."
+            "description": "0 - покупатель выбирает метод; 1 - метод фиксирован."
           },
           "paymentMethod": {
             "description": "Обязателен при paymentMode=1; не передаётся при paymentMode=0.",
@@ -4187,7 +4187,7 @@
       },
       "PayoutCardRequest": {
         "type": "object",
-        "description": "Нужно передать ровно один идентификатор получателя: cardId сохранённой карты либо cardNumber. amountRub — 1000–100000 RUB. Для каждого нового вывода новый Idempotency-Key.",
+        "description": "Нужно передать ровно один идентификатор получателя: cardId сохранённой карты либо cardNumber. amountRub - 1000–100000 RUB. Для каждого нового вывода новый Idempotency-Key.",
         "required": [
           "amountRub",
           "payoutMethod",
@@ -4498,7 +4498,7 @@
           },
           "phone": {
             "type": "string",
-            "description": "Телефон в свободном формате; после удаления разделителей — 11 цифр, начинается с 7 или 8."
+            "description": "Телефон в свободном формате; после удаления разделителей - 11 цифр, начинается с 7 или 8."
           },
           "bankId": {
             "type": "string",
@@ -4841,7 +4841,7 @@
       "CallbackRefundStatus": {
         "type": "string",
         "title": "Результат операции возврата",
-        "description": "Succeeded — возврат выполнен; Declined — операция возврата не прошла.",
+        "description": "Succeeded - возврат выполнен; Declined - операция возврата не прошла.",
         "enum": [
           "Succeeded",
           "Declined"
@@ -4909,7 +4909,7 @@
           "redirect": {
             "type": "string",
             "format": "uri",
-            "description": "URL, на который нужно сразу перенаправить плательщика для подтверждения привязки; срок подтверждения — 30 минут."
+            "description": "URL, на который нужно сразу перенаправить плательщика для подтверждения привязки; срок подтверждения - 30 минут."
           },
           "status": {
             "type": "string",
@@ -5080,7 +5080,7 @@
               "intervalCount": {
                 "type": "integer",
                 "minimum": 1,
-                "description": "В руководстве H2H — необязательно, по умолчанию 1. Диапазон зависит от интервала и тарифа."
+                "description": "В руководстве H2H - необязательно, по умолчанию 1. Диапазон зависит от интервала и тарифа."
               },
               "trialPeriodDays": {
                 "type": "integer",
@@ -5182,6 +5182,13 @@
       ]
     },
     {
+      "category": "Docs",
+      "title": "Адрес платёжной формы",
+      "url": "https://docs.platega.com/%D0%B0%D0%B4%D1%80%D0%B5%D1%81-%D0%BF%D0%BB%D0%B0%D1%82%D1%91%D0%B6%D0%BD%D1%8B%D0%B9-%D1%84%D0%BE%D1%80%D0%BC%D1%8B-2544555m0.md",
+      "description": "Где брать адрес платёжной формы.",
+      "kind": "guide"
+    },
+    {
       "category": "Subscriptions",
       "title": "Пробный доступ и изменение суммы подписки",
       "url": "https://docs.platega.com/%D0%BF%D1%80%D0%BE%D0%B1%D0%BD%D1%8B%D0%B9-%D0%B4%D0%BE%D1%81%D1%82%D1%83%D0%BF-%D0%B8-%D0%B8%D0%B7%D0%BC%D0%B5%D0%BD%D0%B5%D0%BD%D0%B8%D0%B5-%D1%81%D1%83%D0%BC%D0%BC%D1%8B-%D0%BF%D0%BE%D0%B4%D0%BF%D0%B8%D1%81%D0%BA%D0%B8-2500441m0.md",
@@ -5225,7 +5232,7 @@
     },
     {
       "category": "Callbacks",
-      "title": "Колбэки — общая информация",
+      "title": "Колбэки - общая информация",
       "url": "https://docs.platega.com/%D0%BA%D0%BE%D0%BB%D0%B1%D1%8D%D0%BA%D0%B8-%D0%BE%D0%B1%D1%89%D0%B0%D1%8F-%D0%B8%D0%BD%D1%84%D0%BE%D1%80%D0%BC%D0%B0%D1%86%D0%B8%D1%8F-2499110m0.md",
       "description": "Общие правила доставки callback: HTTPS, заголовки, HTTP 200, повторы и порядок.",
       "kind": "guide"
@@ -5608,7 +5615,7 @@
     "Схема SubscriptionInterval в разделе Schemas опубликована как строки \"1\"–\"4\", тогда как руководство по созданию подписки описывает числовые значения 1–4. В файле сохранены обе формы с пояснением.",
     "В TransactionStatusResponse оставлены исходные имена полей mechantId, comission, comissionUsdt и comissionType, как они опубликованы в Platega API schema.",
     "Payout API документирует создание выплат и списки сохранённых получателей, но в опубликованном наборе страниц не найден отдельный REST-метод проверки финального статуса выплаты. Успешный HTTP 200 означает принятие заявки, а не гарантированное зачисление.",
-    "Callbacks — это входящие HTTP POST-запросы Platega на URL мерчанта, а не endpoint, который вызывается мерчантом у Platega. Они описаны в секции OpenAPI webhooks.",
+    "Callbacks - это входящие HTTP POST-запросы Platega на URL мерчанта, а не endpoint, который вызывается мерчантом у Platega. Они описаны в секции OpenAPI webhooks.",
     "CallbackSubscriptionStatus опубликован как enum SUBSCRIPTION_ACTIVATED, SUBSCRIPTION_PAST_DUE, SUBSCRIPTION_CANCELLED, SUBSCRIPTION_FAILED. Официальный индекс не содержит отдельной полной OpenAPI-схемы тела каждого subscription callback, поэтому эти поля помечены как частичная модель.",
     "CreateTransactionRequest приведён к опубликованной схеме; отдельный CreateTransactionH2HRequest отражает metadata, описанное в H2H guide. Сам endpoint /transaction/process также создаёт подписки при paymentMethod=6.",
     "В SubscriptionListItem сохранены расхождения документации: schema показывает числовые status и intervalUnit, а примеры включают строковые названия. Поля дат и customerEmail могут быть null.",
@@ -5616,7 +5623,7 @@
     "H2H включён как схема данных и последовательность интеграции; карточные реквизиты должны передаваться только в JWE envelope, не в открытом виде.",
     "Подробные правила callback-доставки вынесены в x-callbackDelivery: HTTPS, HTTP 200, timeout 30 sec, повторные попытки и семантика дубликатов.",
     "В подписках есть расхождение между формальной OpenAPI-схемой страницы \"Создать подписку\" и руководством \"Подписки по H2H\": формальная схема требует intervalCount, description и metadata.user_email; H2H-руководство помечает intervalCount и description необязательными, а metadata в примере не показывает. Оба контракта отражены раздельно.",
-    "В разных материалах Platega указаны разные лимиты intervalCount: формальная схема создания подписки — день до 31 и год до 3; руководство H2H — день до 730 и год до 99 (некоторые периоды доступны только по согласованию). Окончательный лимит следует считать тарифно-зависимым и проверять реальным API.",
+    "В разных материалах Platega указаны разные лимиты intervalCount: формальная схема создания подписки - день до 31 и год до 3; руководство H2H - день до 730 и год до 99 (некоторые периоды доступны только по согласованию). Окончательный лимит следует считать тарифно-зависимым и проверять реальным API.",
     "Для СБП/QR используется универсальная HTTPS-ссылка https://qr.nspk.ru/...; поле deeplink не применяется, кастомные схемы bankID:// и sbp:// не используются.",
     "Политика доставки колбэков зафиксирована: таймаут 30 секунд, 3 попытки, интервалы 5, 10 и 15 минут."
   ],
@@ -5686,9 +5693,9 @@
     },
     "payloadConstraints": [
       "v=1; merchantId и transactionId должны соответствовать созданной транзакции.",
-      "jti — одноразовый идентификатор длиной 16–128 Base64URL символов.",
+      "jti - одноразовый идентификатор длиной 16–128 Base64URL символов.",
       "exp-iat не должен превышать envelopeTtlSeconds из ответа ключа.",
-      "PAN — 13–19 цифр и проходит Luhn; expMonth 01–12; CVV 3–4 цифры; карта не просрочена.",
+      "PAN - 13–19 цифр и проходит Luhn; expMonth 01–12; CVV 3–4 цифры; карта не просрочена.",
       "Не добавлять cardholder name, IP или browser data в JWE payload, если это не предусмотрено документацией."
     ]
   },
@@ -5697,7 +5704,7 @@
       "title": "Авторизация",
       "url": "https://docs.platega.com/авторизация-2499113m0.md",
       "keyPoints": [
-        "Все запросы — HTTPS и JSON.",
+        "Все запросы - HTTPS и JSON.",
         "Основной host: api.payplatform.cc.",
         "Для серверов в Европе доступен api.eu.payplatform.cc с эквивалентными контрактами.",
         "Для обычного API передаются X-MerchantId и X-Secret; секрет нельзя помещать в браузер или клиентское приложение.",
@@ -5774,7 +5781,7 @@
       "keyPoints": [
         "До создания подписки запросить GET /subscription/trial-supported.",
         "trialSupported=false запрещает встроенный trial даже при minTrialAmount=0.",
-        "В amount задаётся регулярная цена; trialAmount — сумма первого пробного списания.",
+        "В amount задаётся регулярная цена; trialAmount - сумма первого пробного списания.",
         "trialPeriodDays не может превышать maxTrialPeriodDays и длину одного периода подписки.",
         "После подтверждения подписки отдельный запрос для перехода на полную цену не нужен.",
         "При платном пробном списании callback содержит isTrial=true; само согласие на подписку не доказывает успешность пробного платежа.",
@@ -5804,10 +5811,10 @@
         "Возможность создавать платёжные ссылки должна быть включена мерчанту; многоразовые ссылки могут требовать отдельного включения.",
         "Callback URL настраивается один раз в кабинете и используется всеми ссылками.",
         "POST /v2/payment-links требует Idempotency-Key.",
-        "usageMode=0 — многоразовая, usageMode=1 — одноразовая.",
-        "paymentMode=0 — выбор метода плательщиком, paymentMode=1 — фиксированный метод.",
+        "usageMode=0 - многоразовая, usageMode=1 - одноразовая.",
+        "paymentMode=0 - выбор метода плательщиком, paymentMode=1 - фиксированный метод.",
         "Доступны все четыре комбинации usageMode и paymentMode.",
-        "Покупателю передаётся поле url; id — идентификатор самой ссылки, revision — строковая версия для последующих изменений."
+        "Покупателю передаётся поле url; id - идентификатор самой ссылки, revision - строковая версия для последующих изменений."
       ]
     },
     {
@@ -5842,13 +5849,13 @@
       "authRef": "#/x-payoutAuthentication"
     },
     {
-      "title": "Колбэки — общая информация",
+      "title": "Колбэки - общая информация",
       "url": "https://docs.platega.com/колбэки-общая-информация-2499110m0.md",
       "keyPoints": [
         "Один HTTPS callback URL на мерчанта для платёжных и subscription событий.",
-        "Callback — входящий POST от Platega к серверу мерчанта.",
+        "Callback - входящий POST от Platega к серверу мерчанта.",
         "Принимать application/json; проверять X-MerchantId, X-Secret и User-Agent Platega Payment.",
-        "Поля без значений не отправляются как null — они полностью отсутствуют.",
+        "Поля без значений не отправляются как null - они полностью отсутствуют.",
         "Успешная обработка должна вернуть 200 OK; тело ответа не анализируется.",
         "Доставка может повторяться, а порядок событий не гарантируется; обработка должна быть идемпотентной по id.",
         "PENDING не приходит в callback; проверяйте конечное состояние через GET /transaction/{id}."

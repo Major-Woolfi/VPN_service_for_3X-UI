@@ -797,8 +797,12 @@ blockquote {
 }
 
 .faq-search-input:focus {
-  outline: none;
   border-color: var(--accent);
+}
+
+.faq-search-input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 .faq-search-input::placeholder {
@@ -906,8 +910,12 @@ select {
 }
 
 select:focus {
-  outline: none;
   border-color: var(--accent);
+}
+
+select:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 select option {
@@ -929,8 +937,12 @@ select option {
 }
 
 .form-input:focus {
-  outline: none;
   border-color: var(--accent);
+}
+
+.form-input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 .form-input::placeholder {

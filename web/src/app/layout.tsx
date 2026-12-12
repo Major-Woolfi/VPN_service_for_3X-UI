@@ -162,8 +162,11 @@ export async function generateMetadata(): Promise<Metadata> {
       site: siteName,
     },
     icons: {
-      icon: [{ url: "/icon.jpg", type: "image/jpeg" }],
-      apple: "/icon.jpg",
+      icon: [
+        { url: "/icon.jpg", type: "image/jpeg", sizes: "1024x1024" },
+        { url: "/icon-192.jpg", type: "image/jpeg", sizes: "192x192" },
+      ],
+      apple: [{ url: "/apple-touch-icon.png", type: "image/png", sizes: "180x180" }],
       shortcut: "/icon.jpg",
     },
     manifest: "/manifest.json",
@@ -300,13 +303,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <meta name="viewport" content="width=device-width, initial-scale=1.0" />
         <meta name="theme-color" content="#ffffff" />
         <meta name="color-scheme" content="light dark" />
-        {siteOrigin && (
-          <>
-            <link rel="preconnect" href={siteOrigin} />
-            <link rel="dns-prefetch" href={siteOrigin} />
-          </>
-        )}
-        <link rel="preload" as="image" href="/icon.jpg" type="image/jpeg" />
+        {/* next/image с priority сам добавляет preload для оптимизированного варианта. */}
         <script nonce={nonce} type="application/ld+json" dangerouslySetInnerHTML={jsonLdScript} />
       </head>
       <body className="min-h-full flex flex-col font-sans">

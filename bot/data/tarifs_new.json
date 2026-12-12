@@ -1,0 +1,55 @@
+{
+  "plans": [
+    {
+      "id": "new_trial",
+      "name": "Тестовый период",
+      "is_trial": true,
+      "price_rub": 0,
+      "ip_limit": 3,
+      "traffic_gb": 20,
+      "duration_days": 5,
+      "active": true,
+      "sort": 1
+    },
+    {
+      "id": "new_month",
+      "name": "Месяц",
+      "price_rub": 200,
+      "ip_limit": 3,
+      "traffic_gb": 0,
+      "duration_days": 30,
+      "active": true,
+      "sort": 2
+    },
+    {
+      "id": "new_3_month",
+      "name": "3 месяца (-15%)",
+      "price_rub": 500,
+      "ip_limit": 3,
+      "traffic_gb": 0,
+      "duration_days": 90,
+      "active": true,
+      "sort": 3
+    },
+    {
+      "id": "new_half_year",
+      "name": "Пол года (-25%)",
+      "price_rub": 900,
+      "ip_limit": 3,
+      "traffic_gb": 0,
+      "duration_days": 180,
+      "active": true,
+      "sort": 4
+    },
+    {
+      "id": "new_year",
+      "name": "Год (-45%)",
+      "price_rub": 1300,
+      "ip_limit": 3,
+      "traffic_gb": 0,
+      "duration_days": 360,
+      "active": true,
+      "sort": 5
+    }
+  ]
+}

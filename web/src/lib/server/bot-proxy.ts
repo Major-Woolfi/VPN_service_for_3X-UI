@@ -4,7 +4,8 @@ import { createHash } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 
 import type { SanitizedUser } from "../types";
-import { CSV_IMPORT_TIMEOUT_MS, SESSION_COOKIE_NAME } from "../constants";
+import { SESSION_COOKIE_NAME } from "../constants";
+import { getClientIp } from "../rate-limit";
 import { isCrossSiteRequest } from "./request-origin";
 
 export { SESSION_COOKIE_NAME };
@@ -19,6 +20,15 @@ export function isTimeoutError(err: unknown): boolean {
   return err instanceof DOMException && (err.name === "TimeoutError" || err.name === "AbortError");
 }
 
+// В проде разрешаем http только для локального бота: loopback или имя сервиса
+// docker-сети без точки. Внешние адреса обязаны быть https, иначе токен сессии
+// уйдёт по открытому каналу.
+function isLocalBotHost(hostname: string): boolean {
+  const host = hostname.toLowerCase();
+  if (["localhost", "127.0.0.1", "::1", "[::1]"].includes(host)) return true;
+  return !host.includes(".") && !host.includes(":");
+}
+
 export function getBotApiBase(): string {
   const configured = process.env.BOT_API_URL?.trim();
   if (!configured) return "";
@@ -28,7 +38,7 @@ export function getBotApiBase(): string {
     if (
       process.env.NODE_ENV === "production" &&
       url.protocol === "http:" &&
-      !["localhost", "127.0.0.1", "::1"].includes(url.hostname)
+      !isLocalBotHost(url.hostname)
     ) {
       return "";
     }
@@ -196,13 +206,21 @@ export async function proxyBotRequest(
   }
 
   const path = sanitizeApiPath(options.segments);
-  const timeoutMs = path === "/co-owners/csv/import" ? CSV_IMPORT_TIMEOUT_MS : UPSTREAM_TIMEOUT_MS;
+  const timeoutMs = UPSTREAM_TIMEOUT_MS;
   const token = readSessionToken(request);
   if (token && options.method !== "GET") invalidateProfileCache(token);
 
   const headers: Record<string, string> = { Accept: "application/json" };
   if (token) headers.Authorization = `Bearer ${token}`;
   if (options.contentType) headers["Content-Type"] = options.contentType;
+
+  // Бот ограничивает запросы по IP. Без этих заголовков все клиенты веба
+  // приходили бы с адресом контейнера и делили один общий лимит.
+  const clientIp = getClientIp(request.headers);
+  if (clientIp !== "unknown") {
+    headers["X-Real-IP"] = clientIp;
+    headers["X-Forwarded-For"] = clientIp;
+  }
 
   let upstream: Response;
   try {

@@ -1,0 +1,97 @@
+{
+  "version": 8,
+  "size_px": 720,
+  "quiet_zone_modules": 4,
+  "error_correction": "H",
+  "scale": 12,
+  "render": {
+    "module_shape": "smooth",
+    "smoothing": "lanczos",
+    "antialias": true,
+    "pixel_step": 1,
+    "corner_smooth_px": 3
+  },
+  "background": {
+    "type": "image",
+    "color": [
+      0,
+      0,
+      0
+    ],
+    "image": "./data/qr-assets/background.jpg",
+    "image_opacity": 1.0,
+    "image_fit": "cover",
+    "image_anchor": "center",
+    "image_offset_px": [
+      0,
+      0
+    ],
+    "image_rotation_deg": 0,
+    "image_blend": "normal"
+  },
+  "gradients": [
+    {
+      "enabled": true,
+      "type": "linear",
+      "angle_deg": 90,
+      "stops": [
+        {
+          "at": 0.0,
+          "color": [
+            255,
+            255,
+            255
+          ],
+          "opacity": 1.0
+        },
+        {
+          "at": 0.5,
+          "color": [
+            245,
+            245,
+            245
+          ],
+          "opacity": 1.0
+        },
+        {
+          "at": 1.0,
+          "color": [
+            205,
+            205,
+            205
+          ],
+          "opacity": 1.0
+        }
+      ],
+      "apply_to": "modules",
+      "opacity": 1.0,
+      "blend": "normal"
+    }
+  ],
+  "overlays": [],
+  "images": [
+    {
+      "name": "service-logo",
+      "enabled": true,
+      "path": "./data/qr-assets/qr-logo.png",
+      "anchor": "center",
+      "offset_px": [
+        0,
+        0
+      ],
+      "size_ratio": 0.16,
+      "padding_px": 0,
+      "corner_radius_px": 0,
+      "background": null,
+      "background_opacity": 0.0,
+      "rotation_deg": 0,
+      "blend": "normal",
+      "mask": "none"
+    }
+  ],
+  "output": {
+    "format": "PNG",
+    "optimize": true,
+    "max_bytes": 1048576
+  }
+}

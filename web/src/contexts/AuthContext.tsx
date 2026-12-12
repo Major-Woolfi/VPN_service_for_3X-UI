@@ -86,7 +86,8 @@ export function AuthProvider({
           cache: "no-store",
         });
         if (!response.ok && !response.redirected) {
-          throw new Error("Не удалось инвалидировать сессию");
+          // Сессия не инвалидирована: выходим с исходной ошибкой logout.
+          throw err;
         }
       } catch {
         // Оставляем клиентское состояние нетронутым: сессия ещё может быть жива.

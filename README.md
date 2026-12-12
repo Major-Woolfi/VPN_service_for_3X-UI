@@ -186,8 +186,7 @@
 - Эндпоинты (полный список в `bot/BOT_API-doc.json`): авторизация (`/api/v1/auth/*`), профиль и
   подписки (`/api/v1/profile`, `/api/v1/subscription/*`), платежи
   (`/api/v1/payments/create-checkout`), тарифы (`/api/v1/tariffs/*`), партнёры
-  (`/api/v1/partner/*`), со-владельцы (`/api/v1/co-owners/*`, `/api/v1/admin/co-owners/reload`),
-  админ (`/api/v1/admin/*`), статистика (`/api/v1/stats/*`).
+  (`/api/v1/partner/*`), админ (`/api/v1/admin/*`), статистика (`/api/v1/stats/*`).
 - API принимает session token, `BOT_API_KEY`, `BOT_ADMIN_KEY` или admin JWT в заголовке
   `Authorization: Bearer <token>`; session token действует 6 часов.
 
@@ -199,7 +198,7 @@
 
 - **Публичные страницы**: Главная, FAQ, ToS, Публичная оферта, Политика конфиденциальности, Партнёры
 - **Страницы для авторизованных**: Подписка, Личный кабинет, Клиент, Реферальная программа (скрыта
-  для админов), Настройки, Со-владельцы
+  для админов), Настройки
 - **Админ-страницы**: Health (`/admin/health`), Пользователи (`/admin/users`)
 - **Страницы с ограничениями**: Бан (`/banned`), Ошибка 404 (`/not-found`)
 
@@ -222,8 +221,6 @@
 | `/tos`          | Условия использования (на 7 языках)                                                                                                                                      |
 | `/admin/health` | Админ: системное здоровье (статусы панелей, 3X-UI)                                                                                                                       |
 | `/admin/users`  | Админ: список пользователей (пагинация, поиск только по UID/TID), ABUSE-управление                                                                                       |
-| `/co-owners`    | Кабинет со-владельца: таблица пользователей с поиском по UID/TID и экспортом выбранных полей в CSV                                                                      |
-| `/co-owners/stats` | Кабинет со-владельца: дашборд статистики, профиль, платежи, ссылка                                                                                                     |
 | `/banned`       | Бан-страница (для забаненных пользователей)                                                                                                                              |
 | `/payment`      | Страница оплаты (перенаправление после выбора тарифа)                                                                                                                    |
 | `/subscription` | Редирект на `/subscribe` (для обратной совместимости)                                                                                                                    |
@@ -252,6 +249,10 @@
   (LanguageContext)
 - **SEO** - sitemap.xml, robots.txt, Open Graph, Twitter Cards, JSON-LD, динамический sitemap
 - **Адаптивный дизайн** - CSS-переменные и `globals.css`, компоненты для всех устройств
+- **Защита от перегрузок** - CSP с nonce, security-заголовки, rate limit в Next.js и
+  reverse proxy, connection limit, лимиты на размер тела и таймауты, кэш статики
+- **Изоляция API** - браузер ходит только в same-origin `/api/bot`, админ-роуты бота
+  недоступны через публичный прокси, порт бота не публикуется наружу
 
 ---
 
@@ -265,11 +266,11 @@
     - Библиотеки из requirements.txt
     - 3X-UI 3.0.0+ (на сервере)
     - XRay 26.11.9+ (на сервере)
-    - Docker (для деплоя)
+    - Docker (для деплоя бота)
   - web
     - Runtime - Node.js 20+
     - Библиотеки из package.json
-    - Nginx (для API, Reverse Proxy)
+    - Nginx (для API, Reverse Proxy и защиты от флуда)
 - Железо (выделенное, минимум для запуска и корректной работы)
   - Суммарно
     - CPU 1 ядро 1 ГГц
@@ -301,15 +302,8 @@ cd VPN_service_for_3X-UI
 общего списка локаций. Активный каталог выбирается ключом `TARIFF_MODE` (`old` по умолчанию).
 Файлы из `bot/data/` должны существовать на сервере до запуска бота.
 
-Все недостающие колонки (`low_traffic_alert_sent`, `traffic_reset_at`, `traffic_disabled`,
-`co_owner_ref_by`, `is_coowner`, `coowner_code` и другие) добавляются в существующую базу
-автоматически при подключении (`Database.init_db`). Скрипт `bot/migrate_coowners.py` остаётся
-ручным вариантом той же миграции и безопасен для повторного запуска.
-
-Поле `co_owner_ref_by` хранит UID совладельца, который привёл пользователя. Пользователи,
-приглашённые через обычную реферальную ссылку, наследуют это поле от пригласившего. Дерево
-совладельца, статистика и поиск строятся по `co_owner_ref_by`. При миграции старые связи
-восстанавливаются из `ref_by`.
+Все недостающие колонки (`low_traffic_alert_sent`, `traffic_reset_at`, `traffic_disabled`
+и другие) добавляются в существующую базу автоматически при подключении (`Database.init_db`).
 
 ### Проверка
 
@@ -324,6 +318,32 @@ cd VPN_service_for_3X-UI
 
 - [ ] Бот успешно подключился к 3X-UI и работает корректно
 - [ ] Сайт доступен и корректно отображает информацию
+
+### Деплой
+
+Бот собирается и запускается скриптом `bot/deploy_bot.sh`. Перед запуском
+заполните `bot/.env`:
+
+```bash
+cd bot
+./deploy_bot.sh
+```
+
+Веб собирается и запускается штатными командами Next.js. Перед сборкой
+заполните `web/.env`:
+
+```bash
+cd web
+npm ci
+npm run build
+npm run start
+```
+
+Для продакшена поставьте перед сайтом reverse proxy (Nginx) с TLS, rate limiting,
+ограничением размера запросов и таймаутами. API-домен бота держите отдельно от
+сайта и не открывайте порт 2005 без необходимости. Реальный IP клиента
+передавайте заголовком `X-Real-IP`, а в `web/.env` задайте `TRUST_PROXY_COUNT`
+равным числу доверенных прокси.
 
 ---
 
@@ -352,8 +372,8 @@ cd VPN_service_for_3X-UI
 │  ├── deploy_bot.sh
 │  ├── Dockerfile
 │  ├── main.py
-│  ├── migrate_coowners.py
-│  └── requirements.txt
+│  ├── requirements.txt
+│  ├── ruff.toml
 ├── web/
 │  ├── public/
 │  │  ├── translations/
@@ -395,15 +415,14 @@ cd VPN_service_for_3X-UI
 │  │  │  │  ├── bot/
 │  │  │  │  │  └── [...path]/
 │  │  │  │  │     └── route.ts
+│  │  │  │  ├── health/
+│  │  │  │  │  └── route.ts
 │  │  │  │  └── session/
 │  │  │  │     └── expired/
 │  │  │  │        └── route.ts
 │  │  │  ├── banned/
 │  │  │  │  └── page.tsx
 │  │  │  ├── client/
-│  │  │  │  ├── layout.tsx
-│  │  │  │  └── page.tsx
-│  │  │  ├── co-owners/
 │  │  │  │  ├── layout.tsx
 │  │  │  │  └── page.tsx
 │  │  │  ├── components/
@@ -498,9 +517,10 @@ cd VPN_service_for_3X-UI
 │  │  │  ├── i18n.ts
 │  │  │  ├── locale.ts
 │  │  │  ├── navigation.ts
+│  │  │  ├── rate-limit.ts
 │  │  │  ├── structured-data.ts
 │  │  │  └── types.ts
-│  │  └── middleware.ts
+│  │  └── proxy.ts
 │  ├── .env
 │  ├── .env.example
 │  ├── .prettierignore
@@ -513,6 +533,7 @@ cd VPN_service_for_3X-UI
 │  └── tsconfig.json
 ├── .gitignore
 ├── LICENSE
+├── qr-example.png
 └── README.md
 ```
 

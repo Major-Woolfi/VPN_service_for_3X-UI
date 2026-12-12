@@ -1,448 +1,627 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
 import Header from "@/components/Header";
+import Link from "next/link";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCopyToClipboard } from "@/app/hooks/useCopyToClipboard";
 import { useAuth } from "@/contexts/AuthContext";
-import { useLanguage } from "@/contexts/LanguageContext";
-import { getCoOwnerUsers, importCoOwnerCsv } from "@/lib/api";
+import {
+  ApiError,
+  getCoOwnerPayments,
+  getCoOwnerProfile,
+  getCoOwnerUsers,
+  importCoOwnerCsv,
+  rotateCoOwnerLink,
+} from "@/lib/api";
+import { buildCsv, downloadCsv, fileToBase64 } from "@/lib/csv";
 import { getErrorMessage } from "@/lib/error";
-import { formatLocalizedDate } from "@/lib/i18n";
-import type { CoOwnerUser, CoOwnerUsersResponse } from "@/lib/types";
+import { useLanguage } from "@/contexts/LanguageContext";
+import type { CoOwnerPaymentItem, CoOwnerProfileResponse, CoOwnerUserListItem } from "@/lib/types";
+import { useRouter } from "next/navigation";
 
-type CoOwnerField = keyof CoOwnerUser;
+const CSV_MAX_BYTES = 1024 * 1024;
 
-const USER_FIELDS: readonly { key: CoOwnerField; labelKey: string }[] = [
-  { key: "user_id", labelKey: "texts.user_id" },
-  { key: "telegram_id", labelKey: "texts.telegram_id_label" },
-  { key: "join_date", labelKey: "texts.co_owner_join_date" },
-  { key: "username", labelKey: "texts.telegram_username_label" },
-  { key: "has_subscription", labelKey: "texts.subscription" },
-  { key: "subscription_id", labelKey: "texts.co_owner_subscription_id" },
-  { key: "vpn_url", labelKey: "texts.co_owner_vpn_url" },
-  { key: "expiry_sub_datatime", labelKey: "texts.co_owner_expiry" },
-  { key: "ref_by", labelKey: "texts.co_owner_ref_by" },
-];
+const EXPORT_COLUMNS = [
+  "user_id",
+  "telegram_id",
+  "username",
+  "join_date",
+  "has_subscription",
+  "subscription_id",
+  "vpn_url",
+  "expiry_sub_datatime",
+  "ref_by",
+] as const;
 
-const ALL_FIELDS = new Set<CoOwnerField>(USER_FIELDS.map((field) => field.key));
+type ExportColumn = (typeof EXPORT_COLUMNS)[number];
 
-const WEB_CSV_MAX_BYTES = 1 * 1024 * 1024;
+const COLUMN_LABEL_KEYS: Record<ExportColumn, string> = {
+  user_id: "texts.user_id",
+  telegram_id: "texts.co_owner_telegram_id",
+  username: "texts.co_owner_nickname",
+  join_date: "texts.co_owner_join_date",
+  has_subscription: "texts.subscription_status",
+  subscription_id: "texts.co_owner_subscription_id",
+  vpn_url: "texts.co_owner_vpn_url",
+  expiry_sub_datatime: "texts.co_owner_expiry",
+  ref_by: "texts.co_owner_ref_by",
+};
 
-function apiResultCode(value: unknown, fallback: string): string {
-  const code = String(value ?? "");
-  return /^[a-z0-9_]+$/.test(code) ? code : fallback;
-}
-
-function escapeCsv(value: CoOwnerUser[CoOwnerField]): string {
-  const raw = typeof value === "boolean" ? (value ? "1" : "0") : String(value ?? "");
-  const text = /^[=+\-@]/.test(raw) ? `'${raw}` : raw;
-  return /[",\n\r]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
-}
-
-function renderCell(
-  value: CoOwnerUser[CoOwnerField],
-  field: CoOwnerField,
-  t: (key: string) => string,
-  lang: string,
-) {
-  if (field === "has_subscription") {
-    return value ? t("texts.status_active") : t("texts.no");
-  }
-  if (field === "vpn_url") {
-    return String(value || "") || "-";
-  }
-  if (field === "join_date" || field === "expiry_sub_datatime") {
-    return formatLocalizedDate(String(value || ""), lang);
-  }
-  if (typeof value === "number") {
-    return value || "-";
-  }
-  return String(value || "") || "-";
+function readStringValue(value: unknown): string {
+  if (typeof value === "string") return value;
+  if (typeof value === "number" || typeof value === "boolean") return String(value);
+  return "";
 }
 
 export default function CoOwnersPage() {
-  const { user, loading: authLoading } = useAuth();
-  const { t, lang } = useLanguage();
+  const { loading: authLoading, user } = useAuth();
   const router = useRouter();
+  const { t, lang } = useLanguage();
+  const { copy: copyToClipboard, copied } = useCopyToClipboard();
 
-  const [users, setUsers] = useState<CoOwnerUsersResponse | null>(null);
-  const [message, setMessage] = useState("");
-  const [isError, setIsError] = useState(false);
+  const [profile, setProfile] = useState<CoOwnerProfileResponse | null>(null);
+  const [users, setUsers] = useState<CoOwnerUserListItem[]>([]);
+  const [payments, setPayments] = useState<CoOwnerPaymentItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [Error, setError] = useState("");
+  const [actionError, setActionError] = useState("");
+  const [notice, setNotice] = useState("");
+
   const [searchTerm, setSearchTerm] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
-  const [selectedFields, setSelectedFields] = useState<Set<CoOwnerField>>(
-    () => new Set(ALL_FIELDS),
-  );
-  const [isImporting, setIsImporting] = useState(false);
+  const [usersLoading, setUsersLoading] = useState(false);
+  const requestRef = useRef(0);
+
+  const [rotating, setRotating] = useState(false);
+
+  const [selected, setSelected] = useState<Record<ExportColumn, boolean>>(() => {
+    const initial = {} as Record<ExportColumn, boolean>;
+    for (const column of EXPORT_COLUMNS) initial[column] = column !== "subscription_id";
+    return initial;
+  });
+
+  const [pickedFile, setPickedFile] = useState<File | null>(null);
   const [dragActive, setDragActive] = useState(false);
-  const [importFileName, setImportFileName] = useState("");
-  const importInputRef = useRef<HTMLInputElement | null>(null);
-  const importLockRef = useRef(false);
-  const dragDepthRef = useRef(0);
+  const [importing, setImporting] = useState(false);
+  const [importErrors, setImportErrors] = useState<string[]>([]);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const isCoOwner = Boolean(user?.is_coowner);
 
   useEffect(() => {
-    const resetDrag = () => {
-      dragDepthRef.current = 0;
-      setDragActive(false);
-    };
-    const onWindowDrop = (event: DragEvent) => {
-      if (event.dataTransfer?.types.includes("Files")) event.preventDefault();
-      resetDrag();
-    };
-    window.addEventListener("dragend", resetDrag);
-    window.addEventListener("drop", onWindowDrop);
-    return () => {
-      window.removeEventListener("dragend", resetDrag);
-      window.removeEventListener("drop", onWindowDrop);
-    };
+    if (authLoading) return;
+    if (!user) {
+      router.replace("/login?next=/co-owners");
+      return;
+    }
+    if (!isCoOwner) {
+      router.replace("/profile");
+    }
+  }, [authLoading, isCoOwner, router, user]);
+
+  const loadAll = useCallback(async () => {
+    try {
+      const [profileData, usersData, paymentsData] = await Promise.all([
+        getCoOwnerProfile(),
+        getCoOwnerUsers(),
+        getCoOwnerPayments(),
+      ]);
+      setProfile(profileData);
+      setUsers(usersData.users);
+      setPayments(paymentsData.payments);
+    } catch (err) {
+      setError(getErrorMessage(err));
+    } finally {
+      setLoading(false);
+    }
   }, []);
+
+  useEffect(() => {
+    if (authLoading || !isCoOwner) return;
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (!cancelled) void loadAll();
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [authLoading, isCoOwner, loadAll]);
 
   useEffect(() => {
     const id = setTimeout(() => setDebouncedSearch(searchTerm.trim()), 300);
     return () => clearTimeout(id);
   }, [searchTerm]);
 
+  const loadUsers = useCallback(async () => {
+    if (!isCoOwner) return;
+    const requestId = ++requestRef.current;
+    setUsersLoading(true);
+    try {
+      const data = await getCoOwnerUsers(debouncedSearch);
+      if (requestId !== requestRef.current) return;
+      setUsers(data.users);
+    } catch (err) {
+      if (requestId === requestRef.current) setActionError(getErrorMessage(err));
+    } finally {
+      if (requestId === requestRef.current) setUsersLoading(false);
+    }
+  }, [debouncedSearch, isCoOwner]);
+
   useEffect(() => {
-    if (authLoading) return;
-    if (!user?.user_id) {
-      router.replace("/login?next=/co-owners");
-      return;
-    }
-    if (!user.is_coowner) {
-      router.replace("/profile");
-      return;
-    }
+    if (loading || !isCoOwner) return;
     let cancelled = false;
-    (async () => {
-      try {
-        if (!cancelled) {
-          setMessage("");
-          setIsError(false);
-        }
-        const result = await getCoOwnerUsers(debouncedSearch);
-        if (!cancelled) setUsers(result);
-      } catch (err) {
-        if (!cancelled) {
-          setMessage(getErrorMessage(err));
-          setIsError(true);
-        }
-      }
-    })();
+    queueMicrotask(() => {
+      if (!cancelled) void loadUsers();
+    });
     return () => {
       cancelled = true;
     };
-  }, [authLoading, debouncedSearch, router, user?.is_coowner, user?.user_id]);
+  }, [isCoOwner, loadUsers, loading]);
 
-  const toggleField = (field: CoOwnerField) => {
-    setSelectedFields((current) => {
-      const next = new Set(current);
-      if (next.has(field)) next.delete(field);
-      else next.add(field);
-      return next;
-    });
-  };
-
-  const visibleFields = USER_FIELDS.filter((field) => selectedFields.has(field.key));
-
-  const handleDownload = () => {
-    if (!users) return;
-    const fields = visibleFields;
-    if (!fields.length) return;
-    const rows = [
-      fields.map((field) => escapeCsv(field.key)).join(","),
-      ...users.users.map((item) => fields.map((field) => escapeCsv(item[field.key])).join(",")),
-    ];
-    const blob = new Blob([`\uFEFF${rows.join("\r\n")}`], {
-      type: "text/csv;charset=utf-8;",
-    });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = "co-owner-users.csv";
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 0);
-  };
-
-  const resetImportInput = () => {
-    if (importInputRef.current) importInputRef.current.value = "";
-  };
-
-  const handleImport = async (file: File | undefined) => {
-    if (!file || importLockRef.current || isImporting) return;
-    importLockRef.current = true;
+  const handleRotate = async () => {
+    if (!window.confirm(t("texts.co_owner_link_rotate_confirm"))) return;
+    setRotating(true);
+    setActionError("");
+    setNotice("");
     try {
-      if (!file.name.toLowerCase().endsWith(".csv")) {
-        setMessage(t("texts.csv_import_invalid_type"));
-        setIsError(true);
-        setImportFileName("");
-        resetImportInput();
-        return;
-      }
-      if (file.size <= 0 || file.size > WEB_CSV_MAX_BYTES) {
-        setMessage(t("texts.csv_import_too_large"));
-        setIsError(true);
-        setImportFileName("");
-        resetImportInput();
-        return;
-      }
-
-      setIsImporting(true);
-      setImportFileName(file.name);
-      setMessage("");
-      setIsError(false);
-      try {
-        const result = await importCoOwnerCsv(file);
-        const items = Array.isArray(result.items) ? result.items : [];
-        const errors = Array.isArray(result.errors) ? result.errors : [];
-        const completed = result.code === "csv_import_completed";
-        setIsError(!completed);
-        const lines: string[] = [
-          completed
-            ? t("texts.csv_import_success", {
-                updated: result.updated,
-                created: result.created,
-              })
-            : t(`texts.api_${apiResultCode(result.code, "csv_import_failed")}`, {
-                count: result.error_count,
-                ...(result.params ?? {}),
-              }),
-        ];
-        for (const item of items) {
-          lines.push(t("texts.api_csv_import_item", { user: item.uid, url: item.url }));
-        }
-        for (const error of errors) {
-          const params: Record<string, string | number> = {
-            ...(error.row === undefined ? {} : { row: error.row }),
-            ...(error.params ?? {}),
-          };
-          lines.push(t(`texts.api_${apiResultCode(error.code, "csv_import_failed")}`, params));
-        }
-        setMessage(lines.join("\n"));
-        try {
-          setUsers(await getCoOwnerUsers(debouncedSearch));
-        } catch {
-          // Результат импорта важнее ошибки обновления таблицы.
-        }
-      } catch (err) {
-        setMessage(getErrorMessage(err));
-        setIsError(true);
-      } finally {
-        setIsImporting(false);
-        setImportFileName("");
-        resetImportInput();
-      }
+      const data = await rotateCoOwnerLink();
+      setProfile((prev) =>
+        prev
+          ? {
+              ...prev,
+              ref_code: data.ref_code,
+              telegram_link: data.telegram_link,
+              web_link: data.web_link,
+            }
+          : prev,
+      );
+      setNotice(t("texts.co_owner_link_rotated"));
+    } catch (err) {
+      setActionError(getErrorMessage(err));
     } finally {
-      importLockRef.current = false;
+      setRotating(false);
     }
   };
+
+  const selectedColumns = useMemo(
+    () => EXPORT_COLUMNS.filter((column) => selected[column]),
+    [selected],
+  );
+
+  const handleExport = () => {
+    const rows = users.map((row) =>
+      selectedColumns.map((column) => {
+        if (column === "has_subscription") return row.has_subscription ? "1" : "0";
+        return readStringValue(row[column]);
+      }),
+    );
+    const headers = selectedColumns.map((column) => column);
+    downloadCsv(buildCsv(rows, headers), "co_owners.csv");
+  };
+
+  const handleToggleColumn = (column: ExportColumn) => {
+    setSelected((prev) => ({ ...prev, [column]: !prev[column] }));
+  };
+
+  const handleSelectAll = (value: boolean) => {
+    const next = {} as Record<ExportColumn, boolean>;
+    for (const column of EXPORT_COLUMNS) next[column] = value;
+    setSelected(next);
+  };
+
+  const acceptFile = (file: File | null | undefined): void => {
+    if (!file) return;
+    if (!file.name.toLowerCase().endsWith(".csv")) {
+      setPickedFile(null);
+      setActionError(t("texts.csv_import_invalid_type"));
+      return;
+    }
+    if (file.size === 0 || file.size > CSV_MAX_BYTES) {
+      setPickedFile(null);
+      setActionError(t("texts.csv_import_too_large"));
+      return;
+    }
+    setActionError("");
+    setPickedFile(file);
+  };
+
+  const handleImport = async () => {
+    if (!pickedFile || importing) return;
+    setImporting(true);
+    setActionError("");
+    setNotice("");
+    setImportErrors([]);
+    try {
+      const content = await fileToBase64(pickedFile);
+      const data = await importCoOwnerCsv(pickedFile.name, content);
+      setNotice(
+        t("texts.csv_import_success", {
+          updated: data.updated,
+          created: data.created,
+        }),
+      );
+      const messages = Array.isArray(data.errors)
+        ? data.errors.slice(0, 20).map((item) => {
+            const code = readStringValue(item.code);
+            const row = readStringValue(item.row);
+            const params = (item.params ?? {}) as Record<string, string | number>;
+            const key = code ? `texts.api_${code}` : "";
+            const text = key ? t(key, params) : "";
+            return row ? `${t("texts.user_id")} ${row}: ${text}` : text;
+          })
+        : [];
+      setImportErrors(messages.filter(Boolean));
+      setPickedFile(null);
+      void loadAll();
+      void loadUsers();
+    } catch (err) {
+      if (err instanceof ApiError && Array.isArray(err.payload.errors)) {
+        const messages = (err.payload.errors as Record<string, unknown>[])
+          .slice(0, 20)
+          .map((item) => {
+            const code = readStringValue(item.code);
+            const row = readStringValue(item.row);
+            const params = (item.params ?? {}) as Record<string, string | number>;
+            const key = code ? `texts.api_${code}` : "";
+            const text = key ? t(key, params) : "";
+            return row ? `${t("texts.user_id")} ${row}: ${text}` : text;
+          });
+        setImportErrors(messages.filter(Boolean));
+      }
+      setActionError(getErrorMessage(err));
+    } finally {
+      setImporting(false);
+    }
+  };
+
+  const formatDate = (value: string): string => {
+    if (!value) return "-";
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return value;
+    return date.toLocaleDateString(lang);
+  };
+
+  if (authLoading || loading || !user) {
+    return (
+      <>
+        <Header currentPage="/co-owners" />
+        <main>
+          <div className="profile">
+            <div className="pinned-section">
+              <p>{t("texts.loading")}</p>
+            </div>
+          </div>
+        </main>
+      </>
+    );
+  }
+
+  if (Error) {
+    return (
+      <>
+        <Header currentPage="/co-owners" />
+        <main>
+          <div className="profile">
+            <div className="profile-header no-avatar">
+              <div className="profile-info">
+                <h1 className="profile-name">{t("texts.error")}</h1>
+                <p style={{ color: "var(--danger)" }}>{Error}</p>
+              </div>
+            </div>
+          </div>
+        </main>
+      </>
+    );
+  }
+
+  const commissionPercent = profile?.commission_percent ?? 0;
 
   return (
     <>
       <Header currentPage="/co-owners" />
       <main>
         <div className="profile co-owners-page">
-          <div className="profile-header co-owners-header">
+          <div className="profile-header no-avatar co-owners-header">
             <div className="profile-info">
               <h1 className="profile-name">{t("texts.co_owners_title")}</h1>
               <p className="profile-username">{t("texts.co_owner_subtitle")}</p>
             </div>
           </div>
 
-          <section className="co-owners-card fade-in">
-            {message ? (
-              <div
-                className={isError ? "error-message" : "success-message"}
-                role={isError ? "alert" : "status"}
-                aria-live={isError ? "assertive" : "polite"}
-                style={{ whiteSpace: "pre-line" }}
-              >
-                {message}
-              </div>
-            ) : null}
+          {(actionError || notice) && (
+            <div
+              className={actionError ? "error-message" : "info-block"}
+              role={actionError ? "alert" : "status"}
+              aria-live="polite"
+            >
+              {actionError || notice}
+            </div>
+          )}
 
+          <section className="co-owners-card">
+            <div className="co-owners-card-header">
+              <h2>{t("texts.co_owner_profile")}</h2>
+              <Link href="/co-owners/stats">{t("texts.stats")}</Link>
+            </div>
+            <div className="co-owner-info-grid">
+              <div className="csv-field-grid">
+                <span className="csv-field">{t("texts.co_owner_nickname")}</span>
+                <span className="csv-field">{profile?.nickname || "-"}</span>
+                <span className="csv-field">{t("texts.co_owner_ref_code")}</span>
+                <span className="csv-field">{profile?.ref_code || "-"}</span>
+                <span className="csv-field">{t("texts.co_owner_commission_percent")}</span>
+                <span className="csv-field">{`${commissionPercent}%`}</span>
+                <span className="csv-field">{t("texts.co_owner_expiry")}</span>
+                <span className="csv-field">{formatDate(profile?.expiry ?? "")}</span>
+              </div>
+              <div className="csv-panel-actions">
+                <button
+                  type="button"
+                  className="csv-btn"
+                  onClick={handleRotate}
+                  disabled={rotating}
+                >
+                  {rotating ? t("buttons.rotating_link") : t("buttons.rotate_link")}
+                </button>
+              </div>
+            </div>
+            <div className="csv-panel">
+              <div className="csv-panel-header">
+                <span className="csv-panel-title">{t("texts.co_owner_telegram_link")}</span>
+              </div>
+              <p className="csv-hint">{profile?.telegram_link || "-"}</p>
+              <div className="csv-panel-actions">
+                <button
+                  type="button"
+                  className="csv-btn-ghost"
+                  onClick={() => void copyToClipboard(profile?.telegram_link ?? "")}
+                  disabled={!profile?.telegram_link}
+                >
+                  {copied === (profile?.telegram_link ?? "")
+                    ? t("buttons.copied")
+                    : t("buttons.copy")}
+                </button>
+              </div>
+            </div>
+            <div className="csv-panel">
+              <div className="csv-panel-header">
+                <span className="csv-panel-title">{t("texts.co_owner_web_link")}</span>
+              </div>
+              <p className="csv-hint">{profile?.web_link || "-"}</p>
+              <div className="csv-panel-actions">
+                <button
+                  type="button"
+                  className="csv-btn-ghost"
+                  onClick={() => void copyToClipboard(profile?.web_link ?? "")}
+                  disabled={!profile?.web_link}
+                >
+                  {copied === (profile?.web_link ?? "") ? t("buttons.copied") : t("buttons.copy")}
+                </button>
+              </div>
+            </div>
+          </section>
+
+          <section className="co-owners-card">
             <div className="co-owners-card-header">
               <h2>{t("texts.csv_import_title")}</h2>
+              <span className="co-owners-count">{`${users.length} ${t("texts.csv_import_rows")}`}</span>
             </div>
-
             <div className="co-owners-tools">
               <div className="csv-panel">
                 <div className="csv-panel-header">
-                  <strong className="csv-panel-title">{t("texts.csv_export_title")}</strong>
+                  <span className="csv-panel-title">{t("texts.csv_export_title")}</span>
                   <div className="csv-panel-actions">
                     <button
                       type="button"
                       className="csv-btn-ghost"
-                      onClick={() => setSelectedFields(new Set(ALL_FIELDS))}
+                      onClick={() => handleSelectAll(true)}
                     >
                       {t("buttons.csv_select_all")}
                     </button>
                     <button
                       type="button"
                       className="csv-btn-ghost"
-                      onClick={() => setSelectedFields(new Set<CoOwnerField>())}
+                      onClick={() => handleSelectAll(false)}
                     >
                       {t("buttons.csv_clear_all")}
                     </button>
                   </div>
                 </div>
                 <div className="csv-field-grid">
-                  {USER_FIELDS.map((field) => (
-                    <label key={field.key} className="csv-field">
+                  {EXPORT_COLUMNS.map((column) => (
+                    <label key={column} className="csv-field">
                       <input
                         type="checkbox"
-                        checked={selectedFields.has(field.key)}
-                        onChange={() => toggleField(field.key)}
+                        checked={selected[column]}
+                        onChange={() => handleToggleColumn(column)}
                       />
-                      <span>{t(field.labelKey)}</span>
+                      <span>{t(COLUMN_LABEL_KEYS[column])}</span>
                     </label>
                   ))}
                 </div>
                 <p className="csv-hint">{t("texts.csv_export_hint")}</p>
-                <div className="csv-panel-actions">
+                <button
+                  type="button"
+                  className={`csv-btn${selectedColumns.length === 0 ? " csv-btn--disabled" : ""}`}
+                  onClick={handleExport}
+                  disabled={selectedColumns.length === 0}
+                >
+                  {t("buttons.download_csv")}
+                </button>
+              </div>
+              <div
+                className={`csv-dropzone${dragActive ? " csv-dropzone--active" : ""}${
+                  importing ? " csv-dropzone--busy" : ""
+                }`}
+                onDragOver={(event) => {
+                  event.preventDefault();
+                  setDragActive(true);
+                }}
+                onDragLeave={() => setDragActive(false)}
+                onDrop={(event) => {
+                  event.preventDefault();
+                  setDragActive(false);
+                  acceptFile(event.dataTransfer.files?.[0]);
+                }}
+                onClick={() => fileInputRef.current?.click()}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" || event.key === " ") {
+                    event.preventDefault();
+                    fileInputRef.current?.click();
+                  }
+                }}
+                role="button"
+                tabIndex={0}
+                aria-label={t("texts.csv_import_panel_title")}
+              >
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept=".csv,text/csv"
+                  className="csv-file-input"
+                  onChange={(event) => acceptFile(event.target.files?.[0])}
+                />
+                <div className="csv-dropzone-body">
+                  <span className="csv-panel-title">
+                    {dragActive ? t("texts.csv_import_active") : t("texts.csv_import_panel_title")}
+                  </span>
+                  <p className="csv-hint">{t("texts.csv_import_hint")}</p>
+                  {pickedFile && (
+                    <p className="csv-hint">{`${t("texts.csv_import_selected")} ${pickedFile.name}`}</p>
+                  )}
                   <button
                     type="button"
                     className="csv-btn csv-btn--block"
-                    onClick={handleDownload}
-                    disabled={selectedFields.size === 0 || !users}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      void handleImport();
+                    }}
+                    disabled={!pickedFile || importing}
                   >
-                    {t("buttons.download_csv")}
+                    {importing ? t("buttons.csv_import_busy") : t("buttons.csv_import_choose")}
                   </button>
                 </div>
               </div>
-
-              <div
-                className={`csv-dropzone${dragActive ? " csv-dropzone--active" : ""}${
-                  isImporting ? " csv-dropzone--busy" : ""
-                }`}
-                onDragEnter={(event) => {
-                  event.preventDefault();
-                  if (isImporting) return;
-                  dragDepthRef.current += 1;
-                  setDragActive(true);
-                }}
-                onDragOver={(event) => {
-                  event.preventDefault();
-                  if (isImporting) return;
-                  dragDepthRef.current = Math.max(1, dragDepthRef.current);
-                  setDragActive(true);
-                }}
-                onDragLeave={(event) => {
-                  event.preventDefault();
-                  dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
-                  if (dragDepthRef.current === 0) setDragActive(false);
-                }}
-                onDrop={(event) => {
-                  event.preventDefault();
-                  dragDepthRef.current = 0;
-                  setDragActive(false);
-                  void handleImport(event.dataTransfer.files[0]);
-                }}
-              >
-                <div className="csv-dropzone-body">
-                  <strong className="csv-panel-title">{t("texts.csv_import_panel_title")}</strong>
-                  <p className="csv-hint">
-                    {dragActive
-                      ? t("texts.csv_import_active")
-                      : importFileName
-                        ? `${t("texts.csv_import_selected")} ${importFileName}`
-                        : t("texts.csv_import_hint")}
-                  </p>
-                </div>
-                <input
-                  id="co-owner-csv-import"
-                  ref={importInputRef}
-                  className="csv-file-input"
-                  type="file"
-                  accept=".csv,text/csv"
-                  aria-label={t("buttons.csv_import_choose")}
-                  disabled={isImporting}
-                  onChange={(event) => void handleImport(event.target.files?.[0])}
-                />
-                <label
-                  className={`csv-btn csv-btn--block${isImporting ? " csv-btn--disabled" : ""}`}
-                  htmlFor="co-owner-csv-import"
-                  aria-disabled={isImporting}
-                  onClick={(event) => {
-                    if (isImporting) event.preventDefault();
-                  }}
-                >
-                  {isImporting ? t("buttons.csv_import_busy") : t("buttons.csv_import_choose")}
-                </label>
-              </div>
             </div>
+            {importErrors.length > 0 && (
+              <ul className="csv-hint" style={{ margin: 0, paddingLeft: "18px" }}>
+                {importErrors.map((message, index) => (
+                  <li key={`${message}-${index}`}>{message}</li>
+                ))}
+              </ul>
+            )}
           </section>
 
-          <section className="co-owners-card fade-in delay-1">
+          <section className="co-owners-card">
             <div className="co-owners-card-header">
               <h2>{t("texts.co_owner_users")}</h2>
-              {users ? (
-                <span className="co-owners-count">
-                  {users.total} {t("texts.csv_import_rows")}
-                </span>
-              ) : null}
+              <span className="co-owners-count">{`${users.length} ${t("texts.csv_import_rows")}`}</span>
             </div>
-
-            <input
-              type="text"
-              aria-label={t("texts.search_placeholder")}
-              placeholder={t("texts.search_placeholder")}
-              value={searchTerm}
-              maxLength={64}
-              onChange={(event) => setSearchTerm(event.target.value.slice(0, 64))}
-              className="faq-search-input co-owners-search"
-            />
-
+            <p className="co-owners-search">
+              <input
+                type="text"
+                aria-label={t("texts.search_placeholder")}
+                placeholder={t("texts.search_placeholder")}
+                value={searchTerm}
+                onChange={(event) => setSearchTerm(event.target.value)}
+                className="faq-search-input"
+              />
+            </p>
+            {usersLoading && <p className="text-secondary">{t("texts.loading")}</p>}
             <div className="data-table-wrap co-owners-table">
               <table className="data-table">
                 <thead>
                   <tr>
-                    {visibleFields.map((field) => (
-                      <th
-                        key={field.key}
-                        className={field.key === "vpn_url" ? "csv-col-url" : undefined}
-                      >
-                        {t(field.labelKey)}
-                      </th>
-                    ))}
+                    <th>{t("texts.user_id")}</th>
+                    <th>{t("texts.co_owner_telegram_id")}</th>
+                    <th>{t("texts.co_owner_nickname")}</th>
+                    <th>{t("texts.co_owner_join_date")}</th>
+                    <th>{t("texts.subscription_status")}</th>
+                    <th>{t("texts.co_owner_expiry")}</th>
+                    <th>{t("texts.co_owner_vpn_url")}</th>
+                    <th>{t("texts.co_owner_ref_by")}</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {(users?.users ?? []).map((item) => (
-                    <tr key={item.user_id}>
-                      {visibleFields.map((field) => (
-                        <td
-                          key={field.key}
-                          className={
-                            field.key === "vpn_url"
-                              ? "csv-col-url"
-                              : field.key === "user_id" ||
-                                  field.key === "telegram_id" ||
-                                  field.key === "ref_by"
-                                ? "data-num"
-                                : undefined
-                          }
-                          data-label={t(field.labelKey)}
-                        >
-                          {field.key === "vpn_url" ? (
-                            <span className="csv-url-value">
-                              {renderCell(item[field.key], field.key, t, lang)}
-                            </span>
-                          ) : (
-                            renderCell(item[field.key], field.key, t, lang)
-                          )}
-                        </td>
-                      ))}
-                    </tr>
-                  ))}
-                  {users !== null && users.users.length === 0 && (
+                  {users.length === 0 && (
                     <tr>
-                      <td colSpan={Math.max(visibleFields.length, 1)} className="co-owners-empty">
-                        {debouncedSearch ? t("texts.search_no_results") : t("texts.no_data")}
+                      <td className="co-owners-empty" colSpan={EXPORT_COLUMNS.length - 1}>
+                        {t("texts.no_data")}
                       </td>
                     </tr>
                   )}
+                  {users.map((row) => (
+                    <tr key={row.user_id}>
+                      <td className="data-num" data-label={t("texts.user_id")}>
+                        {row.user_id}
+                      </td>
+                      <td className="data-num" data-label={t("texts.co_owner_telegram_id")}>
+                        {row.telegram_id || "-"}
+                      </td>
+                      <td data-label={t("texts.co_owner_nickname")}>{row.username || "-"}</td>
+                      <td data-label={t("texts.co_owner_join_date")}>
+                        {formatDate(row.join_date)}
+                      </td>
+                      <td data-label={t("texts.subscription_status")}>
+                        {row.has_subscription ? t("texts.status_active") : t("texts.no")}
+                      </td>
+                      <td data-label={t("texts.co_owner_expiry")}>
+                        {formatDate(row.expiry_sub_datatime)}
+                      </td>
+                      <td data-label={t("texts.co_owner_vpn_url")}>
+                        <span className="csv-url-value" title={row.vpn_url || undefined}>
+                          {row.vpn_url || "-"}
+                        </span>
+                      </td>
+                      <td className="data-num" data-label={t("texts.co_owner_ref_by")}>
+                        {row.ref_by || "-"}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <section className="co-owners-card">
+            <div className="co-owners-card-header">
+              <h2>{t("texts.payments")}</h2>
+              <span className="co-owners-count">{String(payments.length)}</span>
+            </div>
+            <div className="data-table-wrap co-owners-table">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>{t("texts.co_owner_date")}</th>
+                    <th>{t("texts.user_id")}</th>
+                    <th>{t("texts.amount")}</th>
+                    <th>{t("texts.co_owner_commission")}</th>
+                    <th>{t("texts.co_owner_method")}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {payments.length === 0 && (
+                    <tr>
+                      <td className="co-owners-empty" colSpan={5}>
+                        {t("texts.no_data")}
+                      </td>
+                    </tr>
+                  )}
+                  {payments.map((row) => (
+                    <tr key={row.payment_id || `${row.uid}-${row.timestamp}`}>
+                      <td data-label={t("texts.co_owner_date")}>{formatDate(row.timestamp)}</td>
+                      <td className="data-num" data-label={t("texts.user_id")}>
+                        {row.uid}
+                      </td>
+                      <td className="data-num" data-label={t("texts.amount")}>
+                        {`${row.amount} ${t("texts.currency_rub")}`}
+                      </td>
+                      <td className="data-num" data-label={t("texts.co_owner_commission")}>
+                        {`${row.commission} ${t("texts.currency_rub")}`}
+                      </td>
+                      <td data-label={t("texts.co_owner_method")}>{row.method || "-"}</td>
+                    </tr>
+                  ))}
                 </tbody>
               </table>
             </div>

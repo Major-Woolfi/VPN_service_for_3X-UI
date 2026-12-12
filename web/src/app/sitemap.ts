@@ -3,6 +3,9 @@ import { MetadataRoute } from "next";
 import { getFeaturesServer } from "@/lib/server/bot-data";
 import { buildSiteUrl, getServerSiteOrigin } from "@/lib/site-url";
 
+// Карта генерируется по живым фичам бота, поэтому не пререндерится на этапе сборки.
+export const dynamic = "force-dynamic";
+
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const siteOrigin = await getServerSiteOrigin();
   if (!siteOrigin) return [];

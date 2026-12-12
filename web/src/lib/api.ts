@@ -19,12 +19,6 @@ import type {
   PartnerChannelList,
   PartnerChannelAddRequest,
   PartnerChannelVerifyResult,
-  CoOwnerProfileResponse,
-  CoOwnerLinkResponse,
-  CoOwnerUsersResponse,
-  CoOwnerCsvImportResponse,
-  CoOwnerPaymentsResponse,
-  CoOwnerStatsResponse,
   AutopostRequest,
   AutopostResult,
   Location,
@@ -42,8 +36,13 @@ import type {
   TestSubscriptionResponse,
   CustomTariffParams,
   CustomTariffGenerateResponse,
+  CoOwnerProfileResponse,
+  CoOwnerStatsResponse,
+  CoOwnerUsersResponse,
+  CoOwnerPaymentsResponse,
+  CoOwnerLinkResponse,
+  CoOwnerCsvImportResponse,
 } from "./types";
-import { CSV_IMPORT_TIMEOUT_MS } from "./constants";
 import { t } from "./i18n";
 
 export const API_BASE_URL = "/api/bot";
@@ -55,64 +54,9 @@ export const TELEGRAM_POLL_TIMEOUT_MS = 120_000;
 
 export const SESSION_HOST_EVENT = "vpn:session-host";
 
-// Локальные лимиты и кулдауны в localStorage - только UX, а не защита API:
-// пользователь может изменить их в браузере, поэтому частоту проверяет сервер.
-const RATE_LIMIT_STORAGE_KEY = "vpn_rate_limits";
-
-function readRateLimits(): Record<string, number> {
-  if (typeof localStorage === "undefined") return {};
-  try {
-    const raw = localStorage.getItem(RATE_LIMIT_STORAGE_KEY);
-    if (!raw) return {};
-    const parsed: unknown = JSON.parse(raw);
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-      return {};
-    }
-    const result: Record<string, number> = {};
-    for (const [key, value] of Object.entries(parsed)) {
-      if (typeof value === "number" && Number.isFinite(value)) {
-        result[key] = value;
-      }
-    }
-    return result;
-  } catch {
-    return {};
-  }
-}
-
-function writeRateLimits(limits: Record<string, number>): void {
-  if (typeof localStorage === "undefined") return;
-  try {
-    localStorage.setItem(RATE_LIMIT_STORAGE_KEY, JSON.stringify(limits));
-  } catch {}
-}
-
-function rateLimit(key: string, minIntervalMs: number): boolean {
-  const now = Date.now();
-  const limits = readRateLimits();
-  const last = limits[key] || 0;
-  if (now - last < minIntervalMs) return false;
-  limits[key] = now;
-  writeRateLimits(limits);
-  return true;
-}
-
+// Кулдауны эндпоинтов в localStorage - только для UX (показ задержки в UI),
+// реальная защита от превышения лимитов реализована на сервере.
 const COOLDOWN_STORAGE_PREFIX = "vpn_cooldown:";
-
-function readEndpointCooldown(path: string): number {
-  if (typeof localStorage === "undefined") return 0;
-  try {
-    const value = Number(localStorage.getItem(COOLDOWN_STORAGE_PREFIX + path));
-    if (!value) return 0;
-    if (value <= Date.now()) {
-      localStorage.removeItem(COOLDOWN_STORAGE_PREFIX + path);
-      return 0;
-    }
-    return value;
-  } catch {
-    return 0;
-  }
-}
 
 function setEndpointCooldown(path: string, ms: number): void {
   if (typeof localStorage === "undefined") return;
@@ -126,6 +70,17 @@ function clearEndpointCooldown(path: string): void {
   try {
     localStorage.removeItem(COOLDOWN_STORAGE_PREFIX + path);
   } catch {}
+}
+
+function getEndpointCooldownMs(path: string): number {
+  if (typeof localStorage === "undefined") return 0;
+  try {
+    const raw = localStorage.getItem(COOLDOWN_STORAGE_PREFIX + path);
+    if (!raw) return 0;
+    return Math.max(0, Number(raw) - Date.now());
+  } catch {
+    return 0;
+  }
 }
 
 function notifySessionHost(): void {
@@ -261,9 +216,10 @@ export async function fetchJson<T>(path: string, options: FetchJsonOptions = {})
       : `${API_BASE_URL}${path}`
     : `${API_BASE_URL}/${path}`;
 
-  const blockedUntil = readEndpointCooldown(target);
-  if (blockedUntil > 0) {
-    throw new ApiError(t("texts.rate_limited"), 429, "rate_limited", false);
+  // Кулдаун выставляется после 429, 5xx и сетевых ошибок. Пока он активен,
+  // запрос не отправляется: это реальный backoff, а не только запись в storage.
+  if (getEndpointCooldownMs(target) > 0) {
+    throw new ApiError(t("texts.api_rate_limited"), 429, "rate_limited", false);
   }
 
   const headers: Record<string, string> = {
@@ -349,9 +305,6 @@ export async function getPartnerPublicInfo(): Promise<PartnerPublicInfoResponse>
 }
 
 export async function getHealth() {
-  if (!rateLimit("health", 2000)) {
-    throw new ApiError(t("texts.rate_limited"), 429, "rate_limited");
-  }
   return fetchJson<{ status: string; version: string }>(`${API_BASE_URL}/health`);
 }
 
@@ -399,9 +352,6 @@ export async function getLocations(): Promise<Location[]> {
 }
 
 export async function getPanelStatus(): Promise<PanelStatusResponse> {
-  if (!rateLimit("panel-status", 2000)) {
-    throw new ApiError(t("texts.rate_limited"), 429, "rate_limited");
-  }
   return fetchJson<PanelStatusResponse>(`${API_BASE_URL}/stats/panel-status`);
 }
 
@@ -505,43 +455,6 @@ export async function getPartnerStats(): Promise<PartnerStatsResponse> {
   return fetchJson<PartnerStatsResponse>(`${API_BASE_URL}/partner/stats`);
 }
 
-export async function getCoOwnerProfile(): Promise<CoOwnerProfileResponse> {
-  return fetchJson<CoOwnerProfileResponse>(`${API_BASE_URL}/co-owners/profile`);
-}
-
-export async function getCoOwnerStats(): Promise<CoOwnerStatsResponse> {
-  return fetchJson<CoOwnerStatsResponse>(`${API_BASE_URL}/co-owners/stats`);
-}
-
-export async function getCoOwnerUsers(search = ""): Promise<CoOwnerUsersResponse> {
-  const query = search.trim().slice(0, 64);
-  const suffix = query ? `?search=${encodeURIComponent(query)}` : "";
-  return fetchJson<CoOwnerUsersResponse>(`${API_BASE_URL}/co-owners/users${suffix}`);
-}
-
-export async function getCoOwnerPayments(): Promise<CoOwnerPaymentsResponse> {
-  return fetchJson<CoOwnerPaymentsResponse>(`${API_BASE_URL}/co-owners/payments`);
-}
-
-export async function rotateCoOwnerLink(): Promise<CoOwnerLinkResponse> {
-  return fetchJson<CoOwnerLinkResponse>(`${API_BASE_URL}/co-owners/link/rotate`, {
-    method: "POST",
-  });
-}
-
-export async function importCoOwnerCsv(file: File): Promise<CoOwnerCsvImportResponse> {
-  const bytes = new Uint8Array(await file.arrayBuffer());
-  let binary = "";
-  for (let offset = 0; offset < bytes.length; offset += 0x8000) {
-    binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
-  }
-  return fetchJson<CoOwnerCsvImportResponse>(`${API_BASE_URL}/co-owners/csv/import`, {
-    method: "POST",
-    body: JSON.stringify({ filename: file.name, content_base64: btoa(binary) }),
-    timeoutMs: CSV_IMPORT_TIMEOUT_MS,
-  });
-}
-
 export async function partnerApply(req: PartnerApplyRequest): Promise<PartnerApplyResponse> {
   return fetchJson<PartnerApplyResponse>(`${API_BASE_URL}/partner/apply`, {
     method: "POST",
@@ -615,16 +528,10 @@ export async function partnerAutopost(req: AutopostRequest) {
 }
 
 export async function getAdminHealth(): Promise<AdminHealthResponse> {
-  if (!rateLimit("admin-health", 2000)) {
-    throw new ApiError(t("texts.rate_limited"), 429, "rate_limited");
-  }
   return fetchJson<AdminHealthResponse>(`/api/admin/health`);
 }
 
 export async function getAdminPanelStatus(): Promise<PanelStatusResponse> {
-  if (!rateLimit("admin-panel-status", 2000)) {
-    throw new ApiError(t("texts.rate_limited"), 429, "rate_limited");
-  }
   return fetchJson<PanelStatusResponse>(`/api/admin/panel-status`);
 }
 
@@ -779,12 +686,61 @@ export async function deleteManagedUserSubscription(
   return managedUserAction(scope, userId, "delete-subscription");
 }
 
+export async function getCoOwnerProfile(): Promise<CoOwnerProfileResponse> {
+  return fetchJson<CoOwnerProfileResponse>(`${API_BASE_URL}/co-owners/profile`);
+}
+
+export async function getCoOwnerStats(): Promise<CoOwnerStatsResponse> {
+  return fetchJson<CoOwnerStatsResponse>(`${API_BASE_URL}/co-owners/stats`);
+}
+
+export async function getCoOwnerUsers(search?: string): Promise<CoOwnerUsersResponse> {
+  let url = `${API_BASE_URL}/co-owners/users`;
+  if (search && search.trim()) {
+    url += `?search=${encodeURIComponent(search.trim())}`;
+  }
+  return fetchJson<CoOwnerUsersResponse>(url);
+}
+
+export async function getCoOwnerPayments(): Promise<CoOwnerPaymentsResponse> {
+  return fetchJson<CoOwnerPaymentsResponse>(`${API_BASE_URL}/co-owners/payments`);
+}
+
+export async function rotateCoOwnerLink(): Promise<CoOwnerLinkResponse> {
+  return fetchJson<CoOwnerLinkResponse>(`${API_BASE_URL}/co-owners/link/rotate`, {
+    method: "POST",
+  });
+}
+
+export async function importCoOwnerCsv(
+  filename: string,
+  contentBase64: string,
+): Promise<CoOwnerCsvImportResponse> {
+  return fetchJson<CoOwnerCsvImportResponse>(`${API_BASE_URL}/co-owners/csv/import`, {
+    method: "POST",
+    body: JSON.stringify({ filename, content_base64: contentBase64 }),
+  });
+}
+
 const USER_KEY = "vpn_user";
+// Ключи, которые нельзя класть в localStorage: конфиг подключения и токены.
+const STORAGE_OMIT_KEYS = new Set(["token", "vpn_url", "json_url", "subscription_url"]);
+
+function sanitizeStoredUser(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(sanitizeStoredUser);
+  if (!value || typeof value !== "object") return value;
+  const result: Record<string, unknown> = {};
+  for (const [key, item] of Object.entries(value as Record<string, unknown>)) {
+    if (STORAGE_OMIT_KEYS.has(key)) continue;
+    result[key] = sanitizeStoredUser(item);
+  }
+  return result;
+}
 
 export function writeStoredUser(value: unknown): void {
   if (typeof localStorage === "undefined") return;
   try {
-    localStorage.setItem(USER_KEY, JSON.stringify(value));
+    localStorage.setItem(USER_KEY, JSON.stringify(sanitizeStoredUser(value)));
   } catch {}
 }
 
@@ -792,7 +748,6 @@ export function clearStoredUser(): void {
   if (typeof localStorage === "undefined") return;
   try {
     localStorage.removeItem(USER_KEY);
-    localStorage.removeItem(RATE_LIMIT_STORAGE_KEY);
     for (let index = localStorage.length - 1; index >= 0; index -= 1) {
       const key = localStorage.key(index);
       if (key?.startsWith(COOLDOWN_STORAGE_PREFIX)) localStorage.removeItem(key);

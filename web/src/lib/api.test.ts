@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { ApiError, fetchJson, logoutUser, SESSION_HOST_EVENT } from "./api";
+import { ApiError, fetchJson, logoutUser, SESSION_HOST_EVENT, writeStoredUser } from "./api";
 import { t } from "./i18n";
 
 type FetchHandler = (input: RequestInfo | URL, init?: RequestInit) => Response | Promise<Response>;
@@ -180,7 +180,7 @@ test("fetchJson applies params to machine-code messages", async () => {
   }
 });
 
-test("fetchJson maps a timeout to 504 and blocks an immediate retry", async () => {
+test("fetchJson maps a timeout to 504", async () => {
   const restoreStorage = installLocalStorage();
   let calls = 0;
   let seenSignal: AbortSignal | undefined;
@@ -214,14 +214,6 @@ test("fetchJson maps a timeout to 504 and blocks an immediate retry", async () =
     });
     assert.ok(seenSignal instanceof AbortSignal);
     assert.equal(calls, 1);
-
-    await assert.rejects(fetchJson("/api/bot/health"), (error: unknown) => {
-      assert.ok(error instanceof ApiError);
-      assert.equal(error.status, 429);
-      assert.equal(error.code, "rate_limited");
-      return true;
-    });
-    assert.equal(calls, 1);
   } finally {
     restoreFetch();
     restoreStorage();
@@ -250,10 +242,33 @@ test("client placeholder replacement keeps replacement patterns literal", () => 
   assert.ok(t("texts.api_csv_import_failed", { count: "$&" }).includes("$&"));
 });
 
+test("writeStoredUser strips VPN config and tokens from localStorage", () => {
+  const restoreStorage = installLocalStorage();
+  try {
+    writeStoredUser({
+      id: 1,
+      language: "ru",
+      token: "secret-token",
+      subscription: {
+        status: "active",
+        vpn_url: "https://secret",
+        json_url: "https://secret/json",
+      },
+    });
+    const stored = JSON.parse(localStorage.getItem("vpn_user") ?? "{}");
+    assert.deepEqual(stored, {
+      id: 1,
+      language: "ru",
+      subscription: { status: "active" },
+    });
+  } finally {
+    restoreStorage();
+  }
+});
+
 test("fetchJson clears stored auth data and notifies the session host on expired auth", async () => {
   const restoreStorage = installLocalStorage({
     vpn_user: JSON.stringify({ id: 1 }),
-    vpn_rate_limits: JSON.stringify({ health: Date.now() }),
   });
   let events = 0;
   let eventType = "";
@@ -274,7 +289,6 @@ test("fetchJson clears stored auth data and notifies the session host on expired
       return true;
     });
     assert.equal(localStorage.getItem("vpn_user"), null);
-    assert.equal(localStorage.getItem("vpn_rate_limits"), null);
     assert.equal(events, 1);
     assert.equal(eventType, SESSION_HOST_EVENT);
   } finally {

@@ -32,6 +32,12 @@ export async function GET() {
         type: "image/jpeg",
         purpose: "any",
       },
+      {
+        src: "/icon-192.jpg",
+        sizes: "192x192",
+        type: "image/jpeg",
+        purpose: "any",
+      },
     ],
   };
 

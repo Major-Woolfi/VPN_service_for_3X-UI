@@ -39,7 +39,6 @@
     "partner": "Partners",
     "partner_apply_submit": "Submit Application",
     "password_login": "By Login",
-    "pay_now": "Pay Now",
     "platega_pay": "Pay Now",
     "platega_sbp": "Platega (SBP)",
     "privacy": "Privacy Policy",
@@ -61,7 +60,8 @@
     "tos": "ToS",
     "waiting": "Waiting...",
     "withdraw": "Withdraw",
-    "youtube": "YouTube"
+    "youtube": "YouTube",
+    "download_app": "Download INCY"
   },
   "texts": {
     "3x_ui": "3X-UI",
@@ -82,7 +82,7 @@
     "admin_panel": "Admin Panel",
     "admin_plan": "Admin",
     "admin_section": "Admin",
-    "admin_test_mode_hint": "For admins — test checkout without payment.",
+    "admin_test_mode_hint": "For admins - test checkout without payment.",
     "all_users": "Total Users",
     "alt_client": "v2RayTun (legacy)",
     "alt_client_text": "Legacy client with potential issues. Download, restore settings from backup, configure routing, and paste your subscription.",
@@ -91,6 +91,7 @@
     "api_account_already_linked_to_different_telegram": "This web account is already linked to another Telegram account.",
     "api_account_banned": "Account banned.",
     "api_active_subscription_exists": "You already have an active subscription.",
+    "api_add_traffic_failed": "Failed to add traffic.",
     "api_added_gb": "Added {gb} GB of traffic.",
     "api_admin_only_feature": "Admins only.",
     "api_admin_required": "Admin rights required.",
@@ -99,6 +100,7 @@
     "api_amount_must_be_positive": "Amount must be greater than zero.",
     "api_application_submitted": "Application submitted.",
     "api_bad_request": "Bad request.",
+    "api_ban_failed": "Failed to block the user.",
     "api_bank_required": "Specify the bank name.",
     "api_bot_api_timeout": "The server took too long to respond. Please try again.",
     "api_bot_api_unavailable": "Service is temporarily unavailable. Please try again in a few seconds.",
@@ -144,6 +146,8 @@
     "api_csv_import_failed": "Import errors: {count}.",
     "api_csv_import_item": "{user}: {url}",
     "api_custom_tariffs_disabled": "Custom plans are temporarily disabled.",
+    "api_delete_failed": "Failed to delete the user.",
+    "api_delete_subscription_failed": "Failed to delete the subscription.",
     "api_disabled": "API is disabled.",
     "api_empty_message": "Message cannot be empty.",
     "api_failed_to_add_channel": "Failed to add channel.",
@@ -159,6 +163,8 @@
     "api_internal_server_error": "Internal server error.",
     "api_invalid_credentials": "Invalid credentials.",
     "api_invalid_custom_tariff_limits": "Invalid custom plan limits.",
+    "api_invalid_gb": "Traffic volume must be greater than zero.",
+    "api_invalid_ip_limit": "Invalid IP limit.",
     "api_invalid_json": "Invalid JSON.",
     "api_invalid_server_locations": "Invalid locations list.",
     "api_invalid_session": "Invalid session.",
@@ -170,12 +176,15 @@
     "api_link_telegram_for_renewal": "Link Telegram first to renew your subscription.",
     "api_link_telegram_for_trial": "Link Telegram first to get a trial plan.",
     "api_logged_out": "Session ended.",
+    "api_manual_payment_failed": "Failed to create the payment.",
     "api_message_failed": "Failed to send message.",
     "api_message_sent": "Message sent.",
     "api_method_not_allowed": "Method not allowed.",
     "api_nickname_english_letters_digits": "Nickname must contain only Latin letters, digits, and _.",
     "api_no_active_subscription": "No active subscription.",
     "api_no_payment_methods": "Payment via Platega (SBP) is temporarily unavailable.",
+    "api_no_subscription": "No active subscription.",
+    "api_no_telegram_id": "The user has no Telegram account.",
     "api_not_a_co_owner": "You are not a co-owner.",
     "api_not_a_partner": "You are not a partner.",
     "api_not_found": "Not found.",
@@ -198,41 +207,52 @@
     "api_password_changed": "Password changed.",
     "api_password_incorrect": "Incorrect password.",
     "api_payment_amount_exceeds_limit": "Payment amount must not exceed {max_amount} ₽.",
+    "api_payment_method_unavailable": "The payment method is temporarily unavailable.",
     "api_payment_not_found": "Payment not found.",
     "api_payment_pending_block": "You already have an active payment. Wait for payment confirmation.",
     "api_phone_required": "Specify a phone number for payout.",
     "api_platega_payment_failed": "Failed to create Platega payment. Please try again.",
     "api_rate_limited": "Rate limit exceeded. Please wait a bit.",
+    "api_referral_reset": "Referral link reset.",
     "api_renew_plan_not_supported": "Renewal is not supported for this subscription type.",
     "api_request_body_read_failed": "Failed to read file.",
     "api_request_body_too_large": "File is too large.",
+    "api_reset_referral_failed": "Failed to reset the referral link.",
+    "api_reset_trial_failed": "Failed to reset the trial plan.",
     "api_social_links_and_nickname_required": "Social media links and nickname are required.",
     "api_state_error": "State error. Please start over.",
+    "api_subscription_deleted": "Subscription deleted.",
     "api_tariff_not_found": "Plan not found.",
     "api_tariff_not_found_or_inactive": "Plan not found or inactive.",
     "api_tech_work": "Maintenance is in progress. Please try again later.",
     "api_telegram_already_linked": "This Telegram account is already linked to another user.",
     "api_telegram_auth_not_configured": "Telegram authentication is not configured.",
     "api_telegram_linked": "Telegram linked.",
-    "api_test_subscription_created_short": "Test subscription “{plan_name}” created.",
+    "api_test_subscription_created_short": "Test subscription \"{plan_name}\" created.",
     "api_text_required": "Enter broadcast text.",
     "api_timeout": "The server took too long to respond. Please try again.",
     "api_too_many_attempts": "Too many attempts. Try again in {lockout} sec.",
     "api_too_many_registrations_from_ip": "Too many registrations from this IP.",
+    "api_traffic_added": "Traffic added.",
     "api_traffic_suspended_guard": "Subscription suspended due to traffic limit exceeded. Access will resume after traffic reset.",
     "api_trial_already_used_or_has_subscription": "Trial plan already used or you already have a subscription.",
     "api_trial_for_admins_via_telegram_bot": "Trial plan for admins is issued via the bot.",
     "api_trial_note": "Trial plan is ordered separately.",
     "api_trial_plan_not_found": "Trial plan not found or unavailable.",
+    "api_trial_reset": "Trial plan reset.",
     "api_trial_subscription_created": "Trial subscription created. Plan: {plan_name}. IP addresses: up to {ip_limit}. Traffic: {traffic}. Locations: {servers}. Duration: {duration}.",
     "api_unauthorized": "Unauthorized.",
     "api_unavailable": "Service is temporarily unavailable. Please try again in a few seconds.",
+    "api_unban_failed": "Failed to unblock the user.",
     "api_unexpected_error": "Server error (HTTP {status}).",
     "api_update_failed": "Failed to update.",
     "api_use_checkout_endpoint": "This endpoint is deprecated. Payment is available only via Platega (SBP).",
     "api_use_trial_endpoint_for_trial_plans": "Use the dedicated link for trial plans.",
+    "api_user_banned": "User blocked.",
+    "api_user_deleted": "User deleted.",
     "api_user_id_required": "Specify a valid user UID.",
     "api_user_not_found": "User not found.",
+    "api_user_unbanned": "User unblocked.",
     "api_validation_error": "Invalid request. Errors: {count}.",
     "api_web_login_already_registered": "Username is already taken.",
     "api_web_login_and_password_required": "Username and password are required.",
@@ -300,10 +320,10 @@
     "custom_tariff_formula_params": "Formula parameters:",
     "custom_tariff_location_price_line": "• {label}: +{price} ₽/day",
     "custom_tariff_no_locations": "No locations selected.",
-    "custom_tariff_param_days": "• <strong>D</strong> — subscription duration in days (1-365)",
-    "custom_tariff_param_gb": "• <strong>GB</strong> — traffic volume (1-36500)",
-    "custom_tariff_param_ip": "• <strong>IP</strong> — device limit (1-30)",
-    "custom_tariff_param_locations": "• <strong>LOC</strong> — selected locations:",
+    "custom_tariff_param_days": "• <strong>D</strong> - subscription duration in days (1-365)",
+    "custom_tariff_param_gb": "• <strong>GB</strong> - traffic volume (1-36500)",
+    "custom_tariff_param_ip": "• <strong>IP</strong> - device limit (1-30)",
+    "custom_tariff_param_locations": "• <strong>LOC</strong> - selected locations:",
     "days": "Days",
     "discount": "Discount",
     "duration_days": "{days} d.",
@@ -331,10 +351,10 @@
     "feature_5": "Post-quantum ML-KEM-768 (random) encryption",
     "feature_6": "xPadding and session ID parameters in Cookie",
     "feature_7": "xMUX multiplexing",
-    "feature_8": "No-Logs policy — user data is not logged at all",
+    "feature_8": "No-Logs policy - user data is not logged at all",
     "feature_9": "Central server in Switzerland",
     "features": "What can {vpnName} offer you?",
-    "guide": "Download INCY or Happ from an official source — links for your platform are below.\n\nOpen the app, paste your subscription link, and tap \"Apply\" — the VPN will start working. Optionally import a config and configure per-app proxying under \"Settings\".\n\nLinks with latest always point to the latest stable version.\n\niOS — INCY on the App Store: https://apps.apple.com/ru/app/incy/id6756943388\niOS — Happ on the App Store (US): https://apps.apple.com/us/app/happ-proxy-utility/id6504287215\niOS — Happ on the App Store (Russia): https://apps.apple.com/ru/app/happ-lite/id6799917773\n\nIf the apps are not visible, change your Apple Account country or region. Before starting, make sure you know your Apple Account password.\n\n1. Settings — Apple Account — Media & Purchases — View Account.\n2. Country/Region — United States — Continue — Agree.\n3. Payment Method — None — tap the blue checkmark in the top right.\n4. If the system doesn't let you through, select Alaska.\n\nAddress: 2242 Abbot Rd\nCity: Anchorage\nState: Alaska\nZIP: 99507\nPhone number: 907336-XXX\n\nAfter that, an account verification prompt will appear. Enter your Apple Account password.\n\nAndroid — INCY on Google Play: https://play.google.com/store/apps/details?id=llc.itdev.incy\nINCY — APK: https://github.com/INCY-DEV/incy-platforms/releases/download/latest/Incy.apk\nHapp on Google Play: https://play.google.com/store/apps/details?id=com.happproxy\nHapp — universal APK (latest version): https://github.com/Happ-proxy/happ-android/releases/latest/download/Happ.apk\n\nIf the store is unavailable or won't install the app, install the APK from GitHub.\n\nWindows — INCY, installer: https://github.com/INCY-DEV/incy-platforms/releases/download/latest/incy-windows-setup.exe\nINCY, Portable ZIP: https://github.com/INCY-DEV/incy-platforms/releases/download/latest/incy-windows-portable.zip\nHapp, x64 (latest version): https://github.com/Happ-proxy/happ-desktop/releases/download/latest/setup-Happ.x64.exe\nHapp, ARM64 (latest version): https://github.com/Happ-proxy/happ-desktop/releases/download/latest/setup-Happ.arm64.exe\n\nLinux (x64) — INCY, DEB: https://github.com/INCY-DEV/incy-platforms/releases/download/latest/incy-linux-x64.deb\nINCY, RPM: https://github.com/INCY-DEV/incy-platforms/releases/download/latest/incy-linux-x64.rpm\nINCY, Portable ZIP: https://github.com/INCY-DEV/incy-platforms/releases/download/latest/incy-linux-x64-portable.zip\nHapp, DEB x64 (latest version): https://github.com/Happ-proxy/happ-desktop/releases/download/latest/Happ.linux.x64.deb\nHapp, DEB ARM64 (latest version): https://github.com/Happ-proxy/happ-desktop/releases/download/latest/Happ.linux.arm64.deb\nHapp, RPM x64 (latest version): https://github.com/Happ-proxy/happ-desktop/releases/download/latest/Happ.linux.x64.rpm\nHapp, RPM ARM64 (latest version): https://github.com/Happ-proxy/happ-desktop/releases/download/latest/Happ.linux.arm64.rpm\n\nNeed extra help — contact support.\n\nImportant: we use XRay 26.11.9 (3X-UI 3.11.0) with XHTTP transport and the REALITY plugin.",
+    "guide": "Download INCY or Happ from an official source - links for your platform are below.\n\nOpen the app, paste your subscription link, and tap \"Apply\" - the VPN will start working. Optionally import a config and configure per-app proxying under \"Settings\".\n\nLinks with latest always point to the latest stable version.\n\niOS - INCY on the App Store: https://apps.apple.com/ru/app/incy/id6756943388\niOS - Happ on the App Store (US): https://apps.apple.com/us/app/happ-proxy-utility/id6504287215\niOS - Happ on the App Store (Russia): https://apps.apple.com/ru/app/happ-lite/id6799917773\n\nIf the apps are not visible, change your Apple Account country or region. Before starting, make sure you know your Apple Account password.\n\n1. Settings - Apple Account - Media & Purchases - View Account.\n2. Country/Region - United States - Continue - Agree.\n3. Payment Method - None - tap the blue checkmark in the top right.\n4. If the system doesn't let you through, select Alaska.\n\nAddress: 2242 Abbot Rd\nCity: Anchorage\nState: Alaska\nZIP: 99507\nPhone number: 907336-XXX\n\nAfter that, an account verification prompt will appear. Enter your Apple Account password.\n\nAndroid - INCY on Google Play: https://play.google.com/store/apps/details?id=llc.itdev.incy\nINCY - APK: https://github.com/INCY-DEV/incy-platforms/releases/download/latest/Incy.apk\nHapp on Google Play: https://play.google.com/store/apps/details?id=com.happproxy\nHapp - universal APK (latest version): https://github.com/Happ-proxy/happ-android/releases/latest/download/Happ.apk\n\nIf the store is unavailable or won't install the app, install the APK from GitHub.\n\nWindows - INCY, installer: https://github.com/INCY-DEV/incy-platforms/releases/download/latest/incy-windows-setup.exe\nINCY, Portable ZIP: https://github.com/INCY-DEV/incy-platforms/releases/download/latest/incy-windows-portable.zip\nHapp, x64 (latest version): https://github.com/Happ-proxy/happ-desktop/releases/download/latest/setup-Happ.x64.exe\nHapp, ARM64 (latest version): https://github.com/Happ-proxy/happ-desktop/releases/download/latest/setup-Happ.arm64.exe\n\nLinux (x64) - INCY, DEB: https://github.com/INCY-DEV/incy-platforms/releases/download/latest/incy-linux-x64.deb\nINCY, RPM: https://github.com/INCY-DEV/incy-platforms/releases/download/latest/incy-linux-x64.rpm\nINCY, Portable ZIP: https://github.com/INCY-DEV/incy-platforms/releases/download/latest/incy-linux-x64-portable.zip\nHapp, DEB x64 (latest version): https://github.com/Happ-proxy/happ-desktop/releases/download/latest/Happ.linux.x64.deb\nHapp, DEB ARM64 (latest version): https://github.com/Happ-proxy/happ-desktop/releases/download/latest/Happ.linux.arm64.deb\nHapp, RPM x64 (latest version): https://github.com/Happ-proxy/happ-desktop/releases/download/latest/Happ.linux.x64.rpm\nHapp, RPM ARM64 (latest version): https://github.com/Happ-proxy/happ-desktop/releases/download/latest/Happ.linux.arm64.rpm\n\nNeed extra help - contact support.\n\nImportant: we use XRay 26.11.9 (3X-UI 3.11.0) with XHTTP transport and the REALITY plugin.",
     "guide_title": "What and How to Download",
     "have_account": "Already have an account?",
     "how_it_works": "How It Works",
@@ -356,7 +376,7 @@
     "login_timeout": "Sign-in timed out. Please try again.",
     "login_title": "Account Sign In",
     "main_client": "INCY",
-    "main_client_text": "Recommended client for all devices. Download and paste your subscription link — done. Optionally import a config from the post and configure per-app proxying.",
+    "main_client_text": "Recommended client for all devices. Download and paste your subscription link - done. Optionally import a config from the post and configure per-app proxying.",
     "main_server": "Main Server",
     "menu_login_label": "Sign in or open menu",
     "menu_profile_label": "Profile {username}",
@@ -369,9 +389,9 @@
     "no": "No",
     "no_account": "Don't have an account?",
     "no_data": "No data",
-    "no_payment_methods": "Payment via Platega (SBP) is temporarily unavailable.",
+    "no_payment_methods": "There are currently no available payment methods. Contact the administrator.",
     "no_subscription": "You don't have an active subscription",
-    "no_subscription_text": "Get a subscription right on the website — it takes a couple of minutes.",
+    "no_subscription_text": "Get a subscription right on the website - it takes a couple of minutes.",
     "no_tariffs_available": "No plans available yet.",
     "node_fallback": "Node",
     "node_status_failed": "Failed to load node status",
@@ -380,9 +400,7 @@
     "not_found": "Page Not Found",
     "not_found_text": "The requested page does not exist or has been moved.",
     "not_specified": "Not specified",
-    "offer_section_2": "2. Payment Procedure",
     "offer_text_1": "This offer is an official proposal by {vpnName} to enter into a service agreement.",
-    "offer_text_2": "Payment is made using one of the available methods listed in the payment section.",
     "offer_text_3": "Refunds are issued by administrator decision if the service was not provided or was not used.",
     "offer_title": "Public Offer",
     "old_password": "Old Password",
@@ -426,9 +444,9 @@
     "password_too_short": "Password must be at least 10 characters long",
     "passwords_mismatch": "Passwords do not match",
     "payment_id_label": "Payment ID",
-    "payment_methods": "Payment Method",
-    "payment_request_received": "Payment created. Subscription will appear after Platega confirms payment.",
-    "payment_subtitle": "Pay for subscription via Platega (SBP)",
+    "payment_methods": "Payment methods",
+    "payment_request_received": "Payment request created. After the administrator reviews it, you will receive the subscription.",
+    "payment_subtitle": "Available subscription payment methods",
     "payment_title": "Payment",
     "payments": "Payments",
     "pending": "Pending",
@@ -469,25 +487,22 @@
     "qa_show_count": "Showing: {count} of {total}",
     "qa_subtitle": "Answers to frequently asked questions",
     "quote": "The closer an empire is to collapse, the crazier its laws.",
-    "rate_limited": "Rate limit exceeded. Please wait a bit.",
     "recommended_apps": "Recommended Apps",
-    "redirecting_to_profile": "Redirecting to profile...",
     "referral_link": "Referral Link",
     "referral_link_unavailable": "Referral link unavailable",
     "referral_program": "Referral Program",
     "referral_program_text": "Invite friends and earn bonus days",
-    "referral_share_hint": "Share the link with friends — the bonus is credited automatically as soon as a referral pays for a plan.",
+    "referral_share_hint": "Share the link with friends - the bonus is credited automatically as soon as a referral pays for a plan.",
     "refund": "Refunds",
     "refund_text": "Refunds are issued by administrator decision if the service was not provided or the Service was not used.",
     "register_subtitle": "Create an account to access the service",
     "register_title": "Registration",
-    "renew_subscription_title": "Renew Subscription",
     "search_no_results": "Nothing found",
-    "search_placeholder": "Enter UID, TID, username, login, ref code, or VPN link",
+    "search_placeholder": "Enter UID or TID",
     "session_expired": "Session expired. Please sign in again.",
     "settings_subtitle": "Language, theme, Telegram linking",
     "settings_title": "Settings",
-    "siteDescription": "{vpnName} is an XRay-based VPN service with VLESS, REALITY, XHTTP, and ML-KEM-768 post-quantum protection. Strict No-Logs policy — user data is not logged at all.",
+    "siteDescription": "{vpnName} is an XRay-based VPN service with VLESS, REALITY, XHTTP, and ML-KEM-768 post-quantum protection. Strict No-Logs policy - user data is not logged at all.",
     "siteTitle": "{vpnName} - XRay VPN Service",
     "stats": "Statistics",
     "status": "Status",
@@ -513,7 +528,6 @@
     "telegram_username_label": "Username",
     "telegram_waiting": "Waiting for confirmation from Telegram...",
     "test_subscription": "Test Subscription",
-    "test_subscription_created_short": "Test subscription “{plan_name}” created.",
     "theme": "Theme",
     "total_earned": "Total Earned",
     "total_refs": "Total Invited",
@@ -545,7 +559,62 @@
     "xray_label": "XRay Version",
     "yes": "Yes",
     "yoomoney": "Previously: YooMoney",
-    "your_ref_link": "Your Referral Link"
+    "your_ref_link": "Your Referral Link",
+    "pay_now": "Pay",
+    "redirecting_to_profile": "Redirecting to profile...",
+    "calculate_price": "Calculate price",
+    "client_setup": "Client setup",
+    "client_setup_text": "Follow the steps exactly according to the instructions for your client",
+    "co_owner_active_subs": "Active subscriptions",
+    "co_owner_amount": "Amount",
+    "co_owner_empty": "No data",
+    "co_owner_has_subscription": "Subscription",
+    "co_owner_payment_id": "Payment ID",
+    "co_owner_payments": "Payments",
+    "co_owner_stats": "Statistics",
+    "co_owner_subscription": "Subscription",
+    "co_owner_title": "Co-Owners",
+    "co_owner_traffic": "Traffic",
+    "csv_clear_all": "Clear all",
+    "csv_fields": "Export fields",
+    "csv_select_all": "Select all",
+    "custom_tariff_collect": "Build a custom plan",
+    "guide_happ": "Happ",
+    "guide_happ_step_1": "Download Happ for your operating system.",
+    "guide_happ_step_2": "Open Happ.",
+    "guide_happ_step_4": "Configure routing and per-app proxying.",
+    "guide_incy": "INCY (recommended)",
+    "guide_incy_step_1": "Download INCY for your operating system.",
+    "guide_incy_step_2": "Open INCY.",
+    "guide_incy_step_3": "Paste the subscription link into the client.",
+    "guide_incy_step_4": "Click Apply to activate.",
+    "guide_incy_step_5": "Optionally configure per-app proxying.",
+    "guide_incy_step_6": "Done - VPN is working.",
+    "guide_intro": "Short path: paste the subscription link into the client and the VPN will work. The detailed guides below are only needed if you want to set up additional routing and per-app proxying.",
+    "guide_support_hint": "For help with another client or additional help with INCY, Happ, and v2RayTun, contact support.",
+    "guide_v2raytun": "v2RayTun (legacy core, issues possible)",
+    "guide_v2raytun_step_1": "Download the v2RayTun file.",
+    "guide_v2raytun_step_2": "Open v2RayTun.",
+    "guide_v2raytun_step_4": "Optionally: Settings → App Settings → Restore Settings.",
+    "guide_v2raytun_step_5": "Optionally: Settings → Routing and select pro-Russian apps that don't work with VPN.",
+    "p2p_text": "Bank card transfer. Manual confirmation - usually a few minutes.",
+    "public_offer": "Public offer",
+    "rate_limited": "Rate limit exceeded. Wait a bit.",
+    "renew_check_status": "Check status",
+    "renew_request_sent": "Renewal request created.",
+    "renew_unavailable_for_plan": "Renewal for this plan is unavailable on the web. Use the bot or choose another plan.",
+    "renew_wait_admin": "The subscription will be renewed after the administrator confirms payment. Trust points are credited only after confirmation.",
+    "select_custom_tariff": "Select",
+    "setup_client": "Set up client",
+    "step_1": "Choose a plan on the subscription page.",
+    "step_2": "Pay via P2P or YooMoney.",
+    "step_3": "The subscription is activated automatically after payment.",
+    "step_4": "Open the \"Client\" section to set up the connection.",
+    "steps": "Setup instructions",
+    "test_subscription_awaiting_admin": "The subscription will be issued after administrator confirmation. The link will appear in the \"Account\" section.",
+    "test_subscription_created_short": "Test subscription \"{plan_name}\" created.",
+    "waiting": "Wait time expired",
+    "yoomoney_text": "Secure payment via YooMoney. Manual confirmation - usually a few minutes."
   },
   "legal": {
     "offer": {
@@ -608,7 +677,7 @@
           "title": "13. Contacts"
         }
       ],
-      "subtitle": "{vpnName} — terms of service delivery",
+      "subtitle": "{vpnName} - terms of service delivery",
       "title": "Public Offer"
     },
     "privacy": {
@@ -623,7 +692,7 @@
           "title": "1. General Provisions"
         },
         {
-          "content": "2.1. To operate the service, the following may be processed:\n- User's Telegram ID and username\n- Selected plan details and technical subscription status\n- Payment and status data needed for payment accounting; payment card data is processed by the payment provider\n- Technical connection information\n\n2.2. We do NOT collect:\n- Passport or ID data\n- Phone numbers, bank details, and full names — only when processing partner program payouts\n- Email addresses — only when creating a payment, passed to the payment provider\n- Any other information not listed in section 2.1",
+          "content": "2.1. To operate the service, the following may be processed:\n- User's Telegram ID and username\n- Selected plan details and technical subscription status\n- Payment and status data needed for payment accounting; payment card data is processed by the payment provider\n- Technical connection information\n\n2.2. We do NOT collect:\n- Passport or ID data\n- Phone numbers, bank details, and full names - only when processing partner program payouts\n- Email addresses - only when creating a payment, passed to the payment provider\n- Any other information not listed in section 2.1",
           "title": "2. What Data Is Processed"
         },
         {
@@ -663,7 +732,7 @@
           "title": "11. Contacts"
         }
       ],
-      "subtitle": "{vpnName} — user data processing",
+      "subtitle": "{vpnName} - user data processing",
       "title": "Privacy Policy"
     },
     "tos": {
@@ -671,7 +740,7 @@
       "sections": [
         {
           "title": "{vpnName} VPN Terms of Service",
-          "content": "These Terms of Service (hereinafter — Terms) establish the rules for accessing and using the {vpnName} service. The Terms do not replace the public offer and privacy policy, which are published separately. By using the service, you confirm that you have read and accept the Terms. If you do not agree with the Terms, stop using the service."
+          "content": "These Terms of Service (hereinafter - Terms) establish the rules for accessing and using the {vpnName} service. The Terms do not replace the public offer and privacy policy, which are published separately. By using the service, you confirm that you have read and accept the Terms. If you do not agree with the Terms, stop using the service."
         },
         {
           "title": "1. General Provisions",
@@ -695,7 +764,7 @@
         },
         {
           "title": "6. Protection of Project Users",
-          "content": "6.1. The project protects its users. Any inappropriate actions toward users — insults, threats, harassment, discrimination, publishing personal data, fraud, and provocations — are strictly suppressed by the team.\n6.2. Inter-user conflicts are resolved by the project team. If parties do not reach agreement or continue conflicting after a warning, all participants in the conflict will be blocked regardless of who started it.\n6.3. User protection follows the same procedure as team protection: decisions are made by the project team, and the owner's word is always law (Section 12).\n6.4. A user may contact [support]({support_url}) with a complaint against another user. Review and measures are determined by the project team."
+          "content": "6.1. The project protects its users. Any inappropriate actions toward users - insults, threats, harassment, discrimination, publishing personal data, fraud, and provocations - are strictly suppressed by the team.\n6.2. Inter-user conflicts are resolved by the project team. If parties do not reach agreement or continue conflicting after a warning, all participants in the conflict will be blocked regardless of who started it.\n6.3. User protection follows the same procedure as team protection: decisions are made by the project team, and the owner's word is always law (Section 12).\n6.4. A user may contact [support]({support_url}) with a complaint against another user. Review and measures are determined by the project team."
         },
         {
           "title": "7. Service Designations and Materials",
@@ -730,7 +799,7 @@
           "content": "14.1. For all inquiries, contact support or other official service contacts: {contact_links}.\n14.2. Contacts are also available in the \"Contacts\" section of the website and in the service interface.\n14.3. Specific response times are not guaranteed and depend on support workload."
         }
       ],
-      "subtitle": "{vpnName} — service usage rules",
+      "subtitle": "{vpnName} - service usage rules",
       "title": "Terms of Service"
     }
   },
@@ -799,7 +868,7 @@
           },
           "13": {
             "question": "How do I tell if the issue is in the client, OS, ISP, or server?",
-            "answer": "For a beginner or casual user, this can be tricky. We recommend contacting support with a problem description, specifying the client used, OS, network, ISP, and region. We will help pinpoint the issue and offer a solution. If you don't want to share certain diagnostic data for any reason, please let support know — we'll try to help without it, though it may take longer."
+            "answer": "For a beginner or casual user, this can be tricky. We recommend contacting support with a problem description, specifying the client used, OS, network, ISP, and region. We will help pinpoint the issue and offer a solution. If you don't want to share certain diagnostic data for any reason, please let support know - we'll try to help without it, though it may take longer."
           }
         }
       },
@@ -833,7 +902,7 @@
           },
           "20": {
             "question": "What data is stored in 3X-UI, the bot, the website, and on servers?",
-            "answer": "3X-UI stores only aggregated subscription and traffic data needed for service operation. The bot and website store user data, subscriptions, and payments (only to confirm payment). Servers do not store connection logs or browsing history — user data is not logged at all."
+            "answer": "3X-UI stores only aggregated subscription and traffic data needed for service operation. The bot and website store user data, subscriptions, and payments (only to confirm payment). Servers do not store connection logs or browsing history - user data is not logged at all."
           },
           "21": {
             "question": "Are IP addresses, connection times, DNS, visited sites, or per-domain volume logged?",
@@ -849,11 +918,11 @@
           },
           "24": {
             "question": "Where are the panel, database, servers, and exit nodes located?",
-            "answer": "The main panel, databases, website, and bot are located on the main server in Switzerland. Nodes and their panels are located in different countries — Switzerland, Iceland, Finland, the Netherlands, and Poland (check exact countries in plans). The main panel also acts as a node. Routing works by apps, sites, and IP: Russian resources go direct, foreign resources go via VPN. Outbound access to Russian sites and IP addresses is blocked on the server. Ads and telemetry are also blocked, though the effect is minor."
+            "answer": "The main panel, databases, website, and bot are located on the main server in Switzerland. Nodes and their panels are located in different countries - Switzerland, Iceland, Finland, the Netherlands, and Poland (check exact countries in plans). The main panel also acts as a node. Routing works by apps, sites, and IP: Russian resources go direct, foreign resources go via VPN. Outbound access to Russian sites and IP addresses is blocked on the server. Ads and telemetry are also blocked, though the effect is minor."
           },
           "25": {
             "question": "What happens if user data is demanded from the service?",
-            "answer": "We don't store browsing history or detailed connection logs, so we cannot provide such data — it simply doesn't exist. The No-Logs policy is strictly followed. Requests from authorized authorities are handled in accordance with applicable law and the Privacy Policy."
+            "answer": "We don't store browsing history or detailed connection logs, so we cannot provide such data - it simply doesn't exist. The No-Logs policy is strictly followed. Requests from authorized authorities are handled in accordance with applicable law and the Privacy Policy."
           },
           "26": {
             "question": "How do I delete my account?",
@@ -878,7 +947,7 @@
           },
           "30": {
             "question": "Are discounts, promo codes, and trust points applied automatically?",
-            "answer": "Yes. Trust points convert into a discount automatically during checkout — nothing extra needs to be entered."
+            "answer": "Yes. Trust points convert into a discount automatically during checkout - nothing extra needs to be entered."
           },
           "31": {
             "question": "How does the trust points system work?",
@@ -911,7 +980,7 @@
           },
           "41": {
             "question": "Can I play online without critical lag, and won't the VPN affect anti-cheats?",
-            "answer": "Online gaming is definitely possible, though it depends on server geography. Some anti-cheat and anti-bot systems may react poorly to IP changes, IP country changes, or even check ASN. Such risks exist across all services, including games. We recommend testing services and games for compatibility with specific servers and VPNs. These issues happen with other VPNs too — they just lie and claim they're ideal for gaming, whereas we tell it like it is."
+            "answer": "Online gaming is definitely possible, though it depends on server geography. Some anti-cheat and anti-bot systems may react poorly to IP changes, IP country changes, or even check ASN. Such risks exist across all services, including games. We recommend testing services and games for compatibility with specific servers and VPNs. These issues happen with other VPNs too - they just lie and claim they're ideal for gaming, whereas we tell it like it is."
           },
           "42": {
             "question": "Is it safe to use the VPN for banks, crypto exchanges, and 2FA?",
@@ -948,7 +1017,7 @@
           },
           "50": {
             "question": "Why are you the best in the industry?",
-            "answer": "No need to overexplain. For details, reach out to support — they will tell you everything."
+            "answer": "No need to overexplain. For details, reach out to support - they will tell you everything."
           },
           "51": {
             "question": "Are source code, configs, or scripts open, and can they be checked?",

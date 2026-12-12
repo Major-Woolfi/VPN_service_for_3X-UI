@@ -1,0 +1,49 @@
+{
+  "plans": [
+    {
+      "id": "trial",
+      "name": "Try!",
+      "is_trial": true,
+      "price_rub": 0,
+      "ip_limit": 2,
+      "traffic_gb": 20,
+      "duration_days": 5,
+      "servers": [ "CH", "IS", "IS_WL", "FI", "FI_WL", "NL", "NL_WL", "PL", "PL_WL" ],
+      "active": true,
+      "sort": 1
+    },
+    {
+      "id": "simple",
+      "name": "Simple",
+      "price_rub": 50,
+      "ip_limit": 3,
+      "traffic_gb": 100,
+      "duration_days": 30,
+      "servers": [ "CH", "IS", "IS_WL", "FI", "FI_WL", "NL", "NL_WL", "PL", "PL_WL" ],
+      "active": true,
+      "sort": 2
+    },
+    {
+      "id": "medium",
+      "name": "Medium",
+      "price_rub": 100,
+      "ip_limit": 5,
+      "traffic_gb": 200,
+      "duration_days": 30,
+      "servers": [ "CH", "IS", "IS_WL", "FI", "FI_WL", "NL", "NL_WL", "PL", "PL_WL" ],
+      "active": true,
+      "sort": 3
+    },
+    {
+      "id": "unlimited",
+      "name": "Unlimited",
+      "price_rub": 300,
+      "ip_limit": 10,
+      "traffic_gb": 0,
+      "duration_days": 30,
+      "servers": [ "CH", "IS", "IS_WL", "FI", "FI_WL", "NL", "NL_WL", "PL", "PL_WL" ],
+      "active": true,
+      "sort": 4
+    }
+  ]
+}

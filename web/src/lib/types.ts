@@ -212,42 +212,6 @@ export interface PartnerApplyRequest {
   bonus_value: number;
 }
 
-export interface CoOwnerProfileResponse {
-  uid: number;
-  nickname: string;
-  telegram_id: number;
-  ref_code: string;
-  telegram_link: string;
-  web_link: string;
-  subscription_id: string;
-  vpn_url: string;
-  expiry: string;
-  commission_percent: number;
-}
-
-export interface CoOwnerLinkResponse {
-  ref_code: string;
-  telegram_link: string;
-  web_link: string;
-}
-
-export interface CoOwnerUser {
-  user_id: number;
-  telegram_id: number;
-  join_date: string;
-  username: string;
-  has_subscription: boolean;
-  subscription_id: string;
-  vpn_url: string;
-  expiry_sub_datatime: string;
-  ref_by: number;
-}
-
-export interface CoOwnerUsersResponse {
-  users: CoOwnerUser[];
-  total: number;
-}
-
 export interface ManagedUserDetail {
   user: Record<string, unknown>;
   user_id: number;
@@ -280,58 +244,6 @@ export interface ManagedUserActionResponse {
   panel_synced?: boolean;
   reason?: string;
   [key: string]: unknown;
-}
-
-export interface CoOwnerCsvImportError {
-  code: string;
-  row?: number;
-  params?: Record<string, string | number>;
-}
-
-export interface CoOwnerCsvImportItem {
-  uid: number;
-  url: string;
-}
-
-export interface CoOwnerCsvImportResponse {
-  code: string;
-  params?: Record<string, string | number>;
-  uid: number;
-  telegram_link: string;
-  web_link: string;
-  updated: number;
-  created: number;
-  items: CoOwnerCsvImportItem[];
-  errors: CoOwnerCsvImportError[];
-  error_count: number;
-}
-
-export interface CoOwnerPayment {
-  payment_id: string;
-  uid: number;
-  amount: number;
-  status: string;
-  method: string;
-  timestamp: string;
-  commission: number;
-}
-
-export interface CoOwnerPaymentsResponse {
-  payments: CoOwnerPayment[];
-  total: number;
-  commission: number;
-}
-
-export interface CoOwnerStatsResponse {
-  total_invited: number;
-  active_subscriptions: number;
-  paid_users: number;
-  revenue: number;
-  commission: number;
-  commission_percent: number;
-  max_depth: number;
-  traffic_gb: number;
-  newest_join_date: string;
 }
 
 export interface PartnerApplyResponse {
@@ -672,4 +584,91 @@ export interface AbuseUser {
 
 export interface AbuseUsersResponse {
   users: AbuseUser[];
+}
+
+export interface CoOwnerProfileResponse {
+  uid: number;
+  nickname: string;
+  telegram_id: number;
+  ref_code: string;
+  telegram_link: string;
+  web_link: string;
+  subscription_id: string;
+  vpn_url: string;
+  expiry: string;
+  commission_percent: number;
+}
+
+export interface CoOwnerStatsResponse {
+  total_invited: number;
+  active_subscriptions: number;
+  paid_users: number;
+  revenue: number;
+  commission: number;
+  commission_percent: number;
+  max_depth: number;
+  traffic_gb: number;
+  newest_join_date: string;
+}
+
+export interface CoOwnerUserListItem {
+  user_id: number;
+  telegram_id: number;
+  join_date: string;
+  username: string;
+  has_subscription: boolean;
+  subscription_id: string;
+  vpn_url: string;
+  expiry_sub_datatime: string;
+  ref_by: number;
+}
+
+export interface CoOwnerUsersResponse {
+  users: CoOwnerUserListItem[];
+  total: number;
+}
+
+export interface CoOwnerPaymentItem {
+  payment_id: string;
+  uid: number;
+  amount: number;
+  status: string;
+  method: string;
+  timestamp: string;
+  commission: number;
+}
+
+export interface CoOwnerPaymentsResponse {
+  payments: CoOwnerPaymentItem[];
+  total: number;
+  commission: number;
+}
+
+export interface CoOwnerLinkResponse {
+  ref_code: string;
+  telegram_link: string;
+  web_link: string;
+}
+
+export interface CoOwnerCsvImportRequest {
+  filename: string;
+  content_base64: string;
+}
+
+export interface CoOwnerCsvImportItem {
+  uid: number;
+  url: string;
+}
+
+export interface CoOwnerCsvImportResponse {
+  code: string;
+  params?: Record<string, string | number>;
+  uid: number;
+  telegram_link: string;
+  web_link: string;
+  updated: number;
+  created: number;
+  items: CoOwnerCsvImportItem[];
+  errors: Record<string, unknown>[];
+  error_count: number;
 }
