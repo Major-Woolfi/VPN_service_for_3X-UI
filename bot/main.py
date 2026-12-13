@@ -26,7 +26,13 @@ from io import BytesIO, StringIO
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 from typing import Annotated, Any, ClassVar, Literal
-from urllib.parse import parse_qs, quote, urlencode, urlparse, urlunparse
+from urllib.parse import (
+    parse_qs,
+    quote,
+    urlencode,
+    urlparse,
+    urlunparse,
+)
 
 import aiofiles
 import aiohttp
@@ -177,25 +183,25 @@ def is_valid_client_auth(value: Any) -> bool:
 
 def build_panel_client_payload(
     email: str,
-    *,
-    limit_ip: int,
-    total_gb: int,
-    expiry_time: int,
-    sub_id: str,
-    auth: str | None = None,
-    enable: bool = True,
-    flow: str = "",
-    tg_id: int = 0,
-    comment: str = "",
-    reset: int = 0,
-    security: str = "auto",
-    group: str = "",
-    reverse: Any = False,
-    client_id: int | None = None,
-    uuid_value: str = "",
-    password: str = "",
-    inbound_ids: list[int] | None = None,
+    options: dict[str, Any],
 ) -> dict[str, Any]:
+    limit_ip = int(options.get("limit_ip", 0))
+    total_gb = int(options.get("total_gb", 0))
+    expiry_time = int(options.get("expiry_time", 0))
+    sub_id = str(options.get("sub_id", ""))
+    auth = options.get("auth")
+    enable = bool(options.get("enable", True))
+    flow = str(options.get("flow", ""))
+    tg_id = int(options.get("tg_id", 0))
+    comment = str(options.get("comment", ""))
+    reset = int(options.get("reset", 0))
+    security = str(options.get("security", "auto"))
+    group = str(options.get("group", ""))
+    reverse = options.get("reverse", False)
+    client_id = options.get("client_id")
+    uuid_value = str(options.get("uuid_value", ""))
+    password = str(options.get("password", ""))
+    inbound_ids = options.get("inbound_ids")
     client: dict[str, Any] = {
         "email": email,
         "enable": enable,
@@ -616,71 +622,76 @@ def _close_html_tags(stack: list[str]) -> str:
     return "".join(f"</{tag}>" for tag in reversed(stack))
 
 
-def split_long_text(text: str, limit: int = TG_MAX_TEXT_LENGTH) -> list[str]:
-    if not text:
-        return [""]
-    if utf16_length(text) <= limit:
-        return [text]
+class _TGTextSplitState:
+    def __init__(self, usable: int) -> None:
+        self.usable = usable
+        self.parts: list[str] = []
+        self.stack: list[str] = []
+        self.current = ""
 
-    usable = max(1, limit - _TG_PART_HEADER_RESERVE)
-    tokens = _TG_HTML_TAG_RE.split(text)
-    parts: list[str] = []
-    current = ""
-    stack: list[str] = []
-
-    def flush() -> None:
-        nonlocal current
-        suffix = _close_html_tags(stack)
-        part = current + suffix
+    def flush(self) -> None:
+        suffix = _close_html_tags(self.stack)
+        part = self.current + suffix
         if part.strip("</>"):
-            parts.append(part)
-        current = "".join(f"<{tag}>" for tag in stack)
+            self.parts.append(part)
+        self.current = "".join(f"<{tag}>" for tag in self.stack)
 
-    for token in tokens:
+    def finish(self) -> None:
+        if not self.current:
+            return
+        suffix = _close_html_tags(self.stack)
+        part = self.current + suffix
+        if part.strip("</>"):
+            self.parts.append(part)
+
+    def feed(self, token: str) -> None:
         if not token:
-            continue
+            return
         if _TG_HTML_TAG_RE.fullmatch(token):
-            name = _tag_name(token)
-            if token.startswith("</"):
-                for index in range(len(stack) - 1, -1, -1):
-                    if stack[index] == name:
-                        stack.pop(index)
-                        break
-                current += token
-                continue
-            if name in _TG_VOID_TAGS or token.endswith("/>"):
-                current += token
-                continue
-            if utf16_length(current) + utf16_length(token) > usable and current:
-                flush()
-            current += token
-            stack.append(name)
-            continue
+            self._feed_tag(token)
+            return
+        self._feed_text(token)
 
+    def _feed_tag(self, token: str) -> None:
+        name = _tag_name(token)
+        if token.startswith("</"):
+            for index in range(len(self.stack) - 1, -1, -1):
+                if self.stack[index] == name:
+                    self.stack.pop(index)
+                    break
+            self.current += token
+            return
+        if name in _TG_VOID_TAGS or token.endswith("/>"):
+            self.current += token
+            return
+        if utf16_length(self.current) + utf16_length(token) > self.usable and self.current:
+            self.flush()
+        self.current += token
+        self.stack.append(name)
+
+    def _feed_text(self, token: str) -> None:
         for word in re.findall(r"\S+|\s+", token):
-            if utf16_length(current) + utf16_length(word) <= usable:
-                current += word
+            if utf16_length(self.current) + utf16_length(word) <= self.usable:
+                self.current += word
                 continue
-            if utf16_length(word) > usable:
-                for char in word:
-                    if utf16_length(current) + utf16_length(char) > usable and current:
-                        flush()
-                    current += char
+            if utf16_length(word) > self.usable:
+                self._feed_long_word(word)
                 continue
-            if current:
-                flush()
-                current += word.lstrip()
+            if self.current:
+                self.flush()
+                self.current += word.lstrip()
             else:
-                current = word
+                self.current = word
 
-    if current:
-        suffix = _close_html_tags(stack)
-        part = current + suffix
-        if part.strip("</>"):
-            parts.append(part)
+    def _feed_long_word(self, word: str) -> None:
+        for char in word:
+            fits = utf16_length(self.current) + utf16_length(char) <= self.usable
+            if not fits and self.current:
+                self.flush()
+            self.current += char
 
-    if len(parts) <= 1:
-        return parts or [text[:limit]]
+
+def _split_mark_parts(parts: list[str], limit: int) -> list[str]:
     total = len(parts)
     marked: list[str] = []
     for index, part in enumerate(parts, 1):
@@ -690,6 +701,21 @@ def split_long_text(text: str, limit: int = TG_MAX_TEXT_LENGTH) -> list[str]:
             part = part[:-1]
         marked.append(header + part)
     return marked
+
+
+def split_long_text(text: str, limit: int = TG_MAX_TEXT_LENGTH) -> list[str]:
+    if not text:
+        return [""]
+    if utf16_length(text) <= limit:
+        return [text]
+    usable = max(1, limit - _TG_PART_HEADER_RESERVE)
+    state = _TGTextSplitState(usable)
+    for token in _TG_HTML_TAG_RE.split(text):
+        state.feed(token)
+    state.finish()
+    if len(state.parts) <= 1:
+        return state.parts or [text[:limit]]
+    return _split_mark_parts(state.parts, limit)
 
 
 def strip_html(text: str) -> str:
@@ -740,150 +766,149 @@ async def safe_send_message(
     blocked_flag: list[bool] | None = None,
 ) -> bool:
     return await safe_send_content(
-        bot=bot,
-        user_id=user_id,
-        content_type="text",
-        text=text,
-        reply_markup=reply_markup,
-        blocked_flag=blocked_flag,
+        bot,
+        user_id,
+        "text",
+        {"text": text, "reply_markup": reply_markup},
+        blocked_flag,
     )
+
+
+def _mark_blocked(blocked_flag: list[bool] | None) -> None:
+    if blocked_flag is not None:
+        blocked_flag.append(True)
+
+
+async def _send_text_chunks(
+    bot: Bot,
+    user_id: int,
+    text: str | None,
+    reply_markup: InlineKeyboardMarkup | None,
+    blocked_flag: list[bool] | None,
+) -> bool:
+    payload_text = text or ""
+    if not payload_text:
+        return False
+    chunks = split_long_text(payload_text)
+    for index, chunk in enumerate(chunks):
+        markup = reply_markup if index == len(chunks) - 1 else None
+        try:
+            await bot.send_message(
+                user_id,
+                chunk,
+                parse_mode=ParseMode.HTML,
+                reply_markup=markup,
+            )
+        except (TelegramForbiddenError, TelegramNotFound):
+            _mark_blocked(blocked_flag)
+            return False
+        except TelegramBadRequest as chunk_error:
+            if _is_telegram_block_error(chunk_error):
+                _mark_blocked(blocked_flag)
+                return False
+            logger.warning(f"HTML-разметка не прошла, отправлен plain-текст: {chunk_error}")
+            for plain_index in range(index, len(chunks)):
+                plain_chunk = strip_html(chunks[plain_index])
+                plain_markup = reply_markup if plain_index == len(chunks) - 1 else None
+                await bot.send_message(user_id, plain_chunk, reply_markup=plain_markup)
+            return True
+    return True
+
+
+async def _send_media(
+    bot: Bot,
+    user_id: int,
+    content_type: str,
+    data: dict[str, Any],
+) -> bool:
+    file_kwargs = {
+        "file_id": data.get("file_id"),
+        "file_path": data.get("file_path"),
+        "file_bytes": data.get("file_bytes"),
+        "file_name": data.get("file_name"),
+    }
+    caption = truncate(data.get("caption") or "")
+    reply_markup = data.get("reply_markup")
+    if content_type == "photo":
+        photo = _build_input_file(**file_kwargs)
+        await bot.send_photo(
+            user_id,
+            photo,
+            caption=caption,
+            parse_mode=ParseMode.HTML,
+            reply_markup=reply_markup,
+        )
+        return True
+    document = _build_input_file(**file_kwargs)
+    await bot.send_document(
+        user_id,
+        document,
+        caption=caption,
+        parse_mode=ParseMode.HTML,
+        reply_markup=reply_markup,
+    )
+    return True
+
+
+async def _send_text_plain_fallback(
+    bot: Bot,
+    user_id: int,
+    text: str | None,
+    blocked_flag: list[bool] | None,
+) -> bool:
+    for plain_chunk in split_long_text(strip_html(text or "")):
+        try:
+            await bot.send_message(user_id, plain_chunk)
+        except (TelegramForbiddenError, TelegramNotFound):
+            _mark_blocked(blocked_flag)
+            return False
+        except TelegramBadRequest as plain_err:
+            if _is_telegram_block_error(plain_err):
+                _mark_blocked(blocked_flag)
+                return False
+            logger.error(f"Ошибка отправки plain-текста {user_id}: {plain_err}")
+            return False
+    logger.warning(f"HTML-разметка не прошла, отправлен plain-текст для user {user_id}")
+    return True
 
 
 async def safe_send_content(
     bot: Bot,
     user_id: int,
     content_type: str,
-    text: str | None = None,
-    file_id: str | None = None,
-    file_path: str | None = None,
-    file_bytes: bytes | None = None,
-    file_name: str | None = None,
-    caption: str | None = None,
-    reply_markup: InlineKeyboardMarkup | None = None,
+    payload: dict[str, Any] | None = None,
     blocked_flag: list[bool] | None = None,
 ) -> bool:
     if not bot.session:
         logger.error(f"safe_send_content: сессия бота не инициализирована для user {user_id}")
         return False
-
+    data = payload or {}
+    text = data.get("text")
+    result = False
     try:
         if content_type == "text":
-            payload_text = text or ""
-            if not payload_text:
-                return False
-            chunks = split_long_text(payload_text)
-            for index, chunk in enumerate(chunks):
-                markup = reply_markup if index == len(chunks) - 1 else None
-                try:
-                    await bot.send_message(
-                        user_id,
-                        chunk,
-                        parse_mode=ParseMode.HTML,
-                        reply_markup=markup,
-                    )
-                except (TelegramForbiddenError, TelegramNotFound):
-                    if blocked_flag is not None:
-                        blocked_flag.append(True)
-                    return False
-                except TelegramBadRequest as chunk_error:
-                    if _is_telegram_block_error(chunk_error):
-                        if blocked_flag is not None:
-                            blocked_flag.append(True)
-                        return False
-                    logger.warning(f"HTML-разметка не прошла, отправлен plain-текст: {chunk_error}")
-                    for plain_index in range(index, len(chunks)):
-                        plain_chunk = strip_html(chunks[plain_index])
-                        plain_markup = reply_markup if plain_index == len(chunks) - 1 else None
-                        await bot.send_message(user_id, plain_chunk, reply_markup=plain_markup)
-                    return True
-            return True
-
-        if content_type == "photo":
-            photo = _build_input_file(
-                file_id=file_id,
-                file_path=file_path,
-                file_bytes=file_bytes,
-                file_name=file_name,
+            result = await _send_text_chunks(
+                bot, user_id, text, data.get("reply_markup"), blocked_flag
             )
-            await bot.send_photo(
-                user_id,
-                photo,
-                caption=truncate(caption or ""),
-                parse_mode=ParseMode.HTML,
-                reply_markup=reply_markup,
+        elif content_type in ("photo", "document"):
+            result = await _send_media(bot, user_id, content_type, data)
+        else:
+            logger.error(
+                f"safe_send_content: неподдерживаемый тип контента {content_type} "
+                f"для user {user_id}"
             )
-            return True
-
-        if content_type == "document":
-            document = _build_input_file(
-                file_id=file_id,
-                file_path=file_path,
-                file_bytes=file_bytes,
-                file_name=file_name,
-            )
-            await bot.send_document(
-                user_id,
-                document,
-                caption=truncate(caption or ""),
-                parse_mode=ParseMode.HTML,
-                reply_markup=reply_markup,
-            )
-            return True
-
-        logger.error(
-            f"safe_send_content: неподдерживаемый тип контента {content_type} для user {user_id}"
-        )
-        return False
-
     except (TelegramForbiddenError, TelegramNotFound):
-        if blocked_flag is not None:
-            blocked_flag.append(True)
-        return False
+        _mark_blocked(blocked_flag)
     except TelegramBadRequest as e:
         if _is_telegram_block_error(e):
-            if blocked_flag is not None:
-                blocked_flag.append(True)
-            return False
-
-        if content_type == "text" and text:
-            for plain_chunk in split_long_text(strip_html(text)):
-                try:
-                    await bot.send_message(user_id, plain_chunk)
-                except (TelegramForbiddenError, TelegramNotFound):
-                    if blocked_flag is not None:
-                        blocked_flag.append(True)
-                    return False
-                except TelegramBadRequest as plain_err:
-                    if _is_telegram_block_error(plain_err):
-                        if blocked_flag is not None:
-                            blocked_flag.append(True)
-                        return False
-                    logger.error(f"Ошибка отправки plain-текста {user_id}: {plain_err}")
-                    return False
-            logger.warning(f"HTML-разметка не прошла, отправлен plain-текст для user {user_id}")
-            return True
+            _mark_blocked(blocked_flag)
+        elif content_type == "text" and text:
+            result = await _send_text_plain_fallback(bot, user_id, text, blocked_flag)
+        else:
+            logger.error(f"Ошибка отправки контента {content_type} пользователю {user_id}: {e}")
+    except _HANDLED_ERRORS as e:
         logger.error(f"Ошибка отправки контента {content_type} пользователю {user_id}: {e}")
-        return False
-    except (
-        ValueError,
-        TypeError,
-        KeyError,
-        IndexError,
-        AttributeError,
-        OSError,
-        TimeoutError,
-        aiohttp.ClientError,
-        aiosqlite.Error,
-        csv.Error,
-        BotError,
-        RuntimeError,
-        HTTPException,
-        WebSocketDisconnect,
-        JWTError,
-        TelegramAPIError,
-    ) as e:
-        logger.error(f"Ошибка отправки контента {content_type} пользователю {user_id}: {e}")
-        return False
+    return result
 
 
 def _build_input_file(
@@ -1361,15 +1386,11 @@ class Config:
         return not cls.platega_configuration_errors()
 
     @classmethod
-    def validate(cls) -> None:
-        errors: list[str] = []
-
+    def _validate_core(cls, errors: list[str]) -> None:
         if not cls.BOT_TOKEN:
             errors.append("BOT_TOKEN не установлен")
-
         if cls.TARIFF_MODE not in ("old", "new"):
             errors.append("TARIFF_MODE должен быть 'old' или 'new'")
-
         path_fields = (
             "LANGS_DIR",
             "DATA_DIR",
@@ -1384,16 +1405,12 @@ class Config:
         for field_name in path_fields:
             if not getattr(cls, field_name):
                 errors.append(f"{field_name} не установлен или вне каталога проекта")
-
         if len(cls.BOT_API_KEY) < MIN_SECRET_LENGTH or _is_placeholder_secret(cls.BOT_API_KEY):
             errors.append("BOT_API_KEY должен быть уникальным ключом не короче 32 символов")
-
         if len(cls.BOT_ADMIN_KEY) < MIN_SECRET_LENGTH or _is_placeholder_secret(cls.BOT_ADMIN_KEY):
             errors.append("BOT_ADMIN_KEY должен быть уникальным ключом не короче 32 символов")
-
         if not cls.PANEL_BASE:
             errors.append("PANEL_BASE не установлен")
-
         if not (
             (cls.PANEL_TOKEN and not _is_placeholder_secret(cls.PANEL_TOKEN))
             or (
@@ -1407,44 +1424,47 @@ class Config:
                 "Не настроена авторизация в панели (PANEL_TOKEN или PANEL_LOGIN+PANEL_PASSWORD)"
             )
 
-        if cls.FASTAPI_CORS_ENABLED:
-            if not cls.FASTAPI_ALLOW_ORIGINS:
-                errors.append("FASTAPI_ALLOW_ORIGINS не установлен")
-            elif "*" in {origin.strip() for origin in cls.FASTAPI_ALLOW_ORIGINS.split(",")}:
-                errors.append("FASTAPI_ALLOW_ORIGINS не может содержать *")
-            else:
-                origins = [o.strip() for o in cls.FASTAPI_ALLOW_ORIGINS.split(",") if o.strip()]
-                invalid_origins = [o for o in origins if not o.startswith(("http://", "https://"))]
-                if invalid_origins:
-                    errors.append(
-                        "FASTAPI_ALLOW_ORIGINS должен содержать адреса со схемой "
-                        f"http:// или https://: {', '.join(invalid_origins)}"
-                    )
-                if len(origins) != len(set(origins)):
-                    errors.append("FASTAPI_ALLOW_ORIGINS содержит дубликаты")
+    @classmethod
+    def _validate_cors(cls, errors: list[str]) -> None:
+        if not cls.FASTAPI_CORS_ENABLED:
+            return
+        if not cls.FASTAPI_ALLOW_ORIGINS:
+            errors.append("FASTAPI_ALLOW_ORIGINS не установлен")
+            return
+        if "*" in {origin.strip() for origin in cls.FASTAPI_ALLOW_ORIGINS.split(",")}:
+            errors.append("FASTAPI_ALLOW_ORIGINS не может содержать *")
+            return
+        origins = [o.strip() for o in cls.FASTAPI_ALLOW_ORIGINS.split(",") if o.strip()]
+        invalid_origins = [o for o in origins if not o.startswith(("http://", "https://"))]
+        if invalid_origins:
+            errors.append(
+                "FASTAPI_ALLOW_ORIGINS должен содержать адреса со схемой "
+                f"http:// или https://: {', '.join(invalid_origins)}"
+            )
+        if len(origins) != len(set(origins)):
+            errors.append("FASTAPI_ALLOW_ORIGINS содержит дубликаты")
 
+    @classmethod
+    def _validate_secrets(cls, errors: list[str]) -> None:
         if not cls.SESSION_SECRET:
             errors.append("SESSION_SECRET не установлен")
-
         if not cls.JWT_SECRET_KEY:
             errors.append("JWT_SECRET_KEY не установлен")
-
         if cls.SESSION_MAX_AGE <= 0:
             errors.append("SESSION_MAX_AGE должен быть больше 0")
-
         if cls.PASSWORD_MIN_LENGTH < MIN_PASSWORD_LENGTH:
             errors.append("PASSWORD_MIN_LENGTH должен быть не меньше 8")
-
         if len(cls.SESSION_SECRET) < MIN_SECRET_LENGTH or _is_placeholder_secret(
             cls.SESSION_SECRET
         ):
             errors.append("SESSION_SECRET должен быть уникальной строкой не короче 32 символов")
-
         if len(cls.JWT_SECRET_KEY) < MIN_SECRET_LENGTH or _is_placeholder_secret(
             cls.JWT_SECRET_KEY
         ):
             errors.append("JWT_SECRET_KEY должен быть уникальной строкой не короче 32 символов")
 
+    @classmethod
+    def _validate_trust_score(cls, errors: list[str]) -> None:
         if cls.TRUST_SCORE_MIN < 0:
             errors.append("TRUST_SCORE_MIN не может быть отрицательным")
         if cls.TRUST_SCORE_MAX <= cls.TRUST_SCORE_MIN:
@@ -1458,6 +1478,35 @@ class Config:
         if cls.TRUST_SCORE_PENALTY_PAYMENT_REJECTED < 0:
             errors.append("TRUST_SCORE_PENALTY_PAYMENT_REJECTED не может быть отрицательным")
 
+    @classmethod
+    def _validate_identity(cls, errors: list[str]) -> None:
+        if not cls.VPN_NAME or cls.VPN_NAME == "VPN":
+            errors.append("VPN_NAME не установлен (не может быть пустым или 'VPN')")
+        if not cls.SUB_PANEL_BASE and not cls.JSON_SUB_PANEL_BASE:
+            errors.append(
+                "Хотя бы один SUB_PANEL_BASE или JSON_SUB_PANEL_BASE должен быть настроен"
+            )
+        if not cls.ADMIN_USER_IDS:
+            errors.append("ADMIN_USER_IDS не установлен")
+        if not re.fullmatch(r"[A-Za-z0-9_-]{3,64}", cls.ADMIN_SUB_ID):
+            errors.append("ADMIN_SUB_ID должен содержать 3-64 символов A-Za-z0-9, _ или -")
+        if cls.ADMIN_SUB_EMAIL and (
+            len(cls.ADMIN_SUB_EMAIL) > MAX_EMAIL_LENGTH
+            or not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", cls.ADMIN_SUB_EMAIL)
+        ):
+            errors.append("ADMIN_SUB_EMAIL должен быть корректным email-адресом")
+        if not 0 <= cls.CO_OWNERS_COMMISSION_PERCENT <= MAX_PERCENT:
+            errors.append("CO_OWNERS_COMMISSION_PERCENT должен быть от 0 до 100")
+        errors.extend(co_owners_registry.validation_errors())
+
+    @classmethod
+    def validate(cls) -> None:
+        errors: list[str] = []
+        cls._validate_core(errors)
+        cls._validate_cors(errors)
+        cls._validate_secrets(errors)
+        cls._validate_trust_score(errors)
+        cls._validate_identity(errors)
         platega_errors = cls.platega_configuration_errors()
         if platega_errors:
             logger.warning(
@@ -1465,34 +1514,8 @@ class Config:
             )
         else:
             logger.info("Platega (СБП) доступна")
-
         if not os.getenv("SESSION_COOKIE_SECURE"):
             logger.warning("SESSION_COOKIE_SECURE использует значение по умолчанию (true)")
-
-        if not cls.VPN_NAME or cls.VPN_NAME == "VPN":
-            errors.append("VPN_NAME не установлен (не может быть пустым или 'VPN')")
-
-        if not cls.SUB_PANEL_BASE and not cls.JSON_SUB_PANEL_BASE:
-            errors.append(
-                "Хотя бы один SUB_PANEL_BASE или JSON_SUB_PANEL_BASE должен быть настроен"
-            )
-
-        if not cls.ADMIN_USER_IDS:
-            errors.append("ADMIN_USER_IDS не установлен")
-
-        if not re.fullmatch(r"[A-Za-z0-9_-]{3,64}", cls.ADMIN_SUB_ID):
-            errors.append("ADMIN_SUB_ID должен содержать 3-64 символов A-Za-z0-9, _ или -")
-
-        if cls.ADMIN_SUB_EMAIL and (
-            len(cls.ADMIN_SUB_EMAIL) > MAX_EMAIL_LENGTH
-            or not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", cls.ADMIN_SUB_EMAIL)
-        ):
-            errors.append("ADMIN_SUB_EMAIL должен быть корректным email-адресом")
-
-        if not 0 <= cls.CO_OWNERS_COMMISSION_PERCENT <= MAX_PERCENT:
-            errors.append("CO_OWNERS_COMMISSION_PERCENT должен быть от 0 до 100")
-        errors.extend(co_owners_registry.validation_errors())
-
         if errors:
             error_msg = "Ошибка конфигурации:\n" + "\n".join(f"  • {e}" for e in errors)
             logger.critical(error_msg)
@@ -2530,15 +2553,41 @@ class CoOwnersRegistry:
         errors: list[str] = []
         if data.get("version") != 1:
             errors.append("co_owners.json: version должен быть 1")
-        raw_groups = data.get("groups")
+        groups = self._build_groups(data.get("groups"), errors)
+        state: dict[str, Any] = {
+            "groups": groups,
+            "co_owners": {},
+            "owners": {},
+            "seen_uids": set(),
+        }
         raw_co_owners = data.get("co_owners")
-        if not isinstance(raw_groups, list):
-            errors.append("co_owners.json: groups должен быть списком")
-            raw_groups = []
         if not isinstance(raw_co_owners, list):
             errors.append("co_owners.json: co_owners должен быть списком")
             raw_co_owners = []
+        for index, person in enumerate(raw_co_owners):
+            self._build_person(person, index, state, errors)
+        co_owners = state["co_owners"]
+        owners = state["owners"]
+        owner_by_member, members_by_owner = self._build_membership(
+            groups, co_owners, owners, errors
+        )
+        if errors:
+            self._deny_all(errors)
+            return
+        self._errors = errors
+        self._groups = groups
+        self._co_owners = co_owners
+        self._owners = owners
+        self._owner_by_member = owner_by_member
+        self._members_by_owner = {
+            owner_tid: tuple(sorted(set(members)))
+            for owner_tid, members in members_by_owner.items()
+        }
 
+    def _build_groups(self, raw_groups: Any, errors: list[str]) -> dict[str, dict[str, Any]]:
+        if not isinstance(raw_groups, list):
+            errors.append("co_owners.json: groups должен быть списком")
+            raw_groups = []
         groups: dict[str, dict[str, Any]] = {}
         for index, group in enumerate(raw_groups):
             label = f"groups[{index}]"
@@ -2564,70 +2613,89 @@ class CoOwnersRegistry:
                 "name": name.strip(),
                 "owner_tid": owner_tid,
             }
+        return groups
 
-        co_owners: dict[int, dict[str, Any]] = {}
-        owners: dict[int, dict[str, Any]] = {}
-        seen_uids: set[int] = set()
-        for index, person in enumerate(raw_co_owners):
-            label = f"co_owners[{index}]"
-            if not isinstance(person, dict):
-                errors.append(f"co_owners.json: {label} должен быть объектом")
+    def _normalize_group_ids(
+        self, label: str, group_ids: Any, groups: dict[str, dict[str, Any]], errors: list[str]
+    ) -> tuple[str, ...]:
+        if not isinstance(group_ids, list) or not group_ids:
+            errors.append(f"co_owners.json: {label}.groups должен быть непустым списком")
+            return ()
+        normalized: list[str] = []
+        for group_id in group_ids:
+            if not isinstance(group_id, str) or group_id not in groups:
+                errors.append(f"co_owners.json: {label} ссылается на неизвестную группу {group_id}")
                 continue
-            uid = person.get("uid")
-            tid = person.get("tid")
-            nickname = person.get("nickname")
-            role = person.get("role")
-            group_ids = person.get("groups")
-            if not self._is_int(uid) or uid < 0:
-                errors.append(f"co_owners.json: {label}.uid некорректный")
-                continue
-            if uid:
-                if uid in seen_uids:
-                    errors.append(f"co_owners.json: дубликат UID {uid}")
-                seen_uids.add(uid)
-            if not self._is_int(tid) or tid <= 0:
-                errors.append(f"co_owners.json: {label}.tid некорректный")
-                continue
-            if tid in co_owners:
-                errors.append(f"co_owners.json: дубликат TID {tid}")
-                continue
-            if role not in ("owner", "member"):
-                errors.append(f"co_owners.json: {label}.role некорректный")
-                continue
-            if not isinstance(nickname, str) or len(nickname) > MAX_CO_OWNER_NICKNAME_LENGTH:
-                errors.append(f"co_owners.json: {label}.nickname некорректный")
-                continue
-            if nickname and not re.fullmatch(r"[A-Za-z0-9_-]{1,32}", nickname):
-                errors.append(f"co_owners.json: {label}.nickname некорректный")
-                continue
-            if role == "owner" and not nickname:
-                errors.append(f"co_owners.json: {label}.nickname владельца некорректный")
-                continue
-            if not isinstance(group_ids, list) or not group_ids:
-                errors.append(f"co_owners.json: {label}.groups должен быть непустым списком")
-                continue
-            normalized: list[str] = []
-            for group_id in group_ids:
-                if not isinstance(group_id, str) or group_id not in groups:
-                    errors.append(
-                        f"co_owners.json: {label} ссылается на неизвестную группу {group_id}"
-                    )
-                    continue
-                if group_id not in normalized:
-                    normalized.append(group_id)
-            if not normalized:
-                continue
-            record = {
-                "uid": uid,
-                "tid": tid,
-                "nickname": nickname.strip(),
-                "role": role,
-                "groups": tuple(normalized),
-            }
-            co_owners[tid] = record
-            if role == "owner":
-                owners[tid] = record
+            if group_id not in normalized:
+                normalized.append(group_id)
+        return tuple(normalized)
 
+    def _person_basic_error(
+        self, person: Any, label: str, state: dict[str, Any], errors: list[str]
+    ) -> str:
+        if not isinstance(person, dict):
+            return f"co_owners.json: {label} должен быть объектом"
+        co_owners, seen_uids = state["co_owners"], state["seen_uids"]
+        uid = person.get("uid")
+        tid = person.get("tid")
+        role = person.get("role")
+        if not self._is_int(uid) or uid < 0:
+            return f"co_owners.json: {label}.uid некорректный"
+        if uid and uid in seen_uids:
+            errors.append(f"co_owners.json: дубликат UID {uid}")
+        if uid:
+            seen_uids.add(uid)
+        if not self._is_int(tid) or tid <= 0:
+            return f"co_owners.json: {label}.tid некорректный"
+        if tid in co_owners:
+            return f"co_owners.json: дубликат TID {tid}"
+        if role not in ("owner", "member"):
+            return f"co_owners.json: {label}.role некорректный"
+        return ""
+
+    def _build_person(
+        self, person: Any, index: int, state: dict[str, Any], errors: list[str]
+    ) -> None:
+        label = f"co_owners[{index}]"
+        error = self._person_basic_error(person, label, state, errors)
+        if error:
+            errors.append(error)
+            return
+        groups, co_owners = state["groups"], state["co_owners"]
+        uid = person.get("uid")
+        tid = person.get("tid")
+        nickname = person.get("nickname")
+        role = person.get("role")
+        if not isinstance(nickname, str) or len(nickname) > MAX_CO_OWNER_NICKNAME_LENGTH:
+            errors.append(f"co_owners.json: {label}.nickname некорректный")
+            return
+        if nickname and not re.fullmatch(r"[A-Za-z0-9_-]{1,32}", nickname):
+            errors.append(f"co_owners.json: {label}.nickname некорректный")
+            return
+        if role == "owner" and not nickname:
+            errors.append(f"co_owners.json: {label}.nickname владельца некорректный")
+            return
+        normalized = self._normalize_group_ids(label, person.get("groups"), groups, errors)
+        if not normalized:
+            return
+        record = {
+            "uid": uid,
+            "tid": tid,
+            "nickname": nickname.strip(),
+            "role": role,
+            "groups": normalized,
+        }
+        co_owners[tid] = record
+        if role == "owner":
+            state["owners"][tid] = record
+
+    def _build_membership(
+        self,
+        groups: dict[str, dict[str, Any]],
+        co_owners: dict[int, dict[str, Any]],
+        owners: dict[int, dict[str, Any]],
+        errors: list[str],
+    ) -> tuple[dict[int, int], dict[int, list[int]]]:
         owner_by_member: dict[int, int] = {}
         members_by_owner: dict[int, list[int]] = {}
         for group in groups.values():
@@ -2646,19 +2714,7 @@ class CoOwnersRegistry:
                     continue
                 owner_by_member[tid] = owner_tid
                 members_by_owner.setdefault(owner_tid, []).append(tid)
-
-        if errors:
-            self._deny_all(errors)
-            return
-        self._errors = errors
-        self._groups = groups
-        self._co_owners = co_owners
-        self._owners = owners
-        self._owner_by_member = owner_by_member
-        self._members_by_owner = {
-            owner_tid: tuple(sorted(set(members)))
-            for owner_tid, members in members_by_owner.items()
-        }
+        return owner_by_member, members_by_owner
 
     def _reload_if_needed(self) -> None:
         with self._lock:
@@ -4476,269 +4532,10 @@ class Database:
             self._init_in_progress = True
             try:
                 logger.info("init_db: выполняется CREATE TABLE")
-                await self.conn.execute("""
-                    CREATE TABLE IF NOT EXISTS users (
-                        user_id INTEGER PRIMARY KEY AUTOINCREMENT,
-                        telegram_id INTEGER DEFAULT 0,
-                        web_id INTEGER DEFAULT 0,
-                        join_date TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                        username TEXT DEFAULT '',
-                        language TEXT DEFAULT '',
-                        trust_score INTEGER DEFAULT 0,
-                        banned BOOLEAN DEFAULT FALSE,
-                        ban_reason TEXT DEFAULT '',
-                        has_subscription INTEGER DEFAULT 0,
-                        trial_used INTEGER DEFAULT 0,
-                        subscription_id TEXT DEFAULT '',
-                        vpn_url TEXT DEFAULT '',
-                        plan_text TEXT DEFAULT '',
-                        plan_servers TEXT DEFAULT '',
-                        ip_limit INTEGER DEFAULT 0,
-                        traffic_gb INTEGER DEFAULT 0,
-                        extra_sub_gb INTEGER DEFAULT 0,
-                        expiry_sub_datatime TEXT DEFAULT '',
-                        expiry_alert_sent INTEGER DEFAULT 0,
-                        cleanup_notification_sent INTEGER DEFAULT 0,
-                        ref_code TEXT,
-                        ref_by INTEGER,
-                        ref_rewarded INTEGER DEFAULT 0,
-                        ref_bonus_given INTEGER DEFAULT 0,
-                        bonus_days_pending INTEGER DEFAULT 0,
-                        is_mate INTEGER DEFAULT 0,
-                        mate_nickname TEXT DEFAULT '',
-                        mate_social_links TEXT DEFAULT '',
-                        mate_followers INTEGER DEFAULT 0,
-                        mate_avg_reach INTEGER DEFAULT 0,
-                        mate_period_months INTEGER DEFAULT 0,
-                        mate_bonus_type TEXT DEFAULT '',
-                        mate_bonus_value INTEGER DEFAULT 0,
-                        mate_ref_link_code TEXT DEFAULT '',
-                        mate_subscription_id TEXT DEFAULT '',
-                        mate_expiry TEXT DEFAULT '',
-                        mate_balance REAL DEFAULT 0.0,
-                        mate_commission_total REAL DEFAULT 0.0,
-                        mate_withdrawal_requests TEXT DEFAULT '[]',
-                        mate_status TEXT DEFAULT '',
-                        web_login TEXT DEFAULT '',
-                        web_registered_at TEXT DEFAULT '',
-                        web_last_login TEXT DEFAULT '',
-                        web_auth_method TEXT DEFAULT '',
-                        session_token TEXT DEFAULT '',
-                        session_expires_at TEXT DEFAULT '',
-                        session_created_at TEXT DEFAULT '',
-                        password_hash TEXT DEFAULT '',
-                        discount_percent INTEGER DEFAULT 0,
-                        abuse_status TEXT DEFAULT '',
-                        daily_traffic_date TEXT DEFAULT '',
-                        daily_traffic_gb REAL DEFAULT 0.0,
-                        total_traffic_gb REAL DEFAULT 0.0,
-                        admin_test_sub_id TEXT DEFAULT '',
-                        admin_test_expiry TEXT DEFAULT '',
-                        low_traffic_alert_sent INTEGER DEFAULT 0,
-                        traffic_reset_at TEXT DEFAULT '',
-                        traffic_disabled INTEGER DEFAULT 0,
-                        is_coowner INTEGER DEFAULT 0,
-                        coowner_code TEXT DEFAULT '',
-                        co_owner_ref_by INTEGER DEFAULT 0
-                    )
-                """)
-                cur = await self.conn.execute("PRAGMA table_info(users)")
-                existing_columns = {row[1] for row in await cur.fetchall()}
-                for name, definition in self.USER_COLUMN_DEFS.items():
-                    if name in existing_columns:
-                        continue
-                    sql_definition = self.ALTER_COLUMN_OVERRIDES.get(name, definition)
-                    await self.conn.execute(f"ALTER TABLE users ADD COLUMN {name} {sql_definition}")
-                    logger.info(f"Добавлена колонка users.{name}")
-                await self.conn.execute(
-                    "UPDATE users SET join_date = ? WHERE join_date IS NULL OR join_date = ''",
-                    (datetime.now(UTC).isoformat(),),
-                )
-                await self._backfill_co_owner_refs()
-                await self.conn.commit()
-                await self.conn.execute("""
-                    CREATE TABLE IF NOT EXISTS partner_tg_channels (
-                        channel_id INTEGER PRIMARY KEY,
-                        title TEXT DEFAULT '',
-                        username TEXT DEFAULT '',
-                        owner_user_id INTEGER DEFAULT 0,
-                        owner_telegram_id INTEGER DEFAULT 0,
-                        added_at TEXT DEFAULT '',
-                        last_checked_at TEXT DEFAULT '',
-                        last_status TEXT DEFAULT '',
-                        last_error TEXT DEFAULT '',
-                        is_owner_verified INTEGER DEFAULT 0,
-                        has_posting_rights INTEGER DEFAULT 0,
-                        is_active INTEGER DEFAULT 1
-                    )
-                """)
+                await self._init_users_table()
                 logger.info("init_db: CREATE TABLE выполнен, индексы создаются")
-                await self.conn.execute(
-                    "CREATE INDEX IF NOT EXISTS idx_partner_channels_owner "
-                    "ON partner_tg_channels(owner_user_id)"
-                )
-                await self.conn.execute(
-                    "CREATE INDEX IF NOT EXISTS idx_partner_channels_active "
-                    "ON partner_tg_channels(is_active)"
-                )
-
-                async def ensure_column_for_index(name: str) -> None:
-                    cur = await self.conn.execute("PRAGMA table_info(users)")
-                    if name in {row[1] for row in await cur.fetchall()}:
-                        return
-                    definition = self.USER_COLUMN_DEFS.get(name)
-                    if not definition:
-                        raise DatabaseError(f"Нет определения колонки users.{name}")
-                    sql_definition = self.ALTER_COLUMN_OVERRIDES.get(name, definition)
-                    await self.conn.execute(f"ALTER TABLE users ADD COLUMN {name} {sql_definition}")
-                    logger.info(f"Добавлена колонка users.{name} перед созданием индекса")
-
-                try:
-                    await ensure_column_for_index("ref_code")
-                    await self.conn.execute("""
-                        CREATE UNIQUE INDEX IF NOT EXISTS idx_users_ref_code
-                        ON users(ref_code)
-                        WHERE ref_code IS NOT NULL AND ref_code != ''
-                        """)
-                except (
-                    ValueError,
-                    TypeError,
-                    KeyError,
-                    IndexError,
-                    AttributeError,
-                    OSError,
-                    TimeoutError,
-                    aiohttp.ClientError,
-                    aiosqlite.Error,
-                    csv.Error,
-                    BotError,
-                    RuntimeError,
-                    HTTPException,
-                    WebSocketDisconnect,
-                    JWTError,
-                    TelegramAPIError,
-                ) as e:
-                    logger.warning(f"Не удалось создать индекс ref_code: {e}")
-                try:
-                    await ensure_column_for_index("coowner_code")
-                    await self.conn.execute("""
-                        CREATE UNIQUE INDEX IF NOT EXISTS idx_users_coowner_code
-                        ON users(coowner_code)
-                        WHERE coowner_code IS NOT NULL AND coowner_code != ''
-                        """)
-                except (
-                    ValueError,
-                    TypeError,
-                    KeyError,
-                    IndexError,
-                    AttributeError,
-                    OSError,
-                    TimeoutError,
-                    aiohttp.ClientError,
-                    aiosqlite.Error,
-                    csv.Error,
-                    BotError,
-                    RuntimeError,
-                    HTTPException,
-                    WebSocketDisconnect,
-                    JWTError,
-                    TelegramAPIError,
-                ) as e:
-                    raise DatabaseError(
-                        f"Не удалось создать уникальный индекс coowner_code: {e}"
-                    ) from e
-                await self.conn.execute(
-                    "CREATE INDEX IF NOT EXISTS idx_users_ref_by ON users(ref_by)"
-                )
-                await self.conn.execute(
-                    "CREATE INDEX IF NOT EXISTS idx_users_co_owner_ref_by ON users(co_owner_ref_by)"
-                )
-                await self.conn.execute(
-                    "CREATE INDEX IF NOT EXISTS idx_users_vpn_url ON users(vpn_url)"
-                )
-                await self.conn.execute(
-                    "CREATE INDEX IF NOT EXISTS idx_users_is_mate ON users(is_mate)"
-                )
-                await self.conn.execute(
-                    "CREATE INDEX IF NOT EXISTS idx_users_session_token ON users(session_token)"
-                )
-                try:
-                    await self.conn.execute(
-                        "CREATE UNIQUE INDEX IF NOT EXISTS idx_users_telegram_id "
-                        "ON users(telegram_id) WHERE telegram_id != 0"
-                    )
-                except (
-                    ValueError,
-                    TypeError,
-                    KeyError,
-                    IndexError,
-                    AttributeError,
-                    OSError,
-                    TimeoutError,
-                    aiohttp.ClientError,
-                    aiosqlite.Error,
-                    csv.Error,
-                    BotError,
-                    RuntimeError,
-                    HTTPException,
-                    WebSocketDisconnect,
-                    JWTError,
-                    TelegramAPIError,
-                ) as e:
-                    raise DatabaseError(
-                        f"Не удалось создать уникальный индекс telegram_id: {e}"
-                    ) from e
-                try:
-                    await self.conn.execute(
-                        "CREATE UNIQUE INDEX IF NOT EXISTS idx_users_web_id "
-                        "ON users(web_id) WHERE web_id != 0"
-                    )
-                except (
-                    ValueError,
-                    TypeError,
-                    KeyError,
-                    IndexError,
-                    AttributeError,
-                    OSError,
-                    TimeoutError,
-                    aiohttp.ClientError,
-                    aiosqlite.Error,
-                    csv.Error,
-                    BotError,
-                    RuntimeError,
-                    HTTPException,
-                    WebSocketDisconnect,
-                    JWTError,
-                    TelegramAPIError,
-                ) as e:
-                    raise DatabaseError(f"Не удалось создать уникальный индекс web_id: {e}") from e
-                try:
-                    await self.conn.execute(
-                        "CREATE UNIQUE INDEX IF NOT EXISTS idx_users_web_login "
-                        "ON users(LOWER(web_login)) WHERE web_login != ''"
-                    )
-                except (
-                    ValueError,
-                    TypeError,
-                    KeyError,
-                    IndexError,
-                    AttributeError,
-                    OSError,
-                    TimeoutError,
-                    aiohttp.ClientError,
-                    aiosqlite.Error,
-                    csv.Error,
-                    BotError,
-                    RuntimeError,
-                    HTTPException,
-                    WebSocketDisconnect,
-                    JWTError,
-                    TelegramAPIError,
-                ) as e:
-                    raise DatabaseError(
-                        f"Не удалось создать уникальный индекс web_login: {e}"
-                    ) from e
-
+                await self._init_partner_table()
+                await self._init_user_indexes()
                 logger.info("init_db: индексы созданы")
                 await self.conn.commit()
                 self._init_in_progress = False
@@ -4767,6 +4564,180 @@ class Database:
                     await self.conn.rollback()
                 logger.error(f"Ошибка инициализации БД: {e}")
                 raise DatabaseError(f"Ошибка init_db: {e}") from e
+
+    async def _init_users_table(self) -> None:
+        await self.conn.execute("""
+            CREATE TABLE IF NOT EXISTS users (
+                user_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                telegram_id INTEGER DEFAULT 0,
+                web_id INTEGER DEFAULT 0,
+                join_date TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                username TEXT DEFAULT '',
+                language TEXT DEFAULT '',
+                trust_score INTEGER DEFAULT 0,
+                banned BOOLEAN DEFAULT FALSE,
+                ban_reason TEXT DEFAULT '',
+                has_subscription INTEGER DEFAULT 0,
+                trial_used INTEGER DEFAULT 0,
+                subscription_id TEXT DEFAULT '',
+                vpn_url TEXT DEFAULT '',
+                plan_text TEXT DEFAULT '',
+                plan_servers TEXT DEFAULT '',
+                ip_limit INTEGER DEFAULT 0,
+                traffic_gb INTEGER DEFAULT 0,
+                extra_sub_gb INTEGER DEFAULT 0,
+                expiry_sub_datatime TEXT DEFAULT '',
+                expiry_alert_sent INTEGER DEFAULT 0,
+                cleanup_notification_sent INTEGER DEFAULT 0,
+                ref_code TEXT,
+                ref_by INTEGER,
+                ref_rewarded INTEGER DEFAULT 0,
+                ref_bonus_given INTEGER DEFAULT 0,
+                bonus_days_pending INTEGER DEFAULT 0,
+                is_mate INTEGER DEFAULT 0,
+                mate_nickname TEXT DEFAULT '',
+                mate_social_links TEXT DEFAULT '',
+                mate_followers INTEGER DEFAULT 0,
+                mate_avg_reach INTEGER DEFAULT 0,
+                mate_period_months INTEGER DEFAULT 0,
+                mate_bonus_type TEXT DEFAULT '',
+                mate_bonus_value INTEGER DEFAULT 0,
+                mate_ref_link_code TEXT DEFAULT '',
+                mate_subscription_id TEXT DEFAULT '',
+                mate_expiry TEXT DEFAULT '',
+                mate_balance REAL DEFAULT 0.0,
+                mate_commission_total REAL DEFAULT 0.0,
+                mate_withdrawal_requests TEXT DEFAULT '[]',
+                mate_status TEXT DEFAULT '',
+                web_login TEXT DEFAULT '',
+                web_registered_at TEXT DEFAULT '',
+                web_last_login TEXT DEFAULT '',
+                web_auth_method TEXT DEFAULT '',
+                session_token TEXT DEFAULT '',
+                session_expires_at TEXT DEFAULT '',
+                session_created_at TEXT DEFAULT '',
+                password_hash TEXT DEFAULT '',
+                discount_percent INTEGER DEFAULT 0,
+                abuse_status TEXT DEFAULT '',
+                daily_traffic_date TEXT DEFAULT '',
+                daily_traffic_gb REAL DEFAULT 0.0,
+                total_traffic_gb REAL DEFAULT 0.0,
+                admin_test_sub_id TEXT DEFAULT '',
+                admin_test_expiry TEXT DEFAULT '',
+                low_traffic_alert_sent INTEGER DEFAULT 0,
+                traffic_reset_at TEXT DEFAULT '',
+                traffic_disabled INTEGER DEFAULT 0,
+                is_coowner INTEGER DEFAULT 0,
+                coowner_code TEXT DEFAULT '',
+                co_owner_ref_by INTEGER DEFAULT 0
+            )
+        """)
+        cur = await self.conn.execute("PRAGMA table_info(users)")
+        existing_columns = {row[1] for row in await cur.fetchall()}
+        for name, definition in self.USER_COLUMN_DEFS.items():
+            if name in existing_columns:
+                continue
+            sql_definition = self.ALTER_COLUMN_OVERRIDES.get(name, definition)
+            await self.conn.execute(f"ALTER TABLE users ADD COLUMN {name} {sql_definition}")
+            logger.info(f"Добавлена колонка users.{name}")
+        await self.conn.execute(
+            "UPDATE users SET join_date = ? WHERE join_date IS NULL OR join_date = ''",
+            (datetime.now(UTC).isoformat(),),
+        )
+        await self._backfill_co_owner_refs()
+        await self.conn.commit()
+
+    async def _init_partner_table(self) -> None:
+        await self.conn.execute("""
+            CREATE TABLE IF NOT EXISTS partner_tg_channels (
+                channel_id INTEGER PRIMARY KEY,
+                title TEXT DEFAULT '',
+                username TEXT DEFAULT '',
+                owner_user_id INTEGER DEFAULT 0,
+                owner_telegram_id INTEGER DEFAULT 0,
+                added_at TEXT DEFAULT '',
+                last_checked_at TEXT DEFAULT '',
+                last_status TEXT DEFAULT '',
+                last_error TEXT DEFAULT '',
+                is_owner_verified INTEGER DEFAULT 0,
+                has_posting_rights INTEGER DEFAULT 0,
+                is_active INTEGER DEFAULT 1
+            )
+        """)
+        logger.info("init_db: CREATE TABLE выполнен, индексы создаются")
+        await self.conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_partner_channels_owner "
+            "ON partner_tg_channels(owner_user_id)"
+        )
+        await self.conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_partner_channels_active "
+            "ON partner_tg_channels(is_active)"
+        )
+
+    async def _ensure_column_for_index(self, name: str) -> None:
+        cur = await self.conn.execute("PRAGMA table_info(users)")
+        if name in {row[1] for row in await cur.fetchall()}:
+            return
+        definition = self.USER_COLUMN_DEFS.get(name)
+        if not definition:
+            raise DatabaseError(f"Нет определения колонки users.{name}")
+        sql_definition = self.ALTER_COLUMN_OVERRIDES.get(name, definition)
+        await self.conn.execute(f"ALTER TABLE users ADD COLUMN {name} {sql_definition}")
+        logger.info(f"Добавлена колонка users.{name} перед созданием индекса")
+
+    async def _init_user_indexes(self) -> None:
+        try:
+            await self._ensure_column_for_index("ref_code")
+            await self.conn.execute("""
+                CREATE UNIQUE INDEX IF NOT EXISTS idx_users_ref_code
+                ON users(ref_code)
+                WHERE ref_code IS NOT NULL AND ref_code != ''
+                """)
+        except (
+            ValueError,
+            TypeError,
+            KeyError,
+            IndexError,
+            AttributeError,
+            OSError,
+            TimeoutError,
+            aiohttp.ClientError,
+            aiosqlite.Error,
+            csv.Error,
+            BotError,
+            RuntimeError,
+            HTTPException,
+            WebSocketDisconnect,
+            JWTError,
+            TelegramAPIError,
+        ) as e:
+            logger.warning(f"Не удалось создать индекс ref_code: {e}")
+        try:
+            await self._ensure_column_for_index("coowner_code")
+            await self.conn.execute("""
+                CREATE UNIQUE INDEX IF NOT EXISTS idx_users_coowner_code
+                ON users(coowner_code)
+                WHERE coowner_code IS NOT NULL AND coowner_code != ''
+                """)
+        except (
+            ValueError,
+            TypeError,
+            KeyError,
+            IndexError,
+            AttributeError,
+            OSError,
+            TimeoutError,
+            aiohttp.ClientError,
+            aiosqlite.Error,
+            csv.Error,
+            BotError,
+            RuntimeError,
+            HTTPException,
+            WebSocketDisconnect,
+            JWTError,
+            TelegramAPIError,
+        ) as e:
+            raise DatabaseError(f"Не удалось создать уникальный индекс coowner_code: {e}") from e
 
     @log_error
     async def add_user(self, telegram_id: int, *, force: bool = False) -> bool:
@@ -5863,14 +5834,15 @@ class Database:
     async def set_subscription(
         self,
         user_id: int,
-        plan_text: str,
-        ip_limit: int,
-        vpn_url: str,
-        traffic_gb: int,
-        plan_servers: list[str] | None = None,
-        subscription_id: str | None = None,
-        expiry_sub_datatime: str = "",
+        data: dict[str, Any],
     ) -> bool:
+        plan_text = str(data["plan_text"])
+        ip_limit = int(data["ip_limit"])
+        vpn_url = str(data["vpn_url"])
+        traffic_gb = int(data["traffic_gb"])
+        plan_servers = data.get("plan_servers")
+        subscription_id = data.get("subscription_id")
+        expiry_sub_datatime = str(data.get("expiry_sub_datatime", ""))
         user = await self.find_user_by_any_id(user_id)
         if not user:
             logger.error(f"set_subscription: пользователь не найден user_id={user_id}")
@@ -7247,13 +7219,13 @@ class Database:
     async def update_partner_channel_status(
         self,
         channel_id: int,
-        *,
-        is_owner_verified: int | None = None,
-        has_posting_rights: int | None = None,
-        is_active: int | None = None,
-        last_status: str | None = None,
-        last_error: str | None = None,
+        data: dict[str, Any],
     ) -> bool:
+        is_owner_verified = data.get("is_owner_verified")
+        has_posting_rights = data.get("has_posting_rights")
+        is_active = data.get("is_active")
+        last_status = data.get("last_status")
+        last_error = data.get("last_error")
         if not self.conn:
             return False
         sets: list[str] = []
@@ -7352,15 +7324,16 @@ class Database:
         self,
         user_id: int,
         *,
-        nickname: str,
-        social_links: str,
-        followers: int,
-        avg_reach: int,
-        period_months: int,
-        bonus_type: str,
-        bonus_value: int,
-        ref_link_code: str,
+        data: dict[str, Any],
     ) -> bool:
+        nickname = data["nickname"]
+        social_links = data["social_links"]
+        followers = data["followers"]
+        avg_reach = data["avg_reach"]
+        period_months = data["period_months"]
+        bonus_type = data["bonus_type"]
+        bonus_value = data["bonus_value"]
+        ref_link_code = data["ref_link_code"]
         if not self.conn:
             return False
         user = await self.find_user_by_any_id(user_id)
@@ -7593,13 +7566,14 @@ class Database:
     async def add_partner_application(
         self,
         internal_user_id: int,
-        followers: int,
-        social_links: str,
-        nickname: str,
-        period_months: int,
-        bonus_type: str,
-        bonus_value: int,
+        data: dict[str, Any],
     ) -> str | None:
+        followers = data["followers"]
+        social_links = data["social_links"]
+        nickname = data["nickname"]
+        period_months = data["period_months"]
+        bonus_type = data["bonus_type"]
+        bonus_value = data["bonus_value"]
         if not self.conn:
             return None
         try:
@@ -7959,7 +7933,13 @@ class Database:
                 return None
             user = dict(row)
             if user.get("banned"):
-                await self.update_web_auth(user["user_id"], session_token="", session_expires_at="")
+                await self.update_web_auth(
+                    user["user_id"],
+                    {
+                        "session_token": "",
+                        "session_expires_at": "",
+                    },
+                )
                 return None
             expires_str = user.get("session_expires_at", "")
             if expires_str:
@@ -7968,7 +7948,11 @@ class Database:
                     if datetime.now(UTC) > expires_at:
                         logger.info(f"Session expired for user_id={user.get('user_id')}")
                         await self.update_web_auth(
-                            user["user_id"], session_token="", session_expires_at=""
+                            user["user_id"],
+                            {
+                                "session_token": "",
+                                "session_expires_at": "",
+                            },
                         )
                         return None
                 except (ValueError, TypeError):
@@ -8050,53 +8034,33 @@ class Database:
     async def update_web_auth(
         self,
         user_id: int,
-        *,
-        password_hash: str | None = None,
-        telegram_id: int | None = None,
-        web_login: str | None = None,
-        web_auth_method: str | None = None,
-        session_token: str | None = None,
-        session_expires_at: str | None = None,
-        session_created_at: str | None = None,
-        web_last_login: str | None = None,
-        web_id: int | None = None,
-        web_registered_at: str | None = None,
+        fields: dict[str, Any],
     ) -> bool:
         if not self.conn:
             return False
         try:
+            columns = (
+                "password_hash",
+                "telegram_id",
+                "web_login",
+                "web_auth_method",
+                "session_token",
+                "session_expires_at",
+                "session_created_at",
+                "web_last_login",
+                "web_id",
+                "web_registered_at",
+            )
             updates = []
             values = []
-            if password_hash is not None:
-                updates.append("password_hash = ?")
-                values.append(password_hash)
-            if telegram_id is not None:
-                updates.append("telegram_id = ?")
-                values.append(telegram_id)
-            if web_login is not None:
-                updates.append("web_login = ?")
-                values.append(web_login)
-            if web_auth_method is not None:
-                updates.append("web_auth_method = ?")
-                values.append(web_auth_method)
-            if session_token is not None:
-                updates.append("session_token = ?")
-                values.append(hash_session_token(session_token) if session_token else "")
-            if session_expires_at is not None:
-                updates.append("session_expires_at = ?")
-                values.append(session_expires_at)
-            if session_created_at is not None:
-                updates.append("session_created_at = ?")
-                values.append(session_created_at)
-            if web_last_login is not None:
-                updates.append("web_last_login = ?")
-                values.append(web_last_login)
-            if web_id is not None:
-                updates.append("web_id = ?")
-                values.append(web_id)
-            if web_registered_at is not None:
-                updates.append("web_registered_at = ?")
-                values.append(web_registered_at)
+            for column in columns:
+                value = fields.get(column)
+                if column not in fields or value is None:
+                    continue
+                if column == "session_token":
+                    value = hash_session_token(value) if value else ""
+                updates.append(f"{column} = ?")
+                values.append(value)
             if not updates:
                 return False
             values.append(user_id)
@@ -8327,6 +8291,81 @@ class Database:
                         await json_db._save_data()
             raise
 
+    async def _merge_apply(
+        self,
+        keep_data: dict[str, Any],
+        delete_data: dict[str, Any],
+        keep_id: int,
+        delete_id: int,
+        resolved_ids: set[int],
+    ) -> None:
+        assert self.conn is not None
+
+        forbidden_refs = {keep_id, delete_id}
+        updates = self.collect_merge_updates(keep_data, delete_data, forbidden_refs)
+        if updates:
+            await self.clear_unique_merge_fields(self.conn, [delete_id], updates)
+            set_clause = ", ".join([f"{k} = ?" for k in updates])
+            values = [*list(updates.values()), keep_id]
+            sql_parts = ["UPDATE users SET ", set_clause, " WHERE user_id = ?"]
+            sql = "".join(sql_parts)
+            cur = await self.conn.execute(sql, values)
+            if cur.rowcount != 1:
+                raise RuntimeError(f"не удалось перенести поля в user_id={keep_id}")
+
+        if delete_data.get("telegram_id") and delete_data["telegram_id"] != keep_data.get(
+            "telegram_id"
+        ):
+            cur = await self.conn.execute(
+                "UPDATE users SET telegram_id = 0 WHERE user_id = ?",
+                (delete_id,),
+            )
+            if cur.rowcount != 1:
+                raise RuntimeError(f"не удалось сбросить Telegram у user_id={delete_id}")
+            if not keep_data.get("telegram_id"):
+                cur = await self.conn.execute(
+                    "UPDATE users SET telegram_id = ? WHERE user_id = ?",
+                    (delete_data["telegram_id"], keep_id),
+                )
+                if cur.rowcount != 1:
+                    raise RuntimeError(f"не удалось перенести Telegram в user_id={keep_id}")
+
+        cur = await self.conn.execute(
+            "DELETE FROM users WHERE user_id = ?",
+            (delete_id,),
+        )
+        if cur.rowcount != 1:
+            raise RuntimeError(f"не удалось удалить user_id={delete_id}")
+        await self.conn.execute(
+            "UPDATE users SET ref_by = ? WHERE ref_by = ? AND user_id != ?",
+            (keep_id, delete_id, keep_id),
+        )
+        await self.conn.execute(
+            "UPDATE users SET co_owner_ref_by = ? WHERE co_owner_ref_by = ? AND user_id != ?",
+            (keep_id, delete_id, keep_id),
+        )
+        replacement_ref = to_int(delete_data.get("ref_by"), 0)
+        if replacement_ref in {keep_id, delete_id}:
+            replacement_ref = 0
+        replacement_owner = to_int(delete_data.get("co_owner_ref_by"), 0)
+        if replacement_owner in {keep_id, delete_id}:
+            replacement_owner = 0
+        await self.conn.execute(
+            "UPDATE users SET ref_by = ?, co_owner_ref_by = ? "
+            "WHERE user_id = ? AND (ref_by = ? OR co_owner_ref_by = ?)",
+            (replacement_ref, replacement_owner, keep_id, delete_id, delete_id),
+        )
+        keeper_tgid = to_int(keep_data.get("telegram_id"), 0) or to_int(
+            delete_data.get("telegram_id"), 0
+        )
+        await self._rebind_identity_json(
+            keeper_id=keep_id,
+            keeper_tgid=keeper_tgid,
+            delete_ids={delete_id},
+            resolved_ids=resolved_ids,
+        )
+        await self.conn.commit()
+
     @log_error
     async def merge_accounts(self, user_a_id: int, user_b_id: int) -> int | None:
         if not self.conn or user_a_id == user_b_id:
@@ -8357,71 +8396,13 @@ class Database:
                     keep_data, delete_data = data_a, data_b
                     keep_id, delete_id = user_a_id, user_b_id
 
-                forbidden_refs = {keep_id, delete_id}
-                updates = self.collect_merge_updates(keep_data, delete_data, forbidden_refs)
-                if updates:
-                    await self.clear_unique_merge_fields(self.conn, [delete_id], updates)
-                    set_clause = ", ".join([f"{k} = ?" for k in updates])
-                    values = [*list(updates.values()), keep_id]
-                    sql_parts = ["UPDATE users SET ", set_clause, " WHERE user_id = ?"]
-                    sql = "".join(sql_parts)
-                    cur = await self.conn.execute(sql, values)
-                    if cur.rowcount != 1:
-                        raise RuntimeError(f"не удалось перенести поля в user_id={keep_id}")
-
-                if delete_data.get("telegram_id") and delete_data["telegram_id"] != keep_data.get(
-                    "telegram_id"
-                ):
-                    cur = await self.conn.execute(
-                        "UPDATE users SET telegram_id = 0 WHERE user_id = ?",
-                        (delete_id,),
-                    )
-                    if cur.rowcount != 1:
-                        raise RuntimeError(f"не удалось сбросить Telegram у user_id={delete_id}")
-                    if not keep_data.get("telegram_id"):
-                        cur = await self.conn.execute(
-                            "UPDATE users SET telegram_id = ? WHERE user_id = ?",
-                            (delete_data["telegram_id"], keep_id),
-                        )
-                        if cur.rowcount != 1:
-                            raise RuntimeError(f"не удалось перенести Telegram в user_id={keep_id}")
-
-                cur = await self.conn.execute(
-                    "DELETE FROM users WHERE user_id = ?",
-                    (delete_id,),
+                await self._merge_apply(
+                    keep_data,
+                    delete_data,
+                    keep_id,
+                    delete_id,
+                    resolved_ids,
                 )
-                if cur.rowcount != 1:
-                    raise RuntimeError(f"не удалось удалить user_id={delete_id}")
-                await self.conn.execute(
-                    "UPDATE users SET ref_by = ? WHERE ref_by = ? AND user_id != ?",
-                    (keep_id, delete_id, keep_id),
-                )
-                await self.conn.execute(
-                    "UPDATE users SET co_owner_ref_by = ? "
-                    "WHERE co_owner_ref_by = ? AND user_id != ?",
-                    (keep_id, delete_id, keep_id),
-                )
-                replacement_ref = to_int(delete_data.get("ref_by"), 0)
-                if replacement_ref in {keep_id, delete_id}:
-                    replacement_ref = 0
-                replacement_owner = to_int(delete_data.get("co_owner_ref_by"), 0)
-                if replacement_owner in {keep_id, delete_id}:
-                    replacement_owner = 0
-                await self.conn.execute(
-                    "UPDATE users SET ref_by = ?, co_owner_ref_by = ? "
-                    "WHERE user_id = ? AND (ref_by = ? OR co_owner_ref_by = ?)",
-                    (replacement_ref, replacement_owner, keep_id, delete_id, delete_id),
-                )
-                keeper_tgid = to_int(keep_data.get("telegram_id"), 0) or to_int(
-                    delete_data.get("telegram_id"), 0
-                )
-                await self._rebind_identity_json(
-                    keeper_id=keep_id,
-                    keeper_tgid=keeper_tgid,
-                    delete_ids={delete_id},
-                    resolved_ids=resolved_ids,
-                )
-                await self.conn.commit()
             logger.info(f"merge_accounts: kept user_id={keep_id}, deleted user_id={delete_id}")
             return keep_id
         except (
@@ -10088,14 +10069,9 @@ class PanelAPI:
             logger.error(f"_add_clients_traffic_one_by_one: не удалось начислить {add_gb} ГБ")
         return updated_any
 
-    async def set_client_total_traffic(self, base_email: str, total_gb: int) -> bool:
-        if total_gb <= 0:
-            return False
-        target_bytes = int(total_gb * BYTES_IN_GB)
-        emails = await self._collect_unique_client_emails(base_email)
-        if not emails:
-            logger.warning(f"set_client_total_traffic: клиенты не найдены для {base_email}")
-            return False
+    async def _collect_traffic_deltas(
+        self, emails: list[str], target_bytes: int
+    ) -> tuple[bool, list[tuple[str, int]]]:
         deltas: list[tuple[str, int]] = []
         updated_any = False
         for email in emails:
@@ -10113,24 +10089,40 @@ class PanelAPI:
                     updated_any = True
                 continue
             deltas.append((email, target_bytes - current))
-        if deltas:
-            unique_deltas = {delta for _, delta in deltas}
-            if len(unique_deltas) == 1:
-                adjusted = await self._bulk_adjust(base_email, {"addBytes": deltas[0][1]})
-                if adjusted > 0:
-                    updated_any = True
-            else:
-                logger.warning(
-                    f"set_client_total_traffic: расхождение лимитов {sorted(unique_deltas)}, "
-                    "применяю по клиентам"
-                )
-                for email, delta in deltas:
-                    client = await self.get_client_by_email(email)
-                    if not isinstance(client, dict):
-                        continue
-                    client["totalGB"] = max(0, to_int(client.get("totalGB", 0), 0) + delta)
-                    if await self.update_client(email, client):
-                        updated_any = True
+        return updated_any, deltas
+
+    async def _apply_traffic_deltas(self, base_email: str, deltas: list[tuple[str, int]]) -> bool:
+        updated_any = False
+        unique_deltas = {delta for _, delta in deltas}
+        if len(unique_deltas) == 1:
+            adjusted = await self._bulk_adjust(base_email, {"addBytes": deltas[0][1]})
+            if adjusted > 0:
+                updated_any = True
+            return updated_any
+        logger.warning(
+            f"set_client_total_traffic: расхождение лимитов {sorted(unique_deltas)}, "
+            "применяю по клиентам"
+        )
+        for email, delta in deltas:
+            client = await self.get_client_by_email(email)
+            if not isinstance(client, dict):
+                continue
+            client["totalGB"] = max(0, to_int(client.get("totalGB", 0), 0) + delta)
+            if await self.update_client(email, client):
+                updated_any = True
+        return updated_any
+
+    async def set_client_total_traffic(self, base_email: str, total_gb: int) -> bool:
+        if total_gb <= 0:
+            return False
+        target_bytes = int(total_gb * BYTES_IN_GB)
+        emails = await self._collect_unique_client_emails(base_email)
+        if not emails:
+            logger.warning(f"set_client_total_traffic: клиенты не найдены для {base_email}")
+            return False
+        updated_any, deltas = await self._collect_traffic_deltas(emails, target_bytes)
+        if deltas and await self._apply_traffic_deltas(base_email, deltas):
+            updated_any = True
         if not updated_any:
             logger.error(f"set_client_total_traffic: не удалось выставить {total_gb} ГБ")
         return updated_any
@@ -10234,21 +10226,83 @@ class PanelAPI:
                     self.connector = None
 
     @log_error
+    async def _resolve_create_inbounds(
+        self,
+        email: str,
+        servers: list[str] | None,
+        inbound_ids: list[int] | None,
+    ) -> list[int] | None:
+        if inbound_ids is None:
+            inbound_ids = await self.get_matching_inbound_ids(servers)
+            if inbound_ids is None:
+                logger.warning(f"PanelAPI create_client: нет matching inbound'ов для email={email}")
+                return None
+        return [to_int(i, 0) for i in inbound_ids if to_int(i, 0) > 0]
+
+    async def _apply_created_client(
+        self,
+        client: dict[str, Any],
+        data: dict[str, Any],
+        email: str,
+        client_sub_id: str,
+        inbound_ids: list[int],
+    ) -> dict[str, Any]:
+        client["inboundIds"] = inbound_ids
+        returned_client = data.get("client")
+        if isinstance(returned_client, dict):
+            for key in (
+                "id",
+                "uuid",
+                "password",
+                "auth",
+                "tgId",
+                "comment",
+                "reset",
+                "security",
+            ):
+                if returned_client.get(key) is not None:
+                    client[key] = returned_client[key]
+        secrets_fixed = False
+        if not is_valid_client_password(client.get("password")):
+            client["password"] = generate_client_password()
+            secrets_fixed = True
+        if not is_valid_client_auth(client.get("auth")):
+            client["auth"] = generate_client_auth()
+            secrets_fixed = True
+        if secrets_fixed:
+            ok, msg = await self.update_client_detailed(email, client)
+            if not ok:
+                logger.error(f"Не удалось записать секреты клиента {email}: {msg}")
+        self._invalidate_clients_cache()
+        logger.info(
+            f"✅ PanelAPI create_client: клиент создан email={email}, "
+            f"sub_id={mask_sub_id(client_sub_id)}"
+        )
+        returned_sub_id = normalize_sub_id(
+            data.get("client", {}).get("subId") or data.get("subId") or client_sub_id
+        )
+        client["subId"] = returned_sub_id
+        with suppress(Exception):
+            client["clientLinks"] = await self.get_client_links(email)
+            client["subLinks"] = await self.get_sub_links(returned_sub_id or client_sub_id)
+        return client
+
     async def create_client(
         self,
         email: str,
-        limit_ip: int,
-        total_gb: int,
-        days: int = 30,
-        servers: list[str] | None = None,
-        inbound_ids: list[int] | None = None,
-        sub_id: str | None = None,
-        tg_id: int = 0,
-        comment: str = "",
-        flow: str = "",
-        reset: int = 0,
-        security: str = "auto",
+        options: dict[str, Any],
     ) -> dict[str, Any] | None:
+        limit_ip = int(options.get("limit_ip", 0))
+        total_gb = int(options.get("total_gb", 0))
+        days = int(options.get("days", 30))
+        servers = options.get("servers")
+        inbound_ids = options.get("inbound_ids")
+        sub_id = options.get("sub_id")
+        tg_id = int(options.get("tg_id", 0))
+        comment = str(options.get("comment", ""))
+        flow = str(options.get("flow", ""))
+        reset = int(options.get("reset", 0))
+        security = str(options.get("security", "auto"))
         logger.info(
             f"PanelAPI create_client: email={email}, ip={limit_ip}, gb={total_gb}, days={days}, "
             f"sub_id={mask_sub_id(sub_id)}, tg_id={tg_id}"
@@ -10257,27 +10311,25 @@ class PanelAPI:
         expiry_ms = int((time.time() + days * SECONDS_IN_DAY) * 1000)
         total_bytes = int(total_gb * BYTES_IN_GB)
         client_sub_id = normalize_sub_id(sub_id) or f"user_{uuid.uuid4().hex[:12]}"
+        inbound_ids = await self._resolve_create_inbounds(email, servers, inbound_ids)
         if inbound_ids is None:
-            inbound_ids = await self.get_matching_inbound_ids(servers)
-            if inbound_ids is None:
-                logger.warning(f"PanelAPI create_client: нет matching inbound'ов для email={email}")
-                return None
-        else:
-            inbound_ids = [to_int(i, 0) for i in inbound_ids if to_int(i, 0) > 0]
+            return None
         if not inbound_ids:
             logger.warning(f"PanelAPI create_client: пустые inbound_ids для email={email}")
             return None
         client = build_panel_client_payload(
             email,
-            limit_ip=limit_ip,
-            total_gb=total_bytes,
-            expiry_time=expiry_ms,
-            sub_id=client_sub_id,
-            tg_id=tg_id,
-            comment=comment,
-            flow=flow,
-            reset=reset,
-            security=security,
+            {
+                "limit_ip": limit_ip,
+                "total_gb": total_bytes,
+                "expiry_time": expiry_ms,
+                "sub_id": client_sub_id,
+                "tg_id": tg_id,
+                "comment": comment,
+                "flow": flow,
+                "reset": reset,
+                "security": security,
+            },
         )
         payload: dict[str, Any] = {"client": client, "inboundIds": inbound_ids}
         url = f"{self.apibase}/panel/api/clients/add"
@@ -10286,45 +10338,9 @@ class PanelAPI:
                 "POST", url, headers=self._headers(), json=payload
             )
             if status in (200, 201) and data.get("success"):
-                client["inboundIds"] = inbound_ids
-                returned_client = data.get("client")
-                if isinstance(returned_client, dict):
-                    for key in (
-                        "id",
-                        "uuid",
-                        "password",
-                        "auth",
-                        "tgId",
-                        "comment",
-                        "reset",
-                        "security",
-                    ):
-                        if returned_client.get(key) is not None:
-                            client[key] = returned_client[key]
-                secrets_fixed = False
-                if not is_valid_client_password(client.get("password")):
-                    client["password"] = generate_client_password()
-                    secrets_fixed = True
-                if not is_valid_client_auth(client.get("auth")):
-                    client["auth"] = generate_client_auth()
-                    secrets_fixed = True
-                if secrets_fixed:
-                    ok, msg = await self.update_client_detailed(email, client)
-                    if not ok:
-                        logger.error(f"Не удалось записать секреты клиента {email}: {msg}")
-                self._invalidate_clients_cache()
-                logger.info(
-                    f"✅ PanelAPI create_client: клиент создан email={email}, "
-                    f"sub_id={mask_sub_id(client_sub_id)}"
+                return await self._apply_created_client(
+                    client, data, email, client_sub_id, inbound_ids
                 )
-                returned_sub_id = normalize_sub_id(
-                    data.get("client", {}).get("subId") or data.get("subId") or client_sub_id
-                )
-                client["subId"] = returned_sub_id
-                with suppress(Exception):
-                    client["clientLinks"] = await self.get_client_links(email)
-                    client["subLinks"] = await self.get_sub_links(returned_sub_id or client_sub_id)
-                return client
             logger.error(f"Ошибка clients/add для email={email}: {data.get('msg')}")
             return None
         except (
@@ -10380,22 +10396,24 @@ class PanelAPI:
         url = f"{self.apibase}/panel/api/clients/add"
         client = build_panel_client_payload(
             email,
-            limit_ip=to_int(backup.get("limitIp"), 0),
-            total_gb=to_int(backup.get("totalGB", backup.get("total")), 0),
-            expiry_time=to_int(backup.get("expiryTime"), 0),
-            sub_id=sub_id,
-            auth=str(backup.get("auth") or "") or None,
-            enable=bool(backup.get("enable", True)),
-            flow=str(backup.get("flow", "") or ""),
-            tg_id=to_int(backup.get("tgId"), 0),
-            comment=str(backup.get("comment", "") or ""),
-            reset=to_int(backup.get("reset"), 0),
-            security=str(backup.get("security", "") or "") or "auto",
-            group=str(backup.get("group", "") or ""),
-            reverse=backup.get("reverse", False),
-            client_id=to_int(backup.get("id"), 0) or None,
-            uuid_value=str(backup.get("uuid", "") or ""),
-            password=str(backup.get("password", "") or ""),
+            {
+                "limit_ip": to_int(backup.get("limitIp"), 0),
+                "total_gb": to_int(backup.get("totalGB", backup.get("total")), 0),
+                "expiry_time": to_int(backup.get("expiryTime"), 0),
+                "sub_id": sub_id,
+                "auth": str(backup.get("auth") or "") or None,
+                "enable": bool(backup.get("enable", True)),
+                "flow": str(backup.get("flow", "") or ""),
+                "tg_id": to_int(backup.get("tgId"), 0),
+                "comment": str(backup.get("comment", "") or ""),
+                "reset": to_int(backup.get("reset"), 0),
+                "security": str(backup.get("security", "") or "") or "auto",
+                "group": str(backup.get("group", "") or ""),
+                "reverse": backup.get("reverse", False),
+                "client_id": to_int(backup.get("id"), 0) or None,
+                "uuid_value": str(backup.get("uuid", "") or ""),
+                "password": str(backup.get("password", "") or ""),
+            },
         )
         payload: dict[str, Any] = {"client": client, "inboundIds": inbound_ids}
         restored = False
@@ -11369,9 +11387,7 @@ async def resolve_admin_target(
     state: FSMContext,
     val: str,
     *,
-    state_key: str,
-    next_state: State,
-    prompt_key: str,
+    target: dict[str, Any],
     lang: str,
 ) -> bool:
     if await is_cancel_fsm(event, state, val, lang):
@@ -11379,6 +11395,9 @@ async def resolve_admin_target(
     internal_uid, user_data = await _resolve_target_user(val, event, lang)
     if internal_uid is None:
         return False
+    state_key = str(target.get("state_key", ""))
+    next_state = target.get("next_state")
+    prompt_key = str(target.get("prompt_key", ""))
     await state.update_data(**{state_key: internal_uid})
     await state.set_state(next_state)
     await event.answer(
@@ -12508,11 +12527,13 @@ async def msg_partner_channel_add(message: Message, state: FSMContext) -> None:
         )
     await db.update_partner_channel_status(
         channel_id,
-        is_owner_verified=1,
-        has_posting_rights=to_int(1 if check.get("can_post") else 0),
-        is_active=1,
-        last_status="verified",
-        last_error="",
+        {
+            "is_owner_verified": 1,
+            "has_posting_rights": to_int(1 if check.get("can_post") else 0),
+            "is_active": 1,
+            "last_status": "verified",
+            "last_error": "",
+        },
     )
     await state.clear()
     await message.answer(
@@ -12599,13 +12620,15 @@ async def cb_partner_channel_verify_all(event: CallbackQuery, **kwargs: Any) -> 
         )
         await db.update_partner_channel_status(
             cid,
-            is_owner_verified=to_int(1 if check.get("ok") else 0),
-            has_posting_rights=to_int(1 if check.get("can_post") else 0),
-            is_active=to_int(1 if check.get("ok") else 0),
-            last_status="verified" if check.get("ok") else "lost_rights",
-            last_error=""
-            if check.get("ok")
-            else Partner._partner_channel_error_code(check.get("error"), "lost_rights"),
+            {
+                "is_owner_verified": to_int(1 if check.get("ok") else 0),
+                "has_posting_rights": to_int(1 if check.get("can_post") else 0),
+                "is_active": to_int(1 if check.get("ok") else 0),
+                "last_status": "verified" if check.get("ok") else "lost_rights",
+                "last_error": ""
+                if check.get("ok")
+                else Partner._partner_channel_error_code(check.get("error"), "lost_rights"),
+            },
         )
         if check["ok"]:
             ok_count += 1
@@ -12680,95 +12703,122 @@ async def issue_subscription_for_payment(
             translate(Config.DEFAULT_LANGUAGE, "texts.invalid_payment_user_error"),
         )
         return False, "invalid_user", ""
+    if str(payment.get("plan_type", "catalog")) == "test":
+        return await _issue_test_subscription_for_payment(
+            payment,
+            resolved,
+            event,
+            moderator_id,
+            action,
+        )
+    return await _issue_catalog_subscription_for_payment(
+        payment,
+        resolved,
+        event,
+        moderator_id,
+        action,
+    )
+
+
+async def _issue_test_subscription_for_payment(
+    payment: dict[str, Any],
+    resolved: Any,
+    event: CallbackQuery | None,
+    moderator_id: int,
+    action: str,
+) -> tuple[bool, str, str]:
+    payment_id = str(payment.get("payment_id") or "")
+    plan, _ = build_plan_from_payment(payment)
+    plan_id = str(payment.get("plan_id") or "")
+    internal_uid = resolved.internal_user_id
+    tg_id = resolved.telegram_id
+    user_lang = await get_user_language(internal_uid)
+    test_sub_id: str | None = None
+    try:
+        test_sub_id = await Subscription.create_subscription(
+            internal_uid,
+            plan,
+            {
+                "plan_suffix": translate(user_lang, "texts.test_plan_suffix"),
+                "earn_trust": False,
+                "is_admin_test": True,
+            },
+        )
+    except (
+        ValueError,
+        TypeError,
+        KeyError,
+        IndexError,
+        AttributeError,
+        OSError,
+        TimeoutError,
+        aiohttp.ClientError,
+        aiosqlite.Error,
+        csv.Error,
+        BotError,
+        RuntimeError,
+        HTTPException,
+        WebSocketDisconnect,
+        JWTError,
+        TelegramAPIError,
+    ):
+        logger.exception(f"issue_subscription_for_payment: сбой выдачи по платежу {payment_id}")
+    if not test_sub_id:
+        await Payments._rollback_claimed_for_payment(
+            payment_id,
+            event,
+            moderator_id,
+            action,
+            translate(Config.DEFAULT_LANGUAGE, "texts.vpn_subscription_create_failed"),
+        )
+        return False, "vpn_create_failed", ""
+    await Payments._mark_issued_for_payment(payment_id, event, moderator_id, action)
+    with suppress(Exception):
+        await notify_user(
+            tg_id,
+            translate(
+                user_lang,
+                "texts.test_subscription_created",
+                plan_name=plan.get("name", plan_id),
+                ip_limit=plan.get("ip_limit", 0),
+                traffic=format_traffic(plan.get("traffic_gb", 0), user_lang),
+                servers=format_servers(plan.get("servers")),
+                duration=format_duration(int(plan.get("duration_days", 30)), user_lang),
+                subscription_links=build_subscription_link_blocks(test_sub_id, user_lang),
+                subscription_setup_required=translate(
+                    user_lang, "texts.subscription_setup_required"
+                ),
+            ),
+            reply_markup=build_setup_keyboard(user_lang),
+        )
+    if not await Payments._finalize_claimed_for_payment(payment_id, event, moderator_id, action):
+        return False, "finalize_changed", ""
+    if not await Payments.verify_payment_final_status(payment_id, "accepted"):
+        logger.error(f"Платёж {payment_id} не в 'accepted' после финализации")
+        return False, "final_status_mismatch", ""
+    return True, "ok", payment_id
+
+
+async def _issue_catalog_subscription_for_payment(
+    payment: dict[str, Any],
+    resolved: Any,
+    event: CallbackQuery | None,
+    moderator_id: int,
+    action: str,
+) -> tuple[bool, str, str]:
+    payment_id = str(payment.get("payment_id") or "")
+    plan, _ = build_plan_from_payment(payment)
     plan_id = str(payment.get("plan_id") or "")
     plan_name = str(payment.get("plan_name") or "").strip() or plan.get("name", plan_id or "custom")
     paid_amount = to_float(payment.get("amount"), 0.0)
     internal_uid = resolved.internal_user_id
     tg_id = resolved.telegram_id
-    if str(payment.get("plan_type", "catalog")) == "test":
-        user_lang = await get_user_language(internal_uid)
-        try:
-            test_sub_id = await Subscription.create_subscription(
-                internal_uid,
-                plan,
-                plan_suffix=translate(user_lang, "texts.test_plan_suffix"),
-                earn_trust=False,
-                is_admin_test=True,
-            )
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ):
-            logger.exception(f"issue_subscription_for_payment: сбой выдачи по платежу {payment_id}")
-            await Payments._rollback_claimed_for_payment(
-                payment_id,
-                event,
-                moderator_id,
-                action,
-                translate(
-                    Config.DEFAULT_LANGUAGE,
-                    "texts.vpn_subscription_create_failed",
-                ),
-            )
-            return False, "vpn_create_failed", ""
-        if not test_sub_id:
-            await Payments._rollback_claimed_for_payment(
-                payment_id,
-                event,
-                moderator_id,
-                action,
-                translate(
-                    Config.DEFAULT_LANGUAGE,
-                    "texts.vpn_subscription_create_failed",
-                ),
-            )
-            return False, "vpn_create_failed", ""
-        await Payments._mark_issued_for_payment(payment_id, event, moderator_id, action)
-        with suppress(Exception):
-            await notify_user(
-                tg_id,
-                translate(
-                    user_lang,
-                    "texts.test_subscription_created",
-                    plan_name=plan.get("name", plan_id),
-                    ip_limit=plan.get("ip_limit", 0),
-                    traffic=format_traffic(plan.get("traffic_gb", 0), user_lang),
-                    servers=format_servers(plan.get("servers")),
-                    duration=format_duration(int(plan.get("duration_days", 30)), user_lang),
-                    subscription_links=build_subscription_link_blocks(test_sub_id, user_lang),
-                    subscription_setup_required=translate(
-                        user_lang, "texts.subscription_setup_required"
-                    ),
-                ),
-                reply_markup=build_setup_keyboard(user_lang),
-            )
-        if not await Payments._finalize_claimed_for_payment(
-            payment_id, event, moderator_id, action
-        ):
-            return False, "finalize_changed", ""
-        if not await Payments.verify_payment_final_status(payment_id, "accepted"):
-            logger.error(f"Платёж {payment_id} не в 'accepted' после финализации")
-            return False, "final_status_mismatch", ""
-        return True, "ok", payment_id
     ref_by = resolved.user_data.get("ref_by") if resolved.user_data else None
     ref_rewarded = resolved.user_data.get("ref_rewarded") if resolved.user_data else None
     bonus_for_user = Config.REF_BONUS_DAYS if ref_by and not ref_rewarded else 0
     trust_before = await db.get_trust_score(internal_uid)
     state = await Subscription.get_subscription_state(internal_uid)
+    vpn_url: str | None = None
     try:
         if state.get("status") == "active":
             vpn_url = await Subscription.renew_subscription(
@@ -12776,7 +12826,9 @@ async def issue_subscription_for_payment(
             )
         else:
             vpn_url = await Subscription.create_subscription(
-                internal_uid, plan, extra_days=bonus_for_user, paid_amount=paid_amount
+                internal_uid,
+                plan,
+                {"extra_days": bonus_for_user, "paid_amount": paid_amount},
             )
     except (
         ValueError,
@@ -13404,667 +13456,708 @@ async def set_priority_ref_by(user_id: int, referrer_id: int) -> bool:
 
 
 # --- Обработчики команд ---
-@router.message(Command("start"))
-@router.callback_query(F.data == "start")
-@log_error
-async def cmd_start(event: Message | CallbackQuery, state: FSMContext, **kwargs: Any) -> None:
-    await state.clear()
-    user = getattr(event, "from_user", None)
-    if not user:
-        logger.warning("cmd_start: событие без from_user")
-        return
-    user_id: int = user.id
+_HANDLED_ERRORS: tuple[type[BaseException], ...] = (
+    ValueError,
+    TypeError,
+    KeyError,
+    IndexError,
+    AttributeError,
+    OSError,
+    TimeoutError,
+    aiohttp.ClientError,
+    aiosqlite.Error,
+    csv.Error,
+    BotError,
+    RuntimeError,
+    HTTPException,
+    WebSocketDisconnect,
+    JWTError,
+    TelegramAPIError,
+)
 
-    if not validate_user_id(user_id):
-        logger.error(f"cmd_start: некорректный user_id {user_id}")
-        return
 
-    tg_username_start = (user.username or "").strip() or None
-    is_new_user = await db.find_user_by_any_id(user_id) is None
+async def _cmd_start_sync_user(user_id: int, tg_username: str | None) -> None:
     try:
         await db.add_user(user_id)
-        await db.update_user_by_telegram_id(user_id, username=tg_username_start, force=True)
-    except (
-        ValueError,
-        TypeError,
-        KeyError,
-        IndexError,
-        AttributeError,
-        OSError,
-        TimeoutError,
-        aiohttp.ClientError,
-        aiosqlite.Error,
-        csv.Error,
-        BotError,
-        RuntimeError,
-        HTTPException,
-        WebSocketDisconnect,
-        JWTError,
-        TelegramAPIError,
-    ) as e:
+        await db.update_user_by_telegram_id(user_id, username=tg_username, force=True)
+    except _HANDLED_ERRORS as e:
         logger.error(f"cmd_start: не удалось обновить username для {user_id}: {e}")
 
-    try:
-        ref_code: str = ""
-        bot_auth_action: str | None = None
-        bot_auth_state_data: dict[str, Any] | None = None
-        lang = Config.DEFAULT_LANGUAGE
 
-        if isinstance(event, Message) and event.text:
-            parts = event.text.strip().split(maxsplit=1)
-            if len(parts) > 1:
-                arg = parts[1]
-                if arg.startswith("web_login_"):
-                    state = arg[len("web_login_") :]
-                    bot_auth_state_data = await get_bot_auth_state(state)
-                    if (
-                        bot_auth_state_data
-                        and not bot_auth_state_data.get("completed")
-                        and bot_auth_state_data.get("state_type") == "web_login"
-                    ):
-                        bot_auth_action = "login"
-                    else:
-                        bot_auth_action = None
-                        ref_code = ""
-                elif arg.startswith("web_link_"):
-                    state = arg[len("web_link_") :]
-                    bot_auth_state_data = await get_bot_auth_state(state)
-                    if (
-                        bot_auth_state_data
-                        and not bot_auth_state_data.get("completed")
-                        and bot_auth_state_data.get("state_type") == "link"
-                    ):
-                        bot_auth_action = "link"
-                    else:
-                        bot_auth_action = None
-                        ref_code = ""
-                else:
-                    ref_code = arg
-
-        if not await is_admin_user(user_id) and bot_auth_action not in (
-            "login",
-            "link",
-        ):
-            try:
-                await db.add_user(user_id)
-                await db.ensure_ref_code(user_id)
-                lang = await db.get_user_language(user_id) or Config.DEFAULT_LANGUAGE
-            except (
-                ValueError,
-                TypeError,
-                KeyError,
-                IndexError,
-                AttributeError,
-                OSError,
-                TimeoutError,
-                aiohttp.ClientError,
-                aiosqlite.Error,
-                csv.Error,
-                BotError,
-                RuntimeError,
-                HTTPException,
-                WebSocketDisconnect,
-                JWTError,
-                TelegramAPIError,
-            ):
-                lang = Config.DEFAULT_LANGUAGE
-        elif await is_admin_user(user_id):
-            try:
-                if not _admin_startup_completed:
-                    await db.add_user(user_id, force=True)
-                lang = await db.get_user_language(user_id) or Config.DEFAULT_LANGUAGE
-            except (
-                ValueError,
-                TypeError,
-                KeyError,
-                IndexError,
-                AttributeError,
-                OSError,
-                TimeoutError,
-                aiohttp.ClientError,
-                aiosqlite.Error,
-                csv.Error,
-                BotError,
-                RuntimeError,
-                HTTPException,
-                WebSocketDisconnect,
-                JWTError,
-                TelegramAPIError,
-            ):
-                lang = Config.DEFAULT_LANGUAGE
-        else:
-            lang = await db.get_user_language(user_id) or Config.DEFAULT_LANGUAGE
-
-        if bot_auth_action == "login":
-            tg_user = await db.find_user_by_any_id(user_id)
-            await db.reconcile_telegram_account(user_id)
-            tg_user = await db.find_user_by_any_id(user_id)
-
-            if not tg_user and await is_admin_user(user_id):
-                web_acct = await db.get_unlinked_web_account()
-                if web_acct:
-                    if not await db.update_web_auth(
-                        web_acct["user_id"],
-                        telegram_id=user_id,
-                    ):
-                        await smart_answer(
-                            event,
-                            translate(
-                                lang or Config.DEFAULT_LANGUAGE,
-                                "texts.telegram_login_failed",
-                            ),
-                            delete_origin=True,
-                        )
-                        return
-                    tg_user = await db.find_user_by_any_id(web_acct["user_id"])
-                elif not _admin_startup_completed:
-                    await db.add_user(user_id, force=True)
-                    tg_user = await db.find_user_by_any_id(user_id)
-
-            if tg_user and tg_user.get("web_id") and to_int(tg_user.get("telegram_id"), 0) > 0:
-                web_user = tg_user
-            elif await is_admin_user(user_id):
-                web_user = tg_user
-                if web_user and not await db.update_web_auth(
-                    web_user["user_id"],
-                    telegram_id=user_id,
-                ):
-                    await smart_answer(
-                        event,
-                        translate(
-                            lang or Config.DEFAULT_LANGUAGE,
-                            "texts.telegram_login_failed",
-                        ),
-                        delete_origin=True,
-                    )
-                    return
-                unlinked_web = await db.get_unlinked_web_account()
-                if unlinked_web and (
-                    not web_user or unlinked_web["user_id"] != web_user["user_id"]
-                ):
-                    if not await db.update_web_auth(
-                        unlinked_web["user_id"],
-                        telegram_id=user_id,
-                    ):
-                        await smart_answer(
-                            event,
-                            translate(
-                                lang or Config.DEFAULT_LANGUAGE,
-                                "texts.telegram_login_failed",
-                            ),
-                            delete_origin=True,
-                        )
-                        return
-                    await db.reconcile_telegram_account(user_id)
-                    web_user = await db.find_user_by_any_id(user_id)
-                if web_user and (not web_user.get("web_id") or web_user.get("web_id") == 0):
-                    if not await db.update_web_auth(
-                        web_user["user_id"],
-                        web_id=web_user["user_id"],
-                        web_registered_at=datetime.now(UTC).isoformat(),
-                    ):
-                        await smart_answer(
-                            event,
-                            translate(
-                                lang or Config.DEFAULT_LANGUAGE,
-                                "texts.telegram_login_failed",
-                            ),
-                            delete_origin=True,
-                        )
-                        return
-                    web_user = await db.find_user_by_any_id(user_id)
-            elif bot_auth_action == "link":
-                auth_state_data = await get_bot_auth_state(state)
-                session_token_hash = (
-                    auth_state_data.get("session_token", "") if auth_state_data else ""
-                )
-                web_user = None
-                if session_token_hash:
-                    web_user = await db.get_user_by_session_token_hash(session_token_hash)
-                if web_user:
-                    if not await db.update_web_auth(
-                        web_user["user_id"],
-                        telegram_id=user_id,
-                    ):
-                        await smart_answer(
-                            event,
-                            translate(
-                                lang or Config.DEFAULT_LANGUAGE,
-                                "texts.telegram_link_failed",
-                            ),
-                            delete_origin=True,
-                        )
-                        return
-                    token = secrets.token_urlsafe(32)
-                    expires = (
-                        datetime.now(UTC) + timedelta(seconds=Config.SESSION_MAX_AGE)
-                    ).isoformat()
-                    if not await db.update_web_auth(
-                        web_user["user_id"],
-                        session_token=token,
-                        session_expires_at=expires,
-                        session_created_at=datetime.now(UTC).isoformat(),
-                        web_last_login=datetime.now(UTC).isoformat(),
-                        web_auth_method="telegram",
-                    ):
-                        await smart_answer(
-                            event,
-                            translate(
-                                lang or Config.DEFAULT_LANGUAGE,
-                                "texts.telegram_link_failed",
-                            ),
-                            delete_origin=True,
-                        )
-                        return
-                    await store_telegram_verification(state, user_id)
-                    await complete_bot_auth_state(state, token)
-                    return_link = f"{Config.SITE_URL}"
-                    await smart_answer(
-                        event,
-                        translate(
-                            lang or Config.DEFAULT_LANGUAGE,
-                            "texts.telegram_login_success",
-                            return_link=return_link,
-                        ),
-                        delete_origin=True,
-                    )
-                    return
-                await smart_answer(
-                    event,
-                    translate(
-                        lang or Config.DEFAULT_LANGUAGE,
-                        "texts.telegram_login_not_linked",
-                    ),
-                    delete_origin=True,
-                )
-                return
-            else:
-                await smart_answer(
-                    event,
-                    translate(
-                        lang or Config.DEFAULT_LANGUAGE,
-                        "texts.telegram_login_not_linked",
-                    ),
-                    delete_origin=True,
-                )
-                return
-            if web_user:
-                token = secrets.token_urlsafe(32)
-                expires = (
-                    datetime.now(UTC) + timedelta(seconds=Config.SESSION_MAX_AGE)
-                ).isoformat()
-                if not await db.update_web_auth(
-                    web_user["user_id"],
-                    session_token=token,
-                    session_expires_at=expires,
-                    session_created_at=datetime.now(UTC).isoformat(),
-                    web_last_login=datetime.now(UTC).isoformat(),
-                    web_auth_method="telegram",
-                ):
-                    await smart_answer(
-                        event,
-                        translate(
-                            lang or Config.DEFAULT_LANGUAGE,
-                            "texts.telegram_login_failed",
-                        ),
-                        delete_origin=True,
-                    )
-                    return
-                await store_telegram_verification(state, user_id)
-                await complete_bot_auth_state(state, token)
-                if await is_admin_user(user_id):
-                    await Partner._ensure_admin_subscription(web_user["user_id"])
-                return_link = f"{Config.SITE_URL}"
-                await smart_answer(
-                    event,
-                    translate(
-                        lang or Config.DEFAULT_LANGUAGE,
-                        "texts.telegram_login_success",
-                        return_link=return_link,
-                    ),
-                    delete_origin=True,
-                )
-                return
-            await smart_answer(
-                event,
-                translate(lang or Config.DEFAULT_LANGUAGE, "texts.telegram_login_failed"),
-                delete_origin=True,
-            )
-            return
-
-        if bot_auth_action == "link":
-            session_token_hash = (
-                bot_auth_state_data.get("session_token", "") if bot_auth_state_data else ""
-            )
-            session_user = await db.get_user_by_session_token_hash(session_token_hash)
-            if not session_user:
-                await smart_answer(
-                    event,
-                    translate(lang or Config.DEFAULT_LANGUAGE, "texts.telegram_link_failed"),
-                    delete_origin=True,
-                )
-                return
-            if session_user.get("telegram_id", 0) and session_user["telegram_id"] != user_id:
-                await smart_answer(
-                    event,
-                    translate(
-                        lang or Config.DEFAULT_LANGUAGE,
-                        "texts.telegram_link_failed",
-                    ),
-                    delete_origin=True,
-                )
-                return
-            existing = await db.find_user_by_any_id(user_id)
-            if existing and existing.get("web_id") and existing["web_id"] == session_user["web_id"]:
-                await complete_bot_auth_state(state, "")
-                await smart_answer(
-                    event,
-                    translate(
-                        lang or Config.DEFAULT_LANGUAGE,
-                        "texts.telegram_link_success",
-                        return_link=Config.SITE_URL,
-                    ),
-                    delete_origin=True,
-                )
-                return
-            await db.reconcile_telegram_account(user_id)
-            session_user = await db.get_user_by_session_token_hash(session_token_hash)
-            if not session_user:
-                await smart_answer(
-                    event,
-                    translate(lang or Config.DEFAULT_LANGUAGE, "texts.telegram_link_failed"),
-                    delete_origin=True,
-                )
-                return
-            existing = await db.find_user_by_any_id(user_id)
-            if existing and existing["user_id"] != session_user["user_id"]:
+async def _cmd_start_parse_args(
+    event: Message | CallbackQuery,
+    state: Any,
+) -> tuple[str, str | None, dict[str, Any] | None, Any]:
+    ref_code = ""
+    bot_auth_action: str | None = None
+    bot_auth_state_data: dict[str, Any] | None = None
+    if isinstance(event, Message) and event.text:
+        parts = event.text.strip().split(maxsplit=1)
+        if len(parts) > 1:
+            arg = parts[1]
+            if arg.startswith("web_login_"):
+                state = arg[len("web_login_") :]
+                bot_auth_state_data = await get_bot_auth_state(state)
                 if (
-                    (existing.get("web_id") and existing["web_id"] != session_user["web_id"])
-                    or db.has_profile_data(existing)
-                    or existing.get("has_subscription")
-                    or existing.get("trial_used")
+                    bot_auth_state_data
+                    and not bot_auth_state_data.get("completed")
+                    and bot_auth_state_data.get("state_type") == "web_login"
                 ):
-                    kept_id = await db.merge_accounts(session_user["user_id"], existing["user_id"])
-                    if not kept_id:
-                        await smart_answer(
-                            event,
-                            translate(
-                                lang or Config.DEFAULT_LANGUAGE,
-                                "texts.telegram_link_failed",
-                            ),
-                            delete_origin=True,
-                        )
-                        return
-                    session_user = await db.get_user_by_id(kept_id) or session_user
+                    bot_auth_action = "login"
                 else:
-                    if not await db.update_web_auth(existing["user_id"], telegram_id=0):
-                        await smart_answer(
-                            event,
-                            translate(
-                                lang or Config.DEFAULT_LANGUAGE,
-                                "texts.telegram_link_failed",
-                            ),
-                            delete_origin=True,
-                        )
-                        return
-                    if not await db.delete_phantom_account(existing["user_id"]):
-                        await smart_answer(
-                            event,
-                            translate(
-                                lang or Config.DEFAULT_LANGUAGE,
-                                "texts.telegram_link_failed",
-                            ),
-                            delete_origin=True,
-                        )
-                        return
-                if not await db.update_web_auth(session_user["user_id"], telegram_id=user_id):
-                    await smart_answer(
-                        event,
-                        translate(
-                            lang or Config.DEFAULT_LANGUAGE,
-                            "texts.telegram_link_failed",
-                        ),
-                        delete_origin=True,
-                    )
-                    return
-                await db.cleanup_telegram_phantoms(user_id, session_user["user_id"])
-                await complete_bot_auth_state(state, "")
-                return_link = Config.SITE_URL
+                    bot_auth_action = None
+                    ref_code = ""
+            elif arg.startswith("web_link_"):
+                state = arg[len("web_link_") :]
+                bot_auth_state_data = await get_bot_auth_state(state)
+                if (
+                    bot_auth_state_data
+                    and not bot_auth_state_data.get("completed")
+                    and bot_auth_state_data.get("state_type") == "link"
+                ):
+                    bot_auth_action = "link"
+                else:
+                    bot_auth_action = None
+                    ref_code = ""
+            else:
+                ref_code = arg
+    return ref_code, bot_auth_action, bot_auth_state_data, state
+
+
+async def _cmd_start_resolve_lang(user_id: int, bot_auth_action: str | None) -> str:
+    if not await is_admin_user(user_id) and bot_auth_action not in ("login", "link"):
+        try:
+            await db.add_user(user_id)
+            await db.ensure_ref_code(user_id)
+            return await db.get_user_language(user_id) or Config.DEFAULT_LANGUAGE
+        except _HANDLED_ERRORS:
+            return Config.DEFAULT_LANGUAGE
+    if await is_admin_user(user_id):
+        try:
+            if not _admin_startup_completed:
+                await db.add_user(user_id, force=True)
+            return await db.get_user_language(user_id) or Config.DEFAULT_LANGUAGE
+        except _HANDLED_ERRORS:
+            return Config.DEFAULT_LANGUAGE
+    return await db.get_user_language(user_id) or Config.DEFAULT_LANGUAGE
+
+
+async def _cmd_start_login_prepare(
+    event: Message | CallbackQuery,
+    user_id: int,
+    lang: str,
+) -> tuple[bool, dict[str, Any] | None]:
+    tg_user = await db.find_user_by_any_id(user_id)
+    await db.reconcile_telegram_account(user_id)
+    tg_user = await db.find_user_by_any_id(user_id)
+
+    if not tg_user and await is_admin_user(user_id):
+        web_acct = await db.get_unlinked_web_account()
+        if web_acct:
+            if not await db.update_web_auth(
+                web_acct["user_id"],
+                {
+                    "telegram_id": user_id,
+                },
+            ):
                 await smart_answer(
                     event,
                     translate(
                         lang or Config.DEFAULT_LANGUAGE,
-                        "texts.telegram_link_success",
-                        return_link=return_link,
+                        "texts.telegram_login_failed",
                     ),
                     delete_origin=True,
                 )
-                return
-            if not await db.update_web_auth(session_user["user_id"], telegram_id=user_id):
-                await smart_answer(
-                    event,
-                    translate(lang or Config.DEFAULT_LANGUAGE, "texts.telegram_link_failed"),
-                    delete_origin=True,
-                )
-                return
-            await db.cleanup_telegram_phantoms(user_id, session_user["user_id"])
-            await complete_bot_auth_state(state, "")
-            return_link = Config.SITE_URL
+                return False, None
+            tg_user = await db.find_user_by_any_id(web_acct["user_id"])
+        elif not _admin_startup_completed:
+            await db.add_user(user_id, force=True)
+            tg_user = await db.find_user_by_any_id(user_id)
+    return True, tg_user
+
+
+async def _cmd_start_login_admin_attach(
+    event: Message | CallbackQuery,
+    user_id: int,
+    lang: str,
+    tg_user: dict[str, Any] | None,
+) -> tuple[bool, dict[str, Any] | None]:
+    web_user = tg_user
+    if web_user and not await db.update_web_auth(
+        web_user["user_id"],
+        {
+            "telegram_id": user_id,
+        },
+    ):
+        await smart_answer(
+            event,
+            translate(
+                lang or Config.DEFAULT_LANGUAGE,
+                "texts.telegram_login_failed",
+            ),
+            delete_origin=True,
+        )
+        return False, None
+    unlinked_web = await db.get_unlinked_web_account()
+    if unlinked_web and (not web_user or unlinked_web["user_id"] != web_user["user_id"]):
+        if not await db.update_web_auth(
+            unlinked_web["user_id"],
+            {
+                "telegram_id": user_id,
+            },
+        ):
             await smart_answer(
                 event,
                 translate(
                     lang or Config.DEFAULT_LANGUAGE,
-                    "texts.telegram_link_success",
-                    return_link=return_link,
+                    "texts.telegram_login_failed",
+                ),
+                delete_origin=True,
+            )
+            return False, None
+        await db.reconcile_telegram_account(user_id)
+        web_user = await db.find_user_by_any_id(user_id)
+    if web_user and (not web_user.get("web_id") or web_user.get("web_id") == 0):
+        if not await db.update_web_auth(
+            web_user["user_id"],
+            {
+                "web_id": web_user["user_id"],
+                "web_registered_at": datetime.now(UTC).isoformat(),
+            },
+        ):
+            await smart_answer(
+                event,
+                translate(
+                    lang or Config.DEFAULT_LANGUAGE,
+                    "texts.telegram_login_failed",
+                ),
+                delete_origin=True,
+            )
+            return False, None
+        web_user = await db.find_user_by_any_id(user_id)
+    return True, web_user
+
+
+async def _cmd_start_login_link_dead(
+    event: Message | CallbackQuery,
+    state: Any,
+    user_id: int,
+    lang: str,
+) -> None:
+    auth_state_data = await get_bot_auth_state(state)
+    session_token_hash = auth_state_data.get("session_token", "") if auth_state_data else ""
+    web_user = None
+    if session_token_hash:
+        web_user = await db.get_user_by_session_token_hash(session_token_hash)
+    if web_user:
+        if not await db.update_web_auth(
+            web_user["user_id"],
+            {
+                "telegram_id": user_id,
+            },
+        ):
+            await smart_answer(
+                event,
+                translate(
+                    lang or Config.DEFAULT_LANGUAGE,
+                    "texts.telegram_link_failed",
                 ),
                 delete_origin=True,
             )
             return
+        token = secrets.token_urlsafe(32)
+        expires = (datetime.now(UTC) + timedelta(seconds=Config.SESSION_MAX_AGE)).isoformat()
+        if not await db.update_web_auth(
+            web_user["user_id"],
+            {
+                "session_token": token,
+                "session_expires_at": expires,
+                "session_created_at": datetime.now(UTC).isoformat(),
+                "web_last_login": datetime.now(UTC).isoformat(),
+                "web_auth_method": "telegram",
+            },
+        ):
+            await smart_answer(
+                event,
+                translate(
+                    lang or Config.DEFAULT_LANGUAGE,
+                    "texts.telegram_link_failed",
+                ),
+                delete_origin=True,
+            )
+            return
+        await store_telegram_verification(state, user_id)
+        await complete_bot_auth_state(state, token)
+        return_link = f"{Config.SITE_URL}"
+        await smart_answer(
+            event,
+            translate(
+                lang or Config.DEFAULT_LANGUAGE,
+                "texts.telegram_login_success",
+                return_link=return_link,
+            ),
+            delete_origin=True,
+        )
+        return
+    await smart_answer(
+        event,
+        translate(
+            lang or Config.DEFAULT_LANGUAGE,
+            "texts.telegram_login_not_linked",
+        ),
+        delete_origin=True,
+    )
+    return
 
-        if not await is_admin_user(user_id):
-            try:
-                ref_user = None
-                is_mate_link = False
-                is_co_owner_link = False
-                if ref_code:
-                    ref_user = await db.get_user_by_coowner_code(ref_code)
-                    if ref_user:
-                        is_co_owner_link = True
-                    else:
-                        ref_user = await db.get_user_by_ref_code(ref_code)
-                        if not ref_user:
-                            ref_user = await db.get_user_by_mate_ref_code(ref_code)
-                            is_mate_link = ref_user is not None
-                    ref_tid = to_int((ref_user or {}).get("telegram_id"), 0)
-                    can_link = ref_user and ref_tid and ref_tid != user_id
-                    if is_co_owner_link and not is_new_user:
-                        can_link = False
-                    if can_link:
-                        referrer_uid = to_int(ref_user.get("user_id"), 0)
-                        if is_co_owner_link:
-                            linked = await db.set_co_owner_ref_by(user_id, referrer_uid)
-                        elif is_mate_link:
-                            linked = await set_priority_ref_by(user_id, referrer_uid)
-                        else:
-                            linked = await db.set_ref_by(user_id, referrer_uid)
-                        ref_nickname = str(ref_user.get("mate_nickname", "") or "").strip()
-                        if linked:
-                            if is_co_owner_link:
-                                await event.answer(
-                                    translate(
-                                        lang,
-                                        "texts.invited_by_co_owner",
-                                        nickname=Partner.resolve_referrer_display_name(ref_user),
-                                    )
-                                )
-                            elif is_mate_link:
-                                await event.answer(
-                                    translate(
-                                        lang,
-                                        "texts.invited_by_partner",
-                                        nickname=Partner.resolve_referrer_display_name(ref_user),
-                                    )
-                                )
-                            else:
-                                await event.answer(
-                                    translate(
-                                        lang,
-                                        "texts.invited_by_referrer",
-                                        nickname=Partner.resolve_referrer_display_name(ref_user),
-                                    )
-                                )
-                            if not is_co_owner_link:
-                                try:
-                                    await Partner.grant_referee_bonus_on_registration(
-                                        user_id, ref_user
-                                    )
-                                except (
-                                    ValueError,
-                                    TypeError,
-                                    KeyError,
-                                    IndexError,
-                                    AttributeError,
-                                    OSError,
-                                    TimeoutError,
-                                    aiohttp.ClientError,
-                                    aiosqlite.Error,
-                                    csv.Error,
-                                    BotError,
-                                    RuntimeError,
-                                    HTTPException,
-                                    WebSocketDisconnect,
-                                    JWTError,
-                                    TelegramAPIError,
-                                ) as e:
-                                    logger.error(
-                                        f"Ошибка выдачи бонуса приглашённому {user_id}: {e}"
-                                    )
-                        if ref_nickname:
-                            logger.info(
-                                "Пользователь "
-                                f"{format_identity(resolve_identity(user_id, user_id))} "
-                                "приглашён партнёром "
-                                f"{format_identity(resolve_identity(ref_user.get('user_id'), ref_tid))} "
-                                f"({ref_nickname})"
-                            )
-                        else:
-                            logger.info(
-                                "Пользователь "
-                                f"{format_identity(resolve_identity(user_id, user_id))} "
-                                "приглашён "
-                                f"{format_identity(resolve_identity(ref_user.get('user_id'), ref_tid))}"
-                            )
 
-                if is_new_user:
-                    await prompt_language_selection(event)
-                    return
-            except (
-                ValueError,
-                TypeError,
-                KeyError,
-                IndexError,
-                AttributeError,
-                OSError,
-                TimeoutError,
-                aiohttp.ClientError,
-                aiosqlite.Error,
-                csv.Error,
-                BotError,
-                RuntimeError,
-                HTTPException,
-                WebSocketDisconnect,
-                JWTError,
-                TelegramAPIError,
-            ) as e:
-                logger.error(f"Ошибка инициализации пользователя {user_id}: {e}")
-                with suppress(Exception):
-                    await event.answer(
-                        translate(lang or Config.DEFAULT_LANGUAGE, "texts.init_error")
-                    )
-                return
-        else:
-            lang = await db.get_user_language(user_id) or Config.DEFAULT_LANGUAGE
-
-        total = await db.get_total_users()
-        banned = await db.get_banned_users_count()
-        active = len(await db.get_subscribed_user_ids())
-        has_sub = False
-        if not await is_admin_user(user_id):
-            try:
-                has_sub = await Subscription.is_active_subscription(
-                    user_id, notify_user_about_cleanup=True
-                )
-            except (
-                ValueError,
-                TypeError,
-                KeyError,
-                IndexError,
-                AttributeError,
-                OSError,
-                TimeoutError,
-                aiohttp.ClientError,
-                aiosqlite.Error,
-                csv.Error,
-                BotError,
-                RuntimeError,
-                HTTPException,
-                WebSocketDisconnect,
-                JWTError,
-                TelegramAPIError,
-            ) as e:
-                logger.error(f"Ошибка проверки подписки {user_id}: {e}")
-
+async def _cmd_start_login_finalize(
+    event: Message | CallbackQuery,
+    user_id: int,
+    lang: str,
+    state: Any,
+    web_user: dict[str, Any] | None,
+) -> None:
+    if web_user:
+        token = secrets.token_urlsafe(32)
+        expires = (datetime.now(UTC) + timedelta(seconds=Config.SESSION_MAX_AGE)).isoformat()
+        if not await db.update_web_auth(
+            web_user["user_id"],
+            {
+                "session_token": token,
+                "session_expires_at": expires,
+                "session_created_at": datetime.now(UTC).isoformat(),
+                "web_last_login": datetime.now(UTC).isoformat(),
+                "web_auth_method": "telegram",
+            },
+        ):
+            await smart_answer(
+                event,
+                translate(
+                    lang or Config.DEFAULT_LANGUAGE,
+                    "texts.telegram_login_failed",
+                ),
+                delete_origin=True,
+            )
+            return
+        await store_telegram_verification(state, user_id)
+        await complete_bot_auth_state(state, token)
         if await is_admin_user(user_id):
-            text = translate(
-                lang,
-                "texts.admin_welcome",
-                total_users=total,
-                active_vpns=active,
-                banned_users=banned,
-                vpn_name=Config.VPN_NAME,
-            )
-            admin_user = await db.get_user_by_telegram_id(user_id)
-            is_coowner = bool((admin_user or {}).get("is_coowner"))
-            keyboard = build_main_keyboard(True, False, lang, is_coowner=is_coowner)
-        else:
-            user_data = await db.find_user_by_any_id(user_id)
-            is_partner = bool(user_data.get("is_mate")) if user_data else False
-            is_coowner = bool(user_data.get("is_coowner")) or Partner.is_co_owner_group_member(
-                user_data
-            )
-            text = translate(
-                lang,
-                "texts.welcome",
-                total_users=total,
-                active_vpns=active,
-                vpn_name=Config.VPN_NAME,
-            )
-            keyboard = build_main_keyboard(
-                False, has_sub, lang, is_partner=is_partner, is_coowner=is_coowner
-            )
+            await Partner._ensure_admin_subscription(web_user["user_id"])
+        return_link = f"{Config.SITE_URL}"
+        await smart_answer(
+            event,
+            translate(
+                lang or Config.DEFAULT_LANGUAGE,
+                "texts.telegram_login_success",
+                return_link=return_link,
+            ),
+            delete_origin=True,
+        )
+        return
+    await smart_answer(
+        event,
+        translate(lang or Config.DEFAULT_LANGUAGE, "texts.telegram_login_failed"),
+        delete_origin=True,
+    )
+    return
 
-        await smart_answer(event, text, reply_markup=kb(keyboard), delete_origin=True)
-    except (
-        ValueError,
-        TypeError,
-        KeyError,
-        IndexError,
-        AttributeError,
-        OSError,
-        TimeoutError,
-        aiohttp.ClientError,
-        aiosqlite.Error,
-        csv.Error,
-        BotError,
-        RuntimeError,
-        HTTPException,
-        WebSocketDisconnect,
-        JWTError,
-        TelegramAPIError,
+
+async def _cmd_start_login_flow(
+    event: Message | CallbackQuery,
+    state: Any,
+    user_id: int,
+    lang: str,
+    bot_auth_action: str | None,
+) -> None:
+    ok, tg_user = await _cmd_start_login_prepare(event, user_id, lang)
+    if not ok:
+        return
+    if tg_user and tg_user.get("web_id") and to_int(tg_user.get("telegram_id"), 0) > 0:
+        web_user = tg_user
+    elif await is_admin_user(user_id):
+        ok, web_user = await _cmd_start_login_admin_attach(event, user_id, lang, tg_user)
+        if not ok:
+            return
+    elif bot_auth_action == "link":
+        await _cmd_start_login_link_dead(event, state, user_id, lang)
+        return
+    else:
+        await smart_answer(
+            event,
+            translate(
+                lang or Config.DEFAULT_LANGUAGE,
+                "texts.telegram_login_not_linked",
+            ),
+            delete_origin=True,
+        )
+        return
+    await _cmd_start_login_finalize(event, user_id, lang, state, web_user)
+
+
+async def _cmd_start_link_session(
+    event: Message | CallbackQuery,
+    user_id: int,
+    lang: str,
+    bot_auth_state_data: dict[str, Any] | None,
+) -> tuple[bool, str, dict[str, Any] | None]:
+    session_token_hash = bot_auth_state_data.get("session_token", "") if bot_auth_state_data else ""
+    session_user = await db.get_user_by_session_token_hash(session_token_hash)
+    if not session_user:
+        await smart_answer(
+            event,
+            translate(lang or Config.DEFAULT_LANGUAGE, "texts.telegram_link_failed"),
+            delete_origin=True,
+        )
+        return False, "", None
+    if session_user.get("telegram_id", 0) and session_user["telegram_id"] != user_id:
+        await smart_answer(
+            event,
+            translate(
+                lang or Config.DEFAULT_LANGUAGE,
+                "texts.telegram_link_failed",
+            ),
+            delete_origin=True,
+        )
+        return False, "", None
+    return True, session_token_hash, session_user
+
+
+async def _cmd_start_link_commit(
+    event: Message | CallbackQuery,
+    state: Any,
+    user_id: int,
+    lang: str,
+    session_user: dict[str, Any],
+) -> bool:
+    if not await db.update_web_auth(
+        session_user["user_id"],
+        {
+            "telegram_id": user_id,
+        },
     ):
-        logger.exception("Ошибка в cmd_start")
+        await smart_answer(
+            event,
+            translate(lang or Config.DEFAULT_LANGUAGE, "texts.telegram_link_failed"),
+            delete_origin=True,
+        )
+        return False
+    await db.cleanup_telegram_phantoms(user_id, session_user["user_id"])
+    await complete_bot_auth_state(state, "")
+    return_link = Config.SITE_URL
+    await smart_answer(
+        event,
+        translate(
+            lang or Config.DEFAULT_LANGUAGE,
+            "texts.telegram_link_success",
+            return_link=return_link,
+        ),
+        delete_origin=True,
+    )
+    return True
+
+
+async def _cmd_start_link_merge_if_needed(
+    event: Message | CallbackQuery,
+    state: Any,
+    user_id: int,
+    lang: str,
+    session_user: dict[str, Any],
+) -> bool:
+    existing = await db.find_user_by_any_id(user_id)
+    if not existing or existing["user_id"] == session_user["user_id"]:
+        return False
+    if (
+        (existing.get("web_id") and existing["web_id"] != session_user["web_id"])
+        or db.has_profile_data(existing)
+        or existing.get("has_subscription")
+        or existing.get("trial_used")
+    ):
+        kept_id = await db.merge_accounts(session_user["user_id"], existing["user_id"])
+        if not kept_id:
+            await smart_answer(
+                event,
+                translate(
+                    lang or Config.DEFAULT_LANGUAGE,
+                    "texts.telegram_link_failed",
+                ),
+                delete_origin=True,
+            )
+            return True
+        session_user = await db.get_user_by_id(kept_id) or session_user
+    else:
+        if not await db.update_web_auth(
+            existing["user_id"],
+            {
+                "telegram_id": 0,
+            },
+        ):
+            await smart_answer(
+                event,
+                translate(
+                    lang or Config.DEFAULT_LANGUAGE,
+                    "texts.telegram_link_failed",
+                ),
+                delete_origin=True,
+            )
+            return True
+        if not await db.delete_phantom_account(existing["user_id"]):
+            await smart_answer(
+                event,
+                translate(
+                    lang or Config.DEFAULT_LANGUAGE,
+                    "texts.telegram_link_failed",
+                ),
+                delete_origin=True,
+            )
+            return True
+    await _cmd_start_link_commit(event, state, user_id, lang, session_user)
+    return True
+
+
+async def _cmd_start_link_flow(
+    event: Message | CallbackQuery,
+    state: Any,
+    user_id: int,
+    lang: str,
+    bot_auth_state_data: dict[str, Any] | None,
+) -> None:
+    ok, session_token_hash, session_user = await _cmd_start_link_session(
+        event,
+        user_id,
+        lang,
+        bot_auth_state_data,
+    )
+    if not ok:
+        return
+    existing = await db.find_user_by_any_id(user_id)
+    if existing and existing.get("web_id") and existing["web_id"] == session_user["web_id"]:
+        await complete_bot_auth_state(state, "")
+        await smart_answer(
+            event,
+            translate(
+                lang or Config.DEFAULT_LANGUAGE,
+                "texts.telegram_link_success",
+                return_link=Config.SITE_URL,
+            ),
+            delete_origin=True,
+        )
+        return
+    await db.reconcile_telegram_account(user_id)
+    session_user = await db.get_user_by_session_token_hash(session_token_hash)
+    if not session_user:
+        await smart_answer(
+            event,
+            translate(lang or Config.DEFAULT_LANGUAGE, "texts.telegram_link_failed"),
+            delete_origin=True,
+        )
+        return
+    if await _cmd_start_link_merge_if_needed(event, state, user_id, lang, session_user):
+        return
+    await _cmd_start_link_commit(event, state, user_id, lang, session_user)
+
+
+async def _cmd_start_resolve_referrer(
+    ref_code: str,
+) -> tuple[dict[str, Any] | None, bool, bool]:
+    if not ref_code:
+        return None, False, False
+    ref_user = await db.get_user_by_coowner_code(ref_code)
+    if ref_user:
+        return ref_user, False, True
+    ref_user = await db.get_user_by_ref_code(ref_code)
+    if ref_user:
+        return ref_user, False, False
+    ref_user = await db.get_user_by_mate_ref_code(ref_code)
+    return ref_user, ref_user is not None, False
+
+
+async def _cmd_start_apply_ref_link(
+    event: Message | CallbackQuery,
+    lang: str,
+    user_id: int,
+    ref_user: dict[str, Any],
+    flags: tuple[bool, bool, bool],
+) -> None:
+    is_co_owner_link, is_mate_link, is_new_user = flags
+    ref_tid = to_int(ref_user.get("telegram_id"), 0)
+    can_link = ref_user and ref_tid and ref_tid != user_id
+    if is_co_owner_link and not is_new_user:
+        can_link = False
+    if not can_link:
+        return
+    referrer_uid = to_int(ref_user.get("user_id"), 0)
+    if is_co_owner_link:
+        linked = await db.set_co_owner_ref_by(user_id, referrer_uid)
+        template = "texts.invited_by_co_owner"
+    elif is_mate_link:
+        linked = await set_priority_ref_by(user_id, referrer_uid)
+        template = "texts.invited_by_partner"
+    else:
+        linked = await db.set_ref_by(user_id, referrer_uid)
+        template = "texts.invited_by_referrer"
+    if linked:
+        await event.answer(
+            translate(
+                lang,
+                template,
+                nickname=Partner.resolve_referrer_display_name(ref_user),
+            )
+        )
+        if not is_co_owner_link:
+            try:
+                await Partner.grant_referee_bonus_on_registration(user_id, ref_user)
+            except _HANDLED_ERRORS as e:
+                logger.error(f"Ошибка выдачи бонуса приглашённому {user_id}: {e}")
+    ref_nickname = str(ref_user.get("mate_nickname", "") or "").strip()
+    if ref_nickname:
+        logger.info(
+            "Пользователь "
+            f"{format_identity(resolve_identity(user_id, user_id))} "
+            "приглашён партнёром "
+            f"{format_identity(resolve_identity(ref_user.get('user_id'), ref_tid))} "
+            f"({ref_nickname})"
+        )
+    else:
+        logger.info(
+            "Пользователь "
+            f"{format_identity(resolve_identity(user_id, user_id))} "
+            "приглашён "
+            f"{format_identity(resolve_identity(ref_user.get('user_id'), ref_tid))}"
+        )
+
+
+async def _cmd_start_attach_referrer(
+    event: Message | CallbackQuery,
+    lang: str,
+    user_id: int,
+    ref_code: str,
+    is_new_user: bool,
+) -> None:
+    if not ref_code:
+        return
+    ref_user, is_mate_link, is_co_owner_link = await _cmd_start_resolve_referrer(ref_code)
+    if not ref_user:
+        return
+    await _cmd_start_apply_ref_link(
+        event,
+        lang,
+        user_id,
+        ref_user,
+        (is_co_owner_link, is_mate_link, is_new_user),
+    )
+
+
+async def _cmd_start_apply_referral(
+    event: Message | CallbackQuery,
+    lang: str,
+    user_id: int,
+    ref_code: str,
+    is_new_user: bool,
+) -> bool:
+    try:
+        await _cmd_start_attach_referrer(event, lang, user_id, ref_code, is_new_user)
+        if is_new_user:
+            await prompt_language_selection(event)
+            return False
+    except _HANDLED_ERRORS as e:
+        logger.error(f"Ошибка инициализации пользователя {user_id}: {e}")
         with suppress(Exception):
-            await event.answer(translate(lang or Config.DEFAULT_LANGUAGE, "texts.unexpected_error"))
+            await event.answer(translate(lang or Config.DEFAULT_LANGUAGE, "texts.init_error"))
+        return False
+    return True
+
+
+async def _cmd_start_build_welcome(
+    user_id: int,
+    lang: str,
+) -> tuple[str, list[list[dict[str, str]]]]:
+    total = await db.get_total_users()
+    banned = await db.get_banned_users_count()
+    active = len(await db.get_subscribed_user_ids())
+    has_sub = False
+    if not await is_admin_user(user_id):
+        try:
+            has_sub = await Subscription.is_active_subscription(
+                user_id, notify_user_about_cleanup=True
+            )
+        except _HANDLED_ERRORS as e:
+            logger.error(f"Ошибка проверки подписки {user_id}: {e}")
+    if await is_admin_user(user_id):
+        text = translate(
+            lang,
+            "texts.admin_welcome",
+            total_users=total,
+            active_vpns=active,
+            banned_users=banned,
+            vpn_name=Config.VPN_NAME,
+        )
+        admin_user = await db.get_user_by_telegram_id(user_id)
+        is_coowner = bool((admin_user or {}).get("is_coowner"))
+        keyboard = build_main_keyboard(True, False, lang, is_coowner=is_coowner)
+    else:
+        user_data = await db.find_user_by_any_id(user_id)
+        is_partner = bool(user_data.get("is_mate")) if user_data else False
+        is_coowner = bool(user_data.get("is_coowner")) or Partner.is_co_owner_group_member(
+            user_data
+        )
+        text = translate(
+            lang,
+            "texts.welcome",
+            total_users=total,
+            active_vpns=active,
+            vpn_name=Config.VPN_NAME,
+        )
+        keyboard = build_main_keyboard(
+            False, has_sub, lang, is_partner=is_partner, is_coowner=is_coowner
+        )
+    return text, keyboard
+
+
+@router.message(Command("start"))
+@router.callback_query(F.data == "start")
+@log_error
+async def cmd_start(event: Message | CallbackQuery, state: FSMContext, **kwargs: Any) -> None:
+    while True:
+        await state.clear()
+        user = getattr(event, "from_user", None)
+        if not user:
+            logger.warning("cmd_start: событие без from_user")
+            break
+        user_id: int = user.id
+
+        if not validate_user_id(user_id):
+            logger.error(f"cmd_start: некорректный user_id {user_id}")
+            break
+
+        tg_username_start = (user.username or "").strip() or None
+        is_new_user = await db.find_user_by_any_id(user_id) is None
+        await _cmd_start_sync_user(user_id, tg_username_start)
+        try:
+            lang = Config.DEFAULT_LANGUAGE
+            ref_code, bot_auth_action, bot_auth_state_data, state = await _cmd_start_parse_args(
+                event, state
+            )
+            lang = await _cmd_start_resolve_lang(user_id, bot_auth_action)
+            if bot_auth_action == "login":
+                await _cmd_start_login_flow(event, state, user_id, lang, bot_auth_action)
+                break
+            if bot_auth_action == "link":
+                await _cmd_start_link_flow(event, state, user_id, lang, bot_auth_state_data)
+                break
+            if not await is_admin_user(user_id):
+                if not await _cmd_start_apply_referral(event, lang, user_id, ref_code, is_new_user):
+                    break
+            else:
+                lang = await db.get_user_language(user_id) or Config.DEFAULT_LANGUAGE
+            text, keyboard = await _cmd_start_build_welcome(user_id, lang)
+            await smart_answer(event, text, reply_markup=kb(keyboard), delete_origin=True)
+        except _HANDLED_ERRORS:
+            logger.exception("Ошибка в cmd_start")
+            with suppress(Exception):
+                await event.answer(
+                    translate(lang or Config.DEFAULT_LANGUAGE, "texts.unexpected_error")
+                )
+        break
 
 
 async def _co_owner_manage_scope(
@@ -14458,6 +14551,162 @@ async def cmd_co_owner_action(event: CallbackQuery, state: FSMContext, **kwargs:
     )
 
 
+async def _co_owner_action_ban(
+    event: Message,
+    state: FSMContext,
+    lang: str,
+    payload: dict[str, Any],
+) -> None:
+    target = payload["target"]
+    text = payload["text"]
+    uid = to_int(target.get("user_id"), 0)
+    ok = await _ban_user_account(uid, text or "-")
+    await _co_owner_finish(
+        event,
+        lang,
+        translate(
+            lang,
+            "texts.user_banned" if ok else "texts.co_owner_ban_fail",
+            reason=text or "-",
+            **user_kw_from(target),
+        ),
+        state,
+    )
+
+
+async def _co_owner_action_unban(
+    event: Message,
+    state: FSMContext,
+    lang: str,
+    payload: dict[str, Any],
+) -> None:
+    target = payload["target"]
+    text = payload["text"]
+    uid = to_int(target.get("user_id"), 0)
+    ok = await _unban_user_account(uid, text or "-")
+    await _co_owner_finish(
+        event,
+        lang,
+        translate(
+            lang,
+            "texts.user_unbanned" if ok else "texts.co_owner_unban_fail",
+            reason=text or "-",
+            **user_kw_from(target),
+        ),
+        state,
+    )
+
+
+async def _co_owner_action_message(
+    event: Message,
+    state: FSMContext,
+    lang: str,
+    payload: dict[str, Any],
+) -> None:
+    target = payload["target"]
+    text = payload["text"]
+    tg_id = to_int(target.get("telegram_id"), 0)
+    if not text:
+        await _answer_quietly(event, translate(lang, "texts.co_owner_message_empty"))
+        return
+    sent = tg_id > 0 and await notify_user_safely(tg_id, text)
+    await _co_owner_finish(
+        event,
+        lang,
+        translate(
+            lang,
+            "texts.co_owner_message_sent" if sent else "texts.co_owner_message_failed",
+            **user_kw_from(target),
+        ),
+        state,
+    )
+
+
+async def _co_owner_action_traffic(
+    event: Message,
+    state: FSMContext,
+    lang: str,
+    payload: dict[str, Any],
+) -> None:
+    target = payload["target"]
+    text = payload["text"]
+    if not text.isdigit() or int(text) <= 0:
+        await _answer_quietly(event, translate(lang, "texts.co_owner_invalid_number"))
+        return
+    value = int(text)
+    ident = user_kw_from(target)
+    if not normalize_sub_id(target.get("vpn_url")):
+        await _co_owner_finish(
+            event,
+            lang,
+            translate(lang, "texts.add_traffic_no_subscription", **ident),
+            state,
+        )
+        return
+    ok = await _add_traffic_for_user(to_int(target.get("user_id"), 0), value)
+    await _co_owner_finish(
+        event,
+        lang,
+        translate(
+            lang,
+            "texts.add_traffic_success" if ok else "texts.unexpected_error",
+            gb=value,
+            **ident,
+        ),
+        state,
+    )
+
+
+async def _co_owner_action_ip(
+    event: Message,
+    state: FSMContext,
+    lang: str,
+    payload: dict[str, Any],
+) -> None:
+    target = payload["target"]
+    text = payload["text"]
+    if not text.isdigit() or int(text) <= 0:
+        await _answer_quietly(event, translate(lang, "texts.co_owner_invalid_number"))
+        return
+    value = int(text)
+    ok, _panel_synced, _reason = await _set_ip_limit_for_user(
+        to_int(target.get("user_id"), 0), value
+    )
+    await _co_owner_finish(
+        event,
+        lang,
+        translate(
+            lang,
+            "texts.co_owner_ip_limit_success" if ok else "texts.co_owner_ip_limit_fail",
+            ip_limit=value,
+            **user_kw_from(target),
+        ),
+        state,
+    )
+
+
+_CO_OWNER_ACTION_HANDLERS = {
+    "ban": _co_owner_action_ban,
+    "unban": _co_owner_action_unban,
+    "message": _co_owner_action_message,
+    "traffic": _co_owner_action_traffic,
+    "ip": _co_owner_action_ip,
+}
+
+
+async def _co_owner_dispatch_action(
+    event: Message,
+    state: FSMContext,
+    lang: str,
+    payload: dict[str, Any],
+) -> bool:
+    handler = _CO_OWNER_ACTION_HANDLERS.get(payload["action"])
+    if not handler:
+        return False
+    await handler(event, state, lang, payload)
+    return True
+
+
 @router.message(CoOwnerDebugState.waiting_for_input)
 async def process_co_owner_action_input(event: Message, state: FSMContext, **kwargs: Any) -> None:
     lang = await get_lang(event)
@@ -14471,92 +14720,8 @@ async def process_co_owner_action_input(event: Message, state: FSMContext, **kwa
         await _answer_quietly(event, translate(lang, "texts.user_not_found"))
         await state.clear()
         return
-    uid = to_int(target.get("user_id"), 0)
-    ident = user_kw_from(target)
-    if action == "ban":
-        ok = await _ban_user_account(uid, text or "-")
-        await _co_owner_finish(
-            event,
-            lang,
-            translate(
-                lang,
-                "texts.user_banned" if ok else "texts.co_owner_ban_fail",
-                reason=text or "-",
-                **ident,
-            ),
-            state,
-        )
-        return
-    if action == "unban":
-        ok = await _unban_user_account(uid, text or "-")
-        await _co_owner_finish(
-            event,
-            lang,
-            translate(
-                lang,
-                "texts.user_unbanned" if ok else "texts.co_owner_unban_fail",
-                reason=text or "-",
-                **ident,
-            ),
-            state,
-        )
-        return
-    if action == "message":
-        tg_id = to_int(target.get("telegram_id"), 0)
-        if not text:
-            await _answer_quietly(event, translate(lang, "texts.co_owner_message_empty"))
-            return
-        sent = tg_id > 0 and await notify_user_safely(tg_id, text)
-        await _co_owner_finish(
-            event,
-            lang,
-            translate(
-                lang,
-                "texts.co_owner_message_sent" if sent else "texts.co_owner_message_failed",
-                **ident,
-            ),
-            state,
-        )
-        return
-    if action in {"traffic", "ip"}:
-        if not text.isdigit() or int(text) <= 0:
-            await _answer_quietly(event, translate(lang, "texts.co_owner_invalid_number"))
-            return
-        value = int(text)
-        if action == "traffic":
-            if not normalize_sub_id(target.get("vpn_url")):
-                await _co_owner_finish(
-                    event,
-                    lang,
-                    translate(lang, "texts.add_traffic_no_subscription", **ident),
-                    state,
-                )
-                return
-            ok = await _add_traffic_for_user(uid, value)
-            await _co_owner_finish(
-                event,
-                lang,
-                translate(
-                    lang,
-                    "texts.add_traffic_success" if ok else "texts.unexpected_error",
-                    gb=value,
-                    **ident,
-                ),
-                state,
-            )
-            return
-        ok, _panel_synced, _reason = await _set_ip_limit_for_user(uid, value)
-        await _co_owner_finish(
-            event,
-            lang,
-            translate(
-                lang,
-                "texts.co_owner_ip_limit_success" if ok else "texts.co_owner_ip_limit_fail",
-                ip_limit=value,
-                **ident,
-            ),
-            state,
-        )
+    payload = {"target": target, "text": text, "action": action}
+    if await _co_owner_dispatch_action(event, state, lang, payload):
         return
     await state.clear()
     await _answer_quietly(event, translate(lang, "texts.unexpected_error"))
@@ -15322,9 +15487,11 @@ async def cmd_custom_confirm_test(event: CallbackQuery, state: FSMContext, **kwa
     vpn_url = await Subscription.create_subscription(
         user_id,
         plan,
-        plan_suffix=translate(user_lang, "texts.test_plan_suffix"),
-        earn_trust=False,
-        is_admin_test=True,
+        {
+            "plan_suffix": translate(user_lang, "texts.test_plan_suffix"),
+            "earn_trust": False,
+            "is_admin_test": True,
+        },
     )
     if not vpn_url:
         await event.answer(
@@ -15470,9 +15637,11 @@ async def cmd_test_plan(event: CallbackQuery, **kwargs: Any) -> None:
     vpn_url = await Subscription.create_subscription(
         user_id,
         plan,
-        plan_suffix=plan_suffix,
-        earn_trust=False,
-        is_admin_test=True,
+        {
+            "plan_suffix": plan_suffix,
+            "earn_trust": False,
+            "is_admin_test": True,
+        },
     )
     if not vpn_url:
         await event.answer(
@@ -15499,6 +15668,17 @@ async def cmd_test_plan(event: CallbackQuery, **kwargs: Any) -> None:
 
 
 @router.callback_query(F.data.startswith("trial:"))
+async def _admin_trial_blocked(event: CallbackQuery, user_id: int) -> bool:
+    if await Subscription.is_active_subscription(user_id, notify_user_about_cleanup=True):
+        await show_active_subscription_guard(event)
+        return True
+    admin_user = await db.find_user_by_any_id(user_id)
+    if admin_user and normalize_sub_id(admin_user.get("admin_test_sub_id")):
+        await show_active_subscription_guard(event)
+        return True
+    return False
+
+
 async def cmd_trial_plan(event: CallbackQuery, **kwargs):
     user_id = get_event_user_id(event) or 0
     user_lang = await get_user_language(user_id)
@@ -15523,20 +15703,17 @@ async def cmd_trial_plan(event: CallbackQuery, **kwargs):
 
     rollback_ok = True
     if is_admin:
-        if await Subscription.is_active_subscription(user_id, notify_user_about_cleanup=True):
-            await show_active_subscription_guard(event)
-            return
-        admin_user = await db.find_user_by_any_id(user_id)
-        if admin_user and normalize_sub_id(admin_user.get("admin_test_sub_id")):
-            await show_active_subscription_guard(event)
+        if await _admin_trial_blocked(event, user_id):
             return
         vpn_url = await Subscription.create_subscription(
             user_id,
             plan,
-            plan_suffix=plan_suffix,
-            earn_trust=False,
-            include_bonus_days=False,
-            is_admin_test=True,
+            {
+                "plan_suffix": plan_suffix,
+                "earn_trust": False,
+                "include_bonus_days": False,
+                "is_admin_test": True,
+            },
         )
     else:
         if await Payments.block_if_pending_payment(event, user_id):
@@ -15740,10 +15917,12 @@ async def cmd_pay_manual_catalog(event: CallbackQuery, **kwargs) -> None:
     if method == "yoomoney":
         await YooMoney._show_yoomoney_payment(
             event,
-            uid=uid,
-            amount=amount,
-            plan_name=plan_name,
-            confirm_callback=f"confirm_payment:yoomoney:{plan_id}:{uid}",
+            {
+                "uid": uid,
+                "amount": amount,
+                "plan_name": plan_name,
+                "confirm_callback": f"confirm_payment:yoomoney:{plan_id}:{uid}",
+            },
             lang=lang,
         )
         return
@@ -15828,15 +16007,17 @@ async def cmd_confirm_payment(event: CallbackQuery, **kwargs: Any) -> None:
         await event.answer(translate(lang, "texts.payment_processing_error"), show_alert=True)
         return
     payment, payment_error = await P2P.create_manual_payment(
-        internal_uid=internal_uid,
-        telegram_id=tg_id,
-        plan_id=plan_id,
-        plan_type="catalog",
-        plan_name=str(plan.get("name", plan_id)),
-        amount=amount,
-        original_amount=price,
-        discount_percent=discount,
-        method=method,
+        {
+            "internal_uid": internal_uid,
+            "telegram_id": tg_id,
+            "plan_id": plan_id,
+            "plan_type": "catalog",
+            "plan_name": str(plan.get("name", plan_id)),
+            "amount": amount,
+            "original_amount": price,
+            "discount_percent": discount,
+            "method": method,
+        }
     )
     if not payment:
         code = (
@@ -15921,17 +16102,14 @@ async def cmd_pay_platega_sbp(event: CallbackQuery, state: FSMContext, **kwargs)
 @router.callback_query(
     CustomTariffState.waiting_for_confirm, F.data.startswith("custom:pay_platega_sbp:")
 )
-async def cmd_custom_pay_platega_sbp(event: CallbackQuery, state: FSMContext, **kwargs):
-    if not await ensure_custom_tariff_access(event, state):
-        return
-    lang = await get_lang(event)
+async def _custom_pay_event_uid(event: CallbackQuery, lang: str) -> int | None:
     parts = event.data.split(":")
     if len(parts) < PLATEGA_CALLBACK_PARTS_MIN:
         await event.answer(
             translate(lang, "texts.request_processing_error"),
             show_alert=True,
         )
-        return
+        return None
     try:
         uid = int(parts[2])
     except ValueError:
@@ -15939,9 +16117,19 @@ async def cmd_custom_pay_platega_sbp(event: CallbackQuery, state: FSMContext, **
             translate(lang, "texts.invalid_user_identifier"),
             show_alert=True,
         )
-        return
+        return None
     if uid != (get_event_user_id(event) or 0):
         await event.answer(translate(lang, "texts.wrong_user_error"), show_alert=True)
+        return None
+    return uid
+
+
+async def cmd_custom_pay_platega_sbp(event: CallbackQuery, state: FSMContext, **kwargs):
+    if not await ensure_custom_tariff_access(event, state):
+        return
+    lang = await get_lang(event)
+    uid = await _custom_pay_event_uid(event, lang)
+    if uid is None:
         return
     data = await state.get_data()
     amount = to_int(data.get("custom_final_amount"), -1)
@@ -16006,29 +16194,34 @@ async def cmd_custom_pay_platega_sbp(event: CallbackQuery, state: FSMContext, **
 @router.callback_query(
     CustomTariffState.waiting_for_confirm, F.data.startswith("custom:pay_yoomoney:")
 )
-async def cmd_custom_pay_manual(event: CallbackQuery, state: FSMContext, **kwargs) -> None:
-    if not await ensure_custom_tariff_access(event, state):
-        return
-    lang = await get_lang(event)
+async def _custom_pay_manual_target(event: CallbackQuery, lang: str) -> tuple[str, int] | None:
     method = str(event.data or "").removeprefix("custom:pay_").split(":", 1)[0]
     if method not in ("p2p", "yoomoney"):
         await event.answer(translate(lang, "texts.request_processing_error"), show_alert=True)
-        return
+        return None
     if method not in Features.available_payment_methods():
         await event.answer(translate(lang, "texts.no_payment_methods"), show_alert=True)
-        return
+        return None
     parts = (event.data or "").split(":")
     if len(parts) < PLATEGA_CALLBACK_PARTS_MIN:
         await event.answer(translate(lang, "texts.request_processing_error"), show_alert=True)
-        return
+        return None
     try:
         uid = int(parts[2])
     except ValueError:
         await event.answer(translate(lang, "texts.invalid_user_identifier"), show_alert=True)
-        return
+        return None
     if uid != (get_event_user_id(event) or 0):
         await event.answer(translate(lang, "texts.wrong_user_error"), show_alert=True)
-        return
+        return None
+    return method, uid
+
+
+async def _custom_pay_manual_params(
+    state: FSMContext,
+    event: CallbackQuery,
+    lang: str,
+) -> tuple[int, int, int, int, list[str], str] | None:
     data = await state.get_data()
     amount = to_int(data.get("custom_final_amount"), -1)
     amount_error = payment_amount_limit_error_code(amount)
@@ -16040,7 +16233,7 @@ async def cmd_custom_pay_manual(event: CallbackQuery, state: FSMContext, **kwarg
             reply_markup=main_menu_keyboard(lang),
             delete_origin=True,
         )
-        return
+        return None
     traffic = to_int(data.get("custom_traffic_gb"), 0)
     ip = to_int(data.get("custom_ip_limit"), 0)
     days = to_int(data.get("custom_duration_days"), 0)
@@ -16054,17 +16247,34 @@ async def cmd_custom_pay_manual(event: CallbackQuery, state: FSMContext, **kwarg
             reply_markup=main_menu_keyboard(lang),
             delete_origin=True,
         )
+        return None
+    return amount, traffic, ip, days, servers, plan_name
+
+
+async def cmd_custom_pay_manual(event: CallbackQuery, state: FSMContext, **kwargs) -> None:
+    if not await ensure_custom_tariff_access(event, state):
         return
+    lang = await get_lang(event)
+    target = await _custom_pay_manual_target(event, lang)
+    if target is None:
+        return
+    method, uid = target
+    params = await _custom_pay_manual_params(state, event, lang)
+    if params is None:
+        return
+    amount, traffic, ip, days, servers, plan_name = params
     resolved_name = plan_name or build_custom_plan_name(traffic, ip, days, servers)
     if method == "yoomoney":
         await YooMoney._show_yoomoney_payment(
             event,
-            uid=uid,
-            amount=amount,
-            plan_name=resolved_name,
-            confirm_callback=f"custom:confirm_payment:yoomoney:{uid}",
+            {
+                "uid": uid,
+                "amount": amount,
+                "plan_name": resolved_name,
+                "confirm_callback": f"custom:confirm_payment:yoomoney:{uid}",
+                "targets_suffix": "Custom #",
+            },
             lang=lang,
-            targets_suffix="Custom #",
         )
         return
     text = translate(
@@ -16247,9 +16457,9 @@ async def cmd_custom_confirm_payment(event: CallbackQuery, state: FSMContext, **
     if tariff is None:
         return
     amount, custom_plan, resolved_name, original_amount, discount_percent = tariff
-    if await Payments.block_active_subscription_purchase(event, uid, lang):
-        return
-    if await Payments.block_if_pending_payment(event, uid):
+    if await Payments.block_active_subscription_purchase(
+        event, uid, lang
+    ) or await Payments.block_if_pending_payment(event, uid):
         return
     internal_uid, tg_id = await Payments.resolve_payment_identity(uid)
     if internal_uid <= 0:
@@ -16257,16 +16467,18 @@ async def cmd_custom_confirm_payment(event: CallbackQuery, state: FSMContext, **
         return
     await state.clear()
     payment, payment_error = await P2P.create_manual_payment(
-        internal_uid=internal_uid,
-        telegram_id=tg_id,
-        plan_id="custom",
-        plan_type="custom",
-        plan_name=resolved_name,
-        amount=amount,
-        original_amount=original_amount,
-        discount_percent=discount_percent,
-        method=method,
-        custom_plan=custom_plan,
+        {
+            "internal_uid": internal_uid,
+            "telegram_id": tg_id,
+            "plan_id": "custom",
+            "plan_type": "custom",
+            "plan_name": resolved_name,
+            "amount": amount,
+            "original_amount": original_amount,
+            "discount_percent": discount_percent,
+            "method": method,
+            "custom_plan": custom_plan,
+        }
     )
     if not payment:
         code = (
@@ -16321,16 +16533,18 @@ async def cmd_platega_email(event: Message, state: FSMContext, **kwargs):
     if not isinstance(custom_plan, dict):
         custom_plan = None
     payment, error = await Platega.create_platega_payment(
-        internal_uid=internal_uid,
-        telegram_id=tg_id,
-        plan_id=str(data.get("platega_plan_id") or ""),
-        plan_type=str(data.get("platega_plan_type") or "catalog"),
-        plan_name=str(data.get("platega_plan_name") or ""),
-        amount=amount,
-        original_amount=to_float(data.get("platega_original_amount"), 0.0),
-        discount_percent=to_float(data.get("platega_discount_percent"), 0.0),
-        email=email,
-        custom_plan=custom_plan,
+        {
+            "internal_uid": internal_uid,
+            "telegram_id": tg_id,
+            "plan_id": str(data.get("platega_plan_id") or ""),
+            "plan_type": str(data.get("platega_plan_type") or "catalog"),
+            "plan_name": str(data.get("platega_plan_name") or ""),
+            "amount": amount,
+            "original_amount": to_float(data.get("platega_original_amount"), 0.0),
+            "discount_percent": to_float(data.get("platega_discount_percent"), 0.0),
+            "email": email,
+            "custom_plan": custom_plan,
+        }
     )
     if not payment:
         if error == "duplicate":
@@ -16359,125 +16573,193 @@ async def cmd_platega_email(event: Message, state: FSMContext, **kwargs):
 
 
 @router.callback_query(F.data == "mysub")
+async def show_admin_subscription_info(
+    event: CallbackQuery,
+    user_id: int,
+    lang: str,
+    panel_types: dict[str, bool],
+) -> None:
+    user_data = await db.find_user_by_any_id(user_id)
+    if not user_data:
+        await db.add_user(user_id, force=True)
+        user_data = await db.find_user_by_any_id(user_id)
+    if user_data:
+        internal_id = user_data.get("user_id", 0)
+        if not user_data.get("has_subscription") or not user_data.get("vpn_url"):
+            await Partner._ensure_admin_subscription(internal_id)
+            user_data = await db.find_user_by_any_id(user_id)
+    admin_vpn_url = str(user_data.get("vpn_url", "") or "") if user_data else ""
+    admin_sub_url = (
+        build_subscription_url(admin_vpn_url) if panel_types["main"] and admin_vpn_url else ""
+    )
+    admin_json_url = (
+        build_json_subscription_url(admin_vpn_url) if panel_types["json"] and admin_vpn_url else ""
+    )
+    if not admin_sub_url and not admin_json_url:
+        await event.answer(
+            translate(lang, "texts.buy_unavailable"),
+            show_alert=True,
+        )
+        return
+    text = translate(lang, "texts.admin_subscription_info", vpn_name=Config.VPN_NAME)
+    link_text = build_subscription_link_blocks_from_urls(
+        lang,
+        admin_sub_url,
+        admin_json_url,
+    )
+    if link_text:
+        text += "\n\n" + link_text
+    keyboard = kb(
+        [
+            [
+                {
+                    "text": translate(lang, "buttons.referral_system"),
+                    "callback_data": "ref",
+                }
+            ],
+            [
+                {
+                    "text": translate(lang, "buttons.incy_download"),
+                    "callback_data": "client_setup",
+                }
+            ],
+            [
+                {
+                    "text": translate(lang, "buttons.main"),
+                    "callback_data": "start",
+                }
+            ],
+        ]
+    )
+    await smart_answer(event, text, reply_markup=keyboard, delete_origin=True)
+
+
+def _with_subscription_links(lang: str, text: str, sub_url: str, json_url: str) -> str:
+    link_text = build_subscription_link_blocks_from_urls(lang, sub_url, json_url)
+    if link_text:
+        return text + "\n\n" + link_text
+    return text
+
+
+async def _show_admin_mysub(
+    event: CallbackQuery,
+    lang: str,
+    panel_types: dict[str, bool],
+    user_id: int,
+) -> None:
+    user_data = await db.find_user_by_any_id(user_id)
+    if not user_data:
+        await db.add_user(user_id, force=True)
+        user_data = await db.find_user_by_any_id(user_id)
+    if user_data:
+        internal_id = user_data.get("user_id", 0)
+        if not user_data.get("has_subscription") or not user_data.get("vpn_url"):
+            await Partner._ensure_admin_subscription(internal_id)
+            user_data = await db.find_user_by_any_id(user_id)
+    admin_vpn_url = str(user_data.get("vpn_url", "") or "") if user_data else ""
+    admin_sub_url = (
+        build_subscription_url(admin_vpn_url) if panel_types["main"] and admin_vpn_url else ""
+    )
+    admin_json_url = (
+        build_json_subscription_url(admin_vpn_url) if panel_types["json"] and admin_vpn_url else ""
+    )
+    if not admin_sub_url and not admin_json_url:
+        await event.answer(
+            translate(lang, "texts.buy_unavailable"),
+            show_alert=True,
+        )
+        return
+    text = translate(lang, "texts.admin_subscription_info", vpn_name=Config.VPN_NAME)
+    text = _with_subscription_links(lang, text, admin_sub_url, admin_json_url)
+    keyboard = kb(
+        [
+            [
+                {
+                    "text": translate(lang, "buttons.referral_system"),
+                    "callback_data": "ref",
+                }
+            ],
+            [
+                {
+                    "text": translate(lang, "buttons.incy_download"),
+                    "callback_data": "client_setup",
+                }
+            ],
+            [
+                {
+                    "text": translate(lang, "buttons.main"),
+                    "callback_data": "start",
+                }
+            ],
+        ]
+    )
+    await smart_answer(event, text, reply_markup=keyboard, delete_origin=True)
+
+
+async def _show_mate_mysub(
+    event: CallbackQuery,
+    lang: str,
+    panel_types: dict[str, bool],
+    user_data: dict[str, Any],
+) -> None:
+    mate_expiry = user_data.get("mate_expiry", "")
+    mate_nickname = user_data.get("mate_nickname", "")
+    mate_sub_id = user_data.get("mate_subscription_id", "")
+    mate_url = build_subscription_url(mate_sub_id) if mate_sub_id and panel_types["main"] else ""
+    mate_json_url = (
+        build_json_subscription_url(mate_sub_id) if mate_sub_id and panel_types["json"] else ""
+    )
+    if not mate_url and not mate_json_url:
+        await event.answer(
+            translate(lang, "texts.buy_unavailable"),
+            show_alert=True,
+        )
+        return
+    mate_text = translate(
+        lang,
+        "texts.partner_sub_info",
+        nickname=mate_nickname,
+        plan_name=translate(lang, "texts.partner_plan_name"),
+        expiry=mate_expiry or translate(lang, "texts.not_specified"),
+    )
+    mate_text = _with_subscription_links(lang, mate_text, mate_url, mate_json_url)
+    keyboard = kb(
+        [
+            [
+                {
+                    "text": translate(lang, "buttons.partner_menu"),
+                    "callback_data": "partner_dashboard",
+                }
+            ],
+            [
+                {
+                    "text": translate(lang, "buttons.incy_download"),
+                    "callback_data": "client_setup",
+                }
+            ],
+            [
+                {
+                    "text": translate(lang, "buttons.main"),
+                    "callback_data": "start",
+                }
+            ],
+        ]
+    )
+    await smart_answer(event, mate_text, reply_markup=keyboard, delete_origin=True)
+
+
 async def cmd_mysub(event: CallbackQuery, **kwargs):
     user_id = get_event_user_id(event) or 0
     lang = await get_user_language(user_id)
     panel_types = Features.available_panel_types()
 
     if await is_admin_user(user_id):
-        user_data = await db.find_user_by_any_id(user_id)
-        if not user_data:
-            await db.add_user(user_id, force=True)
-            user_data = await db.find_user_by_any_id(user_id)
-        if user_data:
-            internal_id = user_data.get("user_id", 0)
-            if not user_data.get("has_subscription") or not user_data.get("vpn_url"):
-                await Partner._ensure_admin_subscription(internal_id)
-                user_data = await db.find_user_by_any_id(user_id)
-        admin_vpn_url = str(user_data.get("vpn_url", "") or "") if user_data else ""
-        admin_sub_url = (
-            build_subscription_url(admin_vpn_url) if panel_types["main"] and admin_vpn_url else ""
-        )
-        admin_json_url = (
-            build_json_subscription_url(admin_vpn_url)
-            if panel_types["json"] and admin_vpn_url
-            else ""
-        )
-        if not admin_sub_url and not admin_json_url:
-            await event.answer(
-                translate(lang, "texts.buy_unavailable"),
-                show_alert=True,
-            )
-            return
-        text = translate(lang, "texts.admin_subscription_info", vpn_name=Config.VPN_NAME)
-        link_text = build_subscription_link_blocks_from_urls(
-            lang,
-            admin_sub_url,
-            admin_json_url,
-        )
-        if link_text:
-            text += "\n\n" + link_text
-        keyboard = kb(
-            [
-                [
-                    {
-                        "text": translate(lang, "buttons.referral_system"),
-                        "callback_data": "ref",
-                    }
-                ],
-                [
-                    {
-                        "text": translate(lang, "buttons.incy_download"),
-                        "callback_data": "client_setup",
-                    }
-                ],
-                [
-                    {
-                        "text": translate(lang, "buttons.main"),
-                        "callback_data": "start",
-                    }
-                ],
-            ]
-        )
-        await smart_answer(event, text, reply_markup=keyboard, delete_origin=True)
+        await _show_admin_mysub(event, lang, panel_types, user_id)
         return
-
     user_data = await db.find_user_by_any_id(user_id)
     if user_data and user_data.get("is_mate"):
-        mate_expiry = user_data.get("mate_expiry", "")
-        mate_nickname = user_data.get("mate_nickname", "")
-        mate_sub_id = user_data.get("mate_subscription_id", "")
-        mate_url = (
-            build_subscription_url(mate_sub_id) if mate_sub_id and panel_types["main"] else ""
-        )
-        mate_json_url = (
-            build_json_subscription_url(mate_sub_id) if mate_sub_id and panel_types["json"] else ""
-        )
-        if not mate_url and not mate_json_url:
-            await event.answer(
-                translate(lang, "texts.buy_unavailable"),
-                show_alert=True,
-            )
-            return
-        mate_text = translate(
-            lang,
-            "texts.partner_sub_info",
-            nickname=mate_nickname,
-            plan_name=translate(lang, "texts.partner_plan_name"),
-            expiry=mate_expiry or translate(lang, "texts.not_specified"),
-        )
-        link_text = build_subscription_link_blocks_from_urls(
-            lang,
-            mate_url,
-            mate_json_url,
-        )
-        if link_text:
-            mate_text += "\n\n" + link_text
-        keyboard = kb(
-            [
-                [
-                    {
-                        "text": translate(lang, "buttons.partner_menu"),
-                        "callback_data": "partner_dashboard",
-                    }
-                ],
-                [
-                    {
-                        "text": translate(lang, "buttons.incy_download"),
-                        "callback_data": "client_setup",
-                    }
-                ],
-                [
-                    {
-                        "text": translate(lang, "buttons.main"),
-                        "callback_data": "start",
-                    }
-                ],
-            ]
-        )
-        await smart_answer(event, mate_text, reply_markup=keyboard, delete_origin=True)
+        await _show_mate_mysub(event, lang, panel_types, user_data)
         return
-
     state = await Subscription.ensure_subscription_state(user_id, notify_user_about_cleanup=False)
     status = state.get("status")
     user_data = await db.find_user_by_any_id(user_id)
@@ -16552,82 +16834,21 @@ async def cmd_mysub(event: CallbackQuery, **kwargs):
         )
         return
 
-    if status == "active":
-        used_gb = to_float(state.get("used_gb"), 0.0)
-        max_expiry = to_int(state.get("max_expiry"), 0)
-        if max_expiry <= 0:
-            expiry_dt = parse_datetime_utc(user_data.get("expiry_sub_datatime"))
-            if expiry_dt is not None:
-                max_expiry = int(expiry_dt.timestamp() * 1000)
-        if total_traffic_gb > 0:
-            remaining = max(0.0, total_traffic_gb - used_gb)
-            traffic_line = translate(
-                lang,
-                "texts.subscription_traffic_remaining",
-                remaining_gb=f"{remaining:.1f}",
-                total_gb=f"{total_traffic_gb:.0f}",
-            )
-        else:
-            traffic_line = translate(lang, "texts.subscription_traffic_unlimited")
-        expiry_date = (
-            datetime.fromtimestamp(max_expiry / 1000, tz=UTC).strftime("%d.%m.%Y %H:%M")
-            if max_expiry > 0
-            else translate(lang, "texts.not_specified")
-        )
-        trust_score_line = (
-            translate(
-                lang,
-                "texts.trust_score_details",
-                trust_score=trust,
-                discount_percent=disc,
-            )
-            if Config.TRUST_SCORE_ENABLED
-            else translate(lang, "texts.trust_score_disabled")
-        )
-        text = translate(
-            lang,
-            "texts.subscription_active_details",
-            plan_text=plan_text,
-            traffic_line=traffic_line,
-            ip_limit=ip_limit,
-            servers=format_servers(servers),
-            expiry_date=expiry_date,
-            trust_score_line=trust_score_line,
-        )
-        link_text = build_subscription_link_blocks_from_urls(
-            lang,
-            sub_url,
-            json_sub_url,
-        )
-        if link_text:
-            text += "\n\n" + link_text
-    else:
-        trust_score_line = (
-            translate(
-                lang,
-                "texts.trust_score_details",
-                trust_score=trust,
-                discount_percent=disc,
-            )
-            if Config.TRUST_SCORE_ENABLED
-            else translate(lang, "texts.trust_score_disabled")
-        )
-        text = translate(
-            lang,
-            "texts.subscription_inactive_details",
-            plan_text=plan_text,
-            ip_limit=ip_limit,
-            traffic=format_traffic(total_traffic_gb, lang),
-            servers=format_servers(servers),
-            trust_score_line=trust_score_line,
-        )
-        link_text = build_subscription_link_blocks_from_urls(
-            lang,
-            sub_url,
-            json_sub_url,
-        )
-        if link_text:
-            text += "\n\n" + link_text
+    text = _mysub_details_text(
+        lang,
+        status,
+        state,
+        user_data,
+        {
+            "plan_text": plan_text,
+            "servers": servers,
+            "ip_limit": ip_limit,
+            "total_traffic_gb": total_traffic_gb,
+            "trust": trust,
+            "disc": disc,
+        },
+    )
+    text = _with_subscription_links(lang, text, sub_url, json_sub_url)
 
     rows: list[list[dict[str, str]]] = [
         [
@@ -17552,6 +17773,80 @@ async def process_partner_withdrawal_bank(event: Message, state: FSMContext, **k
         )
 
 
+async def _show_partner_op(
+    event: CallbackQuery,
+    op: dict[str, Any],
+    ctx: dict[str, Any],
+) -> None:
+    users_by_id = ctx["users_by_id"]
+    refs_counts = ctx["refs_counts"]
+    refs_paid_counts = ctx["refs_paid_counts"]
+    lang = str(ctx["lang"])
+
+    op_id = op.get("operation_id", "")
+    op_type = op.get("op_type", "")
+    uid = to_int(op.get("user_id"), 0)
+    user_data = users_by_id.get(uid)
+    partner_name = user_data.get("mate_nickname", str(uid)) if user_data else str(uid)
+    enriched_op = {
+        **op,
+        "partner_name": partner_name,
+    }
+    internal_uid = user_data.get("user_id", uid) if user_data else uid
+    enriched_op["user_id"] = internal_uid
+    if op_type == "partner_withdrawal":
+        enriched_op["balance"] = user_data.get("mate_balance", 0.0) if user_data else 0.0
+        enriched_op["total_refs"] = refs_counts.get(internal_uid, 0)
+        enriched_op["paid_refs"] = refs_paid_counts.get(internal_uid, 0)
+        enriched_op["commission_total"] = (
+            user_data.get("mate_commission_total", 0.0) if user_data else 0.0
+        )
+        enriched_op["web_registered_at"] = (
+            user_data.get("web_registered_at", "") if user_data else ""
+        )
+        enriched_op["web_last_login"] = user_data.get("web_last_login", "") if user_data else ""
+        enriched_op["mate_period_months"] = (
+            user_data.get("mate_period_months", 0) if user_data else 0
+        )
+        enriched_op["ref_code"] = user_data.get("ref_code", "") if user_data else ""
+    text = Partner.build_partner_op_text(
+        enriched_op, lang, tg_id=user_data.get("telegram_id", 0) if user_data else 0
+    )
+    text = truncate(text)
+    markup = Partner.build_partner_op_keyboard(op_id, op_type, lang)
+    try:
+        if isinstance(event, Message):
+            await event.answer(text, reply_markup=markup)
+        elif isinstance(event, CallbackQuery) and event.message:
+            await event.message.answer(text, reply_markup=markup)
+    except TelegramBadRequest as e:
+        if "MESSAGE_TOO_LONG" in str(e):
+            logger.warning(f"Операция {op_id} слишком длинная, пропускаем")
+            return
+        logger.error(f"Ошибка отправки операции {op_id}: {e}")
+        return
+    except (
+        ValueError,
+        TypeError,
+        KeyError,
+        IndexError,
+        AttributeError,
+        OSError,
+        TimeoutError,
+        aiohttp.ClientError,
+        aiosqlite.Error,
+        csv.Error,
+        BotError,
+        RuntimeError,
+        HTTPException,
+        WebSocketDisconnect,
+        JWTError,
+        TelegramAPIError,
+    ) as e:
+        logger.error(f"Ошибка отправки операции {op_id}: {e}")
+        return
+
+
 @router.callback_query(F.data == "partner_operations")
 async def cmd_partner_operations(event: CallbackQuery, **kwargs):
     if not await ensure_admin_access(event):
@@ -17596,69 +17891,14 @@ async def cmd_partner_operations(event: CallbackQuery, **kwargs):
     refs_paid_counts = await db.count_referrals_paid_batch(
         [users_by_id.get(uid, {}).get("user_id", uid) for uid in withdrawal_uids]
     )
+    ctx = {
+        "users_by_id": users_by_id,
+        "refs_counts": refs_counts,
+        "refs_paid_counts": refs_paid_counts,
+        "lang": lang,
+    }
     for op in operations:
-        op_id = op.get("operation_id", "")
-        op_type = op.get("op_type", "")
-        uid = to_int(op.get("user_id"), 0)
-        user_data = users_by_id.get(uid)
-        partner_name = user_data.get("mate_nickname", str(uid)) if user_data else str(uid)
-        enriched_op = {
-            **op,
-            "partner_name": partner_name,
-        }
-        internal_uid = user_data.get("user_id", uid) if user_data else uid
-        enriched_op["user_id"] = internal_uid
-        if op_type == "partner_withdrawal":
-            enriched_op["balance"] = user_data.get("mate_balance", 0.0) if user_data else 0.0
-            enriched_op["total_refs"] = refs_counts.get(internal_uid, 0)
-            enriched_op["paid_refs"] = refs_paid_counts.get(internal_uid, 0)
-            enriched_op["commission_total"] = (
-                user_data.get("mate_commission_total", 0.0) if user_data else 0.0
-            )
-            enriched_op["web_registered_at"] = (
-                user_data.get("web_registered_at", "") if user_data else ""
-            )
-            enriched_op["web_last_login"] = user_data.get("web_last_login", "") if user_data else ""
-            enriched_op["mate_period_months"] = (
-                user_data.get("mate_period_months", 0) if user_data else 0
-            )
-            enriched_op["ref_code"] = user_data.get("ref_code", "") if user_data else ""
-        text = Partner.build_partner_op_text(
-            enriched_op, lang, tg_id=user_data.get("telegram_id", 0) if user_data else 0
-        )
-        text = truncate(text)
-        markup = Partner.build_partner_op_keyboard(op_id, op_type, lang)
-        try:
-            if isinstance(event, Message):
-                await event.answer(text, reply_markup=markup)
-            elif isinstance(event, CallbackQuery) and event.message:
-                await event.message.answer(text, reply_markup=markup)
-        except TelegramBadRequest as e:
-            if "MESSAGE_TOO_LONG" in str(e):
-                logger.warning(f"Операция {op_id} слишком длинная, пропускаем")
-                continue
-            logger.error(f"Ошибка отправки операции {op_id}: {e}")
-            continue
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
-            logger.error(f"Ошибка отправки операции {op_id}: {e}")
-            continue
+        await _show_partner_op(event, op, ctx)
 
 
 @router.callback_query(F.data.startswith(f"{PARTNER_OP_ACCEPT_CB}:"))
@@ -17744,11 +17984,13 @@ async def _create_partner_vpn_client(
     uid: int,
     sanitized: str,
     existing: dict[str, Any] | None,
-    period_months: int,
-    expiry_display: str,
-    user_lang: str,
+    options: dict[str, Any],
 ) -> None:
+    period_months = int(options["period_months"])
+    expiry_display = str(options["expiry_display"])
+    user_lang = str(options["user_lang"])
     days = period_months * 30
+
     base_email = f"mate_{uid}_{sanitized}@{Config.VPN_NAME.lower()}.com"
     inbound_ids = await panel.get_matching_inbound_ids(None)
     if not inbound_ids:
@@ -17758,26 +18000,30 @@ async def _create_partner_vpn_client(
     if await panel.get_client_by_email(base_email):
         await panel.delete_client(base_email)
     client_data = await panel.create_client(
-        email=base_email,
-        limit_ip=0,
-        total_gb=0,
-        days=days,
-        inbound_ids=inbound_ids,
-        sub_id=partner_sub_id,
-        tg_id=tg_id,
-        comment=comment,
+        base_email,
+        {
+            "limit_ip": 0,
+            "total_gb": 0,
+            "days": days,
+            "inbound_ids": inbound_ids,
+            "sub_id": partner_sub_id,
+            "tg_id": tg_id,
+            "comment": comment,
+        },
     )
     if not client_data and partner_sub_id == sanitized:
         partner_sub_id = f"{sanitized}_{uid}"
         client_data = await panel.create_client(
-            email=base_email,
-            limit_ip=0,
-            total_gb=0,
-            days=days,
-            inbound_ids=inbound_ids,
-            sub_id=partner_sub_id,
-            tg_id=tg_id,
-            comment=comment,
+            base_email,
+            {
+                "limit_ip": 0,
+                "total_gb": 0,
+                "days": days,
+                "inbound_ids": inbound_ids,
+                "sub_id": partner_sub_id,
+                "tg_id": tg_id,
+                "comment": comment,
+            },
         )
     if not client_data:
         raise RuntimeError(f"Панель не создала клиента {base_email}")
@@ -17789,13 +18035,15 @@ async def _create_partner_vpn_client(
         raise RuntimeError(f"Не удалось сохранить партнёрскую подписку в БД для {uid}")
     if not await db.set_subscription(
         uid,
-        plan_text=translate(user_lang, "texts.partner_plan_name"),
-        plan_servers=json.dumps(get_all_location_codes()),
-        ip_limit=0,
-        vpn_url=sub_id,
-        traffic_gb=0,
-        subscription_id=PARTNER_PLAN_ID,
-        expiry_sub_datatime=expiry_dt.isoformat(),
+        {
+            "plan_text": translate(user_lang, "texts.partner_plan_name"),
+            "plan_servers": json.dumps(get_all_location_codes()),
+            "ip_limit": 0,
+            "vpn_url": sub_id,
+            "traffic_gb": 0,
+            "subscription_id": PARTNER_PLAN_ID,
+            "expiry_sub_datatime": expiry_dt.isoformat(),
+        },
     ):
         raise RuntimeError(f"Не удалось записать подписку партнёра {uid} в БД")
     logger.info(f"✅ VPN-подписка создана для партнёра {uid}: {mask_sub_id(sub_id)}")
@@ -17820,14 +18068,16 @@ async def _handle_partner_new_accept(event: CallbackQuery, op: dict[str, Any], u
     try:
         success = await db.set_user_as_partner(
             uid,
-            nickname=nickname,
-            social_links=social_links,
-            followers=followers,
-            avg_reach=avg_reach,
-            period_months=period_months,
-            bonus_type=bonus_type,
-            bonus_value=bonus_value,
-            ref_link_code=ref_code,
+            data={
+                "nickname": nickname,
+                "social_links": social_links,
+                "followers": followers,
+                "avg_reach": avg_reach,
+                "period_months": period_months,
+                "bonus_type": bonus_type,
+                "bonus_value": bonus_value,
+                "ref_link_code": ref_code,
+            },
         )
     except (
         ValueError,
@@ -17864,9 +18114,11 @@ async def _handle_partner_new_accept(event: CallbackQuery, op: dict[str, Any], u
                 uid,
                 sanitized,
                 existing,
-                period_months,
-                expiry_display,
-                user_lang,
+                {
+                    "period_months": period_months,
+                    "expiry_display": expiry_display,
+                    "user_lang": user_lang,
+                },
             )
     except (
         ValueError,
@@ -18834,9 +19086,11 @@ async def process_ban_user_id(event: Message, state: FSMContext, **kwargs):
         event,
         state,
         (event.text or "").strip(),
-        state_key="ban_internal_uid",
-        next_state=BanUserState.waiting_for_ban_reason,
-        prompt_key="texts.ban_reason_prompt",
+        target={
+            "state_key": "ban_internal_uid",
+            "next_state": BanUserState.waiting_for_ban_reason,
+            "prompt_key": "texts.ban_reason_prompt",
+        },
         lang=lang,
     )
 
@@ -18926,9 +19180,11 @@ async def process_unban_user_id(event: Message, state: FSMContext, **kwargs):
         event,
         state,
         (event.text or "").strip(),
-        state_key="unban_internal_uid",
-        next_state=UnbanUserState.waiting_for_unban_reason,
-        prompt_key="texts.unban_reason_prompt",
+        target={
+            "state_key": "unban_internal_uid",
+            "next_state": UnbanUserState.waiting_for_unban_reason,
+            "prompt_key": "texts.unban_reason_prompt",
+        },
         lang=lang,
     )
 
@@ -19168,74 +19424,74 @@ async def _show_broadcast_confirm(event: Message | CallbackQuery, state: FSMCont
 
 @router.callback_query(BroadcastState.waiting_for_confirm, F.data == "broadcast_confirm_send")
 @admin_confirm_guard("debug_menu")
-async def process_broadcast_confirm(event: CallbackQuery, state: FSMContext, **kwargs):
-    if not await ensure_admin_access(event):
-        return
-    with suppress(Exception):
-        await event.answer()
-    lang = await get_lang(event)
-    data = await state.get_data()
-    broadcast_type = data.get("broadcast_type")
-    content_type = data.get("content_type")
-    message_text = data.get("message_text")
-    caption = data.get("caption")
-    file_id = data.get("file_id")
-    file_name = data.get("file_name")
-
-    if broadcast_type == "broadcast_all":
-        user_ids = await db.get_all_non_banned_user_ids()
-    elif broadcast_type == "broadcast_active":
-        user_ids = await db.get_subscribed_telegram_ids()
+async def _broadcast_send_one(
+    bot: Bot,
+    tg_id: int,
+    content: dict[str, Any],
+) -> tuple[bool, list[bool]]:
+    blocked: list[bool] = []
+    content_type = str(content.get("content_type") or "")
+    if content_type in ("photo", "document"):
+        ok = await safe_send_content(
+            bot,
+            tg_id,
+            content_type,
+            {
+                "file_id": content.get("file_id"),
+                "file_name": content.get("file_name"),
+                "caption": content.get("caption"),
+            },
+            blocked,
+        )
     else:
-        await event.answer(translate(lang, "texts.broadcast_invalid_type"))
-        await state.clear()
-        return
+        ok = await safe_send_message(
+            bot,
+            tg_id,
+            str(content.get("message_text") or ""),
+            blocked_flag=blocked,
+        )
+    return ok, blocked
 
-    await state.clear()
+
+async def _broadcast_cleanup_dead_user(tg_id: int) -> int:
+    user_row = await db.get_user_by_telegram_id(tg_id)
+    if not user_row or user_row.get("has_subscription"):
+        return 0
+    internal_uid = user_row.get("user_id")
+    if internal_uid and await db.delete_user(internal_uid):
+        logger.info(
+            f"Рассылка: удалён мёртвый аккаунт tg_id={tg_id}, "
+            f"user_id={internal_uid} (без активной подписки)"
+        )
+        return 1
+    return 0
+
+
+async def _broadcast_target_ids(broadcast_type: Any) -> list[int] | None:
+    if broadcast_type == "broadcast_all":
+        return await db.get_all_non_banned_user_ids()
+    if broadcast_type == "broadcast_active":
+        return await db.get_subscribed_telegram_ids()
+    return None
+
+
+async def _broadcast_run(
+    event: CallbackQuery,
+    user_ids: list[int],
+    content: dict[str, Any],
+) -> tuple[int, int, int]:
     sent = 0
     failed = 0
     deleted = 0
-
     for tg_id in user_ids:
         try:
-            blocked: list[bool] = []
-            if content_type == "text":
-                ok = await safe_send_message(
-                    event.bot,
-                    tg_id,
-                    message_text or "",
-                    blocked_flag=blocked,
-                )
-            elif content_type in ("photo", "document"):
-                ok = await safe_send_content(
-                    event.bot,
-                    tg_id,
-                    content_type=content_type,
-                    file_id=file_id,
-                    file_name=file_name,
-                    caption=caption,
-                    blocked_flag=blocked,
-                )
-            else:
-                ok = await safe_send_message(
-                    event.bot,
-                    tg_id,
-                    message_text or "",
-                    blocked_flag=blocked,
-                )
+            ok, blocked = await _broadcast_send_one(event.bot, tg_id, content)
             if ok:
                 sent += 1
             else:
                 failed += 1
                 if Config.BROADCAST_DELETE_DEAD_USERS and blocked:
-                    user_row = await db.get_user_by_telegram_id(tg_id)
-                    if user_row and not user_row.get("has_subscription"):
-                        internal_uid = user_row.get("user_id")
-                        if internal_uid and await db.delete_user(internal_uid):
-                            deleted += 1
-                            logger.info(
-                                f"Рассылка: удалён мёртвый аккаунт tg_id={tg_id}, user_id={internal_uid} (без активной подписки)"
-                            )
+                    deleted += await _broadcast_cleanup_dead_user(tg_id)
         except (
             ValueError,
             TypeError,
@@ -19257,7 +19513,31 @@ async def process_broadcast_confirm(event: CallbackQuery, state: FSMContext, **k
             failed += 1
         if (sent + failed) % 10 == 0:
             await asyncio.sleep(1.0)
+    return sent, failed, deleted
 
+
+async def process_broadcast_confirm(event: CallbackQuery, state: FSMContext, **kwargs):
+    if not await ensure_admin_access(event):
+        return
+    with suppress(Exception):
+        await event.answer()
+    lang = await get_lang(event)
+    data = await state.get_data()
+    broadcast_type = data.get("broadcast_type")
+    content = {
+        "content_type": data.get("content_type"),
+        "message_text": data.get("message_text"),
+        "caption": data.get("caption"),
+        "file_id": data.get("file_id"),
+        "file_name": data.get("file_name"),
+    }
+    user_ids = await _broadcast_target_ids(broadcast_type)
+    if user_ids is None:
+        await event.answer(translate(lang, "texts.broadcast_invalid_type"))
+        await state.clear()
+        return
+    await state.clear()
+    sent, failed, deleted = await _broadcast_run(event, user_ids, content)
     type_text = (
         translate(lang, "texts.broadcast_target_all")
         if broadcast_type == "broadcast_all"
@@ -20013,252 +20293,309 @@ async def _csv_validate_ref_by(
     return True, referrer_uid
 
 
+def _csv_cell(cells: list[str], column: str, indices: dict[str, int]) -> str | None:
+    index = indices.get(column)
+    if index is None:
+        return None
+    return cells[index] if index < len(cells) else ""
+
+
+def _csv_add_error(ctx: dict[str, Any], line_no: int, key: str, **kwargs: Any) -> None:
+    ctx["errors"].append(ctx["error_text"](key, {"row": line_no, **kwargs}))
+
+
+def _csv_explicit_uids(table: list[list[str]], indices: dict[str, int]) -> list[int]:
+    explicit_uids: list[int] = []
+    for cells in table[1:]:
+        raw_uid = str(_csv_cell(cells, "user_id", indices) or "").strip()
+        if raw_uid.lower() in CSV_NEW_UID_MARKERS:
+            continue
+        with suppress(ValueError):
+            uid = int(raw_uid)
+            if uid > 0:
+                explicit_uids.append(uid)
+    return explicit_uids
+
+
+async def _csv_admin_access_ok(line_no: int, existing: dict[str, Any], ctx: dict[str, Any]) -> bool:
+    if await is_admin_user(to_int(existing.get("telegram_id"), 0)):
+        _csv_add_error(ctx, line_no, "texts.csv_error_admin")
+        return False
+    if to_int(existing.get("user_id"), 0) not in ctx["allowed_uids"]:
+        _csv_add_error(ctx, line_no, "texts.csv_error_not_owner")
+        return False
+    return True
+
+
+async def _csv_row_parse(
+    line_no: int, cells: list[str], header: list[str], ctx: dict[str, Any]
+) -> dict[str, Any] | None:
+    if len(cells) > len(header):
+        _csv_add_error(
+            ctx, line_no, "texts.csv_error_columns_count", expected=len(header), got=len(cells)
+        )
+        return None
+    raw_row = {column: _csv_cell(cells, column, ctx["indices"]) for column in CSV_COLUMNS}
+    uid_raw = str(raw_row["user_id"] or "").strip()
+    is_new_marker = uid_raw.lower() in CSV_NEW_UID_MARKERS
+    explicit_uid: int | None = None
+    if not is_new_marker:
+        try:
+            explicit_uid = int(uid_raw)
+            if explicit_uid <= 0:
+                raise ValueError
+        except ValueError:
+            _csv_add_error(ctx, line_no, "texts.csv_error_uid_invalid", value=uid_raw[:40])
+            return None
+        if explicit_uid in ctx["seen_uids"]:
+            _csv_add_error(ctx, line_no, "texts.csv_error_duplicate_uid")
+            return None
+        ctx["seen_uids"][explicit_uid] = line_no
+    existing = ctx["existing_by_uid"].get(explicit_uid) if explicit_uid else None
+    is_new = is_new_marker or existing is None
+    if explicit_uid is not None and not existing and explicit_uid <= ctx["max_uid"]:
+        _csv_add_error(
+            ctx,
+            line_no,
+            "texts.csv_error_uid_deleted",
+            user=identity_text(resolve_identity(explicit_uid)),
+        )
+        return None
+    if ctx["owner_uid"] and existing and not await _csv_admin_access_ok(line_no, existing, ctx):
+        return None
+    return {
+        "raw_row": raw_row,
+        "explicit_uid": explicit_uid,
+        "existing": existing,
+        "is_new": is_new,
+    }
+
+
+async def _csv_row_values(
+    line_no: int, row: dict[str, Any], ctx: dict[str, Any]
+) -> dict[str, Any] | None:
+    raw_row = row["raw_row"]
+    existing = row["existing"]
+    raw_values: dict[str, Any] = {}
+    invalid = False
+    for column in CSV_COLUMNS:
+        if column == "user_id" or column not in ctx["present_columns"]:
+            continue
+        raw_value = str(raw_row[column] or "")
+        if column == "vpn_url" and not raw_value.strip():
+            if "has_subscription" in raw_values and not to_int(raw_values["has_subscription"], 0):
+                raw_values[column] = ""
+            continue
+        try:
+            raw_values[column] = _csv_parse_value(column, raw_value)
+        except (TypeError, ValueError):
+            _csv_add_error(
+                ctx,
+                line_no,
+                "texts.csv_error_field_invalid",
+                field=column,
+                value=str(raw_row[column] or "")[:40],
+            )
+            invalid = True
+            break
+    if invalid:
+        return None
+    vpn_raw = str(raw_row.get("vpn_url") or "").strip()
+    existing_vpn = str((existing or {}).get("vpn_url") or "").strip()
+    has_subscription = to_int(
+        raw_values.get("has_subscription", (existing or {}).get("has_subscription", 0)),
+        0,
+    )
+    regen = vpn_raw.lower() in CSV_REGEN_MARKERS or (
+        not vpn_raw and has_subscription > 0 and not existing_vpn
+    )
+    try:
+        _csv_normalize_values(raw_values, regen=regen)
+    except (TypeError, ValueError) as exc:
+        _csv_add_error(
+            ctx,
+            line_no,
+            "texts.csv_error_normalize",
+            field=str(exc)[:60],
+            value=vpn_raw[:40],
+        )
+        return None
+    effective = {
+        column: raw_values.get(
+            column,
+            existing.get(column) if existing is not None else _csv_default(column),
+        )
+        for column in CSV_COLUMNS
+        if column != "user_id"
+    }
+    if existing and await is_admin_user(to_int(existing.get("telegram_id"), 0)):
+        _csv_add_error(ctx, line_no, "texts.csv_error_admin")
+        return None
+    if "ref_by" in ctx["present_columns"]:
+        current_ref = to_int((existing or {}).get("ref_by"), 0)
+        desired_ref = to_int(effective.get("ref_by"), 0)
+        if desired_ref != current_ref:
+            valid_ref, normalized_ref = await _csv_validate_ref_by(
+                row["explicit_uid"],
+                desired_ref,
+                allowed_uids=ctx["allowed_uids"] if ctx["owner_uid"] else None,
+            )
+            if not valid_ref:
+                _csv_add_error(
+                    ctx,
+                    line_no,
+                    "texts.csv_error_field_invalid",
+                    field="ref_by",
+                    value=str(desired_ref),
+                )
+                return None
+            raw_values["ref_by"] = normalized_ref
+            effective["ref_by"] = normalized_ref
+    return {"values": raw_values, "effective": effective, "regen": regen}
+
+
+def _csv_validate_optional_fields(
+    line_no: int, effective: dict[str, Any], ctx: dict[str, Any]
+) -> bool:
+    if to_int(effective.get("banned"), 0) and not str(effective.get("ban_reason") or "").strip():
+        _csv_add_error(ctx, line_no, "texts.csv_error_ban_reason")
+        return False
+    if (
+        to_int(effective.get("is_coowner"), 0)
+        and not str(effective.get("coowner_code") or "").strip()
+    ):
+        _csv_add_error(ctx, line_no, "texts.csv_error_coowner_code")
+        return False
+    return True
+
+
+def _csv_row_validate(line_no: int, row: dict[str, Any], ctx: dict[str, Any]) -> bool:
+    values = row["values"]
+    effective = row["effective"]
+    existing = row["existing"]
+    is_new = row["is_new"]
+    owner_uid = ctx["owner_uid"]
+    if owner_uid:
+        for column in sorted(CSV_COOWNER_FORBIDDEN_COLUMNS):
+            if is_new and column == "co_owner_ref_by":
+                continue
+            current = existing.get(column) if existing else _csv_default(column)
+            if effective.get(column) != current:
+                _csv_add_error(ctx, line_no, "texts.csv_error_forbidden_field", field=column)
+                return False
+        provided_owner = effective.get("co_owner_ref_by")
+        if not is_new and provided_owner not in (None, 0, "", owner_uid):
+            _csv_add_error(ctx, line_no, "texts.csv_error_co_owner_ref_by")
+            return False
+        values["co_owner_ref_by"] = owner_uid
+        effective["co_owner_ref_by"] = owner_uid
+    effective_vpn = str(effective.get("vpn_url") or "").strip()
+    subscription_id = str(effective.get("subscription_id") or "").strip()
+    expiry = str(effective.get("expiry_sub_datatime") or "").strip()
+    if not to_int(effective.get("has_subscription"), 0) and (
+        subscription_id or expiry or effective_vpn
+    ):
+        _csv_add_error(ctx, line_no, "texts.csv_error_subscription_extra")
+        return False
+    if to_int(effective.get("has_subscription"), 0) and not (
+        subscription_id and (row["regen"] or effective_vpn) and expiry
+    ):
+        _csv_add_error(ctx, line_no, "texts.csv_error_subscription_missing")
+        return False
+    return _csv_validate_optional_fields(line_no, effective, ctx)
+
+
+async def _csv_row_unique(line_no: int, row: dict[str, Any], ctx: dict[str, Any]) -> bool:
+    effective = row["effective"]
+    explicit_uid = row["explicit_uid"]
+    telegram_id = to_int(effective.get("telegram_id"), 0)
+    if telegram_id:
+        previous = ctx["seen_telegram"].get(telegram_id)
+        if previous:
+            _csv_add_error(ctx, line_no, "texts.csv_error_duplicate_telegram", user=previous)
+            return False
+        ctx["seen_telegram"][telegram_id] = explicit_uid or line_no
+    login = str(effective.get("web_login") or "").strip().lower()
+    if login:
+        previous_login = ctx["seen_logins"].get(login)
+        if previous_login:
+            _csv_add_error(ctx, line_no, "texts.csv_error_duplicate_web_login", user=previous_login)
+            return False
+        ctx["seen_logins"][login] = explicit_uid or line_no
+    effective_vpn = str(effective.get("vpn_url") or "").strip()
+    sub_id = "" if row["regen"] else normalize_sub_id(effective_vpn)
+    if sub_id:
+        previous_sub = ctx["seen_sub_ids"].get(sub_id)
+        if previous_sub:
+            _csv_add_error(ctx, line_no, "texts.csv_error_duplicate_sub", user=previous_sub)
+            return False
+        ctx["seen_sub_ids"][sub_id] = explicit_uid or line_no
+    if telegram_id and await is_admin_user(telegram_id):
+        _csv_add_error(ctx, line_no, "texts.csv_error_admin")
+        return False
+    conflict = await db.find_csv_conflict(effective, exclude_uid=explicit_uid or 0)
+    if conflict:
+        _csv_add_error(ctx, line_no, "texts.csv_error_db_conflict", field=conflict)
+        return False
+    return True
+
+
+async def _csv_row_prepare(
+    line_no: int, cells: list[str], header: list[str], ctx: dict[str, Any]
+) -> dict[str, Any] | None:
+    row = await _csv_row_parse(line_no, cells, header, ctx)
+    if row is None:
+        return None
+    values = await _csv_row_values(line_no, row, ctx)
+    if values is None:
+        return None
+    row.update(values)
+    if not _csv_row_validate(line_no, row, ctx):
+        return None
+    if not await _csv_row_unique(line_no, row, ctx):
+        return None
+    return {
+        "row": line_no,
+        "uid": row["explicit_uid"],
+        "is_new": row["is_new"],
+        "regen": row["regen"],
+        "values": row["values"],
+        "effective": row["effective"],
+        "existing": row["existing"],
+    }
+
+
 async def _prepare_csv_operations(
-    table: list[list[str]],
-    header: list[str],
-    *,
-    owner_uid: int,
-    allowed_uids: set[int],
-    max_uid: int,
-    error_text: Callable[[str, dict[str, Any]], Any],
-    allowed_columns: set[str] | None = None,
+    options: dict[str, Any],
 ) -> tuple[list[dict[str, Any]], list[Any]]:
+    table: list[list[str]] = options["table"]
+    header: list[str] = options["header"]
+    allowed_columns = options.get("allowed_columns")
     indices = {column: index for index, column in enumerate(header)}
     present_columns = set(header)
     if allowed_columns is not None:
         present_columns &= allowed_columns
-
-    def csv_cell(cells: list[str], column: str) -> str | None:
-        index = indices.get(column)
-        if index is None:
-            return None
-        return cells[index] if index < len(cells) else ""
-
-    explicit_uids: list[int] = []
-    for cells in table[1:]:
-        raw_uid = str(csv_cell(cells, "user_id") or "").strip()
-        if raw_uid.lower() not in CSV_NEW_UID_MARKERS:
-            with suppress(ValueError):
-                uid = int(raw_uid)
-                if uid > 0:
-                    explicit_uids.append(uid)
-    existing_by_uid = await _load_full_users(explicit_uids)
+    existing_by_uid = await _load_full_users(_csv_explicit_uids(table, indices))
+    ctx: dict[str, Any] = {
+        "indices": indices,
+        "present_columns": present_columns,
+        "owner_uid": to_int(options.get("owner_uid"), 0),
+        "allowed_uids": options.get("allowed_uids") or set(),
+        "max_uid": to_int(options.get("max_uid"), 0),
+        "error_text": options["error_text"],
+        "existing_by_uid": existing_by_uid,
+        "errors": [],
+        "seen_uids": {},
+        "seen_telegram": {},
+        "seen_logins": {},
+        "seen_sub_ids": {},
+    }
     operations: list[dict[str, Any]] = []
-    errors: list[Any] = []
-    seen_uids: dict[int, int] = {}
-    seen_telegram: dict[int, int] = {}
-    seen_logins: dict[str, int] = {}
-    seen_sub_ids: dict[str, int] = {}
-
-    def add_error(line_no: int, key: str, **kwargs: Any) -> None:
-        errors.append(error_text(key, {"row": line_no, **kwargs}))
-
     for line_no, cells in enumerate(table[1:], start=2):
-        if len(cells) > len(header):
-            add_error(
-                line_no,
-                "texts.csv_error_columns_count",
-                expected=len(header),
-                got=len(cells),
-            )
-            continue
-        raw_row = {column: csv_cell(cells, column) for column in CSV_COLUMNS}
-        uid_raw = str(raw_row["user_id"] or "").strip()
-        is_new_marker = uid_raw.lower() in CSV_NEW_UID_MARKERS
-        explicit_uid: int | None = None
-        if not is_new_marker:
-            try:
-                explicit_uid = int(uid_raw)
-                if explicit_uid <= 0:
-                    raise ValueError
-            except ValueError:
-                add_error(line_no, "texts.csv_error_uid_invalid", value=uid_raw[:40])
-                continue
-            if explicit_uid in seen_uids:
-                add_error(line_no, "texts.csv_error_duplicate_uid")
-                continue
-            seen_uids[explicit_uid] = line_no
-
-        existing = existing_by_uid.get(explicit_uid) if explicit_uid else None
-        is_new = is_new_marker or existing is None
-        if explicit_uid is not None and not existing and explicit_uid <= max_uid:
-            add_error(
-                line_no,
-                "texts.csv_error_uid_deleted",
-                user=identity_text(resolve_identity(explicit_uid)),
-            )
-            continue
-        if owner_uid and existing:
-            if await is_admin_user(to_int(existing.get("telegram_id"), 0)):
-                add_error(line_no, "texts.csv_error_admin")
-                continue
-            if to_int(existing.get("user_id"), 0) not in allowed_uids:
-                add_error(line_no, "texts.csv_error_not_owner")
-                continue
-
-        values: dict[str, Any] = {}
-        invalid = False
-        for column in CSV_COLUMNS:
-            if column == "user_id" or column not in present_columns:
-                continue
-            raw_value = str(raw_row[column] or "")
-            if column == "vpn_url" and not raw_value.strip():
-                if "has_subscription" in values and not to_int(values["has_subscription"], 0):
-                    values[column] = ""
-                continue
-            try:
-                values[column] = _csv_parse_value(column, raw_value)
-            except (TypeError, ValueError):
-                add_error(
-                    line_no,
-                    "texts.csv_error_field_invalid",
-                    field=column,
-                    value=str(raw_row[column] or "")[:40],
-                )
-                invalid = True
-                break
-        if invalid:
-            continue
-
-        vpn_raw = str(raw_row.get("vpn_url") or "").strip()
-        existing_vpn = str((existing or {}).get("vpn_url") or "").strip()
-        has_subscription = to_int(
-            values.get("has_subscription", (existing or {}).get("has_subscription", 0)),
-            0,
-        )
-        regen = vpn_raw.lower() in CSV_REGEN_MARKERS or (
-            not vpn_raw and has_subscription > 0 and not existing_vpn
-        )
-        try:
-            _csv_normalize_values(values, regen=regen)
-        except (TypeError, ValueError) as exc:
-            add_error(
-                line_no,
-                "texts.csv_error_normalize",
-                field=str(exc)[:60],
-                value=vpn_raw[:40],
-            )
-            continue
-
-        effective = {
-            column: values.get(
-                column,
-                existing.get(column) if existing is not None else _csv_default(column),
-            )
-            for column in CSV_COLUMNS
-            if column != "user_id"
-        }
-
-        if existing and await is_admin_user(to_int(existing.get("telegram_id"), 0)):
-            add_error(line_no, "texts.csv_error_admin")
-            continue
-
-        if "ref_by" in present_columns:
-            current_ref = to_int((existing or {}).get("ref_by"), 0)
-            desired_ref = to_int(effective.get("ref_by"), 0)
-            if desired_ref != current_ref:
-                valid_ref, normalized_ref = await _csv_validate_ref_by(
-                    explicit_uid,
-                    desired_ref,
-                    allowed_uids=allowed_uids if owner_uid else None,
-                )
-                if not valid_ref:
-                    add_error(
-                        line_no,
-                        "texts.csv_error_field_invalid",
-                        field="ref_by",
-                        value=str(desired_ref),
-                    )
-                    continue
-                values["ref_by"] = normalized_ref
-                effective["ref_by"] = normalized_ref
-
-        if owner_uid:
-            for column in sorted(CSV_COOWNER_FORBIDDEN_COLUMNS):
-                if is_new and column == "co_owner_ref_by":
-                    continue
-                current = existing.get(column) if existing else _csv_default(column)
-                if effective.get(column) != current:
-                    add_error(line_no, "texts.csv_error_forbidden_field", field=column)
-                    invalid = True
-                    break
-            if invalid:
-                continue
-            provided_owner = effective.get("co_owner_ref_by")
-            if not is_new and provided_owner not in (None, 0, "", owner_uid):
-                add_error(line_no, "texts.csv_error_co_owner_ref_by")
-                continue
-            values["co_owner_ref_by"] = owner_uid
-            effective["co_owner_ref_by"] = owner_uid
-
-        effective_vpn = str(effective.get("vpn_url") or "").strip()
-        subscription_id = str(effective.get("subscription_id") or "").strip()
-        expiry = str(effective.get("expiry_sub_datatime") or "").strip()
-        if not to_int(effective.get("has_subscription"), 0) and (
-            subscription_id or expiry or effective_vpn
-        ):
-            add_error(line_no, "texts.csv_error_subscription_extra")
-            continue
-        if to_int(effective.get("has_subscription"), 0) and not (
-            subscription_id and (regen or effective_vpn) and expiry
-        ):
-            add_error(line_no, "texts.csv_error_subscription_missing")
-            continue
-        if (
-            to_int(effective.get("banned"), 0)
-            and not str(effective.get("ban_reason") or "").strip()
-        ):
-            add_error(line_no, "texts.csv_error_ban_reason")
-            continue
-        if (
-            to_int(effective.get("is_coowner"), 0)
-            and not str(effective.get("coowner_code") or "").strip()
-        ):
-            add_error(line_no, "texts.csv_error_coowner_code")
-            continue
-
-        telegram_id = to_int(effective.get("telegram_id"), 0)
-        if telegram_id:
-            previous = seen_telegram.get(telegram_id)
-            if previous:
-                add_error(line_no, "texts.csv_error_duplicate_telegram", user=previous)
-                continue
-            seen_telegram[telegram_id] = explicit_uid or line_no
-        login = str(effective.get("web_login") or "").strip().lower()
-        if login:
-            previous_login = seen_logins.get(login)
-            if previous_login:
-                add_error(line_no, "texts.csv_error_duplicate_web_login", user=previous_login)
-                continue
-            seen_logins[login] = explicit_uid or line_no
-        sub_id = "" if regen else normalize_sub_id(effective_vpn)
-        if sub_id:
-            previous_sub = seen_sub_ids.get(sub_id)
-            if previous_sub:
-                add_error(line_no, "texts.csv_error_duplicate_sub", user=previous_sub)
-                continue
-            seen_sub_ids[sub_id] = explicit_uid or line_no
-        if telegram_id and await is_admin_user(telegram_id):
-            add_error(line_no, "texts.csv_error_admin")
-            continue
-
-        conflict = await db.find_csv_conflict(effective, exclude_uid=explicit_uid or 0)
-        if conflict:
-            add_error(line_no, "texts.csv_error_db_conflict", field=conflict)
-            continue
-
-        operations.append(
-            {
-                "row": line_no,
-                "uid": explicit_uid,
-                "is_new": is_new,
-                "regen": regen,
-                "values": values,
-                "effective": effective,
-                "existing": existing,
-            }
-        )
-    return operations, errors
+        operation = await _csv_row_prepare(line_no, cells, header, ctx)
+        if operation is not None:
+            operations.append(operation)
+    return operations, ctx["errors"]
 
 
 async def _search_in_co_owner_tree(
@@ -20578,14 +20915,16 @@ async def _csv_regen_sub_id(
         0, to_int(values.get("extra_sub_gb"), 0)
     )
     client = await panel.create_client(
-        email=email,
-        limit_ip=max(0, to_int(values.get("ip_limit"), 0)),
-        total_gb=total_gb,
-        days=_csv_days_from_expiry(values.get("expiry_sub_datatime"), plan),
-        servers=servers,
-        inbound_ids=inbound_ids,
-        tg_id=tg_id,
-        comment=comment,
+        email,
+        {
+            "limit_ip": max(0, to_int(values.get("ip_limit"), 0)),
+            "total_gb": total_gb,
+            "days": _csv_days_from_expiry(values.get("expiry_sub_datatime"), plan),
+            "servers": servers,
+            "inbound_ids": inbound_ids,
+            "tg_id": tg_id,
+            "comment": comment,
+        },
     )
     sub_id = normalize_sub_id(client.get("subId") if client else "")
     if not sub_id:
@@ -20709,75 +21048,42 @@ async def cmd_csv_db_download(event: CallbackQuery, **kwargs: Any) -> None:
         await event.answer()
 
 
-@router.message(CsvEditorState.waiting_for_file, F.document)
-@log_error
-async def process_csv_editor_file(event: Message, state: FSMContext, **kwargs: Any) -> None:
-    lang = await get_lang(event)
-    state_data = await state.get_data()
-    owner_uid = to_int(state_data.get("csv_owner_uid"), 0)
-    document = event.document
+async def _csv_editor_reject(ctx: dict[str, Any], message: str, **kwargs: Any) -> None:
+    await smart_answer(
+        ctx["event"],
+        translate(ctx["lang"], message, **kwargs),
+        reply_markup=main_menu_keyboard(ctx["lang"]),
+    )
+    await ctx["state"].clear()
+
+
+def _csv_editor_check_document(document: Any) -> tuple[str, dict[str, Any]] | None:
     if document.file_size and document.file_size > CSV_MAX_FILE_BYTES:
-        await smart_answer(
-            event,
-            translate(
-                lang,
-                "texts.csv_error_file_size",
-                limit=round(CSV_MAX_FILE_BYTES / 1024 / 1024),
-            ),
-            reply_markup=main_menu_keyboard(lang),
+        return (
+            "texts.csv_error_file_size",
+            {"limit": round(CSV_MAX_FILE_BYTES / 1024 / 1024)},
         )
-        await state.clear()
-        return
     if not (document.file_name or "").lower().endswith(".csv"):
-        await smart_answer(
-            event,
-            translate(lang, "texts.csv_error_file_type"),
-            reply_markup=main_menu_keyboard(lang),
-        )
-        await state.clear()
-        return
+        return "texts.csv_error_file_type", {}
+    return None
+
+
+async def _csv_editor_read_table(ctx: dict[str, Any], document: Any) -> list[list[str]] | None:
     try:
         buffer = BytesIO()
-        await event.bot.download(document.file_id, destination=buffer)
+        await ctx["event"].bot.download(document.file_id, destination=buffer)
         content = buffer.getvalue().decode("utf-8-sig")
-    except (
-        ValueError,
-        TypeError,
-        KeyError,
-        IndexError,
-        AttributeError,
-        OSError,
-        TimeoutError,
-        aiohttp.ClientError,
-        aiosqlite.Error,
-        csv.Error,
-        BotError,
-        RuntimeError,
-        HTTPException,
-        WebSocketDisconnect,
-        JWTError,
-        TelegramAPIError,
-    ) as e:
+    except _HANDLED_ERRORS as e:
         logger.warning(f"CSV editor: не удалось прочитать файл: {e}")
-        await smart_answer(
-            event,
-            translate(lang, "texts.csv_error_encoding"),
-            reply_markup=main_menu_keyboard(lang),
-        )
-        await state.clear()
-        return
+        await _csv_editor_reject(ctx, "texts.csv_error_encoding")
+        return None
     try:
         table = [row for row in csv.reader(StringIO(content)) if any(cell.strip() for cell in row)]
     except csv.Error:
         table = []
     if not table:
-        await smart_answer(
-            event,
-            translate(lang, "texts.csv_error_empty"),
-            reply_markup=main_menu_keyboard(lang),
-        )
-        await state.clear()
-        return
+        await _csv_editor_reject(ctx, "texts.csv_error_empty")
+        return None
     header = [cell.strip().lstrip("\ufeff") for cell in table[0]]
     expected = set(CSV_COLUMNS)
     missing = ["user_id"] if "user_id" not in header else []
@@ -20786,38 +21092,198 @@ async def process_csv_editor_file(event: Message, state: FSMContext, **kwargs: A
     ]
     duplicates = sorted({column for column in header if header.count(column) > 1})
     if missing or extra or duplicates:
-        await smart_answer(
-            event,
-            translate(
-                lang,
-                "texts.csv_error_header",
-                missing=html.escape(", ".join(missing) or "-"),
-                extra=html.escape(", ".join(extra) or "-"),
-                duplicates=html.escape(", ".join(duplicates) or "-"),
-            ),
-            reply_markup=main_menu_keyboard(lang),
+        await _csv_editor_reject(
+            ctx,
+            "texts.csv_error_header",
+            missing=html.escape(", ".join(missing) or "-"),
+            extra=html.escape(", ".join(extra) or "-"),
+            duplicates=html.escape(", ".join(duplicates) or "-"),
         )
-        await state.clear()
-        return
+        return None
     if len(table) - 1 > CSV_MAX_ROWS:
-        await smart_answer(
-            event,
-            translate(lang, "texts.csv_error_rows_limit", limit=CSV_MAX_ROWS),
-            reply_markup=main_menu_keyboard(lang),
-        )
-        await state.clear()
-        return
+        await _csv_editor_reject(ctx, "texts.csv_error_rows_limit", limit=CSV_MAX_ROWS)
+        return None
+    return table
 
-    allowed_uids = await _co_owner_allowed_uids(owner_uid) if owner_uid else set()
-    operations, errors = await _prepare_csv_operations(
-        table,
-        header,
-        owner_uid=owner_uid,
-        allowed_uids=allowed_uids,
-        max_uid=await db.get_max_user_id(),
-        error_text=_csv_bot_error(lang),
+
+async def _csv_editor_load_table(ctx: dict[str, Any], document: Any) -> list[list[str]] | None:
+    failure = _csv_editor_check_document(document)
+    if failure is not None:
+        message, kwargs = failure
+        await _csv_editor_reject(ctx, message, **kwargs)
+        return None
+    return await _csv_editor_read_table(ctx, document)
+
+
+def _csv_bot_row_error(ctx: dict[str, Any], row: int, key: str) -> None:
+    lang = ctx["lang"]
+    ctx["apply_errors"].append(
+        translate(lang, "texts.csv_error_row", row=row) + " " + translate(lang, key)
     )
 
+
+async def _csv_bot_apply_created(
+    operation: dict[str, Any], values: dict[str, Any], ctx: dict[str, Any]
+) -> int | None:
+    uid = to_int(operation["uid"], 0)
+    regen = bool(operation["regen"])
+    payload = dict(operation["effective"])
+    payload.update(values)
+    if regen:
+        payload["vpn_url"] = ""
+    created_uid = await db.insert_csv_user(payload, explicit_uid=uid or None)
+    if not created_uid:
+        _csv_bot_row_error(ctx, operation["row"], "texts.csv_error_write_failed")
+        return None
+    uid = created_uid
+    created_emails: list[str] = []
+    ctx["created"] += 1
+    ctx["applied_operations"].append({"uid": uid, "is_new": True, "created_emails": created_emails})
+    if not regen:
+        return uid
+    new_sub_id = await _csv_regen_sub_id(uid, values, {**values, "user_id": uid}, created_emails)
+    if not new_sub_id:
+        ctx["applied_operations"].pop()
+        await _csv_cleanup_created_panel_clients(created_emails)
+        await db.delete_user(uid)
+        ctx["created"] -= 1
+        _csv_bot_row_error(ctx, operation["row"], "texts.csv_error_regen_failed")
+        return None
+    values["vpn_url"] = new_sub_id
+    if not await db.update_user(uid, vpn_url=new_sub_id, force=True):
+        await _csv_cleanup_created_panel_clients(created_emails)
+        _csv_bot_row_error(ctx, operation["row"], "texts.csv_error_write_failed")
+        return None
+    return uid
+
+
+async def _csv_bot_apply_existing(
+    operation: dict[str, Any], values: dict[str, Any], ctx: dict[str, Any]
+) -> bool:
+    uid = to_int(operation["uid"], 0)
+    created_emails: list[str] = []
+    if operation["regen"]:
+        new_sub_id = await _csv_regen_sub_id(
+            uid, values, operation["existing"] or values, created_emails
+        )
+        if not new_sub_id:
+            await _csv_cleanup_created_panel_clients(created_emails)
+            _csv_bot_row_error(ctx, operation["row"], "texts.csv_error_regen_failed")
+            return False
+        values["vpn_url"] = new_sub_id
+    if values and not await db.update_user(uid, force=True, **values):
+        await _csv_cleanup_created_panel_clients(created_emails)
+        _csv_bot_row_error(ctx, operation["row"], "texts.csv_error_write_failed")
+        return False
+    ctx["updated"] += 1
+    ctx["applied_operations"].append(
+        {
+            "uid": uid,
+            "is_new": False,
+            "created_emails": created_emails,
+            "existing": operation.get("existing") or {},
+            "fields": dict(values),
+        }
+    )
+    return True
+
+
+def _csv_bot_collect(
+    operation: dict[str, Any],
+    values: dict[str, Any],
+    effective: dict[str, Any],
+    uid: int,
+    ctx: dict[str, Any],
+) -> None:
+    is_new = bool(operation["is_new"])
+    regen = bool(operation["regen"])
+    expiry_value = str(values.get("expiry_sub_datatime") or "").strip()
+    if expiry_value:
+        previous_expiry = str(
+            (operation.get("existing") or {}).get("expiry_sub_datatime") or ""
+        ).strip()
+        if is_new or expiry_value != previous_expiry:
+            email = get_user_panel_email(uid, operation["existing"] or effective)
+            if email:
+                ctx["expiry_syncs"].append((email, expiry_value))
+    if regen:
+        ctx["regenerated"] += 1
+        ctx["result_lines"].extend(_csv_link_lines(uid, values["vpn_url"]))
+    invalidate_expiry_alert_cache(to_int(effective.get("telegram_id"), 0), uid)
+
+
+async def _csv_bot_apply_operations(operations: list[dict[str, Any]], ctx: dict[str, Any]) -> None:
+    for operation in operations:
+        values = dict(operation["values"])
+        effective = dict(operation["effective"])
+        if operation["is_new"]:
+            uid = await _csv_bot_apply_created(operation, values, ctx)
+        else:
+            uid = to_int(operation["uid"], 0)
+            if not await _csv_bot_apply_existing(operation, values, ctx):
+                uid = None
+        if uid is None:
+            continue
+        _csv_bot_collect(operation, values, effective, uid, ctx)
+
+
+async def _csv_bot_sync_expiries(ctx: dict[str, Any]) -> None:
+    for email, expiry_value in ctx["expiry_syncs"]:
+        try:
+            expiry_dt = parse_datetime_utc(expiry_value)
+            if expiry_dt is None:
+                logger.warning(f"CSV editor: некорректный expiry для {email}")
+                continue
+            if not await panel.set_client_expiry(email, expiry_dt):
+                logger.warning(f"CSV editor: не удалось выставить expiry в панели для {email}")
+        except _HANDLED_ERRORS:
+            logger.exception(f"CSV editor: ошибка синхронизации expiry в панели для {email}")
+
+
+async def _csv_bot_normalize_after_import(ctx: dict[str, Any]) -> None:
+    if not (ctx["updated"] or ctx["created"]):
+        return
+    try:
+        report = await normalize_all_subscriptions_with_retry()
+        logger.info(f"CSV editor: нормализация подписок после редактирования БД: {report}")
+    except _HANDLED_ERRORS:
+        logger.exception("CSV editor: ошибка нормализации подписок после редактирования БД")
+
+
+@router.message(CsvEditorState.waiting_for_file, F.document)
+@log_error
+async def process_csv_editor_file(event: Message, state: FSMContext, **kwargs: Any) -> None:
+    lang = await get_lang(event)
+    state_data = await state.get_data()
+    owner_uid = to_int(state_data.get("csv_owner_uid"), 0)
+    document = event.document
+    ctx: dict[str, Any] = {
+        "event": event,
+        "state": state,
+        "lang": lang,
+        "updated": 0,
+        "created": 0,
+        "regenerated": 0,
+        "result_lines": [],
+        "apply_errors": [],
+        "expiry_syncs": [],
+        "applied_operations": [],
+    }
+    table = await _csv_editor_load_table(ctx, document)
+    if table is None:
+        return
+    header = [cell.strip().lstrip("\ufeff") for cell in table[0]]
+    allowed_uids = await _co_owner_allowed_uids(owner_uid) if owner_uid else set()
+    operations, errors = await _prepare_csv_operations(
+        {
+            "table": table,
+            "header": header,
+            "owner_uid": owner_uid,
+            "allowed_uids": allowed_uids,
+            "max_uid": await db.get_max_user_id(),
+            "error_text": _csv_bot_error(lang),
+        }
+    )
     if errors:
         await smart_answer(
             event,
@@ -20826,188 +21292,33 @@ async def process_csv_editor_file(event: Message, state: FSMContext, **kwargs: A
         )
         await state.clear()
         return
-
-    updated = 0
-    created = 0
-    regenerated = 0
-    result_lines: list[str] = []
-    apply_errors: list[str] = []
-    expiry_syncs: list[tuple[str, str]] = []
-    applied_operations: list[dict[str, Any]] = []
-    for operation in operations:
-        values = dict(operation["values"])
-        effective = dict(operation["effective"])
-        uid = to_int(operation["uid"], 0)
-        is_new = bool(operation["is_new"])
-        regen = bool(operation["regen"])
-        if is_new:
-            payload = dict(effective)
-            payload.update(values)
-            if regen:
-                payload["vpn_url"] = ""
-            created_uid = await db.insert_csv_user(payload, explicit_uid=uid or None)
-            if not created_uid:
-                apply_errors.append(
-                    translate(lang, "texts.csv_error_row", row=operation["row"])
-                    + " "
-                    + translate(lang, "texts.csv_error_write_failed")
-                )
-                continue
-            uid = created_uid
-            created += 1
-            new_record: dict[str, Any] = {
-                "uid": uid,
-                "is_new": True,
-                "created_emails": [],
-            }
-            applied_operations.append(new_record)
-            if regen:
-                created_emails: list[str] = new_record["created_emails"]
-                new_sub_id = await _csv_regen_sub_id(
-                    uid, values, {**values, "user_id": uid}, created_emails
-                )
-                if not new_sub_id:
-                    applied_operations.pop()
-                    await _csv_cleanup_created_panel_clients(created_emails)
-                    await db.delete_user(uid)
-                    created -= 1
-                    apply_errors.append(
-                        translate(lang, "texts.csv_error_row", row=operation["row"])
-                        + " "
-                        + translate(lang, "texts.csv_error_regen_failed")
-                    )
-                    continue
-                values["vpn_url"] = new_sub_id
-                if not await db.update_user(uid, vpn_url=new_sub_id, force=True):
-                    await _csv_cleanup_created_panel_clients(created_emails)
-                    apply_errors.append(
-                        translate(lang, "texts.csv_error_row", row=operation["row"])
-                        + " "
-                        + translate(lang, "texts.csv_error_write_failed")
-                    )
-                    continue
-        else:
-            created_emails = []
-            if regen:
-                new_sub_id = await _csv_regen_sub_id(
-                    uid, values, operation["existing"] or values, created_emails
-                )
-                if not new_sub_id:
-                    await _csv_cleanup_created_panel_clients(created_emails)
-                    apply_errors.append(
-                        translate(lang, "texts.csv_error_row", row=operation["row"])
-                        + " "
-                        + translate(lang, "texts.csv_error_regen_failed")
-                    )
-                    continue
-                values["vpn_url"] = new_sub_id
-            if values and not await db.update_user(uid, force=True, **values):
-                await _csv_cleanup_created_panel_clients(created_emails)
-                apply_errors.append(
-                    translate(lang, "texts.csv_error_row", row=operation["row"])
-                    + " "
-                    + translate(lang, "texts.csv_error_write_failed")
-                )
-                continue
-            updated += 1
-            applied_operations.append(
-                {
-                    "uid": uid,
-                    "is_new": False,
-                    "created_emails": created_emails,
-                    "existing": operation.get("existing") or {},
-                    "fields": dict(values),
-                }
-            )
-        expiry_value = str(values.get("expiry_sub_datatime") or "").strip()
-        if expiry_value:
-            previous_expiry = str(
-                (operation.get("existing") or {}).get("expiry_sub_datatime") or ""
-            ).strip()
-            if is_new or expiry_value != previous_expiry:
-                email = get_user_panel_email(uid, operation["existing"] or effective)
-                if email:
-                    expiry_syncs.append((email, expiry_value))
-        if regen:
-            regenerated += 1
-            result_lines.extend(_csv_link_lines(uid, values["vpn_url"]))
-        invalidate_expiry_alert_cache(to_int(effective.get("telegram_id"), 0), uid)
-
-    if apply_errors:
-        await _csv_compensate_operations(applied_operations)
-        applied_operations.clear()
-        updated = 0
-        created = 0
-        regenerated = 0
-        result_lines.clear()
-        expiry_syncs.clear()
-
-    for email, expiry_value in expiry_syncs:
-        try:
-            expiry_dt = parse_datetime_utc(expiry_value)
-            if expiry_dt is None:
-                logger.warning(f"CSV editor: некорректный expiry для {email}")
-                continue
-            if not await panel.set_client_expiry(email, expiry_dt):
-                logger.warning(f"CSV editor: не удалось выставить expiry в панели для {email}")
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ):
-            logger.exception(f"CSV editor: ошибка синхронизации expiry в панели для {email}")
-
-    if updated or created:
-        try:
-            report = await normalize_all_subscriptions_with_retry()
-            logger.info(f"CSV editor: нормализация подписок после редактирования БД: {report}")
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ):
-            logger.exception("CSV editor: ошибка нормализации подписок после редактирования БД")
-
+    await _csv_bot_apply_operations(operations, ctx)
+    if ctx["apply_errors"]:
+        await _csv_compensate_operations(ctx["applied_operations"])
+        ctx["applied_operations"].clear()
+        ctx["updated"] = 0
+        ctx["created"] = 0
+        ctx["regenerated"] = 0
+        ctx["result_lines"].clear()
+        ctx["expiry_syncs"].clear()
+    await _csv_bot_sync_expiries(ctx)
+    await _csv_bot_normalize_after_import(ctx)
     summary = translate(
         lang,
         "texts.csv_result_header",
-        updated=updated,
-        created=created,
-        regenerated=regenerated,
-        errors=len(apply_errors),
+        updated=ctx["updated"],
+        created=ctx["created"],
+        regenerated=ctx["regenerated"],
+        errors=len(ctx["apply_errors"]),
     )
-    if apply_errors:
+    if ctx["apply_errors"]:
         summary += "\n\n" + translate(
-            lang, "texts.csv_result_errors", items="\n".join(apply_errors[:20])
+            lang, "texts.csv_result_errors", items="\n".join(ctx["apply_errors"][:20])
         )
     summary += "\n\n" + (
-        "\n".join(result_lines) if result_lines else translate(lang, "texts.csv_result_no_links")
+        "\n".join(ctx["result_lines"])
+        if ctx["result_lines"]
+        else translate(lang, "texts.csv_result_no_links")
     )
     await smart_answer(event, summary, reply_markup=main_menu_keyboard(lang))
     await state.clear()
@@ -22113,6 +22424,110 @@ async def process_compensate_user_id(event: Message, state: FSMContext, **kwargs
 
 
 @router.message(CompensateDaysState.waiting_for_days)
+async def _compensate_one_bulk_user(tg_id: int, days: int) -> tuple[int, int]:
+    user = await db.find_user_by_any_id(tg_id)
+    if not user:
+        return 0, 0
+    if not await db.add_bonus_days_pending(tg_id, days):
+        return 0, 0
+    try:
+        await notify_user(
+            tg_id,
+            translate(
+                await get_user_language(tg_id),
+                "texts.compensate_days_notification",
+                days=days,
+            ),
+        )
+    except _HANDLED_ERRORS:
+        logger.debug("Исключение обработано")
+        return 1, 0
+    return 1, 1
+
+
+async def _process_compensate_bulk(
+    event: Message,
+    lang: str,
+    data: dict[str, Any],
+    days: int,
+) -> None:
+    processed = 0
+    notified = 0
+    for tg_id in data.get("compensate_user_ids", []):
+        done, sent = await _compensate_one_bulk_user(tg_id, days)
+        processed += done
+        notified += sent
+    report = await normalize_all_subscriptions_with_retry()
+    total_changes = int(report.get("total_changes", 0))
+    text = translate(
+        lang,
+        "texts.compensate_days_bulk_success",
+        days=days,
+        processed=processed,
+        notified=notified,
+        total_changes=total_changes,
+    )
+    await smart_answer(event, text, reply_markup=main_menu_keyboard(lang), delete_origin=True)
+
+
+async def _process_compensate_single(
+    event: Message,
+    lang: str,
+    data: dict[str, Any],
+    days: int,
+) -> None:
+    uid: int = int(data.get("compensate_user_id", 0))
+    if uid <= 0:
+        user_data = await db.find_user_by_any_id(uid)
+        tg_id = to_int(user_data.get("telegram_id", 0), 0) if user_data else 0
+        await smart_answer(
+            event,
+            translate(lang, "texts.compensate_days_fail", **user_kw(uid, tg_id)),
+            reply_markup=main_menu_keyboard(lang),
+            delete_origin=True,
+        )
+        return
+    user = await db.find_user_by_any_id(uid)
+    if not user:
+        await smart_answer(
+            event,
+            translate(lang, "texts.user_not_found"),
+            reply_markup=main_menu_keyboard(lang),
+            delete_origin=True,
+        )
+        return
+    if not await db.add_bonus_days_pending(uid, days):
+        tg_id = to_int(user.get("telegram_id", 0), 0)
+        await smart_answer(
+            event,
+            translate(lang, "texts.compensate_days_fail", **user_kw(uid, tg_id)),
+            reply_markup=main_menu_keyboard(lang),
+            delete_origin=True,
+        )
+        return
+    report = await normalize_all_subscriptions_with_retry()
+    total_changes = int(report.get("total_changes", 0))
+    tg_id = to_int(user.get("telegram_id", 0), 0)
+    if tg_id:
+        with suppress(Exception):
+            await notify_user(
+                tg_id,
+                translate(
+                    await get_user_language(tg_id),
+                    "texts.compensate_days_notification",
+                    days=days,
+                ),
+            )
+    text = translate(
+        lang,
+        "texts.compensate_days_success",
+        **user_kw(uid, tg_id),
+        days=days,
+        total_changes=total_changes,
+    )
+    await smart_answer(event, text, reply_markup=main_menu_keyboard(lang), delete_origin=True)
+
+
 async def process_compensate_days(event: Message, state: FSMContext, **kwargs):
     lang = await get_lang(event)
     val = (event.text or "").strip()
@@ -22129,118 +22544,10 @@ async def process_compensate_days(event: Message, state: FSMContext, **kwargs):
         return
     data = await state.get_data()
     await state.clear()
-
-    is_bulk = data.get("compensate_all_active", False)
-    if is_bulk:
-        uid_list = data.get("compensate_user_ids", [])
-        processed = 0
-        notified = 0
-        for tg_id in uid_list:
-            user = await db.find_user_by_any_id(tg_id)
-            if not user:
-                continue
-            if not await db.add_bonus_days_pending(tg_id, days):
-                continue
-            processed += 1
-            try:
-                await notify_user(
-                    tg_id,
-                    translate(
-                        await get_user_language(tg_id),
-                        "texts.compensate_days_notification",
-                        days=days,
-                    ),
-                )
-                notified += 1
-            except (
-                ValueError,
-                TypeError,
-                KeyError,
-                IndexError,
-                AttributeError,
-                OSError,
-                TimeoutError,
-                aiohttp.ClientError,
-                aiosqlite.Error,
-                csv.Error,
-                BotError,
-                RuntimeError,
-                HTTPException,
-                WebSocketDisconnect,
-                JWTError,
-                TelegramAPIError,
-            ):
-                logger.debug("Исключение обработано")
-
-        report = await normalize_all_subscriptions_with_retry()
-        total_changes = int(report.get("total_changes", 0))
-
-        text = translate(
-            lang,
-            "texts.compensate_days_bulk_success",
-            days=days,
-            processed=processed,
-            notified=notified,
-            total_changes=total_changes,
-        )
-        await smart_answer(event, text, reply_markup=main_menu_keyboard(lang), delete_origin=True)
-    else:
-        uid: int = int(data.get("compensate_user_id", 0))
-        if uid <= 0:
-            user_data = await db.find_user_by_any_id(uid)
-            tg_id = to_int(user_data.get("telegram_id", 0), 0) if user_data else 0
-            await smart_answer(
-                event,
-                translate(lang, "texts.compensate_days_fail", **user_kw(uid, tg_id)),
-                reply_markup=main_menu_keyboard(lang),
-                delete_origin=True,
-            )
-            return
-
-        user = await db.find_user_by_any_id(uid)
-        if not user:
-            await smart_answer(
-                event,
-                translate(lang, "texts.user_not_found"),
-                reply_markup=main_menu_keyboard(lang),
-                delete_origin=True,
-            )
-            return
-
-        db_ok = await db.add_bonus_days_pending(uid, days)
-        if not db_ok:
-            tg_id = to_int(user.get("telegram_id", 0), 0)
-            await smart_answer(
-                event,
-                translate(lang, "texts.compensate_days_fail", **user_kw(uid, tg_id)),
-                reply_markup=main_menu_keyboard(lang),
-                delete_origin=True,
-            )
-            return
-
-        report = await normalize_all_subscriptions_with_retry()
-        total_changes = int(report.get("total_changes", 0))
-
-        tg_id = to_int(user.get("telegram_id", 0), 0)
-        if tg_id:
-            with suppress(Exception):
-                await notify_user(
-                    tg_id,
-                    translate(
-                        await get_user_language(tg_id),
-                        "texts.compensate_days_notification",
-                        days=days,
-                    ),
-                )
-
-        text = translate(
-            lang,
-            "texts.compensate_days_success",
-            **user_kw(uid, tg_id),
-            days=days,
-            total_changes=total_changes,
-        )
-        await smart_answer(event, text, reply_markup=main_menu_keyboard(lang), delete_origin=True)
+    if data.get("compensate_all_active", False):
+        await _process_compensate_bulk(event, lang, data, days)
+        return
+    await _process_compensate_single(event, lang, data, days)
 
 
 @router.callback_query(F.data == "compensate_active_subscribers")
@@ -22782,7 +23089,7 @@ async def cmd_debug_manual_issue_confirm(event: CallbackQuery, state: FSMContext
                 )
                 return
             vpn_url = await Subscription._create_subscription_unlocked(
-                internal_uid, plan, extra_days=0, paid_amount=0.0
+                internal_uid, plan, {"extra_days": 0, "paid_amount": 0.0}
             )
         elif mode == "renew" and had_sub:
             vpn_url = await Subscription._renew_subscription_unlocked(
@@ -22790,7 +23097,7 @@ async def cmd_debug_manual_issue_confirm(event: CallbackQuery, state: FSMContext
             )
         else:
             vpn_url = await Subscription._create_subscription_unlocked(
-                internal_uid, plan, extra_days=0, paid_amount=0.0
+                internal_uid, plan, {"extra_days": 0, "paid_amount": 0.0}
             )
     if not vpn_url:
         await _debug_finish(
@@ -24094,16 +24401,816 @@ async def _fix_all_panel_client_secrets(verbose: bool = True) -> int:
     return fixed
 
 
+def _norm_change(ctx: dict[str, Any], key: str | None = None) -> None:
+    ctx["iter_changes"] += 1
+    if key:
+        ctx["report"][key] += 1
+
+
+async def _norm_client_exists(email: str = "", sub_id: str = "") -> bool:
+    if email:
+        ok, clients = await panel.get_client_stats_safe(email)
+        if ok and clients:
+            return True
+    if sub_id:
+        ok_by_sub, by_sub = await panel.find_clients_by_sub_id_safe(sub_id)
+        if ok_by_sub and by_sub:
+            return True
+    return False
+
+
+def _norm_mark_recovered(
+    recovered_keys: dict[int, set[str]], uid: int, email: str = "", sub_id: str = ""
+) -> None:
+    keys = recovered_keys.setdefault(uid, set())
+    if email:
+        keys.add(email)
+    if sub_id:
+        keys.add(sub_id)
+
+
+def _norm_raw_inbounds(inbounds_data: Any) -> list[dict[str, Any]]:
+    if not (inbounds_data and inbounds_data.get("success")):
+        return []
+    obj = inbounds_data.get("obj", [])
+    if isinstance(obj, dict):
+        return obj.get("items") or obj.get("data") or obj.get("inbounds") or []
+    if isinstance(obj, list):
+        return obj
+    return []
+
+
+async def _norm_users_by_id(db_subs: list[int]) -> dict[int, dict[str, Any]]:
+    users_list = await _load_full_users(db_subs)
+    users_by_id: dict[int, dict[str, Any]] = {}
+    for candidate in users_list.values():
+        telegram_id = to_int(candidate.get("telegram_id"), 0)
+        internal_uid = to_int(candidate.get("user_id"), 0)
+        if telegram_id:
+            users_by_id[telegram_id] = candidate
+        if internal_uid:
+            users_by_id[internal_uid] = candidate
+    return users_by_id
+
+
+async def _norm_admin_sync(
+    ctx: dict[str, Any], uid: int, user: dict[str, Any]
+) -> tuple[bool, dict[str, Any]]:
+    is_admin = await is_admin_user(uid)
+    if not is_admin:
+        return False, user
+    report = ctx["report"]
+    configured_admin_sub_id = Config.ADMIN_SUB_ID or "Admin"
+    stored_admin_sub_id = normalize_sub_id(user.get("vpn_url"))
+    if stored_admin_sub_id != configured_admin_sub_id:
+        logger.warning(
+            f"  🔄 Админ {uid}: sub_id в БД '{stored_admin_sub_id}' "
+            f"!= '{configured_admin_sub_id}' из .env, восстанавливаем"
+        )
+        if await Partner._ensure_admin_subscription(uid):
+            _norm_change(ctx)
+            user = (await db.find_user_by_any_id(uid)) or user
+        else:
+            report["errors"] += 1
+            logger.warning(f"  ⚠️ Админ {uid}: восстановление Admin-подписки не удалось")
+    all_location_codes = get_all_location_codes()
+    if all_location_codes:
+        stored_servers = parse_stored_servers(user.get("plan_servers"))
+        if set(stored_servers) != set(all_location_codes):
+            ok = await _update_subscription_user(
+                uid,
+                user,
+                force=True,
+                plan_servers=json.dumps(all_location_codes, ensure_ascii=False),
+            )
+            if ok:
+                logger.info(f"  🔄 Админ {uid}: установлены все локации: {all_location_codes}")
+                _norm_change(ctx, "servers_normalized")
+                user["plan_servers"] = json.dumps(all_location_codes, ensure_ascii=False)
+            else:
+                logger.error(f"  ❌ Не удалось обновить plan_servers для админа {uid}")
+    return is_admin, user
+
+
+async def _norm_user_context(ctx: dict[str, Any], uid: int) -> dict[str, Any] | None:
+    user = ctx["users_by_id"].get(uid)
+    if not user:
+        logger.warning(f"⚠️ Пользователь {uid} не найден в БД")
+        return None
+    if user.get("abuse_status") == "blocked":
+        logger.info(
+            "  ⛔ Пользователь "
+            f"{format_identity(resolve_identity(uid, to_int(user.get('telegram_id'), 0)))} "
+            "заблокирован за злоупотребление трафиком"
+        )
+        return None
+    is_admin, user = await _norm_admin_sync(ctx, uid, user)
+    internal_uid = to_int(user.get("user_id"), uid)
+    base_email = get_user_panel_email(internal_uid, user)
+    recovered_keys = ctx["recovered_keys"]
+    if internal_uid in recovered_keys:
+        present = False
+        known_keys = {
+            base_email,
+            normalize_sub_id(user.get("vpn_url")),
+            *recovered_keys[internal_uid],
+        }
+        for key in known_keys:
+            if await _norm_client_exists(email=key, sub_id=key):
+                present = True
+                break
+        if present:
+            logger.info(f"  ✅ Подписка {uid} уже восстановлена в этом прогоне, повтор пропущен")
+            return None
+        recovered_keys.pop(internal_uid, None)
+    return {
+        "uid": uid,
+        "user": user,
+        "is_admin": is_admin,
+        "internal_uid": internal_uid,
+        "base_email": base_email,
+        "subid_conflict": False,
+    }
+
+
+async def _norm_partner_subscription(ctx: dict[str, Any], u: dict[str, Any]) -> None:
+    uid, user = u["uid"], u["user"]
+    report = ctx["report"]
+    subscription_id = str(user.get("subscription_id") or "").strip()
+    if is_partner_grant(user) and subscription_id != PARTNER_PLAN_ID:
+        logger.info(
+            f"  🔄 Партнёрская подписка {uid}: subscription_id "
+            f"'{subscription_id}' -> '{PARTNER_PLAN_ID}'"
+        )
+        repaired = await _update_subscription_user(
+            uid, user, subscription_id=PARTNER_PLAN_ID, force=u["is_admin"]
+        )
+        if repaired:
+            user["subscription_id"] = PARTNER_PLAN_ID
+            subscription_id = PARTNER_PLAN_ID
+            _norm_change(ctx, "subscriptions_updated")
+        else:
+            report["errors"] += 1
+            logger.warning(
+                f"  ⚠️ Не удалось записать subscription_id='{PARTNER_PLAN_ID}' для партнёра {uid}"
+            )
+    u["subscription_id"] = subscription_id
+    u["plan"] = resolve_user_plan(user)
+
+
+async def _norm_plan_apply(ctx: dict[str, Any], u: dict[str, Any]) -> None:
+    uid, user, plan = u["uid"], u["user"], u["plan"]
+    report = ctx["report"]
+    plan_servers = get_plan_servers(plan)
+    plan_ip = to_int(plan.get("ip_limit"), 0)
+    plan_gb = to_float(plan.get("traffic_gb"), 0.0)
+    stored_servers = parse_stored_servers(user.get("plan_servers"))
+    stored_ip = to_int(user.get("ip_limit"), 0)
+    stored_gb = to_float(user.get("traffic_gb"), 0.0)
+    needs_update = False
+    update_fields: dict[str, Any] = {}
+    if plan_servers and set(stored_servers) != set(plan_servers):
+        logger.info(f"  🔄 Нормализация серверов: {stored_servers} -> {plan_servers}")
+        update_fields["plan_servers"] = json.dumps(plan_servers, ensure_ascii=False)
+        needs_update = True
+    if stored_ip != plan_ip:
+        logger.info(f"  🔄 Обновление IP: {stored_ip} -> {plan_ip}")
+        update_fields["ip_limit"] = plan_ip
+        needs_update = True
+    if abs(stored_gb - plan_gb) > FLOAT_TOLERANCE:
+        logger.info(f"  🔄 Обновление трафика: {stored_gb} -> {plan_gb}")
+        update_fields["traffic_gb"] = plan_gb
+        needs_update = True
+    if needs_update:
+        ok = await _update_subscription_user(uid, user, force=u["is_admin"], **update_fields)
+        if ok:
+            _norm_change(ctx, "subscriptions_updated")
+            for key, value in update_fields.items():
+                user[key] = value
+            stored_servers = plan_servers
+        else:
+            report["errors"] += 1
+            logger.error(f"  ❌ Не удалось обновить данные подписки для {uid}: {update_fields}")
+            stored_servers = parse_stored_servers(user.get("plan_servers"))
+    else:
+        logger.info(
+            f"  ✅ Данные уже нормализованы: servers={stored_servers}, ip={stored_ip}, gb={stored_gb}"
+        )
+    u["plan_servers"] = stored_servers
+
+
+async def _norm_plan_fallback(ctx: dict[str, Any], u: dict[str, Any]) -> None:
+    uid, user = u["uid"], u["user"]
+    report = ctx["report"]
+    stored_servers = parse_stored_servers(user.get("plan_servers"))
+    stored_ip = to_int(user.get("ip_limit"), 0)
+    stored_gb = to_float(user.get("traffic_gb"), 0.0)
+    logger.info(
+        f"  ⚠️ План не найден по subscription_id='{u['subscription_id']}', "
+        f"используем stored данные: servers={stored_servers}, ip={stored_ip}, gb={stored_gb}"
+    )
+    logger.warning(
+        f"  ⚠️ Нет expiry_sub_datatime для {uid}, срок не выдумывается; "
+        "данные панели будут использованы как источник при наличии"
+    )
+    update_fields: dict[str, Any] = {}
+    stored_servers_json = json.dumps(stored_servers, ensure_ascii=False) if stored_servers else ""
+    if stored_servers_json and user.get("plan_servers") != stored_servers_json:
+        update_fields["plan_servers"] = stored_servers_json
+    if update_fields:
+        ok = await _update_subscription_user(uid, user, force=u["is_admin"], **update_fields)
+        if ok:
+            _norm_change(ctx, "subscriptions_updated")
+            for key, value in update_fields.items():
+                user[key] = value
+            logger.info(f"  🔄 Обновлены stored данные для {uid}: {update_fields}")
+        else:
+            report["errors"] += 1
+            logger.error(f"  ❌ Не удалось обновить stored данные для {uid}: {update_fields}")
+    u["plan_servers"] = stored_servers
+
+
+async def _norm_plan_sync(ctx: dict[str, Any], u: dict[str, Any]) -> None:
+    if u["plan"]:
+        await _norm_plan_apply(ctx, u)
+        return
+    await _norm_plan_fallback(ctx, u)
+
+
+async def _norm_target_inbounds(ctx: dict[str, Any], u: dict[str, Any]) -> None:
+    uid = u["uid"]
+    raw_inbounds = ctx["raw_inbounds"]
+    plan_servers = u["plan_servers"]
+    target_inbound_ids: list[int] = []
+    if await is_admin_user(uid):
+        target_inbound_ids = [
+            to_int(inb.get("id"), 0)
+            for inb in raw_inbounds
+            if isinstance(inb, dict) and to_int(inb.get("id"), 0) > 0
+        ]
+        logger.info(
+            f"  🎯 Admin uid={uid}: привязываем ко ВСЕМ inbound'ам ({len(target_inbound_ids)} шт.)"
+        )
+    elif plan_servers:
+        matched_inbounds = _filter_inbounds_for_servers_list(raw_inbounds, plan_servers)
+        target_inbound_ids = [
+            to_int(inb.get("id"), 0) for inb in matched_inbounds if to_int(inb.get("id"), 0) > 0
+        ]
+        logger.info(
+            f"  🎯 Target inbound IDs: {target_inbound_ids} "
+            f"(servers={plan_servers}, matched_inbounds_count={len(matched_inbounds)})"
+        )
+    else:
+        logger.warning(f"  ⚠️ Нет plan_servers для uid={uid}, target_inbound_ids будет пустым")
+    u["target_inbound_ids"] = target_inbound_ids
+
+
+async def _norm_replace_orphan(
+    ctx: dict[str, Any], u: dict[str, Any], clients: list[dict[str, Any]]
+) -> tuple[list[dict[str, Any]], bool]:
+    user = u["user"]
+    base_email, internal_uid = u["base_email"], u["internal_uid"]
+    report = ctx["report"]
+    db_sub_id = normalize_sub_id(user.get("vpn_url") or "")
+    has_own_client = any(
+        panel._is_base_email(str(c.get("email") or ""), base_email) for c in clients
+    )
+    if has_own_client or not await _remove_orphan_panel_client(db_sub_id, set(), internal_uid):
+        return clients, True
+    days_left = _csv_days_from_expiry(user.get("expiry_sub_datatime"), u["plan"])
+    replacement = await panel.create_client(
+        base_email,
+        {
+            "limit_ip": to_int(user.get("ip_limit"), 0),
+            "total_gb": int(to_float(user.get("traffic_gb"), 0.0)),
+            "days": days_left,
+            "servers": u["plan_servers"],
+            "inbound_ids": u["target_inbound_ids"],
+            "sub_id": db_sub_id,
+            "tg_id": to_int(user.get("telegram_id"), 0),
+            "comment": expected_panel_comment(user, u["plan"]),
+        },
+    )
+    if not replacement:
+        return clients, True
+    ctx["clients_cache"][base_email] = [replacement]
+    if await _norm_client_exists(email=base_email, sub_id=db_sub_id):
+        _norm_mark_recovered(ctx["recovered_keys"], internal_uid, base_email, db_sub_id)
+        _norm_change(ctx, "missing_recovered")
+        logger.info(
+            f"  ♻️ Сиротский клиент заменён на {base_email} с subId '{mask_sub_id(db_sub_id)}'"
+        )
+    else:
+        report["errors"] += 1
+        logger.error(f"  ❌ Клиент {base_email} не виден на панели после замены")
+    return [replacement], False
+
+
+async def _norm_clients_lookup(
+    ctx: dict[str, Any], u: dict[str, Any]
+) -> list[dict[str, Any]] | None:
+    user = u["user"]
+    base_email = u["base_email"]
+    report = ctx["report"]
+    clients_cache = ctx["clients_cache"]
+    clients = clients_cache.get(base_email)
+    found_by_sub_id = False
+    if clients is None:
+        clients = await panel.find_clients_full_by_email(base_email)
+        if not clients:
+            db_sub_id = normalize_sub_id(user.get("vpn_url") or "")
+            if db_sub_id:
+                ok, sub_clients = await panel.find_clients_by_sub_id_safe(db_sub_id)
+                if ok and sub_clients:
+                    clients = sub_clients
+                    found_by_sub_id = True
+                    logger.info(
+                        f"  🔄 Найдено {len(clients)} клиентов по sub_id из БД: "
+                        f"{mask_sub_id(db_sub_id)}"
+                    )
+        clients_cache[base_email] = clients
+    if found_by_sub_id and clients and not u["is_admin"]:
+        clients, found_by_sub_id = await _norm_replace_orphan(ctx, u, clients)
+        if found_by_sub_id:
+            report["subid_conflicts"] += 1
+            own = await panel.find_clients_full_by_email(base_email)
+            if not own:
+                db_sub_id = normalize_sub_id(user.get("vpn_url") or "")
+                logger.warning(
+                    f"  ⏭ subId '{mask_sub_id(db_sub_id)}' принадлежит чужому клиенту, "
+                    f"пропускаем обновление {base_email}"
+                )
+                return None
+            clients = own
+            u["subid_conflict"] = True
+            ctx["clients_cache"][base_email] = clients
+    return clients or []
+
+
+async def _norm_enable_client(
+    ctx: dict[str, Any], u: dict[str, Any], client: dict[str, Any]
+) -> bool:
+    email = str(client.get("email") or "")
+    if client.get("enable"):
+        return True
+    if to_int(u["user"].get("traffic_disabled"), 0) == 1:
+        logger.info(f"  ⏸ Клиент {email} отключён за трафик, включение пропущено")
+        return False
+    logger.info(f"  🔓 Включаем отключённого клиента: {email}")
+    client["enable"] = True
+    if await panel.update_client(email, client):
+        _norm_change(ctx, "subscriptions_updated")
+        logger.info(f"  ✅ Клиент {email} включён")
+    else:
+        ctx["report"]["panel_errors"] += 1
+        logger.error(f"  ❌ Не удалось включить {email}")
+    return False
+
+
+async def _norm_fields_and_subid(
+    ctx: dict[str, Any], u: dict[str, Any], client: dict[str, Any]
+) -> None:
+    uid, user = u["uid"], u["user"]
+    report = ctx["report"]
+    email = str(client.get("email") or "")
+    fields_status = await _normalize_panel_client_fields(email, client, user=user, plan=u["plan"])
+    if fields_status == "patched":
+        _norm_change(ctx, "subscriptions_updated")
+    elif fields_status == "failed":
+        report["fields_patch_failed"] += 1
+    db_sub_id = normalize_sub_id(user.get("vpn_url") or "")
+    panel_sub_id = str(client.get("subId") or "")
+    if db_sub_id and panel_sub_id != db_sub_id and not u["is_admin"] and not u["subid_conflict"]:
+        logger.info(
+            f"  🔄 Исправляем subId: {mask_sub_id(panel_sub_id)} -> {mask_sub_id(db_sub_id)}"
+        )
+        sub_fix = await _try_rewrite_panel_sub_id(email, client, db_sub_id)
+        if sub_fix == "updated":
+            _norm_change(ctx, "subscriptions_updated")
+            logger.info(f"  ✅ subId исправлен для {email}")
+        elif sub_fix == "skipped" and await _remove_orphan_panel_client(
+            db_sub_id, {email}, u["internal_uid"]
+        ):
+            sub_fix = await _try_rewrite_panel_sub_id(email, client, db_sub_id)
+            if sub_fix == "updated":
+                _norm_change(ctx, "subscriptions_updated")
+                logger.info(f"  ✅ subId исправлен для {email}")
+        if sub_fix == "failed":
+            report["panel_errors"] += 1
+    elif not u["is_admin"] and not db_sub_id and not normalize_sub_id(panel_sub_id):
+        db_sub_id = f"user_{uuid.uuid4().hex[:12]}"
+        sub_fix = await _try_rewrite_panel_sub_id(email, client, db_sub_id)
+        if sub_fix == "updated":
+            updated = await _update_subscription_user(
+                uid, user, force=u["is_admin"], vpn_url=db_sub_id
+            )
+            if updated:
+                user["vpn_url"] = db_sub_id
+                _norm_change(ctx, "subscriptions_updated")
+                logger.info(f"  ✅ Сгенерирован subId для {email}")
+            else:
+                report["errors"] += 1
+        else:
+            report["panel_errors"] += 1
+
+
+async def _norm_client_inbounds(
+    ctx: dict[str, Any], u: dict[str, Any], client: dict[str, Any]
+) -> None:
+    email = str(client.get("email") or "")
+    report = ctx["report"]
+    target_inbound_ids = u["target_inbound_ids"]
+    current_inbounds = client.get("inboundIds") or []
+    current_inbounds_ints = sorted({to_int(x, 0) for x in current_inbounds if to_int(x, 0) > 0})
+    target_inbounds_set = set(target_inbound_ids)
+    current_inbounds_set = set(current_inbounds_ints)
+    to_attach = sorted(target_inbounds_set - current_inbounds_set)
+    to_detach = sorted(current_inbounds_set - target_inbounds_set)
+    if not (target_inbound_ids and (to_attach or to_detach)):
+        logger.info(f"  ✅ Inbound уже нормализован: {current_inbounds_ints}")
+        return
+    logger.info(f"  🔄 Нормализация inbound: {current_inbounds_ints} -> {target_inbound_ids}")
+    normalized = False
+    if to_detach:
+        det_ok = await panel.detach_client_from_inbounds(email, to_detach)
+        if det_ok:
+            logger.info(f"  📤 Открепление от inbound'ов: {to_detach}")
+            normalized = True
+        else:
+            report["panel_errors"] += 1
+            logger.error(f"  ❌ Не удалось открепить от inbound'ов {to_detach} для {email}")
+    if to_attach:
+        att_ok = await panel.attach_client_to_inbounds(email, to_attach)
+        if att_ok:
+            logger.info(f"  📤 Подкрепление к inbound'ам: {to_attach}")
+            normalized = True
+        else:
+            report["panel_errors"] += 1
+            logger.error(f"  ❌ Не удалось прикрепить к inbound'ам {to_attach} для {email}")
+    if normalized:
+        _norm_change(ctx, "servers_normalized")
+        logger.info(f"  ✅ Inbound нормализован для {email}")
+
+
+async def _norm_client_limits(
+    ctx: dict[str, Any], u: dict[str, Any], client: dict[str, Any]
+) -> None:
+    uid, user = u["uid"], u["user"]
+    report = ctx["report"]
+    email = str(client.get("email") or "")
+    curr_ip = to_int(user.get("ip_limit"), 0)
+    curr_gb = to_float(user.get("traffic_gb"), 0.0)
+    fresh_user = await db.find_user_by_any_id(uid)
+    if fresh_user:
+        plan_ip = to_int(fresh_user.get("ip_limit"), curr_ip)
+        plan_gb = to_float(fresh_user.get("traffic_gb"), curr_gb)
+    else:
+        plan_ip = curr_ip
+        plan_gb = curr_gb
+    extra_gb = to_int((fresh_user or user).get("extra_sub_gb"), 0)
+    total_gb = plan_gb + extra_gb
+    panel_ip = to_int(client.get("limitIp"), 0)
+    panel_gb = to_float(to_int(client.get("totalGB", client.get("total", 0)), 0) / BYTES_IN_GB, 0.0)
+    if panel_ip != plan_ip or abs(panel_gb - total_gb) > FLOAT_TOLERANCE:
+        logger.info(
+            f"  🔄 Обновление настроек на сервере: "
+            f"IP {panel_ip}->{plan_ip}, GB {panel_gb:.1f}->{total_gb:.1f}"
+        )
+        client["limitIp"] = plan_ip
+        client["totalGB"] = int(total_gb * BYTES_IN_GB)
+        if await panel.update_client(email, client):
+            _norm_change(ctx, "subscriptions_updated")
+            logger.info(f"  ✅ Настройки обновлены для {email}")
+        else:
+            report["panel_errors"] += 1
+            logger.error(f"  ❌ Не удалось обновить настройки для {email}")
+    else:
+        logger.info(f"  ✅ Настройки уже нормализованы: IP={panel_ip}, GB={panel_gb:.1f}")
+
+
+async def _norm_clients(
+    ctx: dict[str, Any], u: dict[str, Any], clients: list[dict[str, Any]]
+) -> None:
+    if not clients:
+        return
+    for candidate in clients:
+        email = str(candidate.get("email") or "")
+        if not email:
+            continue
+        client = await panel.get_client_by_email(email) or candidate.get("clientObj") or candidate
+        if not isinstance(client, dict):
+            continue
+        await _norm_fields_and_subid(ctx, u, client)
+        if not await _norm_enable_client(ctx, u, client):
+            continue
+        await _norm_client_inbounds(ctx, u, client)
+        await _norm_client_limits(ctx, u, client)
+
+
+async def _norm_sync_expiry(
+    ctx: dict[str, Any], u: dict[str, Any], clients: list[dict[str, Any]]
+) -> None:
+    if not clients:
+        return
+    uid, user = u["uid"], u["user"]
+    report = ctx["report"]
+    expiry_times = [to_int(c.get("expiryTime"), 0) for c in clients]
+    max_expiry = max((x for x in expiry_times if x > 0), default=0)
+    if max_expiry <= 0:
+        return
+    panel_expiry_iso = datetime.fromtimestamp(max_expiry / 1000, tz=UTC).isoformat()
+    stored_expiry = str(user.get("expiry_sub_datatime") or "").strip()
+    if not expiry_needs_sync(stored_expiry, panel_expiry_iso):
+        return
+    desired_dt = parse_datetime_utc(stored_expiry)
+    if stored_expiry and desired_dt is None:
+        logger.warning(f"  ⚠️ Некорректный expiry_sub_datatime для {uid}: {stored_expiry}")
+    if desired_dt is not None:
+        if await panel.set_client_expiry(u["base_email"], desired_dt):
+            _norm_change(ctx, "subscriptions_updated")
+            logger.info(
+                f"  🕐 Expiry в панели для {uid} исправлен: {panel_expiry_iso} -> {stored_expiry}"
+            )
+        else:
+            report["panel_errors"] += 1
+            logger.error(f"  ❌ Не удалось исправить expiry в панели для {uid}")
+        return
+    ok = await _update_subscription_user(
+        uid, user, expiry_sub_datatime=panel_expiry_iso, force=u["is_admin"]
+    )
+    if ok:
+        user["expiry_sub_datatime"] = panel_expiry_iso
+        logger.info(
+            f"  🕐 Обновлён expiry_sub_datatime для {uid}: "
+            f"{stored_expiry or 'пусто'} -> {panel_expiry_iso}"
+        )
+    else:
+        report["errors"] += 1
+        logger.error(f"  ❌ Не удалось обновить expiry_sub_datatime для {uid}")
+
+
+async def _norm_cleanup_kind(ctx: dict[str, Any], uid: int, kind: str, report_key: str) -> None:
+    logger.info(f"  🗑 Удаляем {kind} подписку: {uid}")
+    res = await Subscription.cleanup_subscription(uid, kind, notify_user_about_cleanup=True)
+    if res.get("success"):
+        _norm_change(ctx, report_key)
+    else:
+        ctx["report"]["errors"] += 1
+
+
+async def _norm_admin_state(ctx: dict[str, Any], u: dict[str, Any], status: Any) -> None:
+    uid = u["uid"]
+    report = ctx["report"]
+    if status in ("expired", "traffic_exhausted"):
+        logger.info(f"  🛡 Админ {uid}: подписка защищена от очистки (status={status})")
+        return
+    if status != "missing_on_panel" or not ctx["cleanup_missing"]:
+        return
+    logger.info(f"  🔄 Админ {uid}: восстанавливаем канонический Admin клиент")
+    if not await Partner._ensure_admin_subscription(uid):
+        report["errors"] += 1
+        logger.warning(f"  ⚠️ Админ {uid}: не удалось восстановить Admin клиент")
+        return
+    admin_email = Config.ADMIN_SUB_EMAIL or f"admin@{Config.VPN_NAME.lower()}.com"
+    admin_sub_id = Config.ADMIN_SUB_ID or "Admin"
+    if await _norm_client_exists(email=admin_email, sub_id=admin_sub_id):
+        _norm_mark_recovered(ctx["recovered_keys"], u["internal_uid"], admin_email, admin_sub_id)
+        _norm_change(ctx, "missing_recovered")
+        logger.info(f"  ✅ Админ {uid}: Admin клиент восстановлен")
+    else:
+        report["errors"] += 1
+        logger.error(f"  ❌ Админ {uid}: Admin клиент не виден после восстановления")
+
+
+def _norm_restore_params(
+    user: dict[str, Any], plan: dict[str, Any] | None
+) -> tuple[list[str], int, float, int]:
+    if not plan:
+        plan_servers = get_user_plan_servers(user)
+        restore_ip = to_int(user.get("ip_limit"), 1)
+        restore_gb = to_float(user.get("traffic_gb"), 10.0)
+        restore_days = 30
+    else:
+        plan_servers = get_plan_servers(plan)
+        restore_ip = to_int(plan.get("ip_limit"), 1)
+        restore_gb = to_float(plan.get("traffic_gb"), 10.0)
+        restore_days = to_int(plan.get("duration_days"), 30)
+    return plan_servers, restore_ip, restore_gb, restore_days
+
+
+async def _norm_recover_fields(ctx: dict[str, Any], u: dict[str, Any], rec: dict[str, Any]) -> None:
+    uid, user = u["uid"], u["user"]
+    report = ctx["report"]
+    email = rec["email"]
+    db_sub_id = rec["db_sub_id"]
+    existing = rec["existing"]
+    logger.info(f"  ✅ Клиент уже существует на панели: {email}")
+    fields_status = await _normalize_panel_client_fields(
+        email, existing, user=user, plan=rec["plan"]
+    )
+    if fields_status == "patched":
+        _norm_change(ctx, "subscriptions_updated")
+    elif fields_status == "failed":
+        report["fields_patch_failed"] += 1
+    existing_sub_id = str(existing.get("subId") or "")
+    if db_sub_id and existing_sub_id != db_sub_id and not u["is_admin"]:
+        logger.info(
+            f"  🔄 Исправляем subId: {mask_sub_id(existing_sub_id)} -> {mask_sub_id(db_sub_id)}"
+        )
+        sub_fix = await _try_rewrite_panel_sub_id(email, existing, db_sub_id)
+        if sub_fix == "updated":
+            _norm_change(ctx, "subscriptions_updated")
+            logger.info(f"  ✅ subId исправлен для {email}")
+        elif sub_fix == "failed":
+            report["panel_errors"] += 1
+    elif not u["is_admin"] and not db_sub_id and not normalize_sub_id(existing_sub_id):
+        db_sub_id = f"user_{uuid.uuid4().hex[:12]}"
+        sub_fix = await _try_rewrite_panel_sub_id(email, existing, db_sub_id)
+        if sub_fix == "updated":
+            updated = await _update_subscription_user(
+                uid, user, force=u["is_admin"], vpn_url=db_sub_id
+            )
+            if updated:
+                user["vpn_url"] = db_sub_id
+                _norm_change(ctx, "subscriptions_updated")
+                logger.info(f"  ✅ Сгенерирован subId для {email}")
+            else:
+                report["errors"] += 1
+        else:
+            report["panel_errors"] += 1
+
+
+async def _norm_created_fields(
+    ctx: dict[str, Any], u: dict[str, Any], rec: dict[str, Any], created: dict[str, Any]
+) -> None:
+    uid, user = u["uid"], u["user"]
+    report = ctx["report"]
+    email = rec["email"]
+    fields_status = await _normalize_panel_client_fields(
+        email, created, user=user, plan=rec["plan"]
+    )
+    if fields_status == "patched":
+        _norm_change(ctx, "subscriptions_updated")
+    elif fields_status == "failed":
+        report["fields_patch_failed"] += 1
+    if rec["db_sub_id"]:
+        return
+    created_sub_id = normalize_sub_id(created.get("subId"))
+    if not created_sub_id:
+        return
+    updated = await _update_subscription_user(
+        uid, user, force=u["is_admin"], vpn_url=created_sub_id
+    )
+    if updated:
+        user["vpn_url"] = created_sub_id
+    else:
+        report["errors"] += 1
+
+
+async def _norm_recover_create(ctx: dict[str, Any], u: dict[str, Any], rec: dict[str, Any]) -> None:
+    uid, user = u["uid"], u["user"]
+    report = ctx["report"]
+    email = rec["email"]
+    db_sub_id = rec["db_sub_id"]
+    sub_clients = None
+    if db_sub_id:
+        _ok, sub_clients = await panel.find_clients_by_sub_id_safe(db_sub_id)
+    orphan_removed = False
+    if sub_clients:
+        orphan_removed = await _remove_orphan_panel_client(db_sub_id, {email}, u["internal_uid"])
+        if not orphan_removed:
+            report["errors"] += 1
+            logger.warning(
+                f"Не удалось освободить subId '{mask_sub_id(db_sub_id)}' "
+                f"для {format_identity(resolve_identity(uid))}"
+            )
+    if sub_clients and not orphan_removed:
+        return
+    client = await panel.create_client(
+        email,
+        {
+            "limit_ip": rec["restore_ip"],
+            "total_gb": rec["restore_gb_total"],
+            "days": rec["restore_days"],
+            "servers": rec["plan_servers"],
+            "sub_id": db_sub_id,
+            "inbound_ids": rec["inbound_ids"],
+            "tg_id": to_int(user.get("telegram_id"), 0),
+            "comment": expected_panel_comment(user, rec["plan"]),
+        },
+    )
+    if not client:
+        report["errors"] += 1
+        logger.warning(f"Не удалось восстановить подписку для user {uid}")
+        return
+    if not await _norm_client_exists(email=email, sub_id=db_sub_id):
+        report["errors"] += 1
+        logger.error(f"  ❌ Клиент {email} не виден на панели после восстановления")
+        return
+    _norm_mark_recovered(ctx["recovered_keys"], u["internal_uid"], email, db_sub_id)
+    _norm_change(ctx, "missing_recovered")
+    created = await panel.get_client_by_email(email)
+    if isinstance(created, dict):
+        await _norm_created_fields(ctx, u, rec, created)
+
+
+async def _norm_recover_missing(ctx: dict[str, Any], u: dict[str, Any]) -> None:
+    uid, user = u["uid"], u["user"]
+    report = ctx["report"]
+    logger.info(f"  🔄 Восстанавливаем missing подписку: {uid}")
+    plan = resolve_user_plan(user)
+    plan_servers, restore_ip, restore_gb, restore_days = _norm_restore_params(user, plan)
+    extra_gb = to_int(user.get("extra_sub_gb"), 0)
+    rec: dict[str, Any] = {
+        "plan": plan,
+        "plan_servers": plan_servers,
+        "restore_ip": restore_ip,
+        "restore_gb_total": restore_gb + extra_gb,
+        "restore_days": restore_days,
+        "email": get_user_panel_email(u["internal_uid"], user),
+        "db_sub_id": normalize_sub_id(user.get("vpn_url") or ""),
+    }
+    expiry_dt = parse_datetime_utc(user.get("expiry_sub_datatime"))
+    if expiry_dt is not None:
+        remaining = (expiry_dt - datetime.now(UTC)).days
+        if remaining > 0:
+            rec["restore_days"] = remaining
+    rec["inbound_ids"] = await panel.get_matching_inbound_ids(plan_servers)
+    if not rec["inbound_ids"]:
+        report["errors"] += 1
+        logger.warning(f"Нет inbound'ов для восстановления user {uid}")
+        return
+    rec["existing"] = await panel.get_client_by_email(rec["email"])
+    if rec["existing"]:
+        await _norm_recover_fields(ctx, u, rec)
+        return
+    await _norm_recover_create(ctx, u, rec)
+
+
+async def _norm_cleanup_state(ctx: dict[str, Any], u: dict[str, Any]) -> None:
+    state = await Subscription.get_subscription_state(u["uid"])
+    status = state.get("status")
+    if await is_admin_user(u["uid"]):
+        await _norm_admin_state(ctx, u, status)
+        return
+    if status == "expired" and ctx["cleanup_expired"]:
+        await _norm_cleanup_kind(ctx, u["uid"], "expired", "expired_cleaned")
+    elif status == "traffic_exhausted" and ctx["cleanup_traffic_exhausted"]:
+        await _norm_cleanup_kind(ctx, u["uid"], "traffic_exhausted", "traffic_exceeded_cleaned")
+    elif status == "missing_on_panel" and ctx["cleanup_missing"]:
+        await _norm_recover_missing(ctx, u)
+
+
+async def _norm_user_body(ctx: dict[str, Any], uid: int) -> None:
+    u = await _norm_user_context(ctx, uid)
+    if u is None:
+        return
+    await _norm_partner_subscription(ctx, u)
+    await _norm_plan_sync(ctx, u)
+    await _norm_target_inbounds(ctx, u)
+    clients = await _norm_clients_lookup(ctx, u)
+    if clients is None:
+        return
+    await _norm_clients(ctx, u, clients)
+    await _norm_sync_expiry(ctx, u, clients)
+    await _norm_cleanup_state(ctx, u)
+
+
+async def _norm_user(ctx: dict[str, Any], uid: int) -> None:
+    try:
+        await _norm_user_body(ctx, uid)
+    except _HANDLED_ERRORS:
+        logger.exception(f"Ошибка нормализации {uid}")
+        ctx["report"]["errors"] += 1
+
+
+async def _normalize_iteration(ctx: dict[str, Any], iteration: int, max_iterations: int) -> None:
+    report = ctx["report"]
+    report["iterations"] = iteration + 1
+    ctx["iteration"] = iteration
+    ctx["iter_changes"] = 0
+    ctx["raw_inbounds"] = _norm_raw_inbounds(await panel.get_inbounds())
+    db_subs = await db.get_subscribed_user_ids()
+    ctx["users_by_id"] = await _norm_users_by_id(db_subs)
+    logger.info(
+        f"Итерация {iteration + 1}/{max_iterations}: обрабатывается {len(db_subs)} подписок"
+    )
+    ctx["clients_cache"] = {}
+    if ctx["fix_panel_secrets"]:
+        panel_fixed = await _fix_all_panel_client_secrets(iteration == 0)
+        report["panel_secrets_fixed"] = report.get("panel_secrets_fixed", 0) + panel_fixed
+        ctx["iter_changes"] += panel_fixed
+    for uid in db_subs:
+        await _norm_user(ctx, uid)
+
+
 async def normalize_all_subscriptions_with_retry(
-    max_iterations: int = 5,
-    delay_between_iterations: int = 2,
-    *,
-    fix_panel_secrets: bool = True,
-    cleanup_expired: bool = True,
-    cleanup_traffic_exhausted: bool = True,
-    cleanup_missing: bool = True,
+    options: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    report = {
+    opts = options or {}
+    max_iterations = to_int(opts.get("max_iterations"), 5)
+    delay_between_iterations = to_int(opts.get("delay_between_iterations"), 2)
+    report: dict[str, Any] = {
         "iterations": 0,
         "expired_cleaned": 0,
         "traffic_exceeded_cleaned": 0,
@@ -24118,792 +25225,26 @@ async def normalize_all_subscriptions_with_retry(
         "total_changes": 0,
         "all_normalized": False,
     }
-
-    recovered_keys: dict[int, set[str]] = {}
-
-    async def _client_exists(email: str = "", sub_id: str = "") -> bool:
-        if email:
-            ok, clients = await panel.get_client_stats_safe(email)
-            if ok and clients:
-                return True
-        if sub_id:
-            ok_by_sub, by_sub = await panel.find_clients_by_sub_id_safe(sub_id)
-            if ok_by_sub and by_sub:
-                return True
-        return False
-
-    def _mark_recovered(uid: int, email: str = "", sub_id: str = "") -> None:
-        keys = recovered_keys.setdefault(uid, set())
-        if email:
-            keys.add(email)
-        if sub_id:
-            keys.add(sub_id)
-
+    ctx: dict[str, Any] = {
+        "report": report,
+        "recovered_keys": {},
+        "fix_panel_secrets": bool(opts.get("fix_panel_secrets", True)),
+        "cleanup_expired": bool(opts.get("cleanup_expired", True)),
+        "cleanup_traffic_exhausted": bool(opts.get("cleanup_traffic_exhausted", True)),
+        "cleanup_missing": bool(opts.get("cleanup_missing", True)),
+    }
     logger.info("🔧 === НАЧАЛО НОРМАЛИЗАЦИИ ===")
-
     for iteration in range(max_iterations):
-        report["iterations"] = iteration + 1
-        iter_changes = 0
-
-        inbounds_data = await panel.get_inbounds()
-        raw_inbounds: list[dict[str, Any]] = []
-        if inbounds_data and inbounds_data.get("success"):
-            obj = inbounds_data.get("obj", [])
-            if isinstance(obj, dict):
-                raw_inbounds = obj.get("items") or obj.get("data") or obj.get("inbounds") or []
-            elif isinstance(obj, list):
-                raw_inbounds = obj
-            else:
-                raw_inbounds = []
-
-        db_subs = await db.get_subscribed_user_ids()
-        users_list = await _load_full_users(db_subs)
-        users_by_id: dict[int, dict[str, Any]] = {}
-        for candidate in users_list.values():
-            telegram_id = to_int(candidate.get("telegram_id"), 0)
-            internal_uid = to_int(candidate.get("user_id"), 0)
-            if telegram_id:
-                users_by_id[telegram_id] = candidate
-            if internal_uid:
-                users_by_id[internal_uid] = candidate
-        logger.info(
-            f"Итерация {iteration + 1}/{max_iterations}: обрабатывается {len(db_subs)} подписок"
-        )
-
-        clients_cache: dict[str, list[dict[str, Any]]] = {}
-        if fix_panel_secrets:
-            panel_fixed = await _fix_all_panel_client_secrets(iteration == 0)
-            report["panel_secrets_fixed"] = report.get("panel_secrets_fixed", 0) + panel_fixed
-            iter_changes += panel_fixed
-        for uid in db_subs:
-            subid_conflict = False
-            try:
-                user = users_by_id.get(uid)
-                if not user:
-                    logger.warning(f"⚠️ Пользователь {uid} не найден в БД")
-                    continue
-                if user.get("abuse_status") == "blocked":
-                    logger.info(
-                        "  ⛔ Пользователь "
-                        f"{format_identity(resolve_identity(uid, to_int(user.get('telegram_id'), 0)))} "
-                        "заблокирован за злоупотребление трафиком"
-                    )
-                    continue
-
-                is_admin = await is_admin_user(uid)
-                if is_admin:
-                    configured_admin_sub_id = Config.ADMIN_SUB_ID or "Admin"
-                    stored_admin_sub_id = normalize_sub_id(user.get("vpn_url"))
-                    if stored_admin_sub_id != configured_admin_sub_id:
-                        logger.warning(
-                            f"  🔄 Админ {uid}: sub_id в БД '{stored_admin_sub_id}' "
-                            f"!= '{configured_admin_sub_id}' из .env, восстанавливаем"
-                        )
-                        if await Partner._ensure_admin_subscription(uid):
-                            iter_changes += 1
-                            user = (await db.find_user_by_any_id(uid)) or user
-                        else:
-                            report["errors"] += 1
-                            logger.warning(
-                                f"  ⚠️ Админ {uid}: восстановление Admin-подписки не удалось"
-                            )
-                    all_location_codes = get_all_location_codes()
-                    if all_location_codes:
-                        stored_servers = parse_stored_servers(user.get("plan_servers"))
-                        if set(stored_servers) != set(all_location_codes):
-                            ok = await _update_subscription_user(
-                                uid,
-                                user,
-                                force=True,
-                                plan_servers=json.dumps(all_location_codes, ensure_ascii=False),
-                            )
-                            if ok:
-                                logger.info(
-                                    f"  🔄 Админ {uid}: установлены все локации: {all_location_codes}"
-                                )
-                                report["servers_normalized"] += 1
-                                iter_changes += 1
-                                user["plan_servers"] = json.dumps(
-                                    all_location_codes, ensure_ascii=False
-                                )
-                            else:
-                                logger.error(
-                                    f"  ❌ Не удалось обновить plan_servers для админа {uid}"
-                                )
-                internal_uid = to_int(user.get("user_id"), uid)
-                base_email = get_user_panel_email(internal_uid, user)
-
-                if internal_uid in recovered_keys:
-                    present = False
-                    known_keys = {
-                        base_email,
-                        normalize_sub_id(user.get("vpn_url")),
-                        *recovered_keys[internal_uid],
-                    }
-                    for key in known_keys:
-                        if await _client_exists(email=key, sub_id=key):
-                            present = True
-                            break
-                    if present:
-                        logger.info(
-                            f"  ✅ Подписка {uid} уже восстановлена в этом прогоне, повтор пропущен"
-                        )
-                        continue
-                    recovered_keys.pop(internal_uid, None)
-
-                subscription_id = str(user.get("subscription_id") or "").strip()
-                if is_partner_grant(user) and subscription_id != PARTNER_PLAN_ID:
-                    logger.info(
-                        f"  🔄 Партнёрская подписка {uid}: subscription_id "
-                        f"'{subscription_id}' -> '{PARTNER_PLAN_ID}'"
-                    )
-                    repaired = await _update_subscription_user(
-                        uid, user, subscription_id=PARTNER_PLAN_ID, force=is_admin
-                    )
-                    if repaired:
-                        user["subscription_id"] = PARTNER_PLAN_ID
-                        subscription_id = PARTNER_PLAN_ID
-                        report["subscriptions_updated"] += 1
-                        iter_changes += 1
-                    else:
-                        report["errors"] += 1
-                        logger.warning(
-                            f"  ⚠️ Не удалось записать subscription_id='{PARTNER_PLAN_ID}' "
-                            f"для партнёра {uid}"
-                        )
-                plan = resolve_user_plan(user)
-
-                if plan:
-                    plan_servers = get_plan_servers(plan)
-                    plan_ip = to_int(plan.get("ip_limit"), 0)
-                    plan_gb = to_float(plan.get("traffic_gb"), 0.0)
-
-                    stored_servers = parse_stored_servers(user.get("plan_servers"))
-                    stored_ip = to_int(user.get("ip_limit"), 0)
-                    stored_gb = to_float(user.get("traffic_gb"), 0.0)
-
-                    needs_update = False
-                    update_fields = {}
-
-                    if plan_servers and set(stored_servers) != set(plan_servers):
-                        logger.info(
-                            f"  🔄 Нормализация серверов: {stored_servers} -> {plan_servers}"
-                        )
-                        update_fields["plan_servers"] = json.dumps(plan_servers, ensure_ascii=False)
-                        needs_update = True
-
-                    if stored_ip != plan_ip:
-                        logger.info(f"  🔄 Обновление IP: {stored_ip} -> {plan_ip}")
-                        update_fields["ip_limit"] = plan_ip
-                        needs_update = True
-
-                    if abs(stored_gb - plan_gb) > FLOAT_TOLERANCE:
-                        logger.info(f"  🔄 Обновление трафика: {stored_gb} -> {plan_gb}")
-                        update_fields["traffic_gb"] = plan_gb
-                        needs_update = True
-
-                    if needs_update:
-                        ok = await _update_subscription_user(
-                            uid, user, force=is_admin, **update_fields
-                        )
-                        if ok:
-                            report["subscriptions_updated"] += 1
-                            iter_changes += 1
-                            for key, value in update_fields.items():
-                                user[key] = value
-                            stored_servers = plan_servers
-                        else:
-                            report["errors"] += 1
-                            logger.error(
-                                f"  ❌ Не удалось обновить данные подписки для {uid}: "
-                                f"{update_fields}"
-                            )
-                            stored_servers = parse_stored_servers(user.get("plan_servers"))
-                    else:
-                        logger.info(
-                            f"  ✅ Данные уже нормализованы: servers={stored_servers}, ip={stored_ip}, gb={stored_gb}"
-                        )
-
-                    plan_servers = stored_servers
-                else:
-                    stored_servers = parse_stored_servers(user.get("plan_servers"))
-                    stored_ip = to_int(user.get("ip_limit"), 0)
-                    stored_gb = to_float(user.get("traffic_gb"), 0.0)
-                    logger.info(
-                        f"  ⚠️ План не найден по subscription_id='{subscription_id}', "
-                        f"используем stored данные: servers={stored_servers}, ip={stored_ip}, gb={stored_gb}"
-                    )
-
-                    logger.warning(
-                        f"  ⚠️ Нет expiry_sub_datatime для {uid}, срок не выдумывается; "
-                        "данные панели будут использованы как источник при наличии"
-                    )
-
-                    update_fields = {}
-                    stored_servers_json = (
-                        json.dumps(stored_servers, ensure_ascii=False) if stored_servers else ""
-                    )
-                    if stored_servers_json and user.get("plan_servers") != stored_servers_json:
-                        update_fields["plan_servers"] = stored_servers_json
-
-                    if update_fields:
-                        ok = await _update_subscription_user(
-                            uid, user, force=is_admin, **update_fields
-                        )
-                        if ok:
-                            report["subscriptions_updated"] += 1
-                            iter_changes += 1
-                            for key, value in update_fields.items():
-                                user[key] = value
-                            logger.info(f"  🔄 Обновлены stored данные для {uid}: {update_fields}")
-                        else:
-                            report["errors"] += 1
-                            logger.error(
-                                f"  ❌ Не удалось обновить stored данные для {uid}: {update_fields}"
-                            )
-
-                    plan_servers = stored_servers
-
-                target_inbound_ids: list[int] = []
-                if await is_admin_user(uid):
-                    target_inbound_ids = [
-                        to_int(inb.get("id"), 0)
-                        for inb in raw_inbounds
-                        if isinstance(inb, dict) and to_int(inb.get("id"), 0) > 0
-                    ]
-                    logger.info(
-                        f"  🎯 Admin uid={uid}: привязываем ко ВСЕМ inbound'ам "
-                        f"({len(target_inbound_ids)} шт.)"
-                    )
-                elif plan_servers:
-                    matched_inbounds = _filter_inbounds_for_servers_list(raw_inbounds, plan_servers)
-                    target_inbound_ids = [
-                        to_int(inb.get("id"), 0)
-                        for inb in matched_inbounds
-                        if to_int(inb.get("id"), 0) > 0
-                    ]
-                    logger.info(
-                        f"  🎯 Target inbound IDs: {target_inbound_ids} "
-                        f"(servers={plan_servers}, matched_inbounds_count={len(matched_inbounds)})"
-                    )
-                else:
-                    logger.warning(
-                        f"  ⚠️ Нет plan_servers для uid={uid}, target_inbound_ids будет пустым"
-                    )
-
-                clients = clients_cache.get(base_email)
-                found_by_sub_id = False
-                if clients is None:
-                    clients = await panel.find_clients_full_by_email(base_email)
-                    if not clients:
-                        db_sub_id = normalize_sub_id(user.get("vpn_url") or "")
-                        if db_sub_id:
-                            ok, sub_clients = await panel.find_clients_by_sub_id_safe(db_sub_id)
-                            if ok and sub_clients:
-                                clients = sub_clients
-                                found_by_sub_id = True
-                                logger.info(
-                                    f"  🔄 Найдено {len(clients)} клиентов по sub_id из БД: "
-                                    f"{mask_sub_id(db_sub_id)}"
-                                )
-                    clients_cache[base_email] = clients
-                if found_by_sub_id and clients and not is_admin:
-                    db_sub_id = normalize_sub_id(user.get("vpn_url") or "")
-                    has_own_client = any(
-                        panel._is_base_email(str(c.get("email") or ""), base_email) for c in clients
-                    )
-                    if not has_own_client and await _remove_orphan_panel_client(
-                        db_sub_id, set(), internal_uid
-                    ):
-                        days_left = _csv_days_from_expiry(user.get("expiry_sub_datatime"), plan)
-                        replacement = await panel.create_client(
-                            email=base_email,
-                            limit_ip=to_int(user.get("ip_limit"), 0),
-                            total_gb=int(to_float(user.get("traffic_gb"), 0.0)),
-                            days=days_left,
-                            servers=plan_servers,
-                            inbound_ids=target_inbound_ids,
-                            sub_id=db_sub_id,
-                            tg_id=to_int(user.get("telegram_id"), 0),
-                            comment=expected_panel_comment(user, plan),
-                        )
-                        if replacement:
-                            clients = [replacement]
-                            found_by_sub_id = False
-                            clients_cache[base_email] = clients
-                            if await _client_exists(email=base_email, sub_id=db_sub_id):
-                                _mark_recovered(internal_uid, base_email, db_sub_id)
-                                report["missing_recovered"] += 1
-                                iter_changes += 1
-                                logger.info(
-                                    f"  ♻️ Сиротский клиент заменён на {base_email} "
-                                    f"с subId '{mask_sub_id(db_sub_id)}'"
-                                )
-                            else:
-                                report["errors"] += 1
-                                logger.error(
-                                    f"  ❌ Клиент {base_email} не виден на панели после замены"
-                                )
-                    if found_by_sub_id:
-                        report["subid_conflicts"] += 1
-                        own = await panel.find_clients_full_by_email(base_email)
-                        if own:
-                            clients = own
-                            found_by_sub_id = False
-                            clients_cache[base_email] = clients
-                            subid_conflict = True
-                        else:
-                            logger.warning(
-                                f"  ⏭ subId '{mask_sub_id(db_sub_id)}' принадлежит чужому клиенту, "
-                                f"пропускаем обновление {base_email}"
-                            )
-                            continue
-                if clients:
-                    for c in clients:
-                        email = str(c.get("email") or "")
-                        if not email:
-                            continue
-
-                        client = await panel.get_client_by_email(email) or c.get("clientObj") or c
-                        if not isinstance(client, dict):
-                            continue
-
-                        fields_status = await _normalize_panel_client_fields(
-                            email, client, user=user, plan=plan
-                        )
-                        if fields_status == "patched":
-                            report["subscriptions_updated"] += 1
-                            iter_changes += 1
-                        elif fields_status == "failed":
-                            report["fields_patch_failed"] += 1
-
-                        db_sub_id = normalize_sub_id(user.get("vpn_url") or "")
-                        panel_sub_id = str(client.get("subId") or "")
-                        if (
-                            db_sub_id
-                            and panel_sub_id != db_sub_id
-                            and not is_admin
-                            and not subid_conflict
-                        ):
-                            logger.info(
-                                f"  🔄 Исправляем subId: {mask_sub_id(panel_sub_id)} -> "
-                                f"{mask_sub_id(db_sub_id)}"
-                            )
-                            sub_fix = await _try_rewrite_panel_sub_id(email, client, db_sub_id)
-                            if sub_fix == "updated":
-                                report["subscriptions_updated"] += 1
-                                iter_changes += 1
-                                logger.info(f"  ✅ subId исправлен для {email}")
-                            elif sub_fix == "skipped" and await _remove_orphan_panel_client(
-                                db_sub_id, {email}, internal_uid
-                            ):
-                                sub_fix = await _try_rewrite_panel_sub_id(email, client, db_sub_id)
-                                if sub_fix == "updated":
-                                    report["subscriptions_updated"] += 1
-                                    iter_changes += 1
-                                    logger.info(f"  ✅ subId исправлен для {email}")
-                            if sub_fix == "failed":
-                                report["panel_errors"] += 1
-                        elif not is_admin and not db_sub_id and not normalize_sub_id(panel_sub_id):
-                            db_sub_id = f"user_{uuid.uuid4().hex[:12]}"
-                            sub_fix = await _try_rewrite_panel_sub_id(email, client, db_sub_id)
-                            if sub_fix == "updated":
-                                updated = await _update_subscription_user(
-                                    uid, user, force=is_admin, vpn_url=db_sub_id
-                                )
-                                if updated:
-                                    user["vpn_url"] = db_sub_id
-                                    panel_sub_id = db_sub_id
-                                    report["subscriptions_updated"] += 1
-                                    iter_changes += 1
-                                    logger.info(f"  ✅ Сгенерирован subId для {email}")
-                                else:
-                                    report["errors"] += 1
-                            else:
-                                report["panel_errors"] += 1
-
-                        if not client.get("enable"):
-                            if to_int(user.get("traffic_disabled"), 0) == 1:
-                                logger.info(
-                                    f"  ⏸ Клиент {email} отключён за трафик, включение пропущено"
-                                )
-                                continue
-                            logger.info(f"  🔓 Включаем отключённого клиента: {email}")
-                            client["enable"] = True
-                            if await panel.update_client(email, client):
-                                report["subscriptions_updated"] += 1
-                                iter_changes += 1
-                                logger.info(f"  ✅ Клиент {email} включён")
-                            else:
-                                report["panel_errors"] += 1
-                                logger.error(f"  ❌ Не удалось включить {email}")
-                            continue
-
-                        current_inbounds = client.get("inboundIds") or []
-                        current_inbounds_ints = sorted(
-                            {to_int(x, 0) for x in current_inbounds if to_int(x, 0) > 0}
-                        )
-                        target_inbounds_set = set(target_inbound_ids)
-                        current_inbounds_set = set(current_inbounds_ints)
-
-                        to_attach = sorted(target_inbounds_set - current_inbounds_set)
-                        to_detach = sorted(current_inbounds_set - target_inbounds_set)
-
-                        if target_inbound_ids and (to_attach or to_detach):
-                            logger.info(
-                                f"  🔄 Нормализация inbound: {current_inbounds_ints} -> {target_inbound_ids}"
-                            )
-                            normalized = False
-                            if to_detach:
-                                det_ok = await panel.detach_client_from_inbounds(email, to_detach)
-                                if det_ok:
-                                    logger.info(f"  📤 Открепление от inbound'ов: {to_detach}")
-                                    normalized = True
-                                else:
-                                    report["panel_errors"] += 1
-                                    logger.error(
-                                        f"  ❌ Не удалось открепить от inbound'ов {to_detach} для {email}"
-                                    )
-                            if to_attach:
-                                att_ok = await panel.attach_client_to_inbounds(email, to_attach)
-                                if att_ok:
-                                    logger.info(f"  📤 Подкрепление к inbound'ам: {to_attach}")
-                                    normalized = True
-                                else:
-                                    report["panel_errors"] += 1
-                                    logger.error(
-                                        f"  ❌ Не удалось прикрепить к inbound'ам {to_attach} для {email}"
-                                    )
-                            if normalized:
-                                report["servers_normalized"] += 1
-                                iter_changes += 1
-                                logger.info(f"  ✅ Inbound нормализован для {email}")
-                        else:
-                            logger.info(f"  ✅ Inbound уже нормализован: {current_inbounds_ints}")
-
-                        curr_ip = to_int(user.get("ip_limit"), 0)
-                        curr_gb = to_float(user.get("traffic_gb"), 0.0)
-
-                        fresh_user = await db.find_user_by_any_id(uid)
-                        if fresh_user:
-                            plan_ip = to_int(fresh_user.get("ip_limit"), curr_ip)
-                            plan_gb = to_float(fresh_user.get("traffic_gb"), curr_gb)
-                        else:
-                            plan_ip = curr_ip
-                            plan_gb = curr_gb
-
-                        extra_gb = to_int((fresh_user or user).get("extra_sub_gb"), 0)
-                        total_gb = plan_gb + extra_gb
-
-                        panel_ip = to_int(client.get("limitIp"), 0)
-                        panel_gb = to_float(
-                            to_int(client.get("totalGB", client.get("total", 0)), 0) / BYTES_IN_GB,
-                            0.0,
-                        )
-                        if panel_ip != plan_ip or abs(panel_gb - total_gb) > FLOAT_TOLERANCE:
-                            logger.info(
-                                f"  🔄 Обновление настроек на сервере: "
-                                f"IP {panel_ip}->{plan_ip}, GB {panel_gb:.1f}->{total_gb:.1f}"
-                            )
-                            client["limitIp"] = plan_ip
-                            client["totalGB"] = int(total_gb * BYTES_IN_GB)
-                            if await panel.update_client(email, client):
-                                report["subscriptions_updated"] += 1
-                                iter_changes += 1
-                                logger.info(f"  ✅ Настройки обновлены для {email}")
-                            else:
-                                report["panel_errors"] += 1
-                                logger.error(f"  ❌ Не удалось обновить настройки для {email}")
-                        else:
-                            logger.info(
-                                f"  ✅ Настройки уже нормализованы: IP={panel_ip}, GB={panel_gb:.1f}"
-                            )
-
-                if clients:
-                    expiry_times = [to_int(c.get("expiryTime"), 0) for c in clients]
-                    max_expiry = max((x for x in expiry_times if x > 0), default=0)
-                    if max_expiry > 0:
-                        panel_expiry_iso = datetime.fromtimestamp(
-                            max_expiry / 1000, tz=UTC
-                        ).isoformat()
-                        stored_expiry = str(user.get("expiry_sub_datatime") or "").strip()
-                        if expiry_needs_sync(stored_expiry, panel_expiry_iso):
-                            desired_dt = parse_datetime_utc(stored_expiry)
-                            if stored_expiry and desired_dt is None:
-                                logger.warning(
-                                    f"  ⚠️ Некорректный expiry_sub_datatime для {uid}: "
-                                    f"{stored_expiry}"
-                                )
-                            if desired_dt is not None:
-                                if await panel.set_client_expiry(base_email, desired_dt):
-                                    report["subscriptions_updated"] += 1
-                                    iter_changes += 1
-                                    logger.info(
-                                        f"  🕐 Expiry в панели для {uid} исправлен: "
-                                        f"{panel_expiry_iso} -> {stored_expiry}"
-                                    )
-                                else:
-                                    report["panel_errors"] += 1
-                                    logger.error(
-                                        f"  ❌ Не удалось исправить expiry в панели для {uid}"
-                                    )
-                            else:
-                                ok = await _update_subscription_user(
-                                    uid,
-                                    user,
-                                    expiry_sub_datatime=panel_expiry_iso,
-                                    force=is_admin,
-                                )
-                                if ok:
-                                    user["expiry_sub_datatime"] = panel_expiry_iso
-                                    logger.info(
-                                        f"  🕐 Обновлён expiry_sub_datatime для {uid}: "
-                                        f"{stored_expiry or 'пусто'} -> {panel_expiry_iso}"
-                                    )
-                                else:
-                                    report["errors"] += 1
-                                    logger.error(
-                                        f"  ❌ Не удалось обновить expiry_sub_datatime для {uid}"
-                                    )
-
-                state = await Subscription.get_subscription_state(uid)
-                status = state.get("status")
-
-                if await is_admin_user(uid):
-                    if status in ("expired", "traffic_exhausted"):
-                        logger.info(
-                            f"  🛡 Админ {uid}: подписка защищена от очистки (status={status})"
-                        )
-                        continue
-                    if status == "missing_on_panel" and cleanup_missing:
-                        logger.info(f"  🔄 Админ {uid}: восстанавливаем канонический Admin клиент")
-                        if await Partner._ensure_admin_subscription(uid):
-                            admin_email = (
-                                Config.ADMIN_SUB_EMAIL or f"admin@{Config.VPN_NAME.lower()}.com"
-                            )
-                            admin_sub_id = Config.ADMIN_SUB_ID or "Admin"
-                            if await _client_exists(email=admin_email, sub_id=admin_sub_id):
-                                _mark_recovered(internal_uid, admin_email, admin_sub_id)
-                                report["missing_recovered"] += 1
-                                iter_changes += 1
-                                logger.info(f"  ✅ Админ {uid}: Admin клиент восстановлен")
-                            else:
-                                report["errors"] += 1
-                                logger.error(
-                                    f"  ❌ Админ {uid}: Admin клиент не виден после восстановления"
-                                )
-                        else:
-                            report["errors"] += 1
-                            logger.warning(f"  ⚠️ Админ {uid}: не удалось восстановить Admin клиент")
-                    continue
-
-                if status == "expired" and cleanup_expired:
-                    logger.info(f"  🗑 Удаляем expired подписку: {uid}")
-                    res = await Subscription.cleanup_subscription(
-                        uid, "expired", notify_user_about_cleanup=True
-                    )
-                    if res.get("success"):
-                        report["expired_cleaned"] += 1
-                        iter_changes += 1
-                    else:
-                        report["errors"] += 1
-
-                elif status == "traffic_exhausted" and cleanup_traffic_exhausted:
-                    logger.info(f"  🗑 Удаляем traffic_exhausted подписку: {uid}")
-                    res = await Subscription.cleanup_subscription(
-                        uid, "traffic_exhausted", notify_user_about_cleanup=True
-                    )
-                    if res.get("success"):
-                        report["traffic_exceeded_cleaned"] += 1
-                        iter_changes += 1
-                    else:
-                        report["errors"] += 1
-
-                elif status == "missing_on_panel" and cleanup_missing:
-                    logger.info(f"  🔄 Восстанавливаем missing подписку: {uid}")
-
-                    plan = resolve_user_plan(user)
-
-                    if not plan:
-                        plan_servers = get_user_plan_servers(user)
-                        restore_ip = to_int(user.get("ip_limit"), 1)
-                        restore_gb = to_float(user.get("traffic_gb"), 10.0)
-                        restore_days = 30
-                    else:
-                        plan_servers = get_plan_servers(plan)
-                        restore_ip = to_int(plan.get("ip_limit"), 1)
-                        restore_gb = to_float(plan.get("traffic_gb"), 10.0)
-                        restore_days = to_int(plan.get("duration_days"), 30)
-
-                    extra_gb = to_int(user.get("extra_sub_gb"), 0)
-                    restore_gb_total = restore_gb + extra_gb
-
-                    expiry_dt = parse_datetime_utc(user.get("expiry_sub_datatime"))
-                    if expiry_dt is not None:
-                        remaining = (expiry_dt - datetime.now(UTC)).days
-                        if remaining > 0:
-                            restore_days = remaining
-
-                    inbound_ids = await panel.get_matching_inbound_ids(plan_servers)
-                    if inbound_ids:
-                        email = get_user_panel_email(internal_uid, user)
-                        db_sub_id = normalize_sub_id(user.get("vpn_url") or "")
-                        existing = await panel.get_client_by_email(email)
-                        if existing:
-                            logger.info(f"  ✅ Клиент уже существует на панели: {email}")
-                            fields_status = await _normalize_panel_client_fields(
-                                email, existing, user=user, plan=plan
-                            )
-                            if fields_status == "patched":
-                                report["subscriptions_updated"] += 1
-                                iter_changes += 1
-                            elif fields_status == "failed":
-                                report["fields_patch_failed"] += 1
-                            existing_sub_id = str(existing.get("subId") or "")
-                            if db_sub_id and existing_sub_id != db_sub_id and not is_admin:
-                                logger.info(
-                                    f"  🔄 Исправляем subId: {mask_sub_id(existing_sub_id)} -> "
-                                    f"{mask_sub_id(db_sub_id)}"
-                                )
-                                sub_fix = await _try_rewrite_panel_sub_id(
-                                    email, existing, db_sub_id
-                                )
-                                if sub_fix == "updated":
-                                    report["subscriptions_updated"] += 1
-                                    iter_changes += 1
-                                    logger.info(f"  ✅ subId исправлен для {email}")
-                                elif sub_fix == "failed":
-                                    report["panel_errors"] += 1
-                            elif (
-                                not is_admin
-                                and not db_sub_id
-                                and not normalize_sub_id(existing_sub_id)
-                            ):
-                                db_sub_id = f"user_{uuid.uuid4().hex[:12]}"
-                                sub_fix = await _try_rewrite_panel_sub_id(
-                                    email, existing, db_sub_id
-                                )
-                                if sub_fix == "updated":
-                                    updated = await _update_subscription_user(
-                                        uid, user, force=is_admin, vpn_url=db_sub_id
-                                    )
-                                    if updated:
-                                        user["vpn_url"] = db_sub_id
-                                        report["subscriptions_updated"] += 1
-                                        iter_changes += 1
-                                        logger.info(f"  ✅ Сгенерирован subId для {email}")
-                                    else:
-                                        report["errors"] += 1
-                                else:
-                                    report["panel_errors"] += 1
-                        else:
-                            sub_clients = None
-                            if db_sub_id:
-                                (
-                                    ok,
-                                    sub_clients,
-                                ) = await panel.find_clients_by_sub_id_safe(db_sub_id)
-                            if sub_clients:
-                                orphan_removed = await _remove_orphan_panel_client(
-                                    db_sub_id, {email}, internal_uid
-                                )
-                                if not orphan_removed:
-                                    report["errors"] += 1
-                                    logger.warning(
-                                        f"Не удалось освободить subId '{mask_sub_id(db_sub_id)}' "
-                                        f"для {format_identity(resolve_identity(uid))}"
-                                    )
-                            if not sub_clients or orphan_removed:
-                                client = await panel.create_client(
-                                    email=email,
-                                    limit_ip=restore_ip,
-                                    total_gb=restore_gb_total,
-                                    days=restore_days,
-                                    servers=plan_servers,
-                                    sub_id=db_sub_id,
-                                    inbound_ids=inbound_ids,
-                                    tg_id=to_int(user.get("telegram_id"), 0),
-                                    comment=expected_panel_comment(user, plan),
-                                )
-                                if client:
-                                    if await _client_exists(email=email, sub_id=db_sub_id):
-                                        _mark_recovered(internal_uid, email, db_sub_id)
-                                        report["missing_recovered"] += 1
-                                        iter_changes += 1
-                                        created = await panel.get_client_by_email(email)
-                                        if isinstance(created, dict):
-                                            fields_status = await _normalize_panel_client_fields(
-                                                email, created, user=user, plan=plan
-                                            )
-                                            if fields_status == "patched":
-                                                report["subscriptions_updated"] += 1
-                                                iter_changes += 1
-                                            elif fields_status == "failed":
-                                                report["fields_patch_failed"] += 1
-                                            if not db_sub_id:
-                                                created_sub_id = normalize_sub_id(
-                                                    created.get("subId")
-                                                )
-                                                if created_sub_id:
-                                                    updated = await _update_subscription_user(
-                                                        uid,
-                                                        user,
-                                                        force=is_admin,
-                                                        vpn_url=created_sub_id,
-                                                    )
-                                                    if updated:
-                                                        user["vpn_url"] = created_sub_id
-                                                        db_sub_id = created_sub_id
-                                                    else:
-                                                        report["errors"] += 1
-                                    else:
-                                        report["errors"] += 1
-                                        logger.error(
-                                            f"  ❌ Клиент {email} не виден на панели после восстановления"
-                                        )
-                                else:
-                                    report["errors"] += 1
-                                    logger.warning(
-                                        f"Не удалось восстановить подписку для user {uid}"
-                                    )
-                    else:
-                        report["errors"] += 1
-                        logger.warning(f"Нет inbound'ов для восстановления user {uid}")
-
-            except (
-                ValueError,
-                TypeError,
-                KeyError,
-                IndexError,
-                AttributeError,
-                OSError,
-                TimeoutError,
-                aiohttp.ClientError,
-                aiosqlite.Error,
-                csv.Error,
-                BotError,
-                RuntimeError,
-                HTTPException,
-                WebSocketDisconnect,
-                JWTError,
-                TelegramAPIError,
-            ):
-                logger.exception(f"Ошибка нормализации {uid}")
-                report["errors"] += 1
-
-        report["total_changes"] += iter_changes
-        logger.info(f"Итерация {iteration + 1} завершена: {iter_changes} изменений")
-
-        if iter_changes == 0:
+        await _normalize_iteration(ctx, iteration, max_iterations)
+        report["total_changes"] += ctx["iter_changes"]
+        logger.info(f"Итерация {iteration + 1} завершена: {ctx['iter_changes']} изменений")
+        if ctx["iter_changes"] == 0:
             report["all_normalized"] = True
             logger.info("✅ Изменений не найдено, нормализация завершена")
             break
-
         if iteration < max_iterations - 1:
             await asyncio.sleep(delay_between_iterations)
-
     logger.info(f"🔧 === КОНЕЦ НОРМАЛИЗАЦИИ: {report} ===")
-
     return report
 
 
@@ -25169,124 +25510,115 @@ def sanitize_user(user: dict[str, Any]) -> dict[str, Any]:
     return {k: v for k, v in user.items() if k not in _SENSITIVE_USER_FIELDS}
 
 
-async def _build_profile_response(user: dict[str, Any]) -> dict[str, Any]:
-    lang = await db.get_user_language_by_user_id(user["user_id"]) or Config.DEFAULT_LANGUAGE
-    db_uid = user["user_id"]
-    sub_user = await Partner.resolve_effective_co_owner(user)
-    sub_state = await Subscription.get_subscription_state(to_int(sub_user.get("user_id"), db_uid))
-    trust_score = await db.get_trust_score(db_uid)
-    ref_count = await db.count_referrals(db_uid)
-    ref_paid = await db.count_referrals_paid(db_uid)
-    ref_code = user.get("ref_code", "")
-    if not ref_code:
-        tg_id_for_ref = to_int(user.get("telegram_id"), 0)
-        ref_code = await db.ensure_ref_code(tg_id_for_ref) or "" if tg_id_for_ref else ""
-    is_partner = bool(user.get("is_mate"))
-    partner_data: dict[str, Any] = {}
-    if is_partner:
-        partner_data = {
-            "mate_balance": to_float(user.get("mate_balance", 0), 0.0),
-            "mate_commission_total": to_float(user.get("mate_commission_total", 0), 0.0),
-            "mate_status": str(user.get("mate_status", "") or ""),
-            "mate_followers": to_int(user.get("mate_followers", 0), 0),
-            "mate_avg_reach": to_int(user.get("mate_avg_reach", 0), 0),
-            "mate_period_months": to_int(user.get("mate_period_months", 0), 0),
-            "mate_ref_link_code": str(user.get("mate_ref_link_code", "") or ""),
-            "mate_subscription_id": str(user.get("mate_subscription_id", "") or ""),
-            "mate_expiry": str(user.get("mate_expiry", "") or ""),
-        }
-    discount = calculate_discount_percent(trust_score)
-    sub_data: dict[str, Any] = {}
-    if sub_state.get("status") == "active":
-        sub_data = {
-            "status": "active",
-            "plan_id": str(sub_user.get("subscription_id", "") or ""),
-            "plan_text": str(sub_user.get("plan_text", "") or ""),
-            "traffic_gb": to_float(sub_user.get("traffic_gb", 0), 0.0),
-            "extra_sub_gb": to_int(sub_user.get("extra_sub_gb", 0), 0),
-            "ip_limit": to_int(sub_user.get("ip_limit", 0), 0),
-            "vpn_url": str(sub_user.get("vpn_url", "") or ""),
-            "plan_servers": parse_stored_servers(sub_user.get("plan_servers")),
-            "used_gb": round(sub_state.get("used_gb", 0), 2),
-            "max_expiry": sub_state.get("max_expiry", 0),
-            "expiry_sub_datatime": str(sub_user.get("expiry_sub_datatime", "") or ""),
-        }
-    else:
-        sub_data = {"status": sub_state.get("status", "none")}
-    ref_link = get_ref_link(ref_code) if ref_code else ""
-    partner_ref_link = ""
-    if is_partner:
-        mate_ref_code = str(user.get("mate_ref_link_code", "") or "")
-        partner_ref_link = get_ref_link(mate_ref_code) if mate_ref_code else ""
-    admin_sub_data = None
-    panel_types = Features.available_panel_types()
-    if await is_admin_user(to_int(user.get("telegram_id"), 0)):
-        admin_vpn_url = str(user.get("vpn_url", "") or "")
-        admin_sub_url = (
-            build_subscription_url(admin_vpn_url) if panel_types["main"] and admin_vpn_url else ""
-        )
-        admin_json_url = (
-            build_json_subscription_url(admin_vpn_url)
-            if panel_types["json"] and admin_vpn_url
-            else ""
-        )
-        admin_sub_data = {
-            "url": admin_sub_url,
-            "json_url": admin_json_url,
-        }
+def _profile_partner_data(user: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "mate_balance": to_float(user.get("mate_balance", 0), 0.0),
+        "mate_commission_total": to_float(user.get("mate_commission_total", 0), 0.0),
+        "mate_status": str(user.get("mate_status", "") or ""),
+        "mate_followers": to_int(user.get("mate_followers", 0), 0),
+        "mate_avg_reach": to_int(user.get("mate_avg_reach", 0), 0),
+        "mate_period_months": to_int(user.get("mate_period_months", 0), 0),
+        "mate_ref_link_code": str(user.get("mate_ref_link_code", "") or ""),
+        "mate_subscription_id": str(user.get("mate_subscription_id", "") or ""),
+        "mate_expiry": str(user.get("mate_expiry", "") or ""),
+    }
+
+
+def _profile_subscription_data(
+    user: dict[str, Any],
+    sub_user: dict[str, Any],
+    sub_state: dict[str, Any],
+) -> dict[str, Any]:
+    if sub_state.get("status") != "active":
+        return {"status": sub_state.get("status", "none")}
+    return {
+        "status": "active",
+        "plan_id": str(sub_user.get("subscription_id", "") or ""),
+        "plan_text": str(sub_user.get("plan_text", "") or ""),
+        "traffic_gb": to_float(sub_user.get("traffic_gb", 0), 0.0),
+        "extra_sub_gb": to_int(sub_user.get("extra_sub_gb", 0), 0),
+        "ip_limit": to_int(sub_user.get("ip_limit", 0), 0),
+        "vpn_url": str(sub_user.get("vpn_url", "") or ""),
+        "plan_servers": parse_stored_servers(sub_user.get("plan_servers")),
+        "used_gb": round(sub_state.get("used_gb", 0), 2),
+        "max_expiry": sub_state.get("max_expiry", 0),
+        "expiry_sub_datatime": str(sub_user.get("expiry_sub_datatime", "") or ""),
+    }
+
+
+def _profile_admin_subscriptions(
+    user: dict[str, Any],
+    panel_types: dict[str, Any],
+    is_admin: bool,
+) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
+    if not is_admin:
+        return None, None
+    admin_vpn_url = str(user.get("vpn_url", "") or "")
+    admin_sub_url = (
+        build_subscription_url(admin_vpn_url) if panel_types["main"] and admin_vpn_url else ""
+    )
+    admin_json_url = (
+        build_json_subscription_url(admin_vpn_url) if panel_types["json"] and admin_vpn_url else ""
+    )
+    admin_sub_data = {"url": admin_sub_url, "json_url": admin_json_url}
     admin_test_sub_data = None
-    if await is_admin_user(to_int(user.get("telegram_id"), 0)):
-        test_sub_id = normalize_sub_id(user.get("admin_test_sub_id"))
-        if test_sub_id:
-            admin_test_sub_data = {
-                "sub_id": test_sub_id,
-                "expiry": str(user.get("admin_test_expiry", "") or ""),
-                "url": (build_subscription_url(test_sub_id) if panel_types["main"] else ""),
-                "json_url": (
-                    build_json_subscription_url(test_sub_id) if panel_types["json"] else ""
-                ),
-            }
-    partner_sub_data = None
-    if is_partner:
-        mate_sub_id = user.get("mate_subscription_id", "")
-        mate_expiry = user.get("mate_expiry", "")
-        partner_sub_data = {
-            "sub_id": mate_sub_id,
-            "expiry": mate_expiry,
-            "url": (build_subscription_url(mate_sub_id) if mate_sub_id else ""),
-            "json_url": (build_json_subscription_url(mate_sub_id) if mate_sub_id else ""),
+    test_sub_id = normalize_sub_id(user.get("admin_test_sub_id"))
+    if test_sub_id:
+        admin_test_sub_data = {
+            "sub_id": test_sub_id,
+            "expiry": str(user.get("admin_test_expiry", "") or ""),
+            "url": (build_subscription_url(test_sub_id) if panel_types["main"] else ""),
+            "json_url": (build_json_subscription_url(test_sub_id) if panel_types["json"] else ""),
         }
-        try:
-            partner_email = get_user_panel_email(db_uid, user)
-            p_ok, p_clients = await panel.get_client_stats_safe(partner_email)
-            if p_ok and p_clients:
-                p_used = sum(
-                    max(0, to_int(c.get("up", 0))) + max(0, to_int(c.get("down", 0)))
-                    for c in p_clients
-                )
-                partner_sub_data["used_gb"] = round(p_used / BYTES_IN_GB, 2)
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ):
-            logger.debug("Исключение обработано")
+    return admin_sub_data, admin_test_sub_data
+
+
+async def _profile_partner_subscription(
+    user: dict[str, Any],
+    db_uid: int,
+) -> dict[str, Any]:
+    mate_sub_id = user.get("mate_subscription_id", "")
+    mate_expiry = user.get("mate_expiry", "")
+    partner_sub_data = {
+        "sub_id": mate_sub_id,
+        "expiry": mate_expiry,
+        "url": (build_subscription_url(mate_sub_id) if mate_sub_id else ""),
+        "json_url": (build_json_subscription_url(mate_sub_id) if mate_sub_id else ""),
+    }
+    try:
+        partner_email = get_user_panel_email(db_uid, user)
+        p_ok, p_clients = await panel.get_client_stats_safe(partner_email)
+        if p_ok and p_clients:
+            p_used = sum(
+                max(0, to_int(c.get("up", 0))) + max(0, to_int(c.get("down", 0))) for c in p_clients
+            )
+            partner_sub_data["used_gb"] = round(p_used / BYTES_IN_GB, 2)
+    except (
+        ValueError,
+        TypeError,
+        KeyError,
+        IndexError,
+        AttributeError,
+        OSError,
+        TimeoutError,
+        aiohttp.ClientError,
+        aiosqlite.Error,
+        csv.Error,
+        BotError,
+        RuntimeError,
+        HTTPException,
+        WebSocketDisconnect,
+        JWTError,
+        TelegramAPIError,
+    ):
+        logger.debug("Исключение обработано")
+    return partner_sub_data
+
+
+async def _profile_pending_application(user: dict[str, Any]) -> bool:
     try:
         pending_ops = await Partner.get_pending_partner_operations()
-        pending_app = any(
+        return any(
             Partner.partner_operation_belongs_to(
                 o,
                 to_int(user.get("user_id"), 0),
@@ -25313,9 +25645,12 @@ async def _build_profile_response(user: dict[str, Any]) -> dict[str, Any]:
         JWTError,
         TelegramAPIError,
     ):
-        pending_app = False
+        return False
+
+
+async def _profile_has_pending_payment(user: dict[str, Any]) -> bool:
     try:
-        has_pending_payment = await json_db.has_pending_payment_for_user(user["user_id"])
+        return bool(await json_db.has_pending_payment_for_user(user["user_id"]))
     except (
         ValueError,
         TypeError,
@@ -25334,7 +25669,38 @@ async def _build_profile_response(user: dict[str, Any]) -> dict[str, Any]:
         JWTError,
         TelegramAPIError,
     ):
-        has_pending_payment = False
+        return False
+
+
+async def _build_profile_response(user: dict[str, Any]) -> dict[str, Any]:
+    db_uid = user["user_id"]
+    lang = await db.get_user_language_by_user_id(db_uid) or Config.DEFAULT_LANGUAGE
+    sub_user = await Partner.resolve_effective_co_owner(user)
+    sub_state = await Subscription.get_subscription_state(to_int(sub_user.get("user_id"), db_uid))
+    trust_score = await db.get_trust_score(db_uid)
+    ref_count = await db.count_referrals(db_uid)
+    ref_paid = await db.count_referrals_paid(db_uid)
+    ref_code = user.get("ref_code", "")
+    if not ref_code:
+        tg_id_for_ref = to_int(user.get("telegram_id"), 0)
+        ref_code = await db.ensure_ref_code(tg_id_for_ref) or "" if tg_id_for_ref else ""
+    is_partner = bool(user.get("is_mate"))
+    partner_data = _profile_partner_data(user) if is_partner else {}
+    discount = calculate_discount_percent(trust_score)
+    sub_data = _profile_subscription_data(user, sub_user, sub_state)
+    ref_link = get_ref_link(ref_code) if ref_code else ""
+    partner_ref_link = ""
+    if is_partner:
+        mate_ref_code = str(user.get("mate_ref_link_code", "") or "")
+        partner_ref_link = get_ref_link(mate_ref_code) if mate_ref_code else ""
+    panel_types = Features.available_panel_types()
+    is_admin = await is_admin_user(to_int(user.get("telegram_id"), 0))
+    admin_sub_data, admin_test_sub_data = _profile_admin_subscriptions(user, panel_types, is_admin)
+    partner_sub_data = None
+    if is_partner:
+        partner_sub_data = await _profile_partner_subscription(user, db_uid)
+    pending_app = await _profile_pending_application(user)
+    has_pending_payment = await _profile_has_pending_payment(user)
     return {
         "user_id": user["user_id"],
         "telegram_id": to_int(user.get("telegram_id", 0), 0),
@@ -25360,7 +25726,7 @@ async def _build_profile_response(user: dict[str, Any]) -> dict[str, Any]:
         or bool(to_int(sub_user.get("trial_used"), 0)),
         "join_date": str(user.get("join_date", "") or ""),
         "web_auth_method": str(user.get("web_auth_method", "") or "") or None,
-        "is_admin": await is_admin_user(to_int(user.get("telegram_id"), 0)),
+        "is_admin": is_admin,
         "is_mate": is_partner,
         "is_coowner": bool(user.get("is_coowner")) or Partner.is_co_owner_group_member(user),
         "coowner_code": str(sub_user.get("coowner_code", "") or ""),
@@ -25375,7 +25741,7 @@ async def _build_profile_response(user: dict[str, Any]) -> dict[str, Any]:
         "mate_expiry": str(user.get("mate_expiry", "") or ""),
         "admin_subscription": admin_sub_data,
         "admin_test_subscription": admin_test_sub_data,
-        "has_pending_payment": bool(has_pending_payment),
+        "has_pending_payment": has_pending_payment,
         "partner_subscription": partner_sub_data,
         "has_password": bool(user.get("password_hash", "")),
         "banned": bool(user.get("banned", False)),
@@ -25611,6 +25977,415 @@ class DebugCleanupRequest(BaseModel):
     cleanup_missing: bool = True
 
 
+def _mysub_details_text(
+    lang: str,
+    status: str | None,
+    state: dict[str, Any],
+    user_data: dict[str, Any] | None,
+    ctx: dict[str, Any],
+) -> str:
+    plan_text = str(ctx["plan_text"])
+    servers = ctx["servers"]
+    ip_limit = int(ctx["ip_limit"])
+    total_traffic_gb = float(ctx["total_traffic_gb"])
+    trust = int(ctx["trust"])
+    disc = int(ctx["disc"])
+    trust_score_line = _mysub_trust_line(lang, trust, disc)
+    if status != "active":
+        return translate(
+            lang,
+            "texts.subscription_inactive_details",
+            plan_text=plan_text,
+            ip_limit=ip_limit,
+            traffic=format_traffic(total_traffic_gb, lang),
+            servers=format_servers(servers),
+            trust_score_line=trust_score_line,
+        )
+    used_gb = to_float(state.get("used_gb"), 0.0)
+    max_expiry = to_int(state.get("max_expiry"), 0)
+    if max_expiry <= 0:
+        expiry_dt = parse_datetime_utc((user_data or {}).get("expiry_sub_datatime"))
+        if expiry_dt is not None:
+            max_expiry = int(expiry_dt.timestamp() * 1000)
+    if total_traffic_gb > 0:
+        remaining = max(0.0, total_traffic_gb - used_gb)
+        traffic_line = translate(
+            lang,
+            "texts.subscription_traffic_remaining",
+            remaining_gb=f"{remaining:.1f}",
+            total_gb=f"{total_traffic_gb:.0f}",
+        )
+    else:
+        traffic_line = translate(lang, "texts.subscription_traffic_unlimited")
+    expiry_date = (
+        datetime.fromtimestamp(max_expiry / 1000, tz=UTC).strftime("%d.%m.%Y %H:%M")
+        if max_expiry > 0
+        else translate(lang, "texts.not_specified")
+    )
+    return translate(
+        lang,
+        "texts.subscription_active_details",
+        plan_text=plan_text,
+        traffic_line=traffic_line,
+        ip_limit=ip_limit,
+        servers=format_servers(servers),
+        expiry_date=expiry_date,
+        trust_score_line=trust_score_line,
+    )
+
+
+def _mysub_trust_line(lang: str, trust: int, disc: int) -> str:
+    if Config.TRUST_SCORE_ENABLED:
+        return translate(
+            lang,
+            "texts.trust_score_details",
+            trust_score=trust,
+            discount_percent=disc,
+        )
+    return translate(lang, "texts.trust_score_disabled")
+
+
+def _withdraw_validation_error(amount: float, fio: str, phone: str, bank: str) -> str:
+    if amount <= 0:
+        return "amount_must_be_positive"
+    if not fio:
+        return "fio_required"
+    if not phone:
+        return "phone_required"
+    if not bank:
+        return "bank_required"
+    return ""
+
+
+def _guard_response(
+    checks: list[tuple[bool, int, dict[str, Any]]],
+) -> JSONResponse | None:
+    for condition, status, content in checks:
+        if condition:
+            return JSONResponse(status_code=status, content=content)
+    return None
+
+
+def _platega_callback_authorized(request: Request) -> bool:
+    merchant_id = request.headers.get("X-MerchantId", "")
+    secret = request.headers.get("X-Secret", "")
+    if (
+        not Config.PLATEGA_MERCHANT_ID
+        or not Config.PLATEGA_SECRET
+        or not hmac.compare_digest(merchant_id, Config.PLATEGA_MERCHANT_ID)
+        or not hmac.compare_digest(secret, Config.PLATEGA_SECRET)
+    ):
+        logger.warning("platega: колбэк с неверными заголовками отклонён")
+        return False
+    return True
+
+
+async def _platega_callback_body(request: Request) -> dict[str, Any] | None:
+    try:
+        body = await request.json()
+        if not isinstance(body, dict):
+            raise TypeError("invalid body type")
+        return body
+    except _HANDLED_ERRORS as e:
+        logger.warning(f"platega: не удалось разобрать колбэк: {e}")
+        return None
+
+
+def _platega_event_valid(transaction_id: str, provider_status: str) -> bool:
+    known_statuses = {
+        "CONFIRMED",
+        "CANCELED",
+        "DISPUTED",
+        "PARTIALLY_REFUNDED",
+        "CHARGEBACKED",
+    }
+    if not transaction_id or not provider_status:
+        return False
+    return provider_status in known_statuses
+
+
+def _platega_find_payment(
+    payments: list[dict[str, Any]],
+    transaction_id: str,
+    payload: str,
+) -> dict[str, Any] | None:
+    return next(
+        (
+            p
+            for p in payments
+            if str(p.get("payment_method", "")).lower() == "platega_sbp"
+            and (
+                (transaction_id and str(p.get("provider_transaction_id") or "") == transaction_id)
+                or (payload and str(p.get("payload") or "") == payload)
+            )
+        ),
+        None,
+    )
+
+
+def _platega_payment_check(
+    payment: dict[str, Any] | None,
+    amount: float,
+    currency: str,
+    event_id: str,
+) -> tuple[str, bool]:
+    if not payment:
+        logger.warning(f"platega: колбэк {event_id} не нашел платёж")
+        return "", True
+    payment_id = str(payment.get("payment_id") or "")
+    mismatch = abs(amount - to_float(payment.get("amount"), 0.0)) > PLATEGA_AMOUNT_TOLERANCE
+    if mismatch or (currency and currency != str(payment.get("currency") or "RUB").upper()):
+        logger.error(f"platega: несовпадение суммы или валюты в колбэке {event_id}")
+        return payment_id, True
+    return payment_id, False
+
+
+async def _platega_handle_confirmed(
+    payment_id: str,
+    event_id: str,
+    ok_response: JSONResponse,
+) -> JSONResponse:
+    changes = {"paid_at": datetime.now(UTC).isoformat()}
+    is_new, updated = await json_db.record_platega_event(payment_id, event_id, "CONFIRMED", changes)
+    if is_new and updated:
+        claimed = await json_db.claim_provider_payment(payment_id, 0, "platega_auto")
+        if claimed:
+            spawn_tracked_task(issue_platega_subscription(claimed))
+        else:
+            logger.info(f"platega: повторный CONFIRMED для {payment_id}, выдача не нужна")
+    return ok_response
+
+
+async def _platega_handle_final(
+    payment_id: str,
+    event_id: str,
+    provider_status: str,
+    ctx: dict[str, Any],
+) -> None:
+    changes: dict[str, Any] = {}
+    body: dict[str, Any] = ctx["body"]
+    refund_id = str(ctx["refund_id"])
+    final_status = str(ctx["current_status"]) in {"accepted", "processing"}
+    if provider_status == "CANCELED" and not final_status:
+        changes["status"] = "provider_canceled"
+        changes["provider_canceled_at"] = datetime.now(UTC).isoformat()
+    elif provider_status in {"DISPUTED", "PARTIALLY_REFUNDED", "CHARGEBACKED"}:
+        if not final_status:
+            changes["status"] = provider_status.lower()
+        changes["refund_id"] = refund_id[:128]
+        changes["refund_amount"] = to_float(body.get("refundAmount"), 0.0)
+        changes["refunded_amount"] = to_float(body.get("refundedAmount"), 0.0)
+        changes["refundable_amount"] = to_float(body.get("refundableAmount"), 0.0)
+        changes["refund_status"] = str(body.get("refundStatus") or "")[:64]
+    is_new, _ = await json_db.record_platega_event(payment_id, event_id, provider_status, changes)
+    if is_new and provider_status in {"DISPUTED", "CHARGEBACKED"}:
+        with suppress(Exception):
+            await notify_admins(
+                translate(
+                    Config.DEFAULT_LANGUAGE,
+                    "texts.platega_admin_status",
+                    payment_id=payment_id,
+                    status=provider_status,
+                )
+            )
+
+
+def _csv_web_read(payload: CoOwnerCsvImportRequest) -> tuple[list[list[str]], str]:
+    if not payload.filename.lower().endswith(".csv"):
+        return [], "texts.csv_error_file_type"
+    try:
+        raw = base64.b64decode(payload.content_base64, validate=True)
+    except _HANDLED_ERRORS:
+        return [], "texts.csv_error_encoding"
+    if not raw or len(raw) > WEB_CSV_MAX_BYTES:
+        return [], "texts.csv_error_web_file_size"
+    try:
+        table = [
+            row
+            for row in csv.reader(StringIO(raw.decode("utf-8-sig")))
+            if any(cell.strip() for cell in row)
+        ]
+    except (UnicodeDecodeError, csv.Error):
+        return [], "texts.csv_error_encoding"
+    if not table:
+        return [], "texts.csv_error_empty"
+    return table, ""
+
+
+def _csv_web_header(
+    table: list[list[str]],
+) -> tuple[list[str], set[str], str, dict[str, Any]]:
+    header = [cell.strip().lstrip("\ufeff") for cell in table[0]]
+    importable = {
+        column
+        for column in CSV_COLUMNS
+        if column not in CSV_COOWNER_FORBIDDEN_COLUMNS and column not in CSV_SENSITIVE_COLUMNS
+    }
+    unknown = [
+        column
+        for column in header
+        if column not in CSV_COLUMNS and column not in LEGACY_CSV_COLUMNS
+    ]
+    if "user_id" not in header or len(set(header)) != len(header):
+        return header, importable, "texts.csv_error_web_header_uid", {}
+    if unknown:
+        return (
+            header,
+            importable,
+            "texts.csv_error_web_unknown_columns",
+            {"columns": ", ".join(unknown[:10])},
+        )
+    if len(table) - 1 > CSV_MAX_ROWS:
+        return header, importable, "texts.csv_error_rows_limit", {"limit": CSV_MAX_ROWS}
+    if not any(column in importable for column in header if column != "user_id"):
+        return header, importable, "texts.csv_error_web_no_update_columns", {}
+    return header, importable, "", {}
+
+
+async def _csv_apply_created(
+    operation: dict[str, Any],
+    values: dict[str, Any],
+    build_error: Any,
+    errors: list[Any],
+    applied_operations: list[dict[str, Any]],
+) -> int | None:
+    uid = to_int(operation["uid"], 0)
+    regen = bool(operation["regen"])
+    payload = dict(operation["effective"])
+    payload.update(values)
+    if regen:
+        payload["vpn_url"] = ""
+    created_uid = await db.insert_csv_user(payload, explicit_uid=uid or None)
+    if not created_uid:
+        errors.append(build_error("texts.csv_error_create_failed", {"row": operation["row"]}))
+        return None
+    uid = created_uid
+    created_emails: list[str] = []
+    applied_operations.append({"uid": uid, "is_new": True, "created_emails": created_emails})
+    if not regen:
+        return uid
+    new_sub_id = await _csv_regen_sub_id(uid, values, {**values, "user_id": uid}, created_emails)
+    if not new_sub_id:
+        applied_operations.pop()
+        await _csv_cleanup_created_panel_clients(created_emails)
+        await db.delete_user(uid)
+        errors.append(build_error("texts.csv_error_regen_failed", {"row": operation["row"]}))
+        return None
+    values["vpn_url"] = new_sub_id
+    if not await db.update_user(uid, vpn_url=new_sub_id, force=True):
+        await _csv_cleanup_created_panel_clients(created_emails)
+        errors.append(build_error("texts.csv_error_write_failed", {"row": operation["row"]}))
+        return None
+    return uid
+
+
+async def _csv_apply_existing(
+    operation: dict[str, Any],
+    values: dict[str, Any],
+    build_error: Any,
+    errors: list[Any],
+) -> tuple[int, list[str]] | None:
+    uid = to_int(operation["uid"], 0)
+    created_emails: list[str] = []
+    if operation["regen"]:
+        new_sub_id = await _csv_regen_sub_id(
+            uid, values, operation["existing"] or values, created_emails
+        )
+        if not new_sub_id:
+            await _csv_cleanup_created_panel_clients(created_emails)
+            errors.append(build_error("texts.csv_error_regen_failed", {"row": operation["row"]}))
+            return None
+        values["vpn_url"] = new_sub_id
+    if values and not await db.update_user(uid, force=True, **values):
+        await _csv_cleanup_created_panel_clients(created_emails)
+        errors.append(build_error("texts.csv_error_write_failed", {"row": operation["row"]}))
+        return None
+    return uid, created_emails
+
+
+def _csv_collect_operation(
+    operation: dict[str, Any],
+    values: dict[str, Any],
+    uid: int,
+    items: list[dict[str, Any]],
+    expiry_syncs: list[tuple[str, str]],
+) -> None:
+    sub_id = str(values.get("vpn_url") or operation["effective"].get("vpn_url") or "")
+    url = (
+        build_subscription_url(sub_id)
+        if Config.SUB_PANEL_BASE
+        else build_json_subscription_url(sub_id)
+    )
+    items.append({"uid": uid, "url": url})
+    expiry_value = str(values.get("expiry_sub_datatime") or "").strip()
+    previous_expiry = str(
+        (operation.get("existing") or {}).get("expiry_sub_datatime") or ""
+    ).strip()
+    if expiry_value and (operation["is_new"] or expiry_value != previous_expiry):
+        email = get_user_panel_email(uid, operation["existing"] or operation["effective"])
+        if email:
+            expiry_syncs.append((email, expiry_value))
+    invalidate_expiry_alert_cache(to_int(operation["effective"].get("telegram_id"), 0), uid)
+
+
+async def _csv_sync_expiries(
+    expiry_syncs: list[tuple[str, str]],
+    build_error: Any,
+    errors: list[Any],
+) -> None:
+    for email, expiry_value in expiry_syncs:
+        try:
+            expiry_dt = parse_datetime_utc(expiry_value)
+            if expiry_dt is None:
+                errors.append(build_error("texts.csv_error_expiry_sync_failed", {"email": email}))
+                continue
+            if not await panel.set_client_expiry(email, expiry_dt):
+                logger.warning(f"CSV import: не удалось выставить expiry в панели для {email}")
+                errors.append(build_error("texts.csv_error_expiry_sync_failed", {"email": email}))
+        except _HANDLED_ERRORS:
+            logger.exception(f"CSV import: ошибка синхронизации expiry в панели для {email}")
+            errors.append(build_error("texts.csv_error_expiry_sync_failed", {"email": email}))
+
+
+async def _run_csv_post_import_normalization() -> None:
+    try:
+        async with _csv_post_import_lock:
+            report = await normalize_all_subscriptions_with_retry()
+        logger.info(f"CSV import: нормализация подписок после редактирования БД: {report}")
+    except _HANDLED_ERRORS:
+        logger.exception("CSV import: ошибка нормализации подписок после редактирования БД")
+
+
+async def _csv_finalize_import(
+    state: dict[str, Any],
+    build_error: Any,
+    api_code: Any,
+) -> JSONResponse:
+    errors: list[Any] = state["errors"]
+    expiry_syncs: list[tuple[str, str]] = state["expiry_syncs"]
+    if errors:
+        await _csv_compensate_operations(state["applied_operations"])
+        state["applied_operations"].clear()
+        state["updated"] = 0
+        state["created"] = 0
+        state["items"].clear()
+        expiry_syncs.clear()
+    await _csv_sync_expiries(expiry_syncs, build_error, errors)
+    if state["updated"] or state["created"]:
+        spawn_tracked_task(_run_csv_post_import_normalization())
+    return JSONResponse(
+        content={
+            **api_code("csv_import_completed"),
+            **state["identity"],
+            "updated": state["updated"],
+            "created": state["created"],
+            "items": state["items"],
+            "errors": errors[:20],
+            "error_count": len(errors),
+        }
+    )
+
+
 class BOT_FastAPI:
     def __init__(self) -> None:
         @asynccontextmanager
@@ -25658,5321 +26433,1447 @@ class BOT_FastAPI:
         self._setup_routes()
 
     def _setup_routes(self) -> None:
-        def api_code(code: str, **params: Any) -> dict[str, Any]:
-            result: dict[str, Any] = {"code": code}
-            if params:
-                result["params"] = params
-            return result
+        self._setup_middlewares()
+        self._register_public_routes()
+        self._register_payment_routes()
+        self._register_subscription_routes()
+        self._register_partner_routes()
+        self._register_admin_user_routes()
+        self._register_co_owner_routes()
+        self._register_misc_routes()
+        self._setup_exception_handlers()
 
-        @self.app.middleware("http")
-        async def api_success_code_middleware(request: Request, call_next: Callable) -> Response:
-            response = await call_next(request)
-            if (
-                not request.url.path.startswith("/api/")
-                or not HTTP_STATUS_OK <= response.status_code < HTTP_STATUS_REDIRECT
-            ):
-                return response
-            if not response.headers.get("content-type", "").startswith("application/json"):
-                return response
-            raw = b"".join([chunk async for chunk in response.body_iterator])
-            headers = dict(response.headers)
-            headers.pop("content-length", None)
-            try:
-                payload = json.loads(raw)
-            except (UnicodeDecodeError, json.JSONDecodeError):
-                return Response(content=raw, status_code=response.status_code, headers=headers)
-            if not isinstance(payload, dict) or "code" in payload:
-                return Response(content=raw, status_code=response.status_code, headers=headers)
-            return JSONResponse(
-                content={"code": "ok", **payload},
-                status_code=response.status_code,
-                headers=headers,
-            )
+    def _setup_middlewares(self) -> None:
+        self.app.middleware("http")(api_success_code_middleware)
+        self.app.middleware("http")(api_enabled_middleware)
+        self.app.middleware("http")(logging_middleware)
+        self.app.middleware("http")(security_middleware)
+        self.app.middleware("http")(sensitive_rate_limit_middleware)
+        self.app.middleware("http")(health_rate_limit_middleware)
+        self.app.middleware("http")(api_rate_limit_middleware)
+        self.app.middleware("http")(api_tech_work_middleware)
 
-        @self.app.middleware("http")
-        async def api_enabled_middleware(request: Request, call_next: Callable) -> JSONResponse:
-            if not Config.BOT_API_ENABLED and request.url.path not in (
-                "/api/v1/health",
-                "/api/v1/admin/health",
-            ):
-                return JSONResponse(
-                    status_code=503,
-                    content=api_code("disabled"),
-                )
-            return await call_next(request)
-
-        @self.app.middleware("http")
-        async def logging_middleware(request: Request, call_next: Callable) -> JSONResponse:
-            start_time = time.time()
-            safe_path = mask_url_secrets(str(request.url))
-            logger.info(
-                f"HTTP {request.method} {safe_path} "
-                f"from={request.client.host if request.client else 'unknown'}"
-            )
-            response = await call_next(request)
-            duration_ms = (time.time() - start_time) * 1000
-            log_request(
-                request.method,
-                safe_path,
-                status=response.status_code,
-                duration_ms=duration_ms,
-            )
-            return response
-
-        @self.app.middleware("http")
-        async def security_middleware(request: Request, call_next: Callable) -> JSONResponse:
-            response = await call_next(request)
-            response.headers["X-Content-Type-Options"] = "nosniff"
-            response.headers["X-Frame-Options"] = "DENY"
-            response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
-            response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
-            if request.url.scheme == "https":
-                response.headers["Strict-Transport-Security"] = (
-                    f"max-age={SECONDS_IN_YEAR}; includeSubDomains"
-                )
-            if request.url.path.startswith("/api/"):
-                response.headers["Cache-Control"] = "no-store"
-            return response
-
-        def _client_ip(request: Request) -> str:
-            fallback = request.client.host if request.client else "unknown"
-            if Config.TRUST_PROXY_COUNT <= 0:
-                return fallback
-
-            real_ip = request.headers.get("x-real-ip", "").strip()
-            if real_ip:
-                try:
-                    return str(ipaddress.ip_address(real_ip))
-                except ValueError:
-                    pass
-
-            forwarded = request.headers.get("x-forwarded-for", "")
-            parts = [part.strip() for part in forwarded.split(",") if part.strip()]
-            if len(parts) < Config.TRUST_PROXY_COUNT:
-                return fallback
-            candidate = parts[len(parts) - Config.TRUST_PROXY_COUNT]
-            try:
-                return str(ipaddress.ip_address(candidate))
-            except ValueError:
-                return fallback
-
-        _api_request_times: dict[str, list[float]] = {}
-        _API_RATE_LIMIT: int = Config.API_RATE_LIMIT
-        _API_RATE_WINDOW: int = Config.API_RATE_WINDOW
-        _sensitive_request_times: dict[str, list[float]] = {}
-        _SENSITIVE_RATE_LIMIT: int = Config.API_RATE_LIMIT_SENSITIVE_MAX
-        _SENSITIVE_RATE_WINDOW: int = Config.API_RATE_LIMIT_SENSITIVE_WINDOW
-        _health_request_times: dict[str, float] = {}
-        _HEALTH_RATE_LIMIT_SEC: float = 1.0
-        _HEALTH_RATE_LIMIT_MAX_ENTRIES: int = 10000
-        _RATE_LIMIT_MAX_KEYS: int = 10000
-
-        def _prune_rate_times(store: dict[str, list[float]], window: float, now: float) -> None:
-            if len(store) <= _RATE_LIMIT_MAX_KEYS:
-                return
-            cutoff = now - window
-            for ip, times in list(store.items()):
-                if not times or max(times) < cutoff:
-                    store.pop(ip, None)
-            if len(store) > _RATE_LIMIT_MAX_KEYS:
-                overflow = len(store) - _RATE_LIMIT_MAX_KEYS
-                for ip in list(store)[:overflow]:
-                    store.pop(ip, None)
-
-        _SENSITIVE_PATHS = (
-            "/api/v1/payments/create-checkout",
-            "/api/v1/subscription/create",
-            "/api/v1/subscription/renew",
-            "/api/v1/subscription/trial",
-            "/api/v1/auth/telegram/start",
+    def _register_public_routes(self) -> None:
+        self.app.add_api_route("/api/v1/health", health, methods=["GET"])
+        self.app.add_api_route("/api/v1/stats/overview", api_stats_overview, methods=["GET"])
+        self.app.add_api_route(
+            "/api/v1/stats/panel-status",
+            api_stats_panel_status,
+            methods=["GET"],
+        )
+        self.app.add_api_route("/api/v1/tariffs", api_get_tariffs, methods=["GET"])
+        self.app.add_api_route("/api/v1/auth/register", api_auth_register, methods=["POST"])
+        self.app.add_api_route("/api/v1/auth/login", api_auth_login, methods=["POST"])
+        self.app.add_api_route("/api/v1/auth/me", api_auth_me, methods=["GET"])
+        self.app.add_api_route("/api/v1/auth/logout", api_auth_logout, methods=["POST"])
+        self.app.add_api_route(
+            "/api/v1/auth/change-password",
+            api_auth_change_password,
+            methods=["POST"],
+        )
+        self.app.add_api_route(
             "/api/v1/auth/telegram/link",
+            api_auth_telegram_link,
+            methods=["POST"],
+        )
+        self.app.add_api_route(
+            "/api/v1/auth/telegram/start",
+            api_auth_telegram_start,
+            methods=["POST"],
+        )
+        self.app.add_api_route(
+            "/api/v1/auth/telegram/link-start",
+            api_auth_telegram_link_start,
+            methods=["POST"],
+        )
+        self.app.add_api_route(
+            "/api/v1/auth/telegram/status/{state}",
+            api_auth_telegram_status,
+            methods=["GET"],
+        )
+        self.app.add_api_route("/api/v1/config/features", api_config_features, methods=["GET"])
+        self.app.add_api_route("/api/v1/admin/abuse-users", api_get_abuse_users, methods=["GET"])
+        self.app.add_api_route(
+            "/api/v1/admin/users/{user_id}/clear-abuse",
+            api_clear_abuse,
+            methods=["POST"],
         )
 
-        @self.app.middleware("http")
-        async def sensitive_rate_limit_middleware(
-            request: Request, call_next: Callable
-        ) -> JSONResponse:
-            path = request.url.path
-            if not any(path.startswith(p) for p in _SENSITIVE_PATHS):
-                return await call_next(request)
+    def _register_payment_routes(self) -> None:
+        self.app.add_api_route(
+            "/api/v1/payments/create-checkout",
+            _resolve_checkout_plan,
+            methods=["POST"],
+        )
+        self.app.add_api_route(
+            "/api/v1/payments/{payment_id}/status",
+            api_payment_status,
+            methods=["GET"],
+        )
+        self.app.add_api_route(
+            "/api/v1/payments/platega/callback",
+            api_platega_callback,
+            methods=["POST"],
+        )
 
-            client_ip = _client_ip(request)
-            now = time.time()
-            _prune_rate_times(_sensitive_request_times, _SENSITIVE_RATE_WINDOW, now)
+    def _register_subscription_routes(self) -> None:
+        self.app.add_api_route("/api/v1/profile", api_get_profile, methods=["GET"])
+        self.app.add_api_route("/api/v1/profile/language", api_change_language, methods=["PATCH"])
+        self.app.add_api_route(
+            "/api/v1/subscription/create",
+            api_create_subscription,
+            methods=["POST"],
+        )
+        self.app.add_api_route(
+            "/api/v1/subscription/renew",
+            api_renew_subscription,
+            methods=["POST"],
+        )
+        self.app.add_api_route(
+            "/api/v1/subscription/trial",
+            api_trial_subscription,
+            methods=["POST"],
+        )
+        self.app.add_api_route("/api/v1/subscription/test", api_test_subscription, methods=["POST"])
+        self.app.add_api_route(
+            "/api/v1/subscription/link",
+            api_get_subscription_link,
+            methods=["GET"],
+        )
+        self.app.add_api_route(
+            "/api/v1/subscription/add-traffic",
+            api_add_traffic,
+            methods=["POST"],
+        )
+        self.app.add_api_route(
+            "/api/v1/subscription/verify/{sub_id}",
+            api_verify_subscription,
+            methods=["GET"],
+        )
+        self.app.add_api_route("/api/v1/locations", api_get_locations, methods=["GET"])
 
-            if client_ip not in _sensitive_request_times:
-                _sensitive_request_times[client_ip] = []
+    def _register_partner_routes(self) -> None:
+        self.app.add_api_route(
+            "/api/v1/partner/public-info",
+            api_partner_public_info,
+            methods=["GET"],
+        )
+        self.app.add_api_route("/api/v1/partner/profile", api_partner_profile, methods=["GET"])
+        self.app.add_api_route("/api/v1/partner/apply", api_partner_apply, methods=["POST"])
+        self.app.add_api_route(
+            "/api/v1/partner/pending-status",
+            api_partner_pending_status,
+            methods=["GET"],
+        )
+        self.app.add_api_route("/api/v1/partner/renew", api_partner_renew, methods=["POST"])
+        self.app.add_api_route("/api/v1/partner/withdraw", api_partner_withdraw, methods=["POST"])
+        self.app.add_api_websocket_route("/ws/notifications/{user_id}", ws_notifications)
+        self.app.add_api_websocket_route("/ws/admin", ws_admin)
+        self.app.add_api_route(
+            "/api/v1/tariffs/custom/generate",
+            api_generate_custom_tariff,
+            methods=["POST"],
+        )
+        self.app.add_api_route(
+            "/api/v1/tariffs/custom/params",
+            api_get_custom_tariff_params,
+            methods=["GET"],
+        )
+        self.app.add_api_route("/api/v1/partner/stats", api_partner_stats, methods=["GET"])
+        self.app.add_api_route("/api/v1/partner/channels", api_partner_channels, methods=["GET"])
+        self.app.add_api_route(
+            "/api/v1/partner/channels",
+            api_add_partner_channel,
+            methods=["POST"],
+        )
+        self.app.add_api_route(
+            "/api/v1/partner/channels/{channel_id}",
+            api_remove_partner_channel,
+            methods=["DELETE"],
+        )
+        self.app.add_api_route(
+            "/api/v1/partner/channels/verify",
+            api_verify_partner_channels,
+            methods=["POST"],
+        )
+        self.app.add_api_route("/api/v1/partner/autopost", api_partner_autopost, methods=["POST"])
 
-            _sensitive_request_times[client_ip] = [
-                t for t in _sensitive_request_times[client_ip] if now - t < _SENSITIVE_RATE_WINDOW
-            ]
+    def _register_admin_user_routes(self) -> None:
+        self.app.add_api_route(
+            "/api/v1/admin/users/{user_id}/detail",
+            api_admin_user_detail,
+            methods=["GET"],
+        )
+        self.app.add_api_route(
+            "/api/v1/admin/users/{user_id}/delete",
+            api_admin_user_delete,
+            methods=["POST"],
+        )
+        self.app.add_api_route(
+            "/api/v1/admin/users/{user_id}/ban",
+            api_admin_user_ban,
+            methods=["POST"],
+        )
+        self.app.add_api_route(
+            "/api/v1/admin/users/{user_id}/unban",
+            api_admin_user_unban,
+            methods=["POST"],
+        )
+        self.app.add_api_route(
+            "/api/v1/admin/users/{user_id}/reset-trial",
+            api_admin_user_reset_trial,
+            methods=["POST"],
+        )
+        self.app.add_api_route(
+            "/api/v1/admin/users/{user_id}/reset-referral",
+            api_admin_user_reset_referral,
+            methods=["POST"],
+        )
+        self.app.add_api_route(
+            "/api/v1/admin/users/{user_id}/add-traffic",
+            api_admin_user_add_traffic,
+            methods=["POST"],
+        )
+        self.app.add_api_route(
+            "/api/v1/admin/users/{user_id}/delete-subscription",
+            api_admin_user_delete_subscription,
+            methods=["POST"],
+        )
 
-            if len(_sensitive_request_times[client_ip]) >= _SENSITIVE_RATE_LIMIT:
-                logger.warning(
-                    f"Sensitive rate limit exceeded for IP {client_ip} "
-                    f"({len(_sensitive_request_times[client_ip])}/{_SENSITIVE_RATE_LIMIT} in {_SENSITIVE_RATE_WINDOW}s)"
+    def _register_co_owner_routes(self) -> None:
+        self.app.add_api_route(
+            "/api/v1/co-owners/users/{user_id}/detail",
+            api_co_owner_user_detail,
+            methods=["GET"],
+        )
+        self.app.add_api_route(
+            "/api/v1/co-owners/users/{user_id}/delete",
+            api_co_owner_user_delete,
+            methods=["POST"],
+        )
+        self.app.add_api_route(
+            "/api/v1/co-owners/users/{user_id}/message",
+            api_co_owner_user_message,
+            methods=["POST"],
+        )
+        self.app.add_api_route(
+            "/api/v1/co-owners/users/{user_id}/ip-limit",
+            api_co_owner_user_ip_limit,
+            methods=["POST"],
+        )
+        self.app.add_api_route(
+            "/api/v1/co-owners/users/{user_id}/ban",
+            api_co_owner_user_ban,
+            methods=["POST"],
+        )
+        self.app.add_api_route(
+            "/api/v1/co-owners/users/{user_id}/unban",
+            api_co_owner_user_unban,
+            methods=["POST"],
+        )
+        self.app.add_api_route(
+            "/api/v1/co-owners/users/{user_id}/reset-trial",
+            api_co_owner_user_reset_trial,
+            methods=["POST"],
+        )
+        self.app.add_api_route(
+            "/api/v1/co-owners/users/{user_id}/reset-referral",
+            api_co_owner_user_reset_referral,
+            methods=["POST"],
+        )
+        self.app.add_api_route(
+            "/api/v1/co-owners/users/{user_id}/add-traffic",
+            api_co_owner_user_add_traffic,
+            methods=["POST"],
+        )
+        self.app.add_api_route(
+            "/api/v1/co-owners/users/{user_id}/delete-subscription",
+            api_co_owner_user_delete_subscription,
+            methods=["POST"],
+        )
+        self.app.add_api_route(
+            "/api/v1/co-owners/profile",
+            api_co_owner_profile,
+            methods=["GET"],
+            response_model=CoOwnerProfileResponse,
+        )
+        self.app.add_api_route(
+            "/api/v1/co-owners/stats",
+            api_co_owner_stats,
+            methods=["GET"],
+            response_model=CoOwnerStatsResponse,
+        )
+        self.app.add_api_route(
+            "/api/v1/co-owners/users",
+            api_co_owner_users,
+            methods=["GET"],
+            response_model=CoOwnerUsersResponse,
+        )
+        self.app.add_api_route(
+            "/api/v1/co-owners/payments",
+            api_co_owner_payments,
+            methods=["GET"],
+            response_model=CoOwnerPaymentsResponse,
+        )
+        self.app.add_api_route(
+            "/api/v1/co-owners/link/rotate",
+            api_co_owner_rotate_link,
+            methods=["POST"],
+            response_model=CoOwnerLinkResponse,
+        )
+        self.app.add_api_route(
+            "/api/v1/co-owners/csv/import",
+            api_co_owner_csv_import,
+            methods=["POST"],
+            response_model=CoOwnerCsvImportResponse,
+        )
+
+    def _register_misc_routes(self) -> None:
+        self.app.add_api_route(
+            "/api/v1/admin/co-owners/reload",
+            api_admin_reload_co_owners,
+            methods=["POST"],
+        )
+        self.app.add_api_route("/api/v1/referrals/stats", api_referral_stats, methods=["GET"])
+        self.app.add_api_route(
+            "/api/v1/admin/debug/cleanup",
+            api_admin_debug_cleanup,
+            methods=["POST"],
+        )
+        self.app.add_api_route(
+            "/api/v1/admin/debug/search",
+            api_admin_debug_search,
+            methods=["GET"],
+        )
+        self.app.add_api_route("/api/v1/users", api_admin_users, methods=["GET"])
+        self.app.add_api_route("/api/v1/admin/health", api_admin_health, methods=["GET"])
+        self.app.add_api_route(
+            "/api/v1/admin/panel-status",
+            api_admin_panel_status,
+            methods=["GET"],
+        )
+        self.app.add_api_route(
+            "/api/v1/admin/users/{user_id}/message",
+            api_admin_send_message,
+            methods=["POST"],
+        )
+        self.app.add_api_route(
+            "/api/v1/admin/users/{user_id}/ip-limit",
+            api_admin_change_ip_limit,
+            methods=["POST"],
+        )
+
+    def _setup_exception_handlers(self) -> None:
+        self.app.add_exception_handler(StarletteHTTPException, http_exception_handler)
+        self.app.add_exception_handler(RequestValidationError, validation_exception_handler)
+        self.app.add_exception_handler(Exception, general_exception_handler)
+
+
+_api_request_times: dict[str, list[float]] = {}
+_API_RATE_LIMIT: int = Config.API_RATE_LIMIT
+_API_RATE_WINDOW: int = Config.API_RATE_WINDOW
+_sensitive_request_times: dict[str, list[float]] = {}
+_SENSITIVE_RATE_LIMIT: int = Config.API_RATE_LIMIT_SENSITIVE_MAX
+_SENSITIVE_RATE_WINDOW: int = Config.API_RATE_LIMIT_SENSITIVE_WINDOW
+_health_request_times: dict[str, float] = {}
+_HEALTH_RATE_LIMIT_SEC: float = 1.0
+_HEALTH_RATE_LIMIT_MAX_ENTRIES: int = 10000
+_RATE_LIMIT_MAX_KEYS: int = 10000
+_SENSITIVE_PATHS = (
+    "/api/v1/payments/create-checkout",
+    "/api/v1/subscription/create",
+    "/api/v1/subscription/renew",
+    "/api/v1/subscription/trial",
+    "/api/v1/auth/telegram/start",
+    "/api/v1/auth/telegram/link",
+)
+
+
+def api_code(code: str, **params: Any) -> dict[str, Any]:
+    result: dict[str, Any] = {"code": code}
+    if params:
+        result["params"] = params
+    return result
+
+
+def _client_ip(request: Request) -> str:
+    fallback = request.client.host if request.client else "unknown"
+    if Config.TRUST_PROXY_COUNT <= 0:
+        return fallback
+
+    real_ip = request.headers.get("x-real-ip", "").strip()
+    if real_ip:
+        try:
+            return str(ipaddress.ip_address(real_ip))
+        except ValueError:
+            pass
+
+    forwarded = request.headers.get("x-forwarded-for", "")
+    parts = [part.strip() for part in forwarded.split(",") if part.strip()]
+    if len(parts) < Config.TRUST_PROXY_COUNT:
+        return fallback
+    candidate = parts[len(parts) - Config.TRUST_PROXY_COUNT]
+    try:
+        return str(ipaddress.ip_address(candidate))
+    except ValueError:
+        return fallback
+
+
+def _prune_rate_times(store: dict[str, list[float]], window: float, now: float) -> None:
+    if len(store) <= _RATE_LIMIT_MAX_KEYS:
+        return
+    cutoff = now - window
+    for ip, times in list(store.items()):
+        if not times or max(times) < cutoff:
+            store.pop(ip, None)
+    if len(store) > _RATE_LIMIT_MAX_KEYS:
+        overflow = len(store) - _RATE_LIMIT_MAX_KEYS
+        for ip in list(store)[:overflow]:
+            store.pop(ip, None)
+
+
+async def _get_current_user(
+    request: Request,
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
+) -> str | None:
+    token: str | None = None
+    if credentials and credentials.credentials:
+        token = credentials.credentials
+    if not token:
+        token = request.cookies.get(SESSION_COOKIE_NAME)
+    if not token:
+        return None
+    if _is_admin_token(token):
+        return "admin"
+    if Config.BOT_API_KEY and secrets.compare_digest(token, Config.BOT_API_KEY):
+        return "public"
+    user = await db.get_user_by_session_token(token)
+    if user:
+        if await is_admin_user(to_int(user.get("telegram_id"), 0)) or await is_admin_user(
+            to_int(user.get("user_id"), 0)
+        ):
+            return "admin"
+        return str(user["user_id"])
+    return None
+
+
+async def _require_admin(user: Annotated[str | None, Depends(_get_current_user)]) -> str:
+    if user != "admin":
+        raise HTTPException(
+            status_code=403,
+            detail="admin_required",
+        )
+    return user
+
+
+async def _build_checkout_response(
+    payment: dict[str, Any] | None,
+    payment_error: str,
+    ctx: dict[str, Any],
+) -> JSONResponse:
+    selected_method = str(ctx["selected_method"])
+    amount_rub = int(ctx["amount_rub"])
+    original_amount_rub = int(ctx["original_amount_rub"])
+    discount_percent = int(ctx["discount_percent"])
+    user_id = int(ctx["user_id"])
+    tg_id = int(ctx["tg_id"])
+    checkout_url = ""
+    response_status = 200
+    response_content: dict[str, Any] = {}
+    if not payment:
+        if payment_error == "duplicate":
+            existing = await json_db.get_active_payment_for_user(user_id or tg_id) or {}
+            existing_method = str(existing.get("payment_method") or selected_method)
+            existing_checkout_url = str(existing.get("payment_url", "") or "")
+            if existing_method == "yoomoney" and existing.get("payment_id"):
+                existing_checkout_url = YooMoney.build_yoomoney_quickpay_url(
+                    to_int(existing.get("amount"), amount_rub),
+                    str(existing["payment_id"]),
                 )
-                return JSONResponse(
-                    status_code=429,
-                    content=api_code("rate_limited"),
-                )
-
-            _sensitive_request_times[client_ip].append(now)
-            return await call_next(request)
-
-        @self.app.middleware("http")
-        async def health_rate_limit_middleware(
-            request: Request, call_next: Callable
-        ) -> JSONResponse:
-            if request.url.path in ("/api/v1/health", "/api/v1/admin/health"):
-                client_ip = _client_ip(request)
-                now = time.time()
-                last = _health_request_times.get(client_ip, 0)
-                if now - last < _HEALTH_RATE_LIMIT_SEC:
-                    return JSONResponse(
-                        status_code=429,
-                        content=api_code("rate_limited"),
-                        headers={"Retry-After": "1"},
-                    )
-                if len(_health_request_times) >= _HEALTH_RATE_LIMIT_MAX_ENTRIES:
-                    cutoff = now - _HEALTH_RATE_LIMIT_SEC
-                    stale = [ip for ip, ts in _health_request_times.items() if ts < cutoff]
-                    for ip in stale:
-                        _health_request_times.pop(ip, None)
-                    if len(_health_request_times) >= _HEALTH_RATE_LIMIT_MAX_ENTRIES:
-                        _health_request_times.clear()
-                _health_request_times[client_ip] = now
-            return await call_next(request)
-
-        @self.app.middleware("http")
-        async def api_rate_limit_middleware(request: Request, call_next: Callable) -> JSONResponse:
-            if request.url.path in (
-                "/docs",
-                "/redoc",
-                "/openapi.json",
-                "/api/v1/health",
-                "/api/v1/admin/health",
-            ):
-                return await call_next(request)
-
-            client_ip = _client_ip(request)
-            now = time.time()
-            _prune_rate_times(_api_request_times, _API_RATE_WINDOW, now)
-
-            recent = [
-                t for t in _api_request_times.get(client_ip, []) if now - t < _API_RATE_WINDOW
-            ]
-            if len(recent) >= _API_RATE_LIMIT:
-                _api_request_times[client_ip] = recent
-                logger.warning(
-                    f"Rate limit exceeded for IP {client_ip} "
-                    f"({len(recent)}/{_API_RATE_LIMIT} in {_API_RATE_WINDOW}s)"
-                )
-                return JSONResponse(
-                    status_code=429,
-                    content=api_code("rate_limited"),
-                )
-
-            recent.append(now)
-            _api_request_times[client_ip] = recent
-            return await call_next(request)
-
-        @self.app.middleware("http")
-        async def api_tech_work_middleware(request: Request, call_next: Callable) -> JSONResponse:
-            if not tech_work_service.is_enabled():
-                return await call_next(request)
-
-            if request.url.path in (
-                "/docs",
-                "/redoc",
-                "/openapi.json",
-                "/api/v1/health",
-                "/api/v1/admin/health",
-            ):
-                return await call_next(request)
-
-            auth_header = request.headers.get("authorization", "")
-            token = (
-                auth_header[len(BEARER_PREFIX) :].strip()
-                if auth_header.startswith(BEARER_PREFIX)
-                else auth_header.strip()
-            )
-            if not token:
-                token = (request.cookies.get(SESSION_COOKIE_NAME) or "").strip()
-
-            is_admin = False
-            is_co_owner = False
-            if _is_admin_token(token):
-                is_admin = True
-            elif token:
-                user = await db.get_user_by_session_token(token)
-                if user and await is_admin_user(to_int(user.get("telegram_id"), 0)):
-                    is_admin = True
-                elif user and (user.get("is_coowner") or Partner.is_co_owner_group_member(user)):
-                    is_co_owner = True
-            elif request.url.path.startswith("/ws/admin/"):
-                legacy_admin_key = request.url.path.split("/")[-1]
-                if _is_admin_token(legacy_admin_key):
-                    is_admin = True
-                    logger.warning(
-                        "DEPRECATED: WS admin авторизация через path-параметр. "
-                        "Передавайте admin_key в Authorization: Bearer <key>."
-                    )
-
-            if not is_admin and not is_co_owner:
-                return JSONResponse(
-                    status_code=503,
-                    content=api_code("tech_work"),
-                )
-
-            return await call_next(request)
-
-        async def _get_current_user(
-            request: Request,
-            credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
-        ) -> str | None:
-            token: str | None = None
-            if credentials and credentials.credentials:
-                token = credentials.credentials
-            if not token:
-                token = request.cookies.get(SESSION_COOKIE_NAME)
-            if not token:
-                return None
-            if _is_admin_token(token):
-                return "admin"
-            if Config.BOT_API_KEY and secrets.compare_digest(token, Config.BOT_API_KEY):
-                return "public"
-            user = await db.get_user_by_session_token(token)
-            if user:
-                if await is_admin_user(to_int(user.get("telegram_id"), 0)) or await is_admin_user(
-                    to_int(user.get("user_id"), 0)
-                ):
-                    return "admin"
-                return str(user["user_id"])
-            return None
-
-        async def _require_admin(user: Annotated[str | None, Depends(_get_current_user)]) -> str:
-            if user != "admin":
-                raise HTTPException(
-                    status_code=403,
-                    detail="admin_required",
-                )
-            return user
-
-        @self.app.get("/api/v1/health")
-        async def health() -> dict[str, str]:
-            return {"status": "ok", "version": API_VERSION}
-
-        @self.app.get("/api/v1/stats/overview")
-        async def api_stats_overview() -> JSONResponse:
-            try:
-                stats = await db.get_user_stats()
-                return JSONResponse(content=stats)
-            except (
-                ValueError,
-                TypeError,
-                KeyError,
-                IndexError,
-                AttributeError,
-                OSError,
-                TimeoutError,
-                aiohttp.ClientError,
-                aiosqlite.Error,
-                csv.Error,
-                BotError,
-                RuntimeError,
-                HTTPException,
-                WebSocketDisconnect,
-                JWTError,
-                TelegramAPIError,
-            ) as e:
-                logger.error(f"api_stats_overview: {e}")
-                return JSONResponse(
-                    status_code=500,
-                    content=api_code("internal_server_error"),
-                )
-
-        @self.app.get("/api/v1/stats/panel-status")
-        async def api_stats_panel_status() -> JSONResponse:
-            try:
-                panel_info = await panel.get_panel_info()
-                server_status = await panel.get_server_status(sanitize=True)
-                nodes = await panel.get_nodes(sanitize=True)
-
-                minimal_panel = {
-                    "panel_version": panel_info.get("panel_version", ""),
-                    "xray_version": panel_info.get("xray_version", ""),
-                }
-
-                minimal_status: dict[str, Any] = {}
-                if isinstance(server_status, dict):
-                    xray_obj = server_status.get("xray")
-                    xray_state = "offline"
-                    if isinstance(xray_obj, dict):
-                        raw_state = xray_obj.get("state")
-                        xray_state = (
-                            raw_state if raw_state and raw_state != "unknown" else "offline"
-                        )
-                    elif xray_obj is not None:
-                        xray_state = "offline"
-                    minimal_status["xray"] = {"state": xray_state}
-                    if "uptime" in server_status:
-                        minimal_status["uptime"] = server_status["uptime"]
-
-                minimal_nodes: list[dict[str, Any]] = []
-                for node in nodes:
-                    if not isinstance(node, dict):
-                        continue
-                    node_status = node.get("status", "offline")
-                    if node_status == "unknown":
-                        node_status = "offline"
-                    minimal_nodes.append(
-                        {
-                            "name": node.get("name", ""),
-                            "status": node_status,
-                            "uptime": node.get("uptime"),
-                            "panel_version": node.get("panel_version", ""),
-                            "xray_version": node.get("xray_version", ""),
-                        }
-                    )
-
-                return JSONResponse(
-                    content={
-                        "panel": minimal_panel,
-                        "server_status": minimal_status,
-                        "nodes": minimal_nodes,
-                    }
-                )
-            except (
-                ValueError,
-                TypeError,
-                KeyError,
-                IndexError,
-                AttributeError,
-                OSError,
-                TimeoutError,
-                aiohttp.ClientError,
-                aiosqlite.Error,
-                csv.Error,
-                BotError,
-                RuntimeError,
-                HTTPException,
-                WebSocketDisconnect,
-                JWTError,
-                TelegramAPIError,
-            ) as e:
-                logger.error(f"api_stats_panel_status: {e}")
-                return JSONResponse(
-                    status_code=500,
-                    content=api_code("internal_server_error"),
-                )
-
-        @self.app.get("/api/v1/tariffs")
-        async def api_get_tariffs() -> JSONResponse:
-            try:
-                active = get_all_active()
-                result = []
-                for plan in active:
-                    item = dict(plan)
-                    item["is_trial"] = bool(tariff_catalog.is_trial(plan))
-                    servers = normalize_servers(item.get("servers"))
-                    item["locations"] = [
-                        str(get_location_by_code(s).get("label") or s) for s in servers
-                    ]
-                    result.append(item)
-                return JSONResponse(content={"tariffs": result, "tariff_mode": Config.TARIFF_MODE})
-            except (
-                ValueError,
-                TypeError,
-                KeyError,
-                IndexError,
-                AttributeError,
-                OSError,
-                TimeoutError,
-                aiohttp.ClientError,
-                aiosqlite.Error,
-                csv.Error,
-                BotError,
-                RuntimeError,
-                HTTPException,
-                WebSocketDisconnect,
-                JWTError,
-                TelegramAPIError,
-            ) as e:
-                logger.error(f"api_get_tariffs: {e}")
-                return JSONResponse(
-                    status_code=500,
-                    content=api_code("internal_server_error"),
-                )
-
-        @self.app.post("/api/v1/auth/register")
-        async def api_auth_register(req: WebRegisterRequest, request: Request) -> JSONResponse:
-            logger.info(f"API auth_register: web_login={req.web_login}")
-            try:
-                web_login = req.web_login.strip()
-                if not web_login or not req.password:
-                    return JSONResponse(
-                        status_code=400,
-                        content=api_code("web_login_and_password_required"),
-                    )
-                client_ip = _client_ip(request)
-                lockout = _check_auth_lockout(web_login, client_ip)
-                if lockout is not None:
-                    return JSONResponse(
-                        status_code=429,
-                        content=api_code("too_many_attempts", lockout=lockout),
-                    )
-                now = time.time()
-                _cleanup_registrations_per_ip()
-                if client_ip not in _registrations_per_ip:
-                    _registrations_per_ip[client_ip] = []
-                _registrations_per_ip[client_ip] = [
-                    t for t in _registrations_per_ip[client_ip] if now - t < _REGISTRATION_WINDOW
-                ]
-                if len(_registrations_per_ip[client_ip]) >= _REGISTRATION_LIMIT:
-                    return JSONResponse(
-                        status_code=429,
-                        content=api_code("too_many_registrations_from_ip"),
-                    )
-                existing = await db.get_user_by_web_login(web_login)
-                if existing:
-                    return JSONResponse(
-                        status_code=409,
-                        content=api_code("web_login_already_registered"),
-                    )
-                password_hash = hash_password(req.password)
-                user = await db.create_web_account(web_login, password_hash, None)
-                if not user:
-                    return JSONResponse(
-                        status_code=500,
-                        content=api_code("failed_to_create_account"),
-                    )
-                _registrations_per_ip[client_ip].append(now)
-                await db.ensure_ref_code_by_user_id(user["user_id"])
-                if req.ref_code:
-                    ref_user = await db.get_user_by_coowner_code(req.ref_code)
-                    is_co_owner_link = ref_user is not None
-                    if not ref_user:
-                        ref_user = await db.get_user_by_ref_code(req.ref_code)
-                    if ref_user and ref_user.get("user_id") != user["user_id"]:
-                        referrer_uid = to_int(ref_user.get("user_id"), 0)
-                        if is_co_owner_link:
-                            await db.set_co_owner_ref_by(user["user_id"], referrer_uid)
-                        else:
-                            await db.set_ref_by(user["user_id"], referrer_uid)
-                        logger.info(
-                            "Пользователь %s приглашён %s через веб-регистрацию",
-                            format_identity(resolve_identity_from(user)),
-                            format_identity(resolve_identity_from(ref_user, referrer_uid)),
-                        )
-                _clear_auth_failures(web_login, client_ip)
-                token = secrets.token_urlsafe(32)
-                expires = (
-                    datetime.now(UTC) + timedelta(seconds=Config.SESSION_MAX_AGE)
-                ).isoformat()
-                if not await db.update_web_auth(
-                    user["user_id"],
-                    session_token=token,
-                    session_expires_at=expires,
-                    session_created_at=datetime.now(UTC).isoformat(),
-                ):
-                    return JSONResponse(
-                        status_code=500,
-                        content=api_code("update_failed"),
-                    )
-                logger.info(
-                    f"✅ API auth_register: пользователь зарегистрирован user_id={user['user_id']}"
-                )
-                return JSONResponse(
-                    content={
-                        "user_id": user["user_id"],
-                        "web_id": user["web_id"],
-                        "token": token,
-                    },
-                    status_code=201,
-                    headers=_cookie_headers_for_session(token),
-                )
-            except (
-                ValueError,
-                TypeError,
-                KeyError,
-                IndexError,
-                AttributeError,
-                OSError,
-                TimeoutError,
-                aiohttp.ClientError,
-                aiosqlite.Error,
-                csv.Error,
-                BotError,
-                RuntimeError,
-                HTTPException,
-                WebSocketDisconnect,
-                JWTError,
-                TelegramAPIError,
-            ) as e:
-                logger.error(f"api_auth_register: {e}")
-                return JSONResponse(
-                    status_code=500,
-                    content=api_code("internal_server_error"),
-                )
-
-        @self.app.post("/api/v1/auth/login")
-        async def api_auth_login(req: WebLoginRequest, request: Request) -> JSONResponse:
-            logger.info(f"API auth_login: web_login={req.web_login}")
-            try:
-                web_login = req.web_login.strip()
-                client_ip = _client_ip(request)
-                lockout = _check_auth_lockout(web_login, client_ip)
-                if lockout is not None:
-                    return JSONResponse(
-                        status_code=429,
-                        content=api_code("too_many_attempts", lockout=lockout),
-                    )
-                cur = await db.conn.execute(
-                    "SELECT * FROM users WHERE LOWER(web_login) = LOWER(?)",
-                    (web_login,),
-                )
-                row = await cur.fetchone()
-                user = dict(row) if row else None
-                candidate_hash = user.get("password_hash", "") if user else _DUMMY_PASSWORD_HASH
-                password_ok = verify_password(req.password, candidate_hash)
-                if not user or not password_ok:
-                    _record_auth_failure(web_login, client_ip)
-                    logger.warning(
-                        f"⚠️ API auth_login: неверные учётные данные web_login={req.web_login}"
-                    )
-                    return JSONResponse(
-                        status_code=401,
-                        content=api_code("invalid_credentials"),
-                    )
-                _clear_auth_failures(web_login, client_ip)
-                token = secrets.token_urlsafe(32)
-                expires = (
-                    datetime.now(UTC) + timedelta(seconds=Config.SESSION_MAX_AGE)
-                ).isoformat()
-                if not await db.update_web_auth(
-                    user["user_id"],
-                    session_token=token,
-                    session_expires_at=expires,
-                    session_created_at=datetime.now(UTC).isoformat(),
-                    web_last_login=datetime.now(UTC).isoformat(),
-                ):
-                    return JSONResponse(
-                        status_code=500,
-                        content=api_code("update_failed"),
-                    )
-                if await is_admin_user(to_int(user.get("telegram_id"), 0)):
-                    await Partner._ensure_admin_subscription(user["user_id"])
-                logger.info(f"✅ API auth_login: пользователь вошёл user_id={user['user_id']}")
-                return JSONResponse(
-                    content={
-                        "user_id": user["user_id"],
-                        "web_id": user["web_id"],
-                        "token": token,
-                    },
-                    headers=_cookie_headers_for_session(token),
-                )
-            except (
-                ValueError,
-                TypeError,
-                KeyError,
-                IndexError,
-                AttributeError,
-                OSError,
-                TimeoutError,
-                aiohttp.ClientError,
-                aiosqlite.Error,
-                csv.Error,
-                BotError,
-                RuntimeError,
-                HTTPException,
-                WebSocketDisconnect,
-                JWTError,
-                TelegramAPIError,
-            ) as e:
-                logger.error(f"api_auth_login: {e}")
-                return JSONResponse(
-                    status_code=500,
-                    content=api_code("internal_server_error"),
-                )
-
-        @self.app.get("/api/v1/auth/me")
-        async def api_auth_me(
-            credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
-        ) -> JSONResponse:
-            user, error = await _require_auth_user(credentials)
-            if error:
-                return error
-            logger.info(
-                f"API auth_me: пользователь запросил свой профиль user_id={user['user_id']}"
-            )
-            if bool(user.get("banned", False)):
-                return JSONResponse(
-                    status_code=403,
-                    content={
-                        **api_code("account_banned"),
-                        "banned": True,
-                        "ban_reason": str(user.get("ban_reason", "")),
-                    },
-                )
-            if await is_admin_user(to_int(user.get("telegram_id"), 0)):
-                try:
-                    await Partner._ensure_admin_subscription(user["user_id"])
-                    user = await db.find_user_by_any_id(user["user_id"]) or user
-                except (
-                    ValueError,
-                    TypeError,
-                    KeyError,
-                    IndexError,
-                    AttributeError,
-                    OSError,
-                    TimeoutError,
-                    aiohttp.ClientError,
-                    aiosqlite.Error,
-                    csv.Error,
-                    BotError,
-                    RuntimeError,
-                    HTTPException,
-                    WebSocketDisconnect,
-                    JWTError,
-                    TelegramAPIError,
-                ) as e:
-                    logger.error(f"api_auth_me: _ensure_admin_subscription error: {e}")
-            try:
-                profile = await _build_profile_response(user)
-                return JSONResponse(content=profile)
-            except (
-                ValueError,
-                TypeError,
-                KeyError,
-                IndexError,
-                AttributeError,
-                OSError,
-                TimeoutError,
-                aiohttp.ClientError,
-                aiosqlite.Error,
-                csv.Error,
-                BotError,
-                RuntimeError,
-                HTTPException,
-                WebSocketDisconnect,
-                JWTError,
-                TelegramAPIError,
-            ) as e:
-                logger.error(f"api_auth_me: {e}")
-                return JSONResponse(
-                    status_code=500,
-                    content=api_code("internal_server_error"),
-                )
-
-        @self.app.post("/api/v1/auth/logout")
-        async def api_auth_logout(
-            credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
-        ) -> JSONResponse:
-            user, error = await _require_auth_user(credentials)
-            if error:
-                return error
-            if user:
-                if not await db.update_web_auth(
-                    user["user_id"], session_token="", session_expires_at=""
-                ):
-                    return JSONResponse(
-                        status_code=500,
-                        content=api_code("update_failed"),
-                        headers=_cookie_headers_clear(),
-                    )
-                logger.info(f"API auth_logout: пользователь вышел user_id={user['user_id']}")
-            return JSONResponse(
-                content=api_code("logged_out"),
-                headers=_cookie_headers_clear(),
-            )
-
-        @self.app.post("/api/v1/auth/change-password")
-        async def api_auth_change_password(
-            req: WebPasswordChangeRequest,
-            credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
-        ) -> JSONResponse:
-            user, error = await _require_auth_user(credentials)
-            if error:
-                return error
-            if not verify_password(req.old_password, user.get("password_hash", "")):
-                return JSONResponse(
-                    status_code=400,
-                    content=api_code("old_password_incorrect"),
-                )
-            new_hash = hash_password(req.new_password)
-            token = secrets.token_urlsafe(32)
-            expires = (datetime.now(UTC) + timedelta(seconds=Config.SESSION_MAX_AGE)).isoformat()
-            updated = await db.update_web_auth(
-                user["user_id"],
-                password_hash=new_hash,
-                session_token=token,
-                session_expires_at=expires,
-                session_created_at=datetime.now(UTC).isoformat(),
-            )
-            if not updated:
-                return JSONResponse(
-                    status_code=500,
-                    content=api_code("update_failed"),
-                )
-            await _notify_account_change(user["user_id"], "texts.password_changed_notification")
-            return JSONResponse(
-                content={**api_code("password_changed"), "token": token},
-                headers=_cookie_headers_for_session(token),
-            )
-
-        @self.app.post("/api/v1/auth/telegram/link")
-        async def api_auth_telegram_link(
-            req: WebTelegramLinkRequest,
-            credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
-        ) -> JSONResponse:
-            user, error = await _require_auth_user(credentials)
-            if error:
-                return error
-            auth_state = await get_bot_auth_state(req.state)
-            if (
-                not auth_state
-                or auth_state.get("state_type") != "link"
-                or auth_state.get("session_token") != hash_session_token(credentials.credentials)
-            ):
-                return JSONResponse(
-                    status_code=403,
-                    content=api_code("state_error"),
-                )
-            if req.password and not verify_password(req.password, user.get("password_hash", "")):
-                return JSONResponse(
-                    status_code=400,
-                    content=api_code("password_incorrect"),
-                )
-            if user.get("telegram_id", 0) and user["telegram_id"] != req.tg_id:
-                return JSONResponse(
-                    status_code=403,
-                    content=api_code("account_already_linked_to_different_telegram"),
-                )
-            verified_tg_id = await consume_telegram_verification(req.state)
-            if verified_tg_id is None or verified_tg_id != req.tg_id:
-                return JSONResponse(
-                    status_code=403,
-                    content=api_code("state_error"),
-                )
-            existing = await db.find_user_by_any_id(req.tg_id)
-            if existing and existing.get("web_id") and existing["web_id"] == user["web_id"]:
-                return JSONResponse(content=api_code("telegram_already_linked"))
-            await db.reconcile_telegram_account(req.tg_id)
-            existing = await db.find_user_by_any_id(req.tg_id)
-            kept_id: int | None = None
-            if existing and to_int(existing.get("user_id"), 0) != to_int(user.get("user_id"), 0):
-                if existing.get("web_id") and existing["web_id"] != user["web_id"]:
-                    kept_id = await db.merge_accounts(user["user_id"], existing["user_id"])
-                else:
-                    kept_id = await db.merge_accounts(existing["user_id"], user["user_id"])
-                if not kept_id:
-                    return JSONResponse(
-                        status_code=500,
-                        content=api_code("update_failed"),
-                    )
-                user = await db.get_user_by_id(kept_id) or user
-            if to_int(user.get("telegram_id"), 0) != req.tg_id or kept_id is not None:
-                linked = await db.update_web_auth(
-                    user["user_id"],
-                    telegram_id=req.tg_id,
-                    session_token=credentials.credentials,
-                    session_expires_at=(
-                        datetime.now(UTC) + timedelta(seconds=Config.SESSION_MAX_AGE)
-                    ).isoformat(),
-                    session_created_at=datetime.now(UTC).isoformat(),
-                    web_last_login=datetime.now(UTC).isoformat(),
-                    web_auth_method="telegram",
-                )
-                if not linked:
-                    return JSONResponse(
-                        status_code=500,
-                        content=api_code("update_failed"),
-                    )
-            await db.cleanup_telegram_phantoms(req.tg_id, user["user_id"])
-            return JSONResponse(content=api_code("telegram_linked"))
-
-        @self.app.post("/api/v1/auth/telegram/start")
-        async def api_auth_telegram_start() -> JSONResponse:
-            try:
-                state = secrets.token_urlsafe(32)
-                success = await create_bot_auth_state(state, "web_login", ttl=300)
-                if not success or not Config.BOT_USERNAME:
-                    return JSONResponse(
-                        status_code=500,
-                        content=api_code("telegram_auth_not_configured"),
-                    )
-                url = f"https://t.me/{Config.BOT_USERNAME}?start=web_login_{state}"
-                return JSONResponse(content={"url": url, "state": state})
-            except (
-                ValueError,
-                TypeError,
-                KeyError,
-                IndexError,
-                AttributeError,
-                OSError,
-                TimeoutError,
-                aiohttp.ClientError,
-                aiosqlite.Error,
-                csv.Error,
-                BotError,
-                RuntimeError,
-                HTTPException,
-                WebSocketDisconnect,
-                JWTError,
-                TelegramAPIError,
-            ) as e:
-                logger.error(f"api_auth_telegram_start: {e}")
-                return JSONResponse(
-                    status_code=500,
-                    content=api_code("internal_server_error"),
-                )
-
-        @self.app.post("/api/v1/auth/telegram/link-start")
-        async def api_auth_telegram_link_start(
-            credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
-        ) -> JSONResponse:
-            try:
-                if not credentials:
-                    return JSONResponse(
-                        status_code=401,
-                        content=api_code("unauthorized"),
-                    )
-                _user, error = await _require_auth_user(credentials)
-                if error:
-                    return error
-                state = secrets.token_urlsafe(32)
-                success = await create_bot_auth_state(
-                    state, "link", ttl=300, session_token=credentials.credentials
-                )
-                if not success or not Config.BOT_USERNAME:
-                    return JSONResponse(
-                        status_code=500,
-                        content=api_code("telegram_auth_not_configured"),
-                    )
-                url = f"https://t.me/{Config.BOT_USERNAME}?start=web_link_{state}"
-                return JSONResponse(content={"url": url, "state": state})
-            except (
-                ValueError,
-                TypeError,
-                KeyError,
-                IndexError,
-                AttributeError,
-                OSError,
-                TimeoutError,
-                aiohttp.ClientError,
-                aiosqlite.Error,
-                csv.Error,
-                BotError,
-                RuntimeError,
-                HTTPException,
-                WebSocketDisconnect,
-                JWTError,
-                TelegramAPIError,
-            ) as e:
-                logger.error(f"api_auth_telegram_link_start: {e}")
-                return JSONResponse(
-                    status_code=500,
-                    content=api_code("internal_server_error"),
-                )
-
-        @self.app.get("/api/v1/auth/telegram/status/{state}")
-        async def api_auth_telegram_status(
-            state: str,
-            credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
-        ) -> JSONResponse:
-            try:
-                auth_state = await get_bot_auth_state(state)
-                if not auth_state:
-                    return JSONResponse(content={"status": "pending"})
-                if auth_state.get("state_type") == "link" and (
-                    not credentials
-                    or auth_state.get("session_token")
-                    != hash_session_token(credentials.credentials)
-                ):
-                    return JSONResponse(
-                        status_code=403,
-                        content=api_code("state_error"),
-                    )
-                if auth_state.get("completed"):
-                    if auth_state.get("state_type") == "link":
-                        await consume_bot_auth_state(state)
-                        return JSONResponse(content={"status": "completed"})
-                    auth_token = auth_state.get("auth_token", "")
-                    user = await db.get_user_by_session_token(auth_token) if auth_token else None
-                    if not user:
-                        return JSONResponse(content={"status": "expired"})
-                    await consume_bot_auth_state(state)
-                    return JSONResponse(
-                        content={"status": "completed", "token": auth_token},
-                        headers=_cookie_headers_for_session(auth_token),
-                    )
-                created_at_str = auth_state.get("created_at", "")
-                if created_at_str:
-                    try:
-                        created_at = datetime.fromisoformat(created_at_str)
-                        elapsed = (datetime.now(UTC) - created_at).total_seconds()
-                        if elapsed > WEB_LOGIN_TIMEOUT_SECONDS:
-                            return JSONResponse(content={"status": "timeout"})
-                    except (ValueError, TypeError):
-                        pass
-                return JSONResponse(content={"status": "pending"})
-            except (
-                ValueError,
-                TypeError,
-                KeyError,
-                IndexError,
-                AttributeError,
-                OSError,
-                TimeoutError,
-                aiohttp.ClientError,
-                aiosqlite.Error,
-                csv.Error,
-                BotError,
-                RuntimeError,
-                HTTPException,
-                WebSocketDisconnect,
-                JWTError,
-                TelegramAPIError,
-            ) as e:
-                logger.error(f"api_auth_telegram_status: {e}")
-                return JSONResponse(
-                    status_code=500,
-                    content=api_code("internal_server_error"),
-                )
-
-        @self.app.get("/api/v1/config/features")
-        async def api_config_features() -> JSONResponse:
-            try:
-                panel_types = Features.available_panel_types()
-                return JSONResponse(
-                    content={
-                        "payment_methods": Features.available_payment_methods(),
-                        "panel_types": panel_types,
-                        "features": Features.features_dict(),
-                        "public_links": Features.public_links(),
-                    }
-                )
-            except (
-                ValueError,
-                TypeError,
-                KeyError,
-                IndexError,
-                AttributeError,
-                OSError,
-                TimeoutError,
-                aiohttp.ClientError,
-                aiosqlite.Error,
-                csv.Error,
-                BotError,
-                RuntimeError,
-                HTTPException,
-                WebSocketDisconnect,
-                JWTError,
-                TelegramAPIError,
-            ) as e:
-                logger.error(f"api_config_features: {e}")
-                return JSONResponse(
-                    status_code=500,
-                    content=api_code("internal_server_error"),
-                )
-
-        @self.app.get("/api/v1/admin/abuse-users")
-        async def api_get_abuse_users(
-            admin: Annotated[str, Depends(_require_admin)],
-        ) -> JSONResponse:
-            abuse_users = await db.get_users_with_abuse()
-            return JSONResponse(content={"users": abuse_users})
-
-        @self.app.post("/api/v1/admin/users/{user_id}/clear-abuse")
-        async def api_clear_abuse(
-            user_id: int, admin: Annotated[str, Depends(_require_admin)]
-        ) -> JSONResponse:
-            logger.info(f"API admin clear_abuse: user_id={user_id}")
-            try:
-                target_user = await db.find_user_by_any_id(user_id)
-                if not target_user:
-                    return JSONResponse(
-                        status_code=404,
-                        content=api_code("user_not_found"),
-                    )
-                tg_id = target_user.get("telegram_id", 0)
-                if tg_id and await is_admin_user(tg_id):
-                    return JSONResponse(
-                        status_code=403,
-                        content=api_code("cannot_modify_admin"),
-                    )
-                internal_uid = target_user.get("user_id", user_id)
-                if not await db.update_user(
-                    internal_uid,
-                    force=True,
-                    abuse_status="",
-                    low_traffic_alert_sent=0,
-                ):
-                    return JSONResponse(
-                        status_code=500,
-                        content=api_code("update_failed"),
-                    )
-                if target_user:
-                    await safe_send_message(
-                        bot,
-                        tg_id,
-                        translate(Config.DEFAULT_LANGUAGE, "texts.abuse_lifted"),
-                    )
-                    if not target_user.get("vpn_url"):
-                        await Subscription.recreate_subscription_for_user(tg_id, target_user)
-                return JSONResponse(
-                    content=api_code(
-                        "abuse_admin_cleared",
-                        user=identity_text(resolve_identity(user_id, tg_id)),
-                    )
-                )
-            except (
-                ValueError,
-                TypeError,
-                KeyError,
-                IndexError,
-                AttributeError,
-                OSError,
-                TimeoutError,
-                aiohttp.ClientError,
-                aiosqlite.Error,
-                csv.Error,
-                BotError,
-                RuntimeError,
-                HTTPException,
-                WebSocketDisconnect,
-                JWTError,
-                TelegramAPIError,
-            ) as e:
-                logger.error(f"api_clear_abuse {user_id}: {e}")
-                return JSONResponse(
-                    status_code=500,
-                    content=api_code("internal_server_error"),
-                )
-
-        @self.app.post("/api/v1/payments/create-checkout")
-        async def api_create_checkout(
-            req: CreateCheckoutRequest,
-            credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
-        ) -> JSONResponse:
-            if not credentials:
-                return JSONResponse(
-                    status_code=401,
-                    content=api_code("unauthorized"),
-                )
-            token = credentials.credentials
-            session_user = await db.get_user_by_session_token(token)
-            if not session_user:
-                return JSONResponse(
-                    status_code=401,
-                    content=api_code("invalid_session"),
-                )
-            available_methods = Features.available_payment_methods()
-            if not available_methods:
-                return JSONResponse(
-                    status_code=404,
-                    content=api_code("no_payment_methods"),
-                )
-            selected_method = req.method or available_methods[0]
-            if selected_method not in available_methods:
-                return JSONResponse(
-                    status_code=404,
-                    content=api_code("payment_method_unavailable"),
-                )
-            try:
-                plan = None
-                amount = 0.0
-                plan_name = ""
-                plan_type = "catalog"
-                custom_plan_data = None
-
-                if req.plan_id == "custom" and req.custom_plan:
-                    custom_plan_data = req.custom_plan
-                    plan_name = custom_plan_data.get("name", "Custom Plan")
-                    traffic = to_int(custom_plan_data.get("traffic_gb"), 0)
-                    ip = to_int(custom_plan_data.get("ip_limit"), 0)
-                    days = to_int(custom_plan_data.get("duration_days"), 0)
-                    servers = normalize_servers(custom_plan_data.get("servers"))
-                    if not is_valid_custom_limits(traffic, ip, days):
-                        return JSONResponse(
-                            status_code=400,
-                            content={
-                                **api_code("invalid_custom_tariff_limits"),
-                                "gb_bounds": list(custom_gb_bounds()),
-                                "ip_bounds": list(custom_ip_bounds()),
-                                "days_bounds": list(custom_days_bounds()),
-                            },
-                        )
-                    if not is_valid_custom_servers(servers):
-                        return JSONResponse(
-                            status_code=400,
-                            content=api_code("invalid_server_locations"),
-                        )
-                    plan = build_custom_plan(
-                        traffic, ip, days, servers=servers, plan_name=plan_name or None
-                    )
-                    amount = calculate_custom_tariff_total(traffic, ip, days, servers)
-                    plan_type = "custom"
-                else:
-                    plan = get_by_id(req.plan_id)
-                    if not plan or not plan.get("active", True):
-                        return JSONResponse(
-                            status_code=404,
-                            content=api_code("tariff_not_found"),
-                        )
-                    amount = float(plan.get("price_rub", 0))
-                    plan_name = plan.get("name", req.plan_id)
-                    plan_type = "catalog"
-                    if amount <= 0:
-                        return JSONResponse(
-                            status_code=400,
-                            content=api_code("invalid_tariff_price"),
-                        )
-
-                user_id = session_user["user_id"] if session_user else 0
-                tg_id = to_int(session_user.get("telegram_id") if session_user else 0, 0)
-                if user_id and await Subscription.is_active_subscription(
-                    user_id, notify_user_about_cleanup=True
-                ):
-                    return JSONResponse(
-                        status_code=409,
-                        content={
-                            **api_code("active_subscription_exists"),
-                        },
-                    )
-                original_amount = amount
-                discount_percent = 0
-                if user_id and session_user:
-                    trust = await db.get_trust_score(user_id)
-                    amount, discount_percent = apply_trust_discount(amount, trust)
-                amount_rub = max(0, round(amount))
-                amount_error = payment_amount_limit_error_code(amount_rub)
-                if amount_error:
-                    return JSONResponse(
-                        status_code=400,
-                        content=api_code(amount_error, max_amount=PAYMENT_MAX_AMOUNT_RUB),
-                    )
-                original_amount_rub = max(0, round(original_amount))
-                payment_kwargs = {
-                    "internal_uid": user_id,
-                    "telegram_id": tg_id,
-                    "plan_id": req.plan_id,
-                    "plan_type": plan_type,
-                    "plan_name": str(plan_name),
-                    "amount": amount_rub,
-                    "original_amount": original_amount,
-                    "discount_percent": discount_percent,
-                    "custom_plan": custom_plan_data,
-                }
-                if selected_method == "platega_sbp":
-                    payment, payment_error = await Platega.create_platega_payment(
-                        **payment_kwargs,
-                        email=req.email or "",
-                        redirect_source="web",
-                    )
-                else:
-                    payment, payment_error = await P2P.create_manual_payment(
-                        **payment_kwargs,
-                        method=selected_method,
-                        source="web",
-                    )
-                if not payment:
-                    if payment_error == "duplicate":
-                        existing = await json_db.get_active_payment_for_user(user_id or tg_id) or {}
-                        existing_method = str(existing.get("payment_method") or selected_method)
-                        existing_checkout_url = str(existing.get("payment_url", "") or "")
-                        if existing_method == "yoomoney" and existing.get("payment_id"):
-                            existing_checkout_url = YooMoney.build_yoomoney_quickpay_url(
-                                to_int(existing.get("amount"), amount_rub),
-                                str(existing["payment_id"]),
-                            )
-                        return JSONResponse(
-                            status_code=409,
-                            content={
-                                **api_code("payment_pending_block"),
-                                "payment_id": existing.get("payment_id", ""),
-                                "amount_rub": amount_rub,
-                                "original_amount_rub": original_amount_rub,
-                                "discount_percent": discount_percent,
-                                "payment_method": existing_method,
-                                "payment_details": existing.get("payment_details"),
-                                "checkout_url": existing_checkout_url,
-                                "payment_url": existing.get("payment_url", ""),
-                                "qr_data_url": existing.get("qr_data_url", ""),
-                                "provider_transaction_id": existing.get(
-                                    "provider_transaction_id", ""
-                                ),
-                                "provider_status": existing.get("provider_status", ""),
-                                "expires_at": existing.get("expires_at"),
-                            },
-                        )
-                    if selected_method == "platega_sbp":
-                        logger.error(
-                            f"api_create_checkout: Platega не создала платёж: {payment_error}"
-                        )
-                        return JSONResponse(
-                            status_code=502,
-                            content=api_code("platega_payment_failed"),
-                        )
-                    logger.error(f"api_create_checkout: ручной платёж не создан: {payment_error}")
-                    return JSONResponse(
-                        status_code=502,
-                        content=api_code("manual_payment_failed"),
-                    )
-                checkout_url = str(payment.get("payment_url") or "")
-                if selected_method == "yoomoney":
-                    checkout_url = YooMoney.build_yoomoney_quickpay_url(
-                        amount_rub, str(payment["payment_id"])
-                    )
-                return JSONResponse(
-                    content={
-                        "checkout_url": checkout_url,
-                        "payment_id": payment["payment_id"],
-                        "payment_method": selected_method,
-                        "amount_rub": amount_rub,
-                        "original_amount_rub": original_amount_rub,
-                        "discount_percent": discount_percent,
-                        "payment_details": payment.get("payment_details"),
-                        "payment_url": payment.get("payment_url"),
-                        "qr_data_url": payment.get("qr_data_url"),
-                        "provider_transaction_id": payment.get("provider_transaction_id"),
-                        "provider_status": payment.get("provider_status"),
-                        "expires_at": payment.get("expires_at"),
-                    }
-                )
-            except (
-                ValueError,
-                TypeError,
-                KeyError,
-                IndexError,
-                AttributeError,
-                OSError,
-                TimeoutError,
-                aiohttp.ClientError,
-                aiosqlite.Error,
-                csv.Error,
-                BotError,
-                RuntimeError,
-                HTTPException,
-                WebSocketDisconnect,
-                JWTError,
-                TelegramAPIError,
-            ) as e:
-                logger.error(f"api_create_checkout: {e}")
-                return JSONResponse(
-                    status_code=500,
-                    content=api_code("internal_server_error"),
-                )
-
-        @self.app.get("/api/v1/payments/{payment_id}/status")
-        async def api_payment_status(
-            payment_id: str,
-            credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
-        ) -> JSONResponse:
-            user, error = await _require_auth_user(credentials)
-            if error:
-                return error
-            payment = await json_db.find_by_id(payment_id)
-            if not payment:
-                return JSONResponse(status_code=404, content=api_code("payment_not_found"))
-            if str(payment.get("payment_method", "")).lower() not in (
-                "platega_sbp",
-                "p2p",
-                "yoomoney",
-            ):
-                return JSONResponse(status_code=404, content=api_code("payment_not_found"))
-            payment_user = to_int(payment.get("user_id"), 0)
-            payment_tg = to_int(payment.get("tg_id"), 0)
-            session_user_id = to_int(user.get("user_id"), 0)
-            session_tg = to_int(user.get("telegram_id"), 0)
-            if (payment_user and payment_user != session_user_id) or (
-                payment_tg and payment_tg != session_tg
-            ):
-                return JSONResponse(status_code=404, content=api_code("payment_not_found"))
-            payment_url = Platega.normalize_platega_qr(payment.get("payment_url"))
-            qr_data_url = str(payment.get("qr_data_url") or "")
-            if payment_url and not qr_data_url:
-                try:
-                    _, qr_data_url = await Platega.render_platega_qr(payment_url)
-                except (
-                    ValueError,
-                    TypeError,
-                    KeyError,
-                    IndexError,
-                    AttributeError,
-                    OSError,
-                    TimeoutError,
-                    aiohttp.ClientError,
-                    aiosqlite.Error,
-                    csv.Error,
-                    BotError,
-                    RuntimeError,
-                    HTTPException,
-                    WebSocketDisconnect,
-                    JWTError,
-                    TelegramAPIError,
-                ) as e:
-                    logger.warning(f"Не удалось пересоздать QR для {payment_id}: {e}")
-            return JSONResponse(
-                content={
-                    "payment_id": payment_id,
-                    "status": str(payment.get("status") or ""),
-                    "payment_method": str(payment.get("payment_method") or ""),
-                    "payment_details": payment.get("payment_details"),
-                    "provider_status": str(payment.get("provider_status") or ""),
-                    "paid_at": payment.get("paid_at"),
-                    "qr_data_url": qr_data_url,
-                    "payment_url": payment_url or "",
-                    "expires_at": payment.get("expires_at"),
-                }
-            )
-
-        @self.app.post("/api/v1/payments/platega/callback")
-        async def api_platega_callback(
-            request: Request,
-        ) -> JSONResponse:
-            merchant_id = request.headers.get("X-MerchantId", "")
-            secret = request.headers.get("X-Secret", "")
-            if (
-                not Config.PLATEGA_MERCHANT_ID
-                or not Config.PLATEGA_SECRET
-                or not hmac.compare_digest(merchant_id, Config.PLATEGA_MERCHANT_ID)
-                or not hmac.compare_digest(secret, Config.PLATEGA_SECRET)
-            ):
-                logger.warning("platega: колбэк с неверными заголовками отклонён")
-                return JSONResponse(status_code=401, content={"status": "unauthorized"})
-            try:
-                body = await request.json()
-            except (
-                ValueError,
-                TypeError,
-                KeyError,
-                IndexError,
-                AttributeError,
-                OSError,
-                TimeoutError,
-                aiohttp.ClientError,
-                aiosqlite.Error,
-                csv.Error,
-                BotError,
-                RuntimeError,
-                HTTPException,
-                WebSocketDisconnect,
-                JWTError,
-                TelegramAPIError,
-            ) as e:
-                logger.warning(f"platega: не удалось разобрать колбэк: {e}")
-                return JSONResponse(status_code=400, content={"status": "invalid_body"})
-            if not isinstance(body, dict):
-                return JSONResponse(status_code=400, content={"status": "invalid_body"})
-            transaction_id = str(body.get("id") or "").strip()
-            provider_status = str(body.get("status") or "").strip().upper()
-            amount = to_float(body.get("amount"), 0.0)
-            currency = str(body.get("currency") or "").strip().upper()
-            payload = str(body.get("payload") or "").strip()
-            refund_id = str(body.get("refundId") or "").strip()
-            if not transaction_id or not provider_status:
-                return JSONResponse(status_code=200, content={"status": "ok"})
-            event_id = f"{transaction_id}:{provider_status}:{refund_id}"[
-                :PLATEGA_EVENT_ID_MAX_LENGTH
-            ]
-            known_statuses = {
-                "CONFIRMED",
-                "CANCELED",
-                "DISPUTED",
-                "PARTIALLY_REFUNDED",
-                "CHARGEBACKED",
+            response_status = 409
+            response_content = {
+                **api_code("payment_pending_block"),
+                "payment_id": existing.get("payment_id", ""),
+                "amount_rub": amount_rub,
+                "original_amount_rub": original_amount_rub,
+                "discount_percent": discount_percent,
+                "payment_method": existing_method,
+                "payment_details": existing.get("payment_details"),
+                "checkout_url": existing_checkout_url,
+                "payment_url": existing.get("payment_url", ""),
+                "qr_data_url": existing.get("qr_data_url", ""),
+                "provider_transaction_id": existing.get("provider_transaction_id", ""),
+                "provider_status": existing.get("provider_status", ""),
+                "expires_at": existing.get("expires_at"),
             }
-            if provider_status not in known_statuses:
-                return JSONResponse(status_code=200, content={"status": "ok"})
-            payments = await json_db.read_all()
-            payment = next(
+        else:
+            if selected_method == "platega_sbp":
+                logger.error(f"api_create_checkout: Platega не создала платёж: {payment_error}")
+                failure_code = "platega_payment_failed"
+            else:
+                logger.error(f"api_create_checkout: ручной платёж не создан: {payment_error}")
+                failure_code = "manual_payment_failed"
+            response_status = 502
+            response_content = api_code(failure_code)
+    else:
+        checkout_url = str(payment.get("payment_url") or "")
+        if selected_method == "yoomoney":
+            checkout_url = YooMoney.build_yoomoney_quickpay_url(
+                amount_rub, str(payment["payment_id"])
+            )
+        response_content = {
+            "checkout_url": checkout_url,
+            "payment_id": payment["payment_id"],
+            "payment_method": selected_method,
+            "amount_rub": amount_rub,
+            "original_amount_rub": original_amount_rub,
+            "discount_percent": discount_percent,
+            "payment_details": payment.get("payment_details"),
+            "payment_url": payment.get("payment_url"),
+            "qr_data_url": payment.get("qr_data_url"),
+            "provider_transaction_id": payment.get("provider_transaction_id"),
+            "provider_status": payment.get("provider_status"),
+            "expires_at": payment.get("expires_at"),
+        }
+    return JSONResponse(status_code=response_status, content=response_content)
+
+
+async def api_create_checkout(
+    req: CreateCheckoutRequest,
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
+) -> JSONResponse:
+    token = credentials.credentials if credentials else ""
+    session_user = await db.get_user_by_session_token(token) if credentials else None
+    available_methods = Features.available_payment_methods()
+    selected_method = req.method or (available_methods[0] if available_methods else "")
+    guard = _guard_response(
+        [
+            (not credentials, 401, api_code("unauthorized")),
+            (bool(credentials) and not session_user, 401, api_code("invalid_session")),
+            (not available_methods, 404, api_code("no_payment_methods")),
+            (
+                bool(available_methods) and selected_method not in available_methods,
+                404,
+                api_code("payment_method_unavailable"),
+            ),
+        ]
+    )
+    if guard is not None:
+        return guard
+    try:
+        (
+            _plan,
+            amount,
+            plan_name,
+            plan_type,
+            custom_plan_data,
+            plan_status,
+            plan_content,
+        ) = await _resolve_checkout_plan(req)
+        if plan_status:
+            return JSONResponse(status_code=plan_status, content=plan_content)
+        user_id = session_user["user_id"] if session_user else 0
+        tg_id = to_int(session_user.get("telegram_id") if session_user else 0, 0)
+        is_active = bool(user_id) and await Subscription.is_active_subscription(
+            user_id, notify_user_about_cleanup=True
+        )
+        original_amount = amount
+        discount_percent = 0
+        if user_id and session_user:
+            trust = await db.get_trust_score(user_id)
+            amount, discount_percent = apply_trust_discount(amount, trust)
+        amount_rub = max(0, round(amount))
+        amount_error = payment_amount_limit_error_code(amount_rub)
+        original_amount_rub = max(0, round(original_amount))
+        block_status = 0
+        block_content: dict[str, Any] = {}
+        if is_active:
+            block_status = 409
+            block_content = {**api_code("active_subscription_exists")}
+        elif amount_error:
+            block_status = 400
+            block_content = api_code(amount_error, max_amount=PAYMENT_MAX_AMOUNT_RUB)
+        if block_status:
+            return JSONResponse(status_code=block_status, content=block_content)
+        payment_kwargs = {
+            "internal_uid": user_id,
+            "telegram_id": tg_id,
+            "plan_id": req.plan_id,
+            "plan_type": plan_type,
+            "plan_name": str(plan_name),
+            "amount": amount_rub,
+            "original_amount": original_amount,
+            "discount_percent": discount_percent,
+            "custom_plan": custom_plan_data,
+        }
+        if selected_method == "platega_sbp":
+            payment, payment_error = await Platega.create_platega_payment(
+                {
+                    **payment_kwargs,
+                    "email": req.email or "",
+                    "redirect_source": "web",
+                }
+            )
+        else:
+            payment, payment_error = await P2P.create_manual_payment(
+                {
+                    **payment_kwargs,
+                    "method": selected_method,
+                    "source": "web",
+                }
+            )
+        return await _build_checkout_response(
+            payment,
+            payment_error,
+            {
+                "selected_method": selected_method,
+                "amount_rub": amount_rub,
+                "original_amount_rub": original_amount_rub,
+                "discount_percent": discount_percent,
+                "user_id": user_id,
+                "tg_id": tg_id,
+            },
+        )
+    except (
+        ValueError,
+        TypeError,
+        KeyError,
+        IndexError,
+        AttributeError,
+        OSError,
+        TimeoutError,
+        aiohttp.ClientError,
+        aiosqlite.Error,
+        csv.Error,
+        BotError,
+        RuntimeError,
+        HTTPException,
+        WebSocketDisconnect,
+        JWTError,
+        TelegramAPIError,
+    ) as e:
+        logger.error(f"api_create_checkout: {e}")
+        return JSONResponse(
+            status_code=500,
+            content=api_code("internal_server_error"),
+        )
+
+
+async def _require_auth_user(
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
+):
+    if not credentials:
+        return None, JSONResponse(
+            status_code=401,
+            content=api_code("unauthorized"),
+        )
+    session_user = await db.get_user_by_session_token(credentials.credentials)
+    if not session_user:
+        return None, JSONResponse(
+            status_code=401,
+            content=api_code("invalid_session"),
+        )
+    return session_user, None
+
+
+async def _require_partner_user(
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
+):
+    if not Features.partner_new_auto_mode_available():
+        return None, JSONResponse(
+            status_code=403,
+            content=api_code("partner_auto_mode_disabled"),
+        )
+    if not credentials:
+        return None, JSONResponse(
+            status_code=401,
+            content=api_code("unauthorized"),
+        )
+    session_user = await db.get_user_by_session_token(credentials.credentials)
+    if not session_user:
+        return None, JSONResponse(
+            status_code=401,
+            content=api_code("invalid_session"),
+        )
+    tg_id = to_int(session_user.get("telegram_id"), 0)
+    if not tg_id:
+        return None, JSONResponse(
+            status_code=403,
+            content=api_code("link_telegram_for_partner_channels"),
+        )
+    if not bool(session_user.get("is_mate")):
+        return None, JSONResponse(
+            status_code=403,
+            content=api_code("not_a_partner"),
+        )
+    return session_user, None
+
+
+async def _require_co_owner_user(
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
+):
+    if not credentials:
+        return None, JSONResponse(
+            status_code=401,
+            content=api_code("unauthorized"),
+        )
+    session_user = await db.get_user_by_session_token(credentials.credentials)
+    if not session_user:
+        return None, JSONResponse(
+            status_code=401,
+            content=api_code("invalid_session"),
+        )
+    if not (bool(session_user.get("is_coowner")) or Partner.is_co_owner_group_member(session_user)):
+        return None, JSONResponse(
+            status_code=403,
+            content=api_code("not_a_co_owner"),
+        )
+    return session_user, None
+
+
+async def _api_scoped_target(
+    user_id: int, co_owner: dict[str, Any] | None
+) -> tuple[dict[str, Any] | None, JSONResponse | None]:
+    target = await db.find_user_by_any_id(user_id)
+    if not target:
+        return None, JSONResponse(
+            status_code=404,
+            content=api_code("user_not_found"),
+        )
+    tg_id = to_int(target.get("telegram_id"), 0)
+    if tg_id and await is_admin_user(tg_id):
+        return None, JSONResponse(
+            status_code=403,
+            content=api_code("cannot_modify_admin"),
+        )
+    if co_owner is not None:
+        owner = await Partner.resolve_effective_co_owner(co_owner)
+        allowed = await _co_owner_allowed_uids(to_int(owner.get("user_id"), 0))
+        internal_uid = to_int(target.get("user_id"), 0)
+        if (
+            internal_uid not in allowed
+            or target.get("is_coowner")
+            or Partner.is_co_owner_group_member(target)
+        ):
+            return None, JSONResponse(
+                status_code=403,
+                content=api_code("forbidden"),
+            )
+    return target, None
+
+
+def _api_user_detail_payload(target: dict[str, Any]) -> dict[str, Any]:
+    sub_id = normalize_sub_id(target.get("vpn_url"))
+    return {
+        "user": sanitize_user(target),
+        "user_id": to_int(target.get("user_id"), 0),
+        "telegram_id": to_int(target.get("telegram_id"), 0),
+        "username": str(target.get("username") or ""),
+        "language": str(target.get("language") or Config.DEFAULT_LANGUAGE),
+        "join_date": str(target.get("join_date") or ""),
+        "plan_text": str(target.get("plan_text") or ""),
+        "has_subscription": bool(sub_id),
+        "subscription_id": str(target.get("subscription_id") or ""),
+        "vpn_url": str(target.get("vpn_url") or ""),
+        "expiry": str(target.get("expiry_sub_datatime") or ""),
+        "ip_limit": to_int(target.get("ip_limit"), 0),
+        "trust_score": to_int(target.get("trust_score"), 0),
+        "is_banned": bool(target.get("banned")),
+        "ban_reason": str(target.get("ban_reason") or ""),
+        "is_coowner": bool(target.get("is_coowner")),
+        "co_owner_ref_by": to_int(target.get("co_owner_ref_by"), 0),
+        "ref_by": to_int(target.get("ref_by"), 0),
+        "ref_code": str(target.get("ref_code") or ""),
+    }
+
+
+def _api_delete_response(target: dict[str, Any], actor_kind: str) -> JSONResponse:
+    return JSONResponse(
+        content={
+            **api_code("user_deleted"),
+            "user_id": to_int(target.get("user_id"), 0),
+            "actor": actor_kind,
+        }
+    )
+
+
+async def _api_do_delete(target: dict[str, Any], actor_kind: str) -> JSONResponse:
+    uid = to_int(target.get("user_id"), 0)
+    if not await _delete_user_account(uid, f"{actor_kind}_deleted"):
+        return JSONResponse(status_code=500, content=api_code("delete_failed"))
+    return _api_delete_response(target, actor_kind)
+
+
+async def _api_do_message(target: dict[str, Any], text: str) -> JSONResponse:
+    tg_id = to_int(target.get("telegram_id"), 0)
+    if tg_id <= 0:
+        return JSONResponse(status_code=400, content=api_code("no_telegram_id"))
+    if not text.strip():
+        return JSONResponse(status_code=400, content=api_code("empty_message"))
+    sent = await safe_send_message(bot, tg_id, text.strip())
+    return JSONResponse(
+        content={
+            **api_code("message_sent" if sent else "message_failed"),
+            "sent": sent,
+        }
+    )
+
+
+async def _api_do_ip_limit(target: dict[str, Any], req: dict[str, Any]) -> JSONResponse:
+    internal_uid = to_int(target.get("user_id"), 0)
+    before = to_int(target.get("ip_limit"), 1)
+    if req.get("ip_limit") is not None:
+        new_ip = to_int(req.get("ip_limit"), 0)
+    else:
+        new_ip = max(1, before + to_int(req.get("delta"), 0))
+    if new_ip < 1:
+        return JSONResponse(status_code=400, content=api_code("invalid_ip_limit"))
+    ok, panel_synced, reason = await _set_ip_limit_for_user(internal_uid, new_ip)
+    if not ok:
+        if reason in {"panel_unavailable", "panel_update_failed"}:
+            return JSONResponse(
+                status_code=502,
+                content={**api_code(reason), "panel_synced": False},
+            )
+        return JSONResponse(status_code=500, content=api_code("update_failed"))
+    return JSONResponse(
+        content={
+            "before": before,
+            "ip_limit": new_ip,
+            "panel_synced": panel_synced,
+        }
+    )
+
+
+async def _api_do_ban(target: dict[str, Any], reason: str, notify: bool) -> JSONResponse:
+    uid = to_int(target.get("user_id"), 0)
+    if not await _ban_user_account(uid, reason or "-", notify=notify):
+        return JSONResponse(status_code=500, content=api_code("ban_failed"))
+    return JSONResponse(
+        content={
+            **api_code("user_banned"),
+            "user_id": uid,
+            "reason": reason or "-",
+        }
+    )
+
+
+async def _api_do_unban(target: dict[str, Any], reason: str, notify: bool) -> JSONResponse:
+    uid = to_int(target.get("user_id"), 0)
+    if not await _unban_user_account(uid, reason or "-", notify=notify):
+        return JSONResponse(status_code=500, content=api_code("unban_failed"))
+    return JSONResponse(
+        content={
+            **api_code("user_unbanned"),
+            "user_id": uid,
+            "reason": reason or "-",
+        }
+    )
+
+
+async def _api_do_reset_trial(target: dict[str, Any]) -> JSONResponse:
+    uid = to_int(target.get("user_id"), 0)
+    if not await _reset_trial_for_user(uid):
+        return JSONResponse(status_code=500, content=api_code("reset_trial_failed"))
+    return JSONResponse(content={**api_code("trial_reset"), "user_id": uid})
+
+
+async def _api_do_reset_referral(target: dict[str, Any]) -> JSONResponse:
+    uid = to_int(target.get("user_id"), 0)
+    if not await _reset_referral_for_user(uid):
+        return JSONResponse(status_code=500, content=api_code("reset_referral_failed"))
+    return JSONResponse(content={**api_code("referral_reset"), "user_id": uid})
+
+
+async def _api_do_add_traffic(target: dict[str, Any], gb: int) -> JSONResponse:
+    uid = to_int(target.get("user_id"), 0)
+    if gb <= 0:
+        return JSONResponse(status_code=400, content=api_code("invalid_gb"))
+    if not normalize_sub_id(target.get("vpn_url")):
+        return JSONResponse(status_code=409, content=api_code("no_subscription"))
+    if not await _add_traffic_for_user(uid, gb):
+        return JSONResponse(status_code=502, content=api_code("add_traffic_failed"))
+    return JSONResponse(content={**api_code("traffic_added"), "user_id": uid, "gb": gb})
+
+
+async def _api_do_delete_subscription(target: dict[str, Any]) -> JSONResponse:
+    uid = to_int(target.get("user_id"), 0)
+    if not normalize_sub_id(target.get("vpn_url")):
+        return JSONResponse(status_code=409, content=api_code("no_subscription"))
+    if not await _delete_subscription_for_user(uid):
+        return JSONResponse(status_code=500, content=api_code("delete_subscription_failed"))
+    return JSONResponse(content={**api_code("subscription_deleted"), "user_id": uid})
+
+
+def _api_error_code(detail: Any, status: int) -> str:
+    if isinstance(detail, str) and re.fullmatch(r"[a-z0-9_]+", detail):
+        return detail
+    if isinstance(detail, dict):
+        candidate = str(detail.get("code") or detail.get("error") or "")
+        if re.fullmatch(r"[a-z0-9_]+", candidate):
+            return candidate
+    return {
+        401: "unauthorized",
+        403: "forbidden",
+        404: "not_found",
+        405: "method_not_allowed",
+    }.get(status, "bad_request")
+
+
+async def api_success_code_middleware(request: Request, call_next: Callable) -> Response:
+    response = await call_next(request)
+    if (
+        not request.url.path.startswith("/api/")
+        or not HTTP_STATUS_OK <= response.status_code < HTTP_STATUS_REDIRECT
+    ):
+        return response
+    if not response.headers.get("content-type", "").startswith("application/json"):
+        return response
+    raw = b"".join([chunk async for chunk in response.body_iterator])
+    headers = dict(response.headers)
+    headers.pop("content-length", None)
+    try:
+        payload = json.loads(raw)
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        return Response(content=raw, status_code=response.status_code, headers=headers)
+    if not isinstance(payload, dict) or "code" in payload:
+        return Response(content=raw, status_code=response.status_code, headers=headers)
+    return JSONResponse(
+        content={"code": "ok", **payload},
+        status_code=response.status_code,
+        headers=headers,
+    )
+
+
+async def api_enabled_middleware(request: Request, call_next: Callable) -> JSONResponse:
+    if not Config.BOT_API_ENABLED and request.url.path not in (
+        "/api/v1/health",
+        "/api/v1/admin/health",
+    ):
+        return JSONResponse(
+            status_code=503,
+            content=api_code("disabled"),
+        )
+    return await call_next(request)
+
+
+async def logging_middleware(request: Request, call_next: Callable) -> JSONResponse:
+    start_time = time.time()
+    safe_path = mask_url_secrets(str(request.url))
+    logger.info(
+        f"HTTP {request.method} {safe_path} "
+        f"from={request.client.host if request.client else 'unknown'}"
+    )
+    response = await call_next(request)
+    duration_ms = (time.time() - start_time) * 1000
+    log_request(
+        request.method,
+        safe_path,
+        status=response.status_code,
+        duration_ms=duration_ms,
+    )
+    return response
+
+
+async def security_middleware(request: Request, call_next: Callable) -> JSONResponse:
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+    if request.url.scheme == "https":
+        response.headers["Strict-Transport-Security"] = (
+            f"max-age={SECONDS_IN_YEAR}; includeSubDomains"
+        )
+    if request.url.path.startswith("/api/"):
+        response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+async def sensitive_rate_limit_middleware(request: Request, call_next: Callable) -> JSONResponse:
+    path = request.url.path
+    if not any(path.startswith(p) for p in _SENSITIVE_PATHS):
+        return await call_next(request)
+
+    client_ip = _client_ip(request)
+    now = time.time()
+    _prune_rate_times(_sensitive_request_times, _SENSITIVE_RATE_WINDOW, now)
+
+    if client_ip not in _sensitive_request_times:
+        _sensitive_request_times[client_ip] = []
+
+    _sensitive_request_times[client_ip] = [
+        t for t in _sensitive_request_times[client_ip] if now - t < _SENSITIVE_RATE_WINDOW
+    ]
+
+    if len(_sensitive_request_times[client_ip]) >= _SENSITIVE_RATE_LIMIT:
+        logger.warning(
+            f"Sensitive rate limit exceeded for IP {client_ip} "
+            f"({len(_sensitive_request_times[client_ip])}/{_SENSITIVE_RATE_LIMIT} in {_SENSITIVE_RATE_WINDOW}s)"
+        )
+        return JSONResponse(
+            status_code=429,
+            content=api_code("rate_limited"),
+        )
+
+    _sensitive_request_times[client_ip].append(now)
+    return await call_next(request)
+
+
+async def health_rate_limit_middleware(request: Request, call_next: Callable) -> JSONResponse:
+    if request.url.path in ("/api/v1/health", "/api/v1/admin/health"):
+        client_ip = _client_ip(request)
+        now = time.time()
+        last = _health_request_times.get(client_ip, 0)
+        if now - last < _HEALTH_RATE_LIMIT_SEC:
+            return JSONResponse(
+                status_code=429,
+                content=api_code("rate_limited"),
+                headers={"Retry-After": "1"},
+            )
+        if len(_health_request_times) >= _HEALTH_RATE_LIMIT_MAX_ENTRIES:
+            cutoff = now - _HEALTH_RATE_LIMIT_SEC
+            stale = [ip for ip, ts in _health_request_times.items() if ts < cutoff]
+            for ip in stale:
+                _health_request_times.pop(ip, None)
+            if len(_health_request_times) >= _HEALTH_RATE_LIMIT_MAX_ENTRIES:
+                _health_request_times.clear()
+        _health_request_times[client_ip] = now
+    return await call_next(request)
+
+
+async def api_rate_limit_middleware(request: Request, call_next: Callable) -> JSONResponse:
+    if request.url.path in (
+        "/docs",
+        "/redoc",
+        "/openapi.json",
+        "/api/v1/health",
+        "/api/v1/admin/health",
+    ):
+        return await call_next(request)
+
+    client_ip = _client_ip(request)
+    now = time.time()
+    _prune_rate_times(_api_request_times, _API_RATE_WINDOW, now)
+
+    recent = [t for t in _api_request_times.get(client_ip, []) if now - t < _API_RATE_WINDOW]
+    if len(recent) >= _API_RATE_LIMIT:
+        _api_request_times[client_ip] = recent
+        logger.warning(
+            f"Rate limit exceeded for IP {client_ip} "
+            f"({len(recent)}/{_API_RATE_LIMIT} in {_API_RATE_WINDOW}s)"
+        )
+        return JSONResponse(
+            status_code=429,
+            content=api_code("rate_limited"),
+        )
+
+    recent.append(now)
+    _api_request_times[client_ip] = recent
+    return await call_next(request)
+
+
+async def api_tech_work_middleware(request: Request, call_next: Callable) -> JSONResponse:
+    if not tech_work_service.is_enabled():
+        return await call_next(request)
+
+    if request.url.path in (
+        "/docs",
+        "/redoc",
+        "/openapi.json",
+        "/api/v1/health",
+        "/api/v1/admin/health",
+    ):
+        return await call_next(request)
+
+    auth_header = request.headers.get("authorization", "")
+    token = (
+        auth_header[len(BEARER_PREFIX) :].strip()
+        if auth_header.startswith(BEARER_PREFIX)
+        else auth_header.strip()
+    )
+    if not token:
+        token = (request.cookies.get(SESSION_COOKIE_NAME) or "").strip()
+
+    is_admin = False
+    is_co_owner = False
+    if _is_admin_token(token):
+        is_admin = True
+    elif token:
+        user = await db.get_user_by_session_token(token)
+        if user and await is_admin_user(to_int(user.get("telegram_id"), 0)):
+            is_admin = True
+        elif user and (user.get("is_coowner") or Partner.is_co_owner_group_member(user)):
+            is_co_owner = True
+    elif request.url.path.startswith("/ws/admin/"):
+        legacy_admin_key = request.url.path.split("/")[-1]
+        if _is_admin_token(legacy_admin_key):
+            is_admin = True
+            logger.warning(
+                "DEPRECATED: WS admin авторизация через path-параметр. "
+                "Передавайте admin_key в Authorization: Bearer <key>."
+            )
+
+    if not is_admin and not is_co_owner:
+        return JSONResponse(
+            status_code=503,
+            content=api_code("tech_work"),
+        )
+
+    return await call_next(request)
+
+
+async def health() -> dict[str, str]:
+    return {"status": "ok", "version": API_VERSION}
+
+
+async def api_stats_overview() -> JSONResponse:
+    try:
+        stats = await db.get_user_stats()
+        return JSONResponse(content=stats)
+    except (
+        ValueError,
+        TypeError,
+        KeyError,
+        IndexError,
+        AttributeError,
+        OSError,
+        TimeoutError,
+        aiohttp.ClientError,
+        aiosqlite.Error,
+        csv.Error,
+        BotError,
+        RuntimeError,
+        HTTPException,
+        WebSocketDisconnect,
+        JWTError,
+        TelegramAPIError,
+    ) as e:
+        logger.error(f"api_stats_overview: {e}")
+        return JSONResponse(
+            status_code=500,
+            content=api_code("internal_server_error"),
+        )
+
+
+async def api_stats_panel_status() -> JSONResponse:
+    try:
+        panel_info = await panel.get_panel_info()
+        server_status = await panel.get_server_status(sanitize=True)
+        nodes = await panel.get_nodes(sanitize=True)
+
+        minimal_panel = {
+            "panel_version": panel_info.get("panel_version", ""),
+            "xray_version": panel_info.get("xray_version", ""),
+        }
+
+        minimal_status: dict[str, Any] = {}
+        if isinstance(server_status, dict):
+            xray_obj = server_status.get("xray")
+            xray_state = "offline"
+            if isinstance(xray_obj, dict):
+                raw_state = xray_obj.get("state")
+                xray_state = raw_state if raw_state and raw_state != "unknown" else "offline"
+            elif xray_obj is not None:
+                xray_state = "offline"
+            minimal_status["xray"] = {"state": xray_state}
+            if "uptime" in server_status:
+                minimal_status["uptime"] = server_status["uptime"]
+
+        minimal_nodes: list[dict[str, Any]] = []
+        for node in nodes:
+            if not isinstance(node, dict):
+                continue
+            node_status = node.get("status", "offline")
+            if node_status == "unknown":
+                node_status = "offline"
+            minimal_nodes.append(
+                {
+                    "name": node.get("name", ""),
+                    "status": node_status,
+                    "uptime": node.get("uptime"),
+                    "panel_version": node.get("panel_version", ""),
+                    "xray_version": node.get("xray_version", ""),
+                }
+            )
+
+        return JSONResponse(
+            content={
+                "panel": minimal_panel,
+                "server_status": minimal_status,
+                "nodes": minimal_nodes,
+            }
+        )
+    except (
+        ValueError,
+        TypeError,
+        KeyError,
+        IndexError,
+        AttributeError,
+        OSError,
+        TimeoutError,
+        aiohttp.ClientError,
+        aiosqlite.Error,
+        csv.Error,
+        BotError,
+        RuntimeError,
+        HTTPException,
+        WebSocketDisconnect,
+        JWTError,
+        TelegramAPIError,
+    ) as e:
+        logger.error(f"api_stats_panel_status: {e}")
+        return JSONResponse(
+            status_code=500,
+            content=api_code("internal_server_error"),
+        )
+
+
+async def api_get_tariffs() -> JSONResponse:
+    try:
+        active = get_all_active()
+        result = []
+        for plan in active:
+            item = dict(plan)
+            item["is_trial"] = bool(tariff_catalog.is_trial(plan))
+            servers = normalize_servers(item.get("servers"))
+            item["locations"] = [str(get_location_by_code(s).get("label") or s) for s in servers]
+            result.append(item)
+        return JSONResponse(content={"tariffs": result, "tariff_mode": Config.TARIFF_MODE})
+    except (
+        ValueError,
+        TypeError,
+        KeyError,
+        IndexError,
+        AttributeError,
+        OSError,
+        TimeoutError,
+        aiohttp.ClientError,
+        aiosqlite.Error,
+        csv.Error,
+        BotError,
+        RuntimeError,
+        HTTPException,
+        WebSocketDisconnect,
+        JWTError,
+        TelegramAPIError,
+    ) as e:
+        logger.error(f"api_get_tariffs: {e}")
+        return JSONResponse(
+            status_code=500,
+            content=api_code("internal_server_error"),
+        )
+
+
+async def api_auth_register(req: WebRegisterRequest, request: Request) -> JSONResponse:
+    logger.info(f"API auth_register: web_login={req.web_login}")
+    try:
+        web_login = req.web_login.strip()
+        if not web_login or not req.password:
+            return JSONResponse(
+                status_code=400,
+                content=api_code("web_login_and_password_required"),
+            )
+        client_ip = _client_ip(request)
+        lockout = _check_auth_lockout(web_login, client_ip)
+        now = time.time()
+        _cleanup_registrations_per_ip()
+        if client_ip not in _registrations_per_ip:
+            _registrations_per_ip[client_ip] = []
+        _registrations_per_ip[client_ip] = [
+            t for t in _registrations_per_ip[client_ip] if now - t < _REGISTRATION_WINDOW
+        ]
+        existing = await db.get_user_by_web_login(web_login)
+        guard = _guard_response(
+            [
                 (
-                    p
-                    for p in payments
-                    if str(p.get("payment_method", "")).lower() == "platega_sbp"
-                    and (
-                        (
-                            transaction_id
-                            and str(p.get("provider_transaction_id") or "") == transaction_id
-                        )
-                        or (payload and str(p.get("payload") or "") == payload)
-                    )
+                    lockout is not None,
+                    429,
+                    api_code("too_many_attempts", lockout=lockout),
                 ),
-                None,
-            )
-            if not payment:
-                logger.warning(f"platega: колбэк {event_id} не нашел платёж")
-                return JSONResponse(status_code=200, content={"status": "ok"})
-            payment_id = str(payment.get("payment_id") or "")
-            if abs(amount - to_float(payment.get("amount"), 0.0)) > PLATEGA_AMOUNT_TOLERANCE or (
-                currency and currency != str(payment.get("currency") or "RUB").upper()
-            ):
-                logger.error(f"platega: несовпадение суммы или валюты в колбэке {event_id}")
-                return JSONResponse(status_code=200, content={"status": "ok"})
-            current_status = str(payment.get("status") or "")
-            changes: dict[str, Any] = {}
-            if provider_status == "CONFIRMED":
-                changes["paid_at"] = datetime.now(UTC).isoformat()
-                is_new, updated = await json_db.record_platega_event(
-                    payment_id, event_id, provider_status, changes
-                )
-                if is_new and updated:
-                    claimed = await json_db.claim_provider_payment(payment_id, 0, "platega_auto")
-                    if claimed:
-                        spawn_tracked_task(issue_platega_subscription(claimed))
-                    else:
-                        logger.info(
-                            f"platega: повторный CONFIRMED для {payment_id}, выдача не нужна"
-                        )
-                return JSONResponse(status_code=200, content={"status": "ok"})
-            final_status = current_status in {"accepted", "processing"}
-            if provider_status == "CANCELED" and not final_status:
-                changes["status"] = "provider_canceled"
-                changes["provider_canceled_at"] = datetime.now(UTC).isoformat()
-            elif provider_status in {"DISPUTED", "PARTIALLY_REFUNDED", "CHARGEBACKED"}:
-                if not final_status:
-                    changes["status"] = provider_status.lower()
-                changes["refund_id"] = refund_id[:128]
-                changes["refund_amount"] = to_float(body.get("refundAmount"), 0.0)
-                changes["refunded_amount"] = to_float(body.get("refundedAmount"), 0.0)
-                changes["refundable_amount"] = to_float(body.get("refundableAmount"), 0.0)
-                changes["refund_status"] = str(body.get("refundStatus") or "")[:64]
-            is_new, _ = await json_db.record_platega_event(
-                payment_id, event_id, provider_status, changes
-            )
-            if is_new and provider_status in {"DISPUTED", "CHARGEBACKED"}:
-                with suppress(Exception):
-                    await notify_admins(
-                        translate(
-                            Config.DEFAULT_LANGUAGE,
-                            "texts.platega_admin_status",
-                            payment_id=payment_id,
-                            status=provider_status,
-                        )
-                    )
-            return JSONResponse(status_code=200, content={"status": "ok"})
-
-        @self.app.get("/api/v1/profile")
-        async def api_get_profile(
-            credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
-        ) -> JSONResponse:
-            user, error = await _require_auth_user(credentials)
-            if error:
-                return error
-            if bool(user.get("banned", False)):
-                return JSONResponse(
-                    status_code=403,
-                    content={
-                        **api_code("account_banned"),
-                        "banned": True,
-                        "ban_reason": str(user.get("ban_reason", "")),
-                    },
-                )
-            if await is_admin_user(to_int(user.get("telegram_id"), 0)):
-                try:
-                    await Partner._ensure_admin_subscription(user["user_id"])
-                    user = await db.find_user_by_any_id(user["user_id"]) or user
-                except (
-                    ValueError,
-                    TypeError,
-                    KeyError,
-                    IndexError,
-                    AttributeError,
-                    OSError,
-                    TimeoutError,
-                    aiohttp.ClientError,
-                    aiosqlite.Error,
-                    csv.Error,
-                    BotError,
-                    RuntimeError,
-                    HTTPException,
-                    WebSocketDisconnect,
-                    JWTError,
-                    TelegramAPIError,
-                ) as e:
-                    logger.error(f"api_get_profile: _ensure_admin_subscription error: {e}")
-            try:
-                profile = await _build_profile_response(user)
-                return JSONResponse(content=profile)
-            except (
-                ValueError,
-                TypeError,
-                KeyError,
-                IndexError,
-                AttributeError,
-                OSError,
-                TimeoutError,
-                aiohttp.ClientError,
-                aiosqlite.Error,
-                csv.Error,
-                BotError,
-                RuntimeError,
-                HTTPException,
-                WebSocketDisconnect,
-                JWTError,
-                TelegramAPIError,
-            ) as e:
-                logger.error(f"api_get_profile: {e}")
-                return JSONResponse(
-                    status_code=500,
-                    content=api_code("internal_server_error"),
-                )
-
-        @self.app.patch("/api/v1/profile/language")
-        async def api_change_language(
-            req: Annotated[dict[str, str], Body()],
-            credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
-        ) -> JSONResponse:
-            if not credentials:
-                return JSONResponse(
-                    status_code=401,
-                    content=api_code("unauthorized"),
-                )
-            user = await db.get_user_by_session_token(credentials.credentials)
-            if not user:
-                return JSONResponse(
-                    status_code=401,
-                    content=api_code("invalid_session"),
-                )
-            lang = str(req.get("language", "")).strip().lower()
-            if lang not in LANGUAGES:
-                return JSONResponse(
-                    status_code=400,
-                    content=api_code("language_not_supported"),
-                )
-            ok = await db.set_user_language_by_user_id(user["user_id"], lang)
-            if not ok:
-                return JSONResponse(
-                    status_code=500,
-                    content=api_code("failed_to_update_language"),
-                )
-            return JSONResponse(
-                content={
-                    **api_code("language_updated"),
-                    "language": lang,
-                }
-            )
-
-        @self.app.post("/api/v1/subscription/create")
-        async def api_create_subscription(
-            req: CreateSubscriptionRequest,
-            credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
-        ) -> JSONResponse:
-            if not credentials:
-                return JSONResponse(status_code=401, content=api_code("unauthorized"))
-            session_user = await db.get_user_by_session_token(credentials.credentials)
-            if not session_user:
-                return JSONResponse(status_code=401, content=api_code("invalid_session"))
-            return JSONResponse(status_code=410, content=api_code("use_checkout_endpoint"))
-
-        @self.app.post("/api/v1/subscription/renew")
-        async def api_renew_subscription(
-            req: CreateSubscriptionRequest,
-            credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
-        ) -> JSONResponse:
-            if not credentials:
-                return JSONResponse(status_code=401, content=api_code("unauthorized"))
-            session_user = await db.get_user_by_session_token(credentials.credentials)
-            if not session_user:
-                return JSONResponse(status_code=401, content=api_code("invalid_session"))
-            return JSONResponse(status_code=410, content=api_code("use_checkout_endpoint"))
-
-        @self.app.post("/api/v1/subscription/trial")
-        async def api_trial_subscription(
-            credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
-        ) -> JSONResponse:
-            if not credentials:
-                return JSONResponse(
-                    status_code=401,
-                    content=api_code("unauthorized"),
-                )
-            session_user = await db.get_user_by_session_token(credentials.credentials)
-            if not session_user:
-                return JSONResponse(
-                    status_code=401,
-                    content=api_code("invalid_session"),
-                )
-            user_id = session_user["user_id"]
-            telegram_id = to_int(session_user.get("telegram_id"), 0)
-            if await is_admin_user(telegram_id):
-                return JSONResponse(
-                    status_code=403,
-                    content=api_code("trial_for_admins_via_telegram_bot"),
-                )
-            if not telegram_id:
-                return JSONResponse(
-                    status_code=403,
-                    content=api_code("link_telegram_for_trial"),
-                )
-            user_lang = await get_user_language(telegram_id)
-            try:
-                if await json_db.has_pending_payment_for_user(user_id):
-                    return JSONResponse(
-                        status_code=409,
-                        content=api_code("payment_pending_block"),
-                    )
-                if await Subscription.is_active_subscription(
-                    user_id, notify_user_about_cleanup=True
-                ):
-                    return JSONResponse(
-                        status_code=409,
-                        content=api_code("active_subscription_exists"),
-                    )
-                plan = get_trial_plan()
-                if not plan or not is_trial_plan(plan):
-                    return JSONResponse(
-                        status_code=404,
-                        content=api_code("trial_plan_not_found"),
-                    )
-                user = await db.get_user_by_id(user_id)
-                if user:
-                    effective_user = await Partner.resolve_effective_co_owner(user)
-                    if any(
-                        to_int(source.get(field), 0)
-                        for source in (user, effective_user)
-                        for field in ("trial_used", "has_subscription")
-                    ):
-                        return JSONResponse(
-                            status_code=409,
-                            content=api_code("trial_already_used_or_has_subscription"),
-                        )
-                claimed, vpn_url, rolled_back = await Subscription.issue_trial_subscription(
-                    user_id, plan
-                )
-                if not claimed:
-                    return JSONResponse(
-                        status_code=409,
-                        content=api_code("trial_already_used_or_has_subscription"),
-                    )
-                if not vpn_url:
-                    if not rolled_back:
-                        logger.error(f"API trial: застрявший захват триала user_id={user_id}")
-                    return JSONResponse(
-                        status_code=500,
-                        content=api_code("failed_to_create_trial_subscription"),
-                    )
-                subscription_url = build_subscription_url(vpn_url) or build_json_subscription_url(
-                    vpn_url
-                )
-                return JSONResponse(
-                    content={
-                        **api_code(
-                            "trial_subscription_created",
-                            plan_id=plan.get("id", ""),
-                            plan_name=plan.get("name", plan.get("id", "")),
-                            ip_limit=int(plan.get("ip_limit", 0)),
-                            traffic=format_traffic(plan.get("traffic_gb", 0), user_lang),
-                            servers=format_servers(plan.get("servers")),
-                            duration=format_duration(int(plan.get("duration_days", 30)), user_lang),
-                        ),
-                        "vpn_url": subscription_url,
-                        "plan_id": plan.get("id", ""),
-                    },
-                    status_code=201,
-                )
-            except (
-                ValueError,
-                TypeError,
-                KeyError,
-                IndexError,
-                AttributeError,
-                OSError,
-                TimeoutError,
-                aiohttp.ClientError,
-                aiosqlite.Error,
-                csv.Error,
-                BotError,
-                RuntimeError,
-                HTTPException,
-                WebSocketDisconnect,
-                JWTError,
-                TelegramAPIError,
-            ) as e:
-                logger.error(f"api_trial_subscription: {e}")
-                return JSONResponse(
-                    status_code=500,
-                    content=api_code("internal_server_error"),
-                )
-
-        @self.app.post("/api/v1/subscription/test")
-        async def api_test_subscription(
-            req: TestSubscriptionRequest,
-            credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
-        ) -> JSONResponse:
-            if not credentials:
-                return JSONResponse(
-                    status_code=401,
-                    content=api_code("unauthorized"),
-                )
-            session_user = await db.get_user_by_session_token(credentials.credentials)
-            if not session_user:
-                return JSONResponse(
-                    status_code=401,
-                    content=api_code("invalid_session"),
-                )
-            user_id = session_user["user_id"]
-            telegram_id = to_int(session_user.get("telegram_id", 0), 0) or user_id
-            if not await is_admin_user(telegram_id):
-                return JSONResponse(
-                    status_code=403,
-                    content=api_code("admin_only_feature"),
-                )
-            try:
-                plan = None
-                plan_name = ""
-                if req.plan_id == "custom" and req.custom_plan:
-                    custom_plan_data = req.custom_plan
-                    plan_name = str(custom_plan_data.get("name") or "custom").strip()
-                    traffic = to_int(custom_plan_data.get("traffic_gb"), 0)
-                    ip = to_int(custom_plan_data.get("ip_limit"), 0)
-                    days = to_int(custom_plan_data.get("duration_days"), 0)
-                    servers = normalize_servers(custom_plan_data.get("servers"))
-                    if not is_valid_custom_limits(traffic, ip, days):
-                        return JSONResponse(
-                            status_code=400,
-                            content={
-                                **api_code("invalid_custom_tariff_limits"),
-                                "gb_bounds": list(custom_gb_bounds()),
-                                "ip_bounds": list(custom_ip_bounds()),
-                                "days_bounds": list(custom_days_bounds()),
-                            },
-                        )
-                    if not is_valid_custom_servers(servers):
-                        return JSONResponse(
-                            status_code=400,
-                            content=api_code("invalid_server_locations"),
-                        )
-                    plan = build_custom_plan(
-                        traffic,
-                        ip,
-                        days,
-                        servers=servers,
-                        plan_name=plan_name or None,
-                    )
-                    plan_name = plan_name or "custom"
-                else:
-                    plan = get_by_id(req.plan_id)
-                    if not plan or not plan.get("active", True):
-                        return JSONResponse(
-                            status_code=404,
-                            content=api_code("tariff_not_found_or_inactive", plan_id=req.plan_id),
-                        )
-                    if is_trial_plan(plan):
-                        return JSONResponse(
-                            status_code=400,
-                            content=api_code("trial_note"),
-                        )
-                    plan_name = str(plan.get("id", req.plan_id))
-
-                sub_id = await Subscription.create_subscription(
-                    telegram_id,
-                    plan,
-                    earn_trust=False,
-                    is_admin_test=True,
-                )
-                if not sub_id:
-                    return JSONResponse(
-                        status_code=500,
-                        content=api_code("failed_to_create_trial_subscription"),
-                    )
-
-                vpn_url = build_subscription_url(sub_id)
-                json_vpn_url = build_json_subscription_url(sub_id)
-                return JSONResponse(
-                    content={
-                        **api_code("test_subscription_created_short", plan_name=plan_name),
-                        "plan_id": plan_name,
-                        "payment_id": sub_id,
-                        "url": vpn_url,
-                        "json_url": json_vpn_url,
-                    },
-                    status_code=200,
-                )
-            except (
-                ValueError,
-                TypeError,
-                KeyError,
-                IndexError,
-                AttributeError,
-                OSError,
-                TimeoutError,
-                aiohttp.ClientError,
-                aiosqlite.Error,
-                csv.Error,
-                BotError,
-                RuntimeError,
-                HTTPException,
-                WebSocketDisconnect,
-                JWTError,
-                TelegramAPIError,
-            ) as e:
-                logger.error(f"api_test_subscription: {e}")
-                return JSONResponse(
-                    status_code=500,
-                    content=api_code("internal_server_error"),
-                )
-
-        @self.app.get("/api/v1/subscription/link")
-        async def api_get_subscription_link(
-            credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
-        ) -> JSONResponse:
-            if not credentials:
-                return JSONResponse(
-                    status_code=401,
-                    content=api_code("unauthorized"),
-                )
-            user = await db.get_user_by_session_token(credentials.credentials)
-            if not user:
-                return JSONResponse(
-                    status_code=401,
-                    content=api_code("invalid_session"),
-                )
-            try:
-                sub_id = normalize_sub_id(user.get("vpn_url"))
-                if not sub_id:
-                    return JSONResponse(
-                        status_code=404,
-                        content=api_code("no_active_subscription"),
-                    )
-                vpn_url = build_subscription_url(sub_id)
-                json_vpn_url = build_json_subscription_url(sub_id)
-                return JSONResponse(
-                    content={
-                        "subscription_id": sub_id,
-                        "vpn_url": vpn_url,
-                        "json_vpn_url": json_vpn_url,
-                        "plan_text": str(user.get("plan_text", "") or ""),
-                        "traffic_gb": to_float(user.get("traffic_gb", 0), 0.0),
-                        "ip_limit": to_int(user.get("ip_limit", 0), 0),
-                        "plan_servers": parse_stored_servers(user.get("plan_servers")),
-                    }
-                )
-            except (
-                ValueError,
-                TypeError,
-                KeyError,
-                IndexError,
-                AttributeError,
-                OSError,
-                TimeoutError,
-                aiohttp.ClientError,
-                aiosqlite.Error,
-                csv.Error,
-                BotError,
-                RuntimeError,
-                HTTPException,
-                WebSocketDisconnect,
-                JWTError,
-                TelegramAPIError,
-            ) as e:
-                logger.error(f"api_get_subscription_link: {e}")
-                return JSONResponse(
-                    status_code=500,
-                    content=api_code("internal_server_error"),
-                )
-
-        @self.app.post("/api/v1/subscription/add-traffic")
-        async def api_add_traffic(
-            req: dict[str, Any],
-            request: Request,
-            credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
-        ) -> JSONResponse:
-            if not credentials:
-                return JSONResponse(
-                    status_code=401,
-                    content=api_code("unauthorized"),
-                )
-            if await _get_current_user(request, credentials) != "admin":
-                return JSONResponse(
-                    status_code=403,
-                    content=api_code("admin_required"),
-                )
-            target_uid = to_int(req.get("user_id", 0), 0)
-            if target_uid <= 0:
-                return JSONResponse(
-                    status_code=400,
-                    content=api_code("user_id_required"),
-                )
-            target_user = await db.resolve_internal_uid(target_uid)
-            if target_user <= 0:
-                return JSONResponse(
-                    status_code=404,
-                    content=api_code("user_not_found"),
-                )
-            try:
-                extra_gb = to_int(req.get("gb", 0), 0)
-                if extra_gb <= 0:
-                    return JSONResponse(
-                        status_code=400,
-                        content=api_code("gb_must_be_positive"),
-                    )
-                target = await db.get_user_by_id(target_user) or {}
-                email = get_user_panel_email(target_user, target)
-                if not email:
-                    return JSONResponse(
-                        status_code=502,
-                        content={
-                            **api_code("panel_unavailable"),
-                            "panel_synced": False,
-                        },
-                    )
-                try:
-                    clients_ok, _ = await panel.find_clients_full_by_email_safe(email)
-                except (
-                    ValueError,
-                    TypeError,
-                    KeyError,
-                    IndexError,
-                    AttributeError,
-                    OSError,
-                    TimeoutError,
-                    aiohttp.ClientError,
-                    aiosqlite.Error,
-                    csv.Error,
-                    BotError,
-                    RuntimeError,
-                    HTTPException,
-                    WebSocketDisconnect,
-                    JWTError,
-                    TelegramAPIError,
-                ) as e:
-                    logger.error(f"api_add_traffic: поиск клиента {email}: {e}")
-                    return JSONResponse(
-                        status_code=502,
-                        content={
-                            **api_code("panel_unavailable"),
-                            "panel_synced": False,
-                        },
-                    )
-                if not clients_ok:
-                    return JSONResponse(
-                        status_code=502,
-                        content={
-                            **api_code("panel_unavailable"),
-                            "panel_synced": False,
-                        },
-                    )
-                try:
-                    panel_synced = await panel.add_client_traffic(email, extra_gb)
-                except (
-                    ValueError,
-                    TypeError,
-                    KeyError,
-                    IndexError,
-                    AttributeError,
-                    OSError,
-                    TimeoutError,
-                    aiohttp.ClientError,
-                    aiosqlite.Error,
-                    csv.Error,
-                    BotError,
-                    RuntimeError,
-                    HTTPException,
-                    WebSocketDisconnect,
-                    JWTError,
-                    TelegramAPIError,
-                ) as e:
-                    logger.error(f"api_add_traffic: обновление клиента {email}: {e}")
-                    return JSONResponse(
-                        status_code=502,
-                        content={
-                            **api_code("panel_update_failed"),
-                            "panel_synced": False,
-                        },
-                    )
-                if not panel_synced:
-                    return JSONResponse(
-                        status_code=502,
-                        content={
-                            **api_code("panel_update_failed"),
-                            "panel_synced": False,
-                        },
-                    )
-                if to_int(target.get("traffic_disabled"), 0) == 1:
-                    with suppress(Exception):
-                        await panel.set_client_enabled(email, False)
-                if not await db.add_extra_traffic(target_user, extra_gb):
-                    logger.error(f"api_add_traffic: не удалось записать {extra_gb} ГБ в БД")
-                    return JSONResponse(
-                        status_code=500,
-                        content={
-                            **api_code("internal_server_error"),
-                            "panel_synced": True,
-                        },
-                    )
-                return JSONResponse(
-                    content={
-                        **api_code("added_gb", gb=extra_gb),
-                        "extra_gb": extra_gb,
-                        "panel_synced": panel_synced,
-                    }
-                )
-            except (
-                ValueError,
-                TypeError,
-                KeyError,
-                IndexError,
-                AttributeError,
-                OSError,
-                TimeoutError,
-                aiohttp.ClientError,
-                aiosqlite.Error,
-                csv.Error,
-                BotError,
-                RuntimeError,
-                HTTPException,
-                WebSocketDisconnect,
-                JWTError,
-                TelegramAPIError,
-            ) as e:
-                logger.error(f"api_add_traffic: {e}")
-                return JSONResponse(
-                    status_code=500,
-                    content=api_code("internal_server_error"),
-                )
-
-        @self.app.get("/api/v1/subscription/verify/{sub_id}")
-        async def api_verify_subscription(
-            sub_id: str,
-        ) -> JSONResponse:
-            try:
-                clients_ok, clients = await panel.find_clients_by_sub_id_safe(sub_id)
-                if not clients_ok:
-                    return JSONResponse(
-                        status_code=500,
-                        content=api_code("panel_unavailable"),
-                    )
-                if not clients:
-                    return JSONResponse(content={"valid": False, "reason": "not_found"})
-                now_ms = int(time.time() * 1000)
-                active = False
-                max_expiry = 0
-                for c in clients:
-                    exp = to_int(c.get("expiryTime"), 0)
-                    if exp <= 0 or exp <= now_ms:
-                        continue
-                    total_gb = to_int(c.get("totalGB", 0), 0)
-                    used = to_int(c.get("up", 0), 0) + to_int(c.get("down", 0), 0)
-                    if total_gb > 0 and used >= total_gb:
-                        continue
-                    active = True
-                    max_expiry = max(max_expiry, exp)
-                return JSONResponse(
-                    content={
-                        "valid": active,
-                        "max_expiry": max_expiry,
-                        "clients_count": len(clients),
-                    }
-                )
-            except (
-                ValueError,
-                TypeError,
-                KeyError,
-                IndexError,
-                AttributeError,
-                OSError,
-                TimeoutError,
-                aiohttp.ClientError,
-                aiosqlite.Error,
-                csv.Error,
-                BotError,
-                RuntimeError,
-                HTTPException,
-                WebSocketDisconnect,
-                JWTError,
-                TelegramAPIError,
-            ) as e:
-                logger.error(f"api_verify_subscription: {e}")
-                return JSONResponse(
-                    status_code=500,
-                    content=api_code("internal_server_error"),
-                )
-
-        @self.app.get("/api/v1/locations")
-        async def api_get_locations() -> JSONResponse:
-            try:
-                locations = get_custom_locations()
-                return JSONResponse(content={"locations": locations})
-            except (
-                ValueError,
-                TypeError,
-                KeyError,
-                IndexError,
-                AttributeError,
-                OSError,
-                TimeoutError,
-                aiohttp.ClientError,
-                aiosqlite.Error,
-                csv.Error,
-                BotError,
-                RuntimeError,
-                HTTPException,
-                WebSocketDisconnect,
-                JWTError,
-                TelegramAPIError,
-            ) as e:
-                logger.error(f"api_get_locations: {e}")
-                return JSONResponse(
-                    status_code=500,
-                    content=api_code("internal_server_error"),
-                )
-
-        @self.app.get("/api/v1/partner/public-info")
-        async def api_partner_public_info() -> JSONResponse:
-            try:
-                return JSONResponse(
-                    content={
-                        "commission_percent": Config.PARTNER_COMMISSION_PERCENT,
-                        "min_followers": Config.PARTNER_MIN_FOLLOWERS,
-                        "min_avg_reach": Config.PARTNER_MIN_AVG_REACH,
-                        "required_socials": ", ".join(Config.required_socials_list()),
-                        "terms_url": Config.PARTNER_TERMS_URL,
-                        "min_period_months": Config.PARTNER_MIN_PERIOD_MONTHS,
-                        "max_period_months": Config.PARTNER_MAX_PERIOD_MONTHS,
-                        "bonus_days_min": Config.PARTNER_BONUS_DAYS_MIN,
-                        "bonus_days_max": Config.PARTNER_BONUS_DAYS_MAX,
-                        "trust_points_min": Config.PARTNER_TRUST_POINTS_MIN,
-                        "trust_points_max": Config.PARTNER_TRUST_POINTS_MAX,
-                    }
-                )
-            except (
-                ValueError,
-                TypeError,
-                KeyError,
-                IndexError,
-                AttributeError,
-                OSError,
-                TimeoutError,
-                aiohttp.ClientError,
-                aiosqlite.Error,
-                csv.Error,
-                BotError,
-                RuntimeError,
-                HTTPException,
-                WebSocketDisconnect,
-                JWTError,
-                TelegramAPIError,
-            ) as e:
-                logger.error(f"api_partner_public_info: {e}")
-                return JSONResponse(
-                    status_code=500,
-                    content=api_code("internal_server_error"),
-                )
-
-        @self.app.get("/api/v1/partner/profile")
-        async def api_partner_profile(
-            credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
-        ) -> JSONResponse:
-            if not credentials:
-                return JSONResponse(
-                    status_code=401,
-                    content=api_code("unauthorized"),
-                )
-            user = await db.get_user_by_session_token(credentials.credentials)
-            if not user:
-                return JSONResponse(
-                    status_code=401,
-                    content=api_code("invalid_session"),
-                )
-            user_id = user["user_id"]
-            if not bool(user.get("is_mate")):
-                try:
-                    ops = await Partner.get_pending_partner_operations()
-                    pending = any(
-                        Partner.partner_operation_belongs_to(
-                            op,
-                            to_int(user.get("user_id"), user_id),
-                            to_int(user.get("telegram_id"), 0),
-                        )
-                        and op.get("op_type") == "partner_new"
-                        for op in ops
-                    )
-                except (
-                    ValueError,
-                    TypeError,
-                    KeyError,
-                    IndexError,
-                    AttributeError,
-                    OSError,
-                    TimeoutError,
-                    aiohttp.ClientError,
-                    aiosqlite.Error,
-                    csv.Error,
-                    BotError,
-                    RuntimeError,
-                    HTTPException,
-                    WebSocketDisconnect,
-                    JWTError,
-                    TelegramAPIError,
-                ):
-                    pending = bool(user.get("pending_partner_application"))
-                return JSONResponse(
-                    status_code=403,
-                    content={
-                        **api_code("not_a_partner"),
-                        "pending_partner_application": pending,
-                    },
-                )
-            try:
-                ref_count = await db.count_partner_referrals(user_id)
-                ref_paid = await db.count_partner_referrals_paid(user_id)
-                ref_link_code = str(user.get("mate_ref_link_code", "") or "")
-                ref_link = get_ref_link(ref_link_code) if ref_link_code else ""
-                commission_total = to_float(user.get("mate_commission_total", 0), 0.0)
-                conversion_rate = round((ref_paid / ref_count * 100) if ref_count > 0 else 0, 2)
-                avg_commission_per_paid = round(
-                    commission_total / ref_paid if ref_paid > 0 else 0, 2
-                )
-                return JSONResponse(
-                    content={
-                        "balance": to_float(user.get("mate_balance", 0), 0.0),
-                        "commission_total": commission_total,
-                        "referrals_count": ref_count,
-                        "referrals_paid": ref_paid,
-                        "conversion_rate": conversion_rate,
-                        "avg_commission_per_paid": avg_commission_per_paid,
-                        "period_months": to_int(user.get("mate_period_months", 0), 0),
-                        "subscription_id": str(user.get("mate_subscription_id", "") or ""),
-                        "expiry": str(user.get("mate_expiry", "") or ""),
-                        "ref_link_code": ref_link_code,
-                        "ref_link": ref_link,
-                    }
-                )
-            except (
-                ValueError,
-                TypeError,
-                KeyError,
-                IndexError,
-                AttributeError,
-                OSError,
-                TimeoutError,
-                aiohttp.ClientError,
-                aiosqlite.Error,
-                csv.Error,
-                BotError,
-                RuntimeError,
-                HTTPException,
-                WebSocketDisconnect,
-                JWTError,
-                TelegramAPIError,
-            ) as e:
-                logger.error(f"api_partner_profile: {e}")
-                return JSONResponse(
-                    status_code=500,
-                    content=api_code("internal_server_error"),
-                )
-
-        @self.app.post("/api/v1/partner/apply")
-        async def api_partner_apply(
-            req: dict[str, Any],
-            credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
-        ) -> JSONResponse:
-            if not credentials:
-                return JSONResponse(
-                    status_code=401,
-                    content=api_code("unauthorized"),
-                )
-            session_user = await db.get_user_by_session_token(credentials.credentials)
-            if not session_user:
-                return JSONResponse(
-                    status_code=401,
-                    content=api_code("invalid_session"),
-                )
-            tg_id = to_int(session_user.get("telegram_id"), 0)
-            internal_uid = to_int(session_user.get("user_id"), 0)
-            if tg_id <= 0:
-                return JSONResponse(
-                    status_code=403,
-                    content=api_code("partner_requires_telegram"),
-                )
-            if await is_admin_user(tg_id):
-                return JSONResponse(
-                    status_code=403,
-                    content=api_code("admins_cannot_apply"),
-                )
-            try:
-                if not Config.PARTNER_ENABLED:
-                    return JSONResponse(
-                        status_code=403,
-                        content=api_code("partner_disabled"),
-                    )
-                mate_status = str(session_user.get("mate_status") or "").strip().lower()
-                if bool(session_user.get("is_mate")) or mate_status in {
-                    "pending",
-                    "active",
-                }:
-                    return JSONResponse(
-                        status_code=409,
-                        content=api_code("partner_already"),
-                    )
-                followers = to_int(req.get("followers", 0), 0)
-                social_links = str(req.get("social_links", "")).strip()
-                nickname = str(req.get("nickname", "")).strip()
-                period_months = to_int(req.get("period_months", 0), 0)
-                bonus_type = str(req.get("bonus_type", "")).strip()
-                bonus_value = to_int(req.get("bonus_value", 0), 0)
-                if not social_links or not nickname:
-                    return JSONResponse(
-                        status_code=400,
-                        content=api_code("social_links_and_nickname_required"),
-                    )
-                if not re.match(r"^[a-zA-Z0-9_]+$", nickname):
-                    return JSONResponse(
-                        status_code=400,
-                        content=api_code("nickname_english_letters_digits"),
-                    )
-                if (
-                    period_months < Config.PARTNER_MIN_PERIOD_MONTHS
-                    or period_months > Config.PARTNER_MAX_PERIOD_MONTHS
-                ):
-                    return JSONResponse(
-                        status_code=400,
-                        content=api_code(
-                            "partner_period_out_of_range",
-                            min_months=Config.PARTNER_MIN_PERIOD_MONTHS,
-                            max_months=Config.PARTNER_MAX_PERIOD_MONTHS,
-                        ),
-                    )
-                app_id = await db.add_partner_application(
-                    internal_uid,
-                    followers,
-                    social_links,
-                    nickname,
-                    period_months,
-                    bonus_type,
-                    bonus_value,
-                )
-                if app_id:
-                    operation_id = await Partner.add_partner_operation(
-                        internal_uid,
-                        "partner_new",
-                        {
-                            "followers": followers,
-                            "social_links": social_links,
-                            "nickname": nickname,
-                            "period_months": period_months,
-                            "bonus_type": bonus_type,
-                            "bonus_value": bonus_value,
-                            "pd_consent": 1,
-                            "source": "web",
-                            "app_id": app_id,
-                        },
-                    )
-                    if not operation_id:
-                        current_user = await db.find_user_by_any_id(internal_uid)
-                        current_status = (
-                            str((current_user or {}).get("mate_status") or "").strip().lower()
-                        )
-                        if current_status not in {"pending", "active"}:
-                            await db.update_user(
-                                internal_uid,
-                                mate_status="",
-                                mate_nickname="",
-                                mate_social_links="",
-                                mate_followers=0,
-                                mate_period_months=0,
-                                mate_bonus_type="",
-                                mate_bonus_value=0,
-                                force=True,
-                            )
-                        logger.warning(
-                            f"api_partner_apply: заявка {app_id} без операции (user {tg_id})"
-                        )
-                        return JSONResponse(
-                            status_code=409,
-                            content={
-                                **api_code("partner_already"),
-                                "app_id": app_id,
-                            },
-                        )
-                    return JSONResponse(
-                        content={
-                            **api_code("application_submitted"),
-                            "app_id": app_id,
-                            "operation_id": operation_id,
-                        },
-                        status_code=201,
-                    )
-                return JSONResponse(
-                    status_code=500,
-                    content=api_code("failed_to_submit_application"),
-                )
-            except (
-                ValueError,
-                TypeError,
-                KeyError,
-                IndexError,
-                AttributeError,
-                OSError,
-                TimeoutError,
-                aiohttp.ClientError,
-                aiosqlite.Error,
-                csv.Error,
-                BotError,
-                RuntimeError,
-                HTTPException,
-                WebSocketDisconnect,
-                JWTError,
-                TelegramAPIError,
-            ) as e:
-                logger.error(f"api_partner_apply: {e}")
-                return JSONResponse(
-                    status_code=500,
-                    content=api_code("internal_server_error"),
-                )
-
-        @self.app.get("/api/v1/partner/pending-status")
-        async def api_partner_pending_status(
-            credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
-        ) -> JSONResponse:
-            if not credentials:
-                return JSONResponse(
-                    status_code=401,
-                    content=api_code("unauthorized"),
-                )
-            session_user = await db.get_user_by_session_token(credentials.credentials)
-            if not session_user:
-                return JSONResponse(
-                    status_code=401,
-                    content=api_code("invalid_session"),
-                )
-            internal_uid = to_int(session_user.get("user_id"), 0)
-            tg_id = to_int(session_user.get("telegram_id"), 0)
-            own_ids = {uid for uid in (internal_uid, tg_id) if uid > 0}
-            try:
-                ops = await Partner.get_pending_partner_operations()
-                pending = any(
-                    to_int(o.get("user_id"), 0) in own_ids and o.get("op_type") == "partner_new"
-                    for o in ops
-                )
-                return JSONResponse(content={"has_pending_application": pending})
-            except (
-                ValueError,
-                TypeError,
-                KeyError,
-                IndexError,
-                AttributeError,
-                OSError,
-                TimeoutError,
-                aiohttp.ClientError,
-                aiosqlite.Error,
-                csv.Error,
-                BotError,
-                RuntimeError,
-                HTTPException,
-                WebSocketDisconnect,
-                JWTError,
-                TelegramAPIError,
-            ) as e:
-                logger.error(f"api_partner_pending_status: {e}")
-                return JSONResponse(
-                    status_code=500,
-                    content=api_code("internal_server_error"),
-                )
-
-        @self.app.post("/api/v1/partner/renew")
-        async def api_partner_renew(
-            req: dict[str, Any],
-            credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
-        ) -> JSONResponse:
-            if not credentials:
-                return JSONResponse(
-                    status_code=401,
-                    content=api_code("unauthorized"),
-                )
-            session_user = await db.get_user_by_session_token(credentials.credentials)
-            if not session_user:
-                return JSONResponse(
-                    status_code=401,
-                    content=api_code("invalid_session"),
-                )
-            tg_id = to_int(session_user.get("telegram_id"), 0)
-            if not tg_id:
-                return JSONResponse(
-                    status_code=403,
-                    content=api_code("link_telegram_for_renewal"),
-                )
-            internal_uid = to_int(session_user.get("user_id"), 0) or tg_id
-            try:
-                if not bool(session_user.get("is_mate")):
-                    return JSONResponse(
-                        status_code=403,
-                        content=api_code("not_a_partner"),
-                    )
-                months = to_int(req.get("months", session_user.get("mate_period_months", 1)), 1)
-                if months <= 0:
-                    months = 1
-                if (
-                    months < Config.PARTNER_MIN_PERIOD_MONTHS
-                    or months > Config.PARTNER_MAX_PERIOD_MONTHS
-                ):
-                    return JSONResponse(
-                        status_code=400,
-                        content=api_code(
-                            "partner_period_out_of_range",
-                            min_months=Config.PARTNER_MIN_PERIOD_MONTHS,
-                            max_months=Config.PARTNER_MAX_PERIOD_MONTHS,
-                        ),
-                    )
-                operation_id = await Partner.add_partner_operation(
-                    internal_uid,
-                    "partner_renewal",
-                    {
-                        "months": months,
-                        "period_months": months,
-                        "amount": 0,
-                        "free": True,
-                        "source": "web",
-                    },
-                )
-                if not operation_id:
-                    return JSONResponse(
-                        status_code=409,
-                        content=api_code("partner_renew_already_requested"),
-                    )
-                return JSONResponse(
-                    content={
-                        **api_code("partner_renew_request_submitted", months=months),
-                        "operation_id": operation_id,
-                        "months": months,
-                        "amount": 0,
-                    },
-                    status_code=201,
-                )
-            except (
-                ValueError,
-                TypeError,
-                KeyError,
-                IndexError,
-                AttributeError,
-                OSError,
-                TimeoutError,
-                aiohttp.ClientError,
-                aiosqlite.Error,
-                csv.Error,
-                BotError,
-                RuntimeError,
-                HTTPException,
-                WebSocketDisconnect,
-                JWTError,
-                TelegramAPIError,
-            ) as e:
-                logger.error(f"api_partner_renew: {e}")
-                return JSONResponse(
-                    status_code=500,
-                    content=api_code("internal_server_error"),
-                )
-
-        @self.app.post("/api/v1/partner/withdraw")
-        async def api_partner_withdraw(
-            req: dict[str, Any],
-            credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
-        ) -> JSONResponse:
-            if not credentials:
-                return JSONResponse(
-                    status_code=401,
-                    content=api_code("unauthorized"),
-                )
-            session_user = await db.get_user_by_session_token(credentials.credentials)
-            if not session_user:
-                return JSONResponse(
-                    status_code=401,
-                    content=api_code("invalid_session"),
-                )
-            internal_uid = to_int(session_user.get("user_id"), 0)
-            withdrawal_id = None
-            debited = False
-            try:
-                if not bool(session_user.get("is_mate")):
-                    return JSONResponse(
-                        status_code=403,
-                        content=api_code("not_a_partner"),
-                    )
-                amount = to_float(req.get("amount"), 0.0)
-                fio = str(req.get("fio", "")).strip()
-                phone = str(req.get("phone", "")).strip()
-                bank = str(req.get("bank", "")).strip()
-                if amount <= 0:
-                    return JSONResponse(
-                        status_code=400,
-                        content=api_code("amount_must_be_positive"),
-                    )
-                if not fio:
-                    return JSONResponse(
-                        status_code=400,
-                        content=api_code("fio_required"),
-                    )
-                if not phone:
-                    return JSONResponse(
-                        status_code=400,
-                        content=api_code("phone_required"),
-                    )
-                if not bank:
-                    return JSONResponse(
-                        status_code=400,
-                        content=api_code("bank_required"),
-                    )
-                fresh_user = await db.get_user_by_id(internal_uid)
-                balance = to_float(fresh_user.get("mate_balance"), 0.0) if fresh_user else 0.0
-                if not await db.debit_partner_balance(internal_uid, amount):
-                    return JSONResponse(
-                        status_code=400,
-                        content={
-                            **api_code("partner_insufficient_balance"),
-                            "balance": balance,
-                        },
-                    )
-                debited = True
-                withdrawal_id = await db.add_partner_withdrawal_request(
-                    internal_uid, amount, fio=fio, phone=phone, bank=bank
-                )
-                operation_id = None
-                if withdrawal_id:
-                    operation_id = await Partner.add_partner_operation(
-                        internal_uid,
-                        "partner_withdrawal",
-                        {
-                            "amount": amount,
-                            "phone": phone,
-                            "fio": fio,
-                            "bank": bank,
-                            "source": "web",
-                            "withdrawal_id": withdrawal_id,
-                        },
-                    )
-                if withdrawal_id and operation_id:
-                    return JSONResponse(
-                        content={
-                            **api_code("withdrawal_request_submitted"),
-                            "withdrawal_id": withdrawal_id,
-                        },
-                        status_code=201,
-                    )
-                if withdrawal_id:
-                    await db.remove_partner_withdrawal_request(internal_uid, withdrawal_id)
-                await db.restore_partner_balance(internal_uid, amount)
-                return JSONResponse(
-                    status_code=500,
-                    content=api_code("failed_to_create_withdrawal"),
-                )
-            except (
-                ValueError,
-                TypeError,
-                KeyError,
-                IndexError,
-                AttributeError,
-                OSError,
-                TimeoutError,
-                aiohttp.ClientError,
-                aiosqlite.Error,
-                csv.Error,
-                BotError,
-                RuntimeError,
-                HTTPException,
-                WebSocketDisconnect,
-                JWTError,
-                TelegramAPIError,
-            ) as e:
-                logger.error(f"api_partner_withdraw: {e}")
-                if debited:
-                    if withdrawal_id:
-                        with suppress(Exception):
-                            await db.remove_partner_withdrawal_request(internal_uid, withdrawal_id)
-                    with suppress(Exception):
-                        await db.restore_partner_balance(internal_uid, amount)
-                return JSONResponse(
-                    status_code=500,
-                    content=api_code("internal_server_error"),
-                )
-
-        @self.app.websocket("/ws/notifications/{user_id}")
-        async def ws_notifications(websocket: WebSocket, user_id: str) -> None:
-            if tech_work_service.is_enabled():
-                await websocket.close(code=1013)
-                return
-            token = websocket.query_params.get("token", "").strip()
-            auth_header = websocket.headers.get("authorization", "")
-            if auth_header.startswith(BEARER_PREFIX):
-                token = token or auth_header[len(BEARER_PREFIX) :].strip()
-            session_user = await db.get_user_by_session_token(token) if token else None
-            if not session_user:
-                logger.warning("WS notifications: неавторизованное подключение")
-                await websocket.close(code=4001)
-                return
-
-            internal_uid = to_int(session_user.get("user_id"), 0)
-            telegram_uid = to_int(session_user.get("telegram_id"), 0)
-            if not internal_uid or user_id not in {
-                str(internal_uid),
-                str(telegram_uid),
-            }:
-                logger.warning("WS notifications: попытка подключения к чужому user_id")
-                await websocket.close(code=4003)
-                return
-
-            key = f"notif_{internal_uid}"
-            logger.info(f"WS connect: notifications uid={internal_uid}")
-            await websocket.accept()
-            if key not in _active_connections:
-                _active_connections[key] = []
-            _active_connections[key].append(websocket)
-            try:
-                while True:
-                    await websocket.receive_text()
-            except WebSocketDisconnect:
-                logger.info(f"WS disconnect: notifications uid={internal_uid}")
-            finally:
-                connections = _active_connections.get(key, [])
-                if websocket in connections:
-                    connections.remove(websocket)
-                if key in _active_connections and not _active_connections[key]:
-                    del _active_connections[key]
-
-        @self.app.websocket("/ws/admin")
-        async def ws_admin(websocket: WebSocket) -> None:
-            auth_header = websocket.headers.get("authorization", "")
-            header_key = (
-                auth_header.replace(BEARER_PREFIX, "").strip()
-                if auth_header.startswith("Bearer ")
-                else auth_header.strip()
-            )
-
-            if _is_admin_token(header_key):
-                logger.info("WS admin: авторизованное подключение (Authorization header)")
-            else:
-                logger.warning("WS admin: неавторизованное подключение (неверный admin_key)")
-                await websocket.close(code=4001)
-                return
-            await websocket.accept()
-            _admin_connections.append(websocket)
-            try:
-                while True:
-                    await websocket.receive_text()
-            except WebSocketDisconnect:
-                logger.info("WS admin: отключение")
-            finally:
-                if websocket in _admin_connections:
-                    _admin_connections.remove(websocket)
-
-        @self.app.post("/api/v1/tariffs/custom/generate")
-        async def api_generate_custom_tariff(
-            req: CustomTariffRequest,
-            credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
-        ) -> JSONResponse:
-            if not credentials:
-                return JSONResponse(
-                    status_code=401,
-                    content=api_code("unauthorized"),
-                )
-            token = credentials.credentials
-            session_user = await db.get_user_by_session_token(token)
-            if not session_user and not _is_admin_token(token):
-                return JSONResponse(
-                    status_code=401,
-                    content=api_code("invalid_session"),
-                )
-            try:
-                if not custom_tariff_enabled():
-                    return JSONResponse(
-                        status_code=403,
-                        content=api_code("custom_tariffs_disabled"),
-                    )
-                if not is_valid_custom_limits(req.traffic_gb, req.ip_limit, req.duration_days):
-                    return JSONResponse(
-                        status_code=400,
-                        content={
-                            **api_code("invalid_custom_tariff_limits"),
-                            "gb_bounds": list(custom_gb_bounds()),
-                            "ip_bounds": list(custom_ip_bounds()),
-                            "days_bounds": list(custom_days_bounds()),
-                        },
-                    )
-                if req.servers and not is_valid_custom_servers(req.servers):
-                    return JSONResponse(
-                        status_code=400,
-                        content=api_code("invalid_server_locations"),
-                    )
-                plan = build_custom_plan(
-                    req.traffic_gb, req.ip_limit, req.duration_days, servers=req.servers
-                )
-                total_price = calculate_custom_tariff_total(
-                    req.traffic_gb, req.ip_limit, req.duration_days, req.servers
-                )
-                amount_error = payment_amount_limit_error_code(total_price)
-                if amount_error:
-                    return JSONResponse(
-                        status_code=400,
-                        content=api_code(amount_error, max_amount=PAYMENT_MAX_AMOUNT_RUB),
-                    )
-                return JSONResponse(
-                    content={
-                        "plan": plan,
-                        "total_price": total_price,
-                        "formatted_name": plan["name"],
-                        "price_rub": plan["price_rub"],
-                    },
-                    status_code=200,
-                )
-            except (
-                ValueError,
-                TypeError,
-                KeyError,
-                IndexError,
-                AttributeError,
-                OSError,
-                TimeoutError,
-                aiohttp.ClientError,
-                aiosqlite.Error,
-                csv.Error,
-                BotError,
-                RuntimeError,
-                HTTPException,
-                WebSocketDisconnect,
-                JWTError,
-                TelegramAPIError,
-            ) as e:
-                logger.error(f"api_generate_custom_tariff: {e}")
-                return JSONResponse(
-                    status_code=500,
-                    content=api_code("internal_server_error"),
-                )
-
-        @self.app.get("/api/v1/tariffs/custom/params")
-        async def api_get_custom_tariff_params(
-            credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
-        ) -> JSONResponse:
-            if not credentials:
-                return JSONResponse(
-                    status_code=401,
-                    content=api_code("unauthorized"),
-                )
-            token = credentials.credentials
-            session_user = await db.get_user_by_session_token(token)
-            if (
-                not session_user
-                and not _is_admin_token(token)
-                and not (Config.BOT_API_KEY and secrets.compare_digest(token, Config.BOT_API_KEY))
-            ):
-                return JSONResponse(
-                    status_code=401,
-                    content=api_code("invalid_session"),
-                )
-            try:
-                min_gb, max_gb = custom_gb_bounds()
-                min_ip, max_ip = custom_ip_bounds()
-                min_days, max_days = custom_days_bounds()
-                locations = get_custom_locations()
-                return JSONResponse(
-                    content={
-                        "base_price": Config.CUSTOM_TARIFF_BASE_PRICE,
-                        "gb_coef": Config.CUSTOM_TARIFF_GB_COEF,
-                        "ip_day_coef": Config.CUSTOM_TARIFF_IP_DAY_COEF,
-                        "min_gb": min_gb,
-                        "max_gb": max_gb,
-                        "min_ip": min_ip,
-                        "max_ip": max_ip,
-                        "min_days": min_days,
-                        "max_days": max_days,
-                        "locations": [
-                            {
-                                "code": loc.get("code", ""),
-                                "name": loc.get("name", ""),
-                                "flag": loc.get("flag", ""),
-                                "label": loc.get("label", ""),
-                                "price_per_day_rub": loc.get("price_per_day_rub", 0),
-                            }
-                            for loc in locations
-                        ],
-                    },
-                    status_code=200,
-                )
-            except (
-                ValueError,
-                TypeError,
-                KeyError,
-                IndexError,
-                AttributeError,
-                OSError,
-                TimeoutError,
-                aiohttp.ClientError,
-                aiosqlite.Error,
-                csv.Error,
-                BotError,
-                RuntimeError,
-                HTTPException,
-                WebSocketDisconnect,
-                JWTError,
-                TelegramAPIError,
-            ) as e:
-                logger.error(f"api_get_custom_tariff_params: {e}")
-                return JSONResponse(
-                    status_code=500,
-                    content=api_code("internal_server_error"),
-                )
-
-        @self.app.get("/api/v1/partner/stats")
-        async def api_partner_stats(
-            credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
-        ) -> JSONResponse:
-            if not credentials:
-                return JSONResponse(
-                    status_code=401,
-                    content=api_code("unauthorized"),
-                )
-            user = await db.get_user_by_session_token(credentials.credentials)
-            if not user:
-                return JSONResponse(
-                    status_code=401,
-                    content=api_code("invalid_session"),
-                )
-            user_id = user["user_id"]
-            if not bool(user.get("is_mate")):
-                return JSONResponse(
-                    status_code=403,
-                    content=api_code("not_a_partner"),
-                )
-            try:
-                total_refs = await db.count_partner_referrals(user_id)
-                paid_refs = await db.count_partner_referrals_paid(user_id)
-                balance = to_float(user.get("mate_balance", 0), 0.0)
-                commission_total = to_float(user.get("mate_commission_total", 0), 0.0)
-                return JSONResponse(
-                    content={
-                        "total_refs": total_refs,
-                        "paid_refs": paid_refs,
-                        "unpaid_refs": total_refs - paid_refs,
-                        "balance": balance,
-                        "commission_total": commission_total,
-                        "conversion_rate": round(
-                            (paid_refs / total_refs * 100) if total_refs > 0 else 0, 2
-                        ),
-                        "avg_commission_per_paid": round(
-                            commission_total / paid_refs if paid_refs > 0 else 0, 2
-                        ),
-                    }
-                )
-            except (
-                ValueError,
-                TypeError,
-                KeyError,
-                IndexError,
-                AttributeError,
-                OSError,
-                TimeoutError,
-                aiohttp.ClientError,
-                aiosqlite.Error,
-                csv.Error,
-                BotError,
-                RuntimeError,
-                HTTPException,
-                WebSocketDisconnect,
-                JWTError,
-                TelegramAPIError,
-            ) as e:
-                logger.error(f"api_partner_stats: {e}")
-                return JSONResponse(
-                    status_code=500,
-                    content=api_code("internal_server_error"),
-                )
-
-        async def _require_auth_user(
-            credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
-        ):
-            if not credentials:
-                return None, JSONResponse(
-                    status_code=401,
-                    content=api_code("unauthorized"),
-                )
-            session_user = await db.get_user_by_session_token(credentials.credentials)
-            if not session_user:
-                return None, JSONResponse(
-                    status_code=401,
-                    content=api_code("invalid_session"),
-                )
-            return session_user, None
-
-        async def _require_partner_user(
-            credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
-        ):
-            if not Features.partner_new_auto_mode_available():
-                return None, JSONResponse(
-                    status_code=403,
-                    content=api_code("partner_auto_mode_disabled"),
-                )
-            if not credentials:
-                return None, JSONResponse(
-                    status_code=401,
-                    content=api_code("unauthorized"),
-                )
-            session_user = await db.get_user_by_session_token(credentials.credentials)
-            if not session_user:
-                return None, JSONResponse(
-                    status_code=401,
-                    content=api_code("invalid_session"),
-                )
-            tg_id = to_int(session_user.get("telegram_id"), 0)
-            if not tg_id:
-                return None, JSONResponse(
-                    status_code=403,
-                    content=api_code("link_telegram_for_partner_channels"),
-                )
-            if not bool(session_user.get("is_mate")):
-                return None, JSONResponse(
-                    status_code=403,
-                    content=api_code("not_a_partner"),
-                )
-            return session_user, None
-
-        @self.app.get("/api/v1/partner/channels")
-        async def api_partner_channels(
-            credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
-        ) -> JSONResponse:
-            session_user, error = await _require_partner_user(credentials)
-            if error:
-                return error
-            user_id = to_int(session_user.get("user_id"), 0)
-            try:
-                channels = await db.get_partner_channels(user_id)
-                safe_channels = [
-                    {
-                        **ch,
-                        "last_error": Partner._partner_channel_error_code(
-                            ch.get("last_error"), ch.get("last_status")
-                        ),
-                    }
-                    for ch in channels
-                ]
-                return JSONResponse(
-                    content={
-                        "channels": safe_channels,
-                        "count": len(safe_channels),
-                    }
-                )
-            except (
-                ValueError,
-                TypeError,
-                KeyError,
-                IndexError,
-                AttributeError,
-                OSError,
-                TimeoutError,
-                aiohttp.ClientError,
-                aiosqlite.Error,
-                csv.Error,
-                BotError,
-                RuntimeError,
-                HTTPException,
-                WebSocketDisconnect,
-                JWTError,
-                TelegramAPIError,
-            ) as e:
-                logger.error(f"api_partner_channels: {e}")
-                return JSONResponse(
-                    status_code=500,
-                    content=api_code("internal_server_error"),
-                )
-
-        @self.app.post("/api/v1/partner/channels")
-        async def api_add_partner_channel(
-            req: dict[str, Any],
-            credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
-        ) -> JSONResponse:
-            session_user, error = await _require_partner_user(credentials)
-            if error:
-                return error
-            user_id = to_int(session_user.get("user_id"), 0)
-            tg_id = to_int(session_user.get("telegram_id"), 0)
-            try:
-                channel_id = to_int(req.get("channel_id"), 0)
-                if channel_id <= 0:
-                    return JSONResponse(
-                        status_code=400,
-                        content=api_code("channel_id_required"),
-                    )
-                if not bot:
-                    return JSONResponse(
-                        status_code=500,
-                        content=api_code("internal_server_error"),
-                    )
-                check = await Partner.verify_channel_rights(bot, channel_id)
-                if not check["ok"]:
-                    return JSONResponse(
-                        status_code=400,
-                        content={
-                            **api_code("failed_to_add_channel"),
-                            "error": check.get("error", ""),
-                        },
-                    )
-                title = str(req.get("title") or check.get("title") or "").strip()
-                username = str(req.get("username") or check.get("username") or "").strip()
-                success = await db.add_partner_channel(channel_id, user_id, tg_id, title, username)
-                if not success:
-                    return JSONResponse(
-                        status_code=500,
-                        content=api_code("failed_to_add_channel"),
-                    )
-                return JSONResponse(
-                    content={
-                        **api_code("partner_channel_added", channel=str(channel_id)),
-                        "channel_id": channel_id,
-                    },
-                    status_code=201,
-                )
-            except (
-                ValueError,
-                TypeError,
-                KeyError,
-                IndexError,
-                AttributeError,
-                OSError,
-                TimeoutError,
-                aiohttp.ClientError,
-                aiosqlite.Error,
-                csv.Error,
-                BotError,
-                RuntimeError,
-                HTTPException,
-                WebSocketDisconnect,
-                JWTError,
-                TelegramAPIError,
-            ) as e:
-                logger.error(f"api_add_partner_channel: {e}")
-                return JSONResponse(
-                    status_code=500,
-                    content=api_code("internal_server_error"),
-                )
-
-        @self.app.delete("/api/v1/partner/channels/{channel_id}")
-        async def api_remove_partner_channel(
-            channel_id: int,
-            credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
-        ) -> JSONResponse:
-            session_user, error = await _require_partner_user(credentials)
-            if error:
-                return error
-            user_id = to_int(session_user.get("user_id"), 0)
-            tg_id = to_int(session_user.get("telegram_id"), 0)
-            if not tg_id:
-                return JSONResponse(
-                    status_code=403,
-                    content=api_code("link_telegram_for_partner_channels"),
-                )
-            if not bool(session_user.get("is_mate")):
-                return JSONResponse(
-                    status_code=403,
-                    content=api_code("not_a_partner"),
-                )
-            try:
-                channels = await db.get_partner_channels(user_id)
-                if not any(to_int(ch.get("channel_id"), 0) == channel_id for ch in channels):
-                    return JSONResponse(
-                        status_code=404,
-                        content=api_code("channel_not_found"),
-                    )
-                success = await db.remove_partner_channel(channel_id, user_id)
-                if not success:
-                    return JSONResponse(
-                        status_code=500,
-                        content=api_code("failed_to_remove_channel"),
-                    )
-                return JSONResponse(
-                    content=api_code("partner_channel_removed", channel=str(channel_id))
-                )
-            except (
-                ValueError,
-                TypeError,
-                KeyError,
-                IndexError,
-                AttributeError,
-                OSError,
-                TimeoutError,
-                aiohttp.ClientError,
-                aiosqlite.Error,
-                csv.Error,
-                BotError,
-                RuntimeError,
-                HTTPException,
-                WebSocketDisconnect,
-                JWTError,
-                TelegramAPIError,
-            ) as e:
-                logger.error(f"api_remove_partner_channel: {e}")
-                return JSONResponse(
-                    status_code=500,
-                    content=api_code("internal_server_error"),
-                )
-
-        @self.app.post("/api/v1/partner/channels/verify")
-        async def api_verify_partner_channels(
-            credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
-        ) -> JSONResponse:
-            session_user, error = await _require_partner_user(credentials)
-            if error:
-                return error
-            if not bool(session_user.get("is_mate")):
-                return JSONResponse(
-                    status_code=403,
-                    content=api_code("not_a_partner"),
-                )
-            if not bot:
-                return JSONResponse(
-                    status_code=500,
-                    content=api_code("internal_server_error"),
-                )
-            try:
-                channels = await db.get_all_active_partner_channels()
-                user_id = to_int(session_user.get("user_id"), 0)
-                owned = [ch for ch in channels if to_int(ch.get("owner_user_id"), 0) == user_id]
-                total = len(owned)
-                verified = 0
-                for ch in owned:
-                    ch_id = to_int(ch.get("channel_id"), 0)
-                    if not ch_id:
-                        continue
-                    rights = await Partner.verify_channel_rights(bot, ch_id)
-                    if rights["ok"]:
-                        await db.update_partner_channel_status(
-                            ch_id,
-                            is_owner_verified=1,
-                            has_posting_rights=1,
-                            is_active=1,
-                            last_status="verified",
-                            last_error="",
-                        )
-                        verified += 1
-                    else:
-                        await db.update_partner_channel_status(
-                            ch_id,
-                            is_owner_verified=0,
-                            has_posting_rights=0,
-                            is_active=0,
-                            last_status="error",
-                            last_error=Partner._partner_channel_error_code(
-                                rights.get("error"), "error"
-                            ),
-                        )
-                return JSONResponse(content={"count": verified, "total": total})
-            except (
-                ValueError,
-                TypeError,
-                KeyError,
-                IndexError,
-                AttributeError,
-                OSError,
-                TimeoutError,
-                aiohttp.ClientError,
-                aiosqlite.Error,
-                csv.Error,
-                BotError,
-                RuntimeError,
-                HTTPException,
-                WebSocketDisconnect,
-                JWTError,
-                TelegramAPIError,
-            ) as e:
-                logger.error(f"api_verify_partner_channels: {e}")
-                return JSONResponse(
-                    status_code=500,
-                    content=api_code("internal_server_error"),
-                )
-
-        @self.app.post("/api/v1/partner/autopost")
-        async def api_partner_autopost(
-            req: dict[str, Any],
-            request: Request,
-            credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
-        ) -> JSONResponse:
-            if not credentials:
-                return JSONResponse(
-                    status_code=401,
-                    content=api_code("unauthorized"),
-                )
-            if await _get_current_user(request, credentials) != "admin":
-                return JSONResponse(
-                    status_code=403,
-                    content=api_code("admin_required"),
-                )
-            if not Config.PARTNER_NEW_AUTO_MODE:
-                return JSONResponse(
-                    status_code=403,
-                    content=api_code("partner_auto_mode_disabled"),
-                )
-            try:
-                text = str(req.get("text", "")).strip()
-                if not text:
-                    return JSONResponse(
-                        status_code=400,
-                        content=api_code("text_required"),
-                    )
-                channels = await db.get_all_active_partner_channels()
-                sent = 0
-                failed = 0
-                for ch in channels:
-                    ch_id = to_int(ch.get("channel_id"), 0)
-                    if not ch_id:
-                        failed += 1
-                        continue
-                    try:
-                        for part in split_long_text(text):
-                            await bot.send_message(ch_id, part)
-                        sent += 1
-                    except (
-                        ValueError,
-                        TypeError,
-                        KeyError,
-                        IndexError,
-                        AttributeError,
-                        OSError,
-                        TimeoutError,
-                        aiohttp.ClientError,
-                        aiosqlite.Error,
-                        csv.Error,
-                        BotError,
-                        RuntimeError,
-                        HTTPException,
-                        WebSocketDisconnect,
-                        JWTError,
-                        TelegramAPIError,
-                    ) as e:
-                        logger.error(f"Autopost to channel {ch_id}: {e}")
-                        failed += 1
-                return JSONResponse(
-                    content={
-                        "sent": sent,
-                        "failed": failed,
-                        "total": len(channels),
-                    }
-                )
-            except (
-                ValueError,
-                TypeError,
-                KeyError,
-                IndexError,
-                AttributeError,
-                OSError,
-                TimeoutError,
-                aiohttp.ClientError,
-                aiosqlite.Error,
-                csv.Error,
-                BotError,
-                RuntimeError,
-                HTTPException,
-                WebSocketDisconnect,
-                JWTError,
-                TelegramAPIError,
-            ) as e:
-                logger.error(f"api_partner_autopost: {e}")
-                return JSONResponse(
-                    status_code=500,
-                    content=api_code("internal_server_error"),
-                )
-
-        async def _require_co_owner_user(
-            credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
-        ):
-            if not credentials:
-                return None, JSONResponse(
-                    status_code=401,
-                    content=api_code("unauthorized"),
-                )
-            session_user = await db.get_user_by_session_token(credentials.credentials)
-            if not session_user:
-                return None, JSONResponse(
-                    status_code=401,
-                    content=api_code("invalid_session"),
-                )
-            if not (
-                bool(session_user.get("is_coowner"))
-                or Partner.is_co_owner_group_member(session_user)
-            ):
-                return None, JSONResponse(
-                    status_code=403,
-                    content=api_code("not_a_co_owner"),
-                )
-            return session_user, None
-
-        async def _api_scoped_target(
-            user_id: int, co_owner: dict[str, Any] | None
-        ) -> tuple[dict[str, Any] | None, JSONResponse | None]:
-            target = await db.find_user_by_any_id(user_id)
-            if not target:
-                return None, JSONResponse(
-                    status_code=404,
-                    content=api_code("user_not_found"),
-                )
-            tg_id = to_int(target.get("telegram_id"), 0)
-            if tg_id and await is_admin_user(tg_id):
-                return None, JSONResponse(
-                    status_code=403,
-                    content=api_code("cannot_modify_admin"),
-                )
-            if co_owner is not None:
-                owner = await Partner.resolve_effective_co_owner(co_owner)
-                allowed = await _co_owner_allowed_uids(to_int(owner.get("user_id"), 0))
-                internal_uid = to_int(target.get("user_id"), 0)
-                if (
-                    internal_uid not in allowed
-                    or target.get("is_coowner")
-                    or Partner.is_co_owner_group_member(target)
-                ):
-                    return None, JSONResponse(
-                        status_code=403,
-                        content=api_code("forbidden"),
-                    )
-            return target, None
-
-        def _api_user_detail_payload(target: dict[str, Any]) -> dict[str, Any]:
-            sub_id = normalize_sub_id(target.get("vpn_url"))
-            return {
-                "user": sanitize_user(target),
-                "user_id": to_int(target.get("user_id"), 0),
-                "telegram_id": to_int(target.get("telegram_id"), 0),
-                "username": str(target.get("username") or ""),
-                "language": str(target.get("language") or Config.DEFAULT_LANGUAGE),
-                "join_date": str(target.get("join_date") or ""),
-                "plan_text": str(target.get("plan_text") or ""),
-                "has_subscription": bool(sub_id),
-                "subscription_id": str(target.get("subscription_id") or ""),
-                "vpn_url": str(target.get("vpn_url") or ""),
-                "expiry": str(target.get("expiry_sub_datatime") or ""),
-                "ip_limit": to_int(target.get("ip_limit"), 0),
-                "trust_score": to_int(target.get("trust_score"), 0),
-                "is_banned": bool(target.get("banned")),
-                "ban_reason": str(target.get("ban_reason") or ""),
-                "is_coowner": bool(target.get("is_coowner")),
-                "co_owner_ref_by": to_int(target.get("co_owner_ref_by"), 0),
-                "ref_by": to_int(target.get("ref_by"), 0),
-                "ref_code": str(target.get("ref_code") or ""),
-            }
-
-        def _api_delete_response(target: dict[str, Any], actor_kind: str) -> JSONResponse:
-            return JSONResponse(
-                content={
-                    **api_code("user_deleted"),
-                    "user_id": to_int(target.get("user_id"), 0),
-                    "actor": actor_kind,
-                }
-            )
-
-        async def _api_do_delete(target: dict[str, Any], actor_kind: str) -> JSONResponse:
-            uid = to_int(target.get("user_id"), 0)
-            if not await _delete_user_account(uid, f"{actor_kind}_deleted"):
-                return JSONResponse(status_code=500, content=api_code("delete_failed"))
-            return _api_delete_response(target, actor_kind)
-
-        async def _api_do_message(target: dict[str, Any], text: str) -> JSONResponse:
-            tg_id = to_int(target.get("telegram_id"), 0)
-            if tg_id <= 0:
-                return JSONResponse(status_code=400, content=api_code("no_telegram_id"))
-            if not text.strip():
-                return JSONResponse(status_code=400, content=api_code("empty_message"))
-            sent = await safe_send_message(bot, tg_id, text.strip())
-            return JSONResponse(
-                content={
-                    **api_code("message_sent" if sent else "message_failed"),
-                    "sent": sent,
-                }
-            )
-
-        async def _api_do_ip_limit(target: dict[str, Any], req: dict[str, Any]) -> JSONResponse:
-            internal_uid = to_int(target.get("user_id"), 0)
-            before = to_int(target.get("ip_limit"), 1)
-            if req.get("ip_limit") is not None:
-                new_ip = to_int(req.get("ip_limit"), 0)
-            else:
-                new_ip = max(1, before + to_int(req.get("delta"), 0))
-            if new_ip < 1:
-                return JSONResponse(status_code=400, content=api_code("invalid_ip_limit"))
-            ok, panel_synced, reason = await _set_ip_limit_for_user(internal_uid, new_ip)
-            if not ok:
-                if reason in {"panel_unavailable", "panel_update_failed"}:
-                    return JSONResponse(
-                        status_code=502,
-                        content={**api_code(reason), "panel_synced": False},
-                    )
-                return JSONResponse(status_code=500, content=api_code("update_failed"))
-            return JSONResponse(
-                content={
-                    "before": before,
-                    "ip_limit": new_ip,
-                    "panel_synced": panel_synced,
-                }
-            )
-
-        async def _api_do_ban(target: dict[str, Any], reason: str, notify: bool) -> JSONResponse:
-            uid = to_int(target.get("user_id"), 0)
-            if not await _ban_user_account(uid, reason or "-", notify=notify):
-                return JSONResponse(status_code=500, content=api_code("ban_failed"))
-            return JSONResponse(
-                content={
-                    **api_code("user_banned"),
-                    "user_id": uid,
-                    "reason": reason or "-",
-                }
-            )
-
-        async def _api_do_unban(target: dict[str, Any], reason: str, notify: bool) -> JSONResponse:
-            uid = to_int(target.get("user_id"), 0)
-            if not await _unban_user_account(uid, reason or "-", notify=notify):
-                return JSONResponse(status_code=500, content=api_code("unban_failed"))
-            return JSONResponse(
-                content={
-                    **api_code("user_unbanned"),
-                    "user_id": uid,
-                    "reason": reason or "-",
-                }
-            )
-
-        async def _api_do_reset_trial(target: dict[str, Any]) -> JSONResponse:
-            uid = to_int(target.get("user_id"), 0)
-            if not await _reset_trial_for_user(uid):
-                return JSONResponse(status_code=500, content=api_code("reset_trial_failed"))
-            return JSONResponse(content={**api_code("trial_reset"), "user_id": uid})
-
-        async def _api_do_reset_referral(target: dict[str, Any]) -> JSONResponse:
-            uid = to_int(target.get("user_id"), 0)
-            if not await _reset_referral_for_user(uid):
-                return JSONResponse(status_code=500, content=api_code("reset_referral_failed"))
-            return JSONResponse(content={**api_code("referral_reset"), "user_id": uid})
-
-        async def _api_do_add_traffic(target: dict[str, Any], gb: int) -> JSONResponse:
-            uid = to_int(target.get("user_id"), 0)
-            if gb <= 0:
-                return JSONResponse(status_code=400, content=api_code("invalid_gb"))
-            if not normalize_sub_id(target.get("vpn_url")):
-                return JSONResponse(status_code=409, content=api_code("no_subscription"))
-            if not await _add_traffic_for_user(uid, gb):
-                return JSONResponse(status_code=502, content=api_code("add_traffic_failed"))
-            return JSONResponse(content={**api_code("traffic_added"), "user_id": uid, "gb": gb})
-
-        async def _api_do_delete_subscription(target: dict[str, Any]) -> JSONResponse:
-            uid = to_int(target.get("user_id"), 0)
-            if not normalize_sub_id(target.get("vpn_url")):
-                return JSONResponse(status_code=409, content=api_code("no_subscription"))
-            if not await _delete_subscription_for_user(uid):
-                return JSONResponse(status_code=500, content=api_code("delete_subscription_failed"))
-            return JSONResponse(content={**api_code("subscription_deleted"), "user_id": uid})
-
-        @self.app.get("/api/v1/admin/users/{user_id}/detail")
-        async def api_admin_user_detail(
-            user_id: int, admin: Annotated[str, Depends(_require_admin)]
-        ) -> JSONResponse:
-            try:
-                target, error = await _api_scoped_target(user_id, None)
-                if error:
-                    return error
-                return JSONResponse(content=_api_user_detail_payload(target))
-            except (
-                ValueError,
-                TypeError,
-                KeyError,
-                IndexError,
-                AttributeError,
-                OSError,
-                TimeoutError,
-                aiohttp.ClientError,
-                aiosqlite.Error,
-                csv.Error,
-                BotError,
-                RuntimeError,
-                HTTPException,
-                WebSocketDisconnect,
-                JWTError,
-                TelegramAPIError,
-            ) as e:
-                logger.error(f"api_admin_user_detail {user_id}: {e}")
-                return JSONResponse(status_code=500, content=api_code("internal_server_error"))
-
-        @self.app.post("/api/v1/admin/users/{user_id}/delete")
-        async def api_admin_user_delete(
-            user_id: int, admin: Annotated[str, Depends(_require_admin)]
-        ) -> JSONResponse:
-            try:
-                target, error = await _api_scoped_target(user_id, None)
-                if error:
-                    return error
-                return await _api_do_delete(target, "admin")
-            except (
-                ValueError,
-                TypeError,
-                KeyError,
-                IndexError,
-                AttributeError,
-                OSError,
-                TimeoutError,
-                aiohttp.ClientError,
-                aiosqlite.Error,
-                csv.Error,
-                BotError,
-                RuntimeError,
-                HTTPException,
-                WebSocketDisconnect,
-                JWTError,
-                TelegramAPIError,
-            ) as e:
-                logger.error(f"api_admin_user_delete {user_id}: {e}")
-                return JSONResponse(status_code=500, content=api_code("internal_server_error"))
-
-        @self.app.post("/api/v1/admin/users/{user_id}/ban")
-        async def api_admin_user_ban(
-            user_id: int, req: dict[str, Any], admin: Annotated[str, Depends(_require_admin)]
-        ) -> JSONResponse:
-            try:
-                target, error = await _api_scoped_target(user_id, None)
-                if error:
-                    return error
-                return await _api_do_ban(
-                    target,
-                    str(req.get("reason") or "").strip(),
-                    bool(req.get("notify", True)),
-                )
-            except (
-                ValueError,
-                TypeError,
-                KeyError,
-                IndexError,
-                AttributeError,
-                OSError,
-                TimeoutError,
-                aiohttp.ClientError,
-                aiosqlite.Error,
-                csv.Error,
-                BotError,
-                RuntimeError,
-                HTTPException,
-                WebSocketDisconnect,
-                JWTError,
-                TelegramAPIError,
-            ) as e:
-                logger.error(f"api_admin_user_ban {user_id}: {e}")
-                return JSONResponse(status_code=500, content=api_code("internal_server_error"))
-
-        @self.app.post("/api/v1/admin/users/{user_id}/unban")
-        async def api_admin_user_unban(
-            user_id: int, req: dict[str, Any], admin: Annotated[str, Depends(_require_admin)]
-        ) -> JSONResponse:
-            try:
-                target, error = await _api_scoped_target(user_id, None)
-                if error:
-                    return error
-                return await _api_do_unban(
-                    target,
-                    str(req.get("reason") or "").strip(),
-                    bool(req.get("notify", True)),
-                )
-            except (
-                ValueError,
-                TypeError,
-                KeyError,
-                IndexError,
-                AttributeError,
-                OSError,
-                TimeoutError,
-                aiohttp.ClientError,
-                aiosqlite.Error,
-                csv.Error,
-                BotError,
-                RuntimeError,
-                HTTPException,
-                WebSocketDisconnect,
-                JWTError,
-                TelegramAPIError,
-            ) as e:
-                logger.error(f"api_admin_user_unban {user_id}: {e}")
-                return JSONResponse(status_code=500, content=api_code("internal_server_error"))
-
-        @self.app.post("/api/v1/admin/users/{user_id}/reset-trial")
-        async def api_admin_user_reset_trial(
-            user_id: int, admin: Annotated[str, Depends(_require_admin)]
-        ) -> JSONResponse:
-            try:
-                target, error = await _api_scoped_target(user_id, None)
-                if error:
-                    return error
-                return await _api_do_reset_trial(target)
-            except (
-                ValueError,
-                TypeError,
-                KeyError,
-                IndexError,
-                AttributeError,
-                OSError,
-                TimeoutError,
-                aiohttp.ClientError,
-                aiosqlite.Error,
-                csv.Error,
-                BotError,
-                RuntimeError,
-                HTTPException,
-                WebSocketDisconnect,
-                JWTError,
-                TelegramAPIError,
-            ) as e:
-                logger.error(f"api_admin_user_reset_trial {user_id}: {e}")
-                return JSONResponse(status_code=500, content=api_code("internal_server_error"))
-
-        @self.app.post("/api/v1/admin/users/{user_id}/reset-referral")
-        async def api_admin_user_reset_referral(
-            user_id: int, admin: Annotated[str, Depends(_require_admin)]
-        ) -> JSONResponse:
-            try:
-                target, error = await _api_scoped_target(user_id, None)
-                if error:
-                    return error
-                return await _api_do_reset_referral(target)
-            except (
-                ValueError,
-                TypeError,
-                KeyError,
-                IndexError,
-                AttributeError,
-                OSError,
-                TimeoutError,
-                aiohttp.ClientError,
-                aiosqlite.Error,
-                csv.Error,
-                BotError,
-                RuntimeError,
-                HTTPException,
-                WebSocketDisconnect,
-                JWTError,
-                TelegramAPIError,
-            ) as e:
-                logger.error(f"api_admin_user_reset_referral {user_id}: {e}")
-                return JSONResponse(status_code=500, content=api_code("internal_server_error"))
-
-        @self.app.post("/api/v1/admin/users/{user_id}/add-traffic")
-        async def api_admin_user_add_traffic(
-            user_id: int, req: dict[str, Any], admin: Annotated[str, Depends(_require_admin)]
-        ) -> JSONResponse:
-            try:
-                target, error = await _api_scoped_target(user_id, None)
-                if error:
-                    return error
-                return await _api_do_add_traffic(target, to_int(req.get("gb"), 0))
-            except (
-                ValueError,
-                TypeError,
-                KeyError,
-                IndexError,
-                AttributeError,
-                OSError,
-                TimeoutError,
-                aiohttp.ClientError,
-                aiosqlite.Error,
-                csv.Error,
-                BotError,
-                RuntimeError,
-                HTTPException,
-                WebSocketDisconnect,
-                JWTError,
-                TelegramAPIError,
-            ) as e:
-                logger.error(f"api_admin_user_add_traffic {user_id}: {e}")
-                return JSONResponse(status_code=500, content=api_code("internal_server_error"))
-
-        @self.app.post("/api/v1/admin/users/{user_id}/delete-subscription")
-        async def api_admin_user_delete_subscription(
-            user_id: int, admin: Annotated[str, Depends(_require_admin)]
-        ) -> JSONResponse:
-            try:
-                target, error = await _api_scoped_target(user_id, None)
-                if error:
-                    return error
-                return await _api_do_delete_subscription(target)
-            except (
-                ValueError,
-                TypeError,
-                KeyError,
-                IndexError,
-                AttributeError,
-                OSError,
-                TimeoutError,
-                aiohttp.ClientError,
-                aiosqlite.Error,
-                csv.Error,
-                BotError,
-                RuntimeError,
-                HTTPException,
-                WebSocketDisconnect,
-                JWTError,
-                TelegramAPIError,
-            ) as e:
-                logger.error(f"api_admin_user_delete_subscription {user_id}: {e}")
-                return JSONResponse(status_code=500, content=api_code("internal_server_error"))
-
-        @self.app.get("/api/v1/co-owners/users/{user_id}/detail")
-        async def api_co_owner_user_detail(
-            user_id: int,
-            credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
-        ) -> JSONResponse:
-            try:
-                actor, error = await _require_co_owner_user(credentials)
-                if error:
-                    return error
-                target, target_error = await _api_scoped_target(user_id, actor)
-                if target_error:
-                    return target_error
-                return JSONResponse(content=_api_user_detail_payload(target))
-            except (
-                ValueError,
-                TypeError,
-                KeyError,
-                IndexError,
-                AttributeError,
-                OSError,
-                TimeoutError,
-                aiohttp.ClientError,
-                aiosqlite.Error,
-                csv.Error,
-                BotError,
-                RuntimeError,
-                HTTPException,
-                WebSocketDisconnect,
-                JWTError,
-                TelegramAPIError,
-            ) as e:
-                logger.error(f"api_co_owner_user_detail {user_id}: {e}")
-                return JSONResponse(status_code=500, content=api_code("internal_server_error"))
-
-        @self.app.post("/api/v1/co-owners/users/{user_id}/delete")
-        async def api_co_owner_user_delete(
-            user_id: int,
-            credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
-        ) -> JSONResponse:
-            try:
-                actor, error = await _require_co_owner_user(credentials)
-                if error:
-                    return error
-                target, target_error = await _api_scoped_target(user_id, actor)
-                if target_error:
-                    return target_error
-                return await _api_do_delete(target, "co_owner")
-            except (
-                ValueError,
-                TypeError,
-                KeyError,
-                IndexError,
-                AttributeError,
-                OSError,
-                TimeoutError,
-                aiohttp.ClientError,
-                aiosqlite.Error,
-                csv.Error,
-                BotError,
-                RuntimeError,
-                HTTPException,
-                WebSocketDisconnect,
-                JWTError,
-                TelegramAPIError,
-            ) as e:
-                logger.error(f"api_co_owner_user_delete {user_id}: {e}")
-                return JSONResponse(status_code=500, content=api_code("internal_server_error"))
-
-        @self.app.post("/api/v1/co-owners/users/{user_id}/message")
-        async def api_co_owner_user_message(
-            user_id: int,
-            message: dict[str, str],
-            credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
-        ) -> JSONResponse:
-            try:
-                actor, error = await _require_co_owner_user(credentials)
-                if error:
-                    return error
-                target, target_error = await _api_scoped_target(user_id, actor)
-                if target_error:
-                    return target_error
-                return await _api_do_message(target, str(message.get("text") or ""))
-            except (
-                ValueError,
-                TypeError,
-                KeyError,
-                IndexError,
-                AttributeError,
-                OSError,
-                TimeoutError,
-                aiohttp.ClientError,
-                aiosqlite.Error,
-                csv.Error,
-                BotError,
-                RuntimeError,
-                HTTPException,
-                WebSocketDisconnect,
-                JWTError,
-                TelegramAPIError,
-            ) as e:
-                logger.error(f"api_co_owner_user_message {user_id}: {e}")
-                return JSONResponse(status_code=500, content=api_code("internal_server_error"))
-
-        @self.app.post("/api/v1/co-owners/users/{user_id}/ip-limit")
-        async def api_co_owner_user_ip_limit(
-            user_id: int,
-            req: dict[str, Any],
-            credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
-        ) -> JSONResponse:
-            try:
-                actor, error = await _require_co_owner_user(credentials)
-                if error:
-                    return error
-                target, target_error = await _api_scoped_target(user_id, actor)
-                if target_error:
-                    return target_error
-                return await _api_do_ip_limit(target, req)
-            except (
-                ValueError,
-                TypeError,
-                KeyError,
-                IndexError,
-                AttributeError,
-                OSError,
-                TimeoutError,
-                aiohttp.ClientError,
-                aiosqlite.Error,
-                csv.Error,
-                BotError,
-                RuntimeError,
-                HTTPException,
-                WebSocketDisconnect,
-                JWTError,
-                TelegramAPIError,
-            ) as e:
-                logger.error(f"api_co_owner_user_ip_limit {user_id}: {e}")
-                return JSONResponse(status_code=500, content=api_code("internal_server_error"))
-
-        @self.app.post("/api/v1/co-owners/users/{user_id}/ban")
-        async def api_co_owner_user_ban(
-            user_id: int,
-            req: dict[str, Any],
-            credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
-        ) -> JSONResponse:
-            try:
-                actor, error = await _require_co_owner_user(credentials)
-                if error:
-                    return error
-                target, target_error = await _api_scoped_target(user_id, actor)
-                if target_error:
-                    return target_error
-                return await _api_do_ban(
-                    target,
-                    str(req.get("reason") or "").strip(),
-                    bool(req.get("notify", True)),
-                )
-            except (
-                ValueError,
-                TypeError,
-                KeyError,
-                IndexError,
-                AttributeError,
-                OSError,
-                TimeoutError,
-                aiohttp.ClientError,
-                aiosqlite.Error,
-                csv.Error,
-                BotError,
-                RuntimeError,
-                HTTPException,
-                WebSocketDisconnect,
-                JWTError,
-                TelegramAPIError,
-            ) as e:
-                logger.error(f"api_co_owner_user_ban {user_id}: {e}")
-                return JSONResponse(status_code=500, content=api_code("internal_server_error"))
-
-        @self.app.post("/api/v1/co-owners/users/{user_id}/unban")
-        async def api_co_owner_user_unban(
-            user_id: int,
-            req: dict[str, Any],
-            credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
-        ) -> JSONResponse:
-            try:
-                actor, error = await _require_co_owner_user(credentials)
-                if error:
-                    return error
-                target, target_error = await _api_scoped_target(user_id, actor)
-                if target_error:
-                    return target_error
-                return await _api_do_unban(
-                    target,
-                    str(req.get("reason") or "").strip(),
-                    bool(req.get("notify", True)),
-                )
-            except (
-                ValueError,
-                TypeError,
-                KeyError,
-                IndexError,
-                AttributeError,
-                OSError,
-                TimeoutError,
-                aiohttp.ClientError,
-                aiosqlite.Error,
-                csv.Error,
-                BotError,
-                RuntimeError,
-                HTTPException,
-                WebSocketDisconnect,
-                JWTError,
-                TelegramAPIError,
-            ) as e:
-                logger.error(f"api_co_owner_user_unban {user_id}: {e}")
-                return JSONResponse(status_code=500, content=api_code("internal_server_error"))
-
-        @self.app.post("/api/v1/co-owners/users/{user_id}/reset-trial")
-        async def api_co_owner_user_reset_trial(
-            user_id: int,
-            credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
-        ) -> JSONResponse:
-            try:
-                actor, error = await _require_co_owner_user(credentials)
-                if error:
-                    return error
-                target, target_error = await _api_scoped_target(user_id, actor)
-                if target_error:
-                    return target_error
-                return await _api_do_reset_trial(target)
-            except (
-                ValueError,
-                TypeError,
-                KeyError,
-                IndexError,
-                AttributeError,
-                OSError,
-                TimeoutError,
-                aiohttp.ClientError,
-                aiosqlite.Error,
-                csv.Error,
-                BotError,
-                RuntimeError,
-                HTTPException,
-                WebSocketDisconnect,
-                JWTError,
-                TelegramAPIError,
-            ) as e:
-                logger.error(f"api_co_owner_user_reset_trial {user_id}: {e}")
-                return JSONResponse(status_code=500, content=api_code("internal_server_error"))
-
-        @self.app.post("/api/v1/co-owners/users/{user_id}/reset-referral")
-        async def api_co_owner_user_reset_referral(
-            user_id: int,
-            credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
-        ) -> JSONResponse:
-            try:
-                actor, error = await _require_co_owner_user(credentials)
-                if error:
-                    return error
-                target, target_error = await _api_scoped_target(user_id, actor)
-                if target_error:
-                    return target_error
-                return await _api_do_reset_referral(target)
-            except (
-                ValueError,
-                TypeError,
-                KeyError,
-                IndexError,
-                AttributeError,
-                OSError,
-                TimeoutError,
-                aiohttp.ClientError,
-                aiosqlite.Error,
-                csv.Error,
-                BotError,
-                RuntimeError,
-                HTTPException,
-                WebSocketDisconnect,
-                JWTError,
-                TelegramAPIError,
-            ) as e:
-                logger.error(f"api_co_owner_user_reset_referral {user_id}: {e}")
-                return JSONResponse(status_code=500, content=api_code("internal_server_error"))
-
-        @self.app.post("/api/v1/co-owners/users/{user_id}/add-traffic")
-        async def api_co_owner_user_add_traffic(
-            user_id: int,
-            req: dict[str, Any],
-            credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
-        ) -> JSONResponse:
-            try:
-                actor, error = await _require_co_owner_user(credentials)
-                if error:
-                    return error
-                target, target_error = await _api_scoped_target(user_id, actor)
-                if target_error:
-                    return target_error
-                return await _api_do_add_traffic(target, to_int(req.get("gb"), 0))
-            except (
-                ValueError,
-                TypeError,
-                KeyError,
-                IndexError,
-                AttributeError,
-                OSError,
-                TimeoutError,
-                aiohttp.ClientError,
-                aiosqlite.Error,
-                csv.Error,
-                BotError,
-                RuntimeError,
-                HTTPException,
-                WebSocketDisconnect,
-                JWTError,
-                TelegramAPIError,
-            ) as e:
-                logger.error(f"api_co_owner_user_add_traffic {user_id}: {e}")
-                return JSONResponse(status_code=500, content=api_code("internal_server_error"))
-
-        @self.app.post("/api/v1/co-owners/users/{user_id}/delete-subscription")
-        async def api_co_owner_user_delete_subscription(
-            user_id: int,
-            credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
-        ) -> JSONResponse:
-            try:
-                actor, error = await _require_co_owner_user(credentials)
-                if error:
-                    return error
-                target, target_error = await _api_scoped_target(user_id, actor)
-                if target_error:
-                    return target_error
-                return await _api_do_delete_subscription(target)
-            except (
-                ValueError,
-                TypeError,
-                KeyError,
-                IndexError,
-                AttributeError,
-                OSError,
-                TimeoutError,
-                aiohttp.ClientError,
-                aiosqlite.Error,
-                csv.Error,
-                BotError,
-                RuntimeError,
-                HTTPException,
-                WebSocketDisconnect,
-                JWTError,
-                TelegramAPIError,
-            ) as e:
-                logger.error(f"api_co_owner_user_delete_subscription {user_id}: {e}")
-                return JSONResponse(status_code=500, content=api_code("internal_server_error"))
-
-        @self.app.get("/api/v1/co-owners/profile", response_model=CoOwnerProfileResponse)
-        async def api_co_owner_profile(
-            credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
-        ) -> JSONResponse:
-            owner, error = await _require_co_owner_user(credentials)
-            if error:
-                return error
-            owner = await Partner.resolve_effective_co_owner(owner)
-            code = str(owner.get("coowner_code") or "")
-            return JSONResponse(
-                content={
-                    "uid": to_int(owner.get("user_id"), 0),
-                    "nickname": Partner.co_owner_nickname(owner),
-                    "telegram_id": to_int(owner.get("telegram_id"), 0),
-                    "ref_code": code,
-                    "telegram_link": get_ref_link(code),
-                    "web_link": get_co_owner_web_link(code),
-                    "subscription_id": str(owner.get("subscription_id") or ""),
-                    "vpn_url": str(owner.get("vpn_url") or ""),
-                    "expiry": str(owner.get("expiry_sub_datatime") or ""),
-                    "commission_percent": Config.CO_OWNERS_COMMISSION_PERCENT,
-                }
-            )
-
-        @self.app.get("/api/v1/co-owners/stats", response_model=CoOwnerStatsResponse)
-        async def api_co_owner_stats(
-            credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
-        ) -> JSONResponse:
-            owner, error = await _require_co_owner_user(credentials)
-            if error:
-                return error
-            owner = await Partner.resolve_effective_co_owner(owner)
-            return JSONResponse(content=await Partner.build_co_owner_stats(owner))
-
-        @self.app.get("/api/v1/co-owners/users", response_model=CoOwnerUsersResponse)
-        async def api_co_owner_users(
-            credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
-            search: str | None = Query(None, max_length=64),
-        ) -> JSONResponse:
-            owner, error = await _require_co_owner_user(credentials)
-            if error:
-                return error
-            owner = await Partner.resolve_effective_co_owner(owner)
-            tree = await Partner.collect_co_owner_tree(to_int(owner.get("user_id"), 0))
-            if search and search.strip():
-                q = search.strip()
-                query_int = None
-                with suppress(ValueError, TypeError):
-                    query_int = int(q)
-                needle = q.lower()
-
-                def co_owner_matches(user: dict[str, Any]) -> bool:
-                    if query_int is not None and (
-                        to_int(user.get("user_id"), 0) == query_int
-                        or to_int(user.get("telegram_id"), 0) == query_int
-                    ):
-                        return True
-                    return any(
-                        needle in str(user.get(field) or "").lower()
-                        for field in CSV_TEXT_SEARCH_FIELDS
-                    )
-
-                tree = [(user, depth) for user, depth in tree if co_owner_matches(user)]
-            items = []
-            for user, _depth in tree:
-                items.append(
-                    {
-                        "user_id": to_int(user.get("user_id"), 0),
-                        "telegram_id": to_int(user.get("telegram_id"), 0),
-                        "join_date": str(user.get("join_date") or ""),
-                        "username": str(user.get("username") or ""),
-                        "has_subscription": bool(user.get("has_subscription")),
-                        "subscription_id": str(user.get("subscription_id") or ""),
-                        "vpn_url": str(user.get("vpn_url") or ""),
-                        "expiry_sub_datatime": str(user.get("expiry_sub_datatime") or ""),
-                        "ref_by": to_int(user.get("ref_by"), 0),
-                    }
-                )
-            return JSONResponse(content={"users": items, "total": len(items)})
-
-        @self.app.get("/api/v1/co-owners/payments", response_model=CoOwnerPaymentsResponse)
-        async def api_co_owner_payments(
-            credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
-        ) -> JSONResponse:
-            owner, error = await _require_co_owner_user(credentials)
-            if error:
-                return error
-            owner = await Partner.resolve_effective_co_owner(owner)
-            tree = await Partner.collect_co_owner_tree(to_int(owner.get("user_id"), 0))
-            ids = {to_int(user.get("user_id"), 0) for user, _ in tree}
-            records = await Partner.co_owner_payments(ids)
-            percent = Config.CO_OWNERS_COMMISSION_PERCENT
-            items = []
-            for record in records:
-                amount = to_float(record.get("amount"), 0.0)
-                items.append(
-                    {
-                        "payment_id": str(record.get("payment_id") or ""),
-                        "uid": to_int(record.get("user_id"), 0),
-                        "amount": amount,
-                        "status": str(record.get("status") or ""),
-                        "method": str(record.get("payment_method") or ""),
-                        "timestamp": str(record.get("timestamp") or ""),
-                        "commission": round(amount * percent / 100, 2),
-                    }
-                )
-            total = round(sum(item["amount"] for item in items), 2)
-            return JSONResponse(
-                content={
-                    "payments": items,
-                    "total": total,
-                    "commission": round(sum(item["commission"] for item in items), 2),
-                }
-            )
-
-        @self.app.post("/api/v1/co-owners/link/rotate", response_model=CoOwnerLinkResponse)
-        async def api_co_owner_rotate_link(
-            credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
-        ) -> JSONResponse:
-            owner, error = await _require_co_owner_user(credentials)
-            if error:
-                return error
-            owner = await Partner.resolve_effective_co_owner(owner)
-            uid = to_int(owner.get("user_id"), 0)
-            code = await db.rotate_coowner_code(uid)
-            if not code:
-                return JSONResponse(
-                    status_code=500,
-                    content=api_code("internal_server_error"),
-                )
-            return JSONResponse(
-                content={
-                    "ref_code": code,
-                    "telegram_link": get_ref_link(code),
-                    "web_link": get_co_owner_web_link(code),
-                }
-            )
-
-        @self.app.post("/api/v1/co-owners/csv/import", response_model=CoOwnerCsvImportResponse)
-        async def api_co_owner_csv_import(
-            payload: CoOwnerCsvImportRequest,
-            credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
-        ) -> JSONResponse:
-            owner, error = await _require_co_owner_user(credentials)
-            if error:
-                return error
-            owner = await Partner.resolve_effective_co_owner(owner)
-            owner_uid = to_int(owner.get("user_id"), 0)
-            allowed_uids = await _co_owner_allowed_uids(owner_uid)
-            owner_code = str(owner.get("coowner_code") or "")
-            owner_web_link = get_co_owner_web_link(owner_code)
-            identity = {
-                "uid": owner_uid,
-                "telegram_link": get_ref_link(owner_code),
-                "web_link": owner_web_link,
-            }
-            build_error = _csv_web_error()
-
-            def bad(key: str, status: int = 400, **kwargs: Any) -> JSONResponse:
-                return JSONResponse(
-                    status_code=status,
-                    content={
-                        **api_code(
-                            key.removeprefix("texts."),
-                            **{name: str(value) for name, value in kwargs.items()},
-                        ),
-                        **identity,
-                    },
-                )
-
-            if not payload.filename.lower().endswith(".csv"):
-                return bad("texts.csv_error_file_type")
-            try:
-                raw = base64.b64decode(payload.content_base64, validate=True)
-            except (
-                ValueError,
-                TypeError,
-                KeyError,
-                IndexError,
-                AttributeError,
-                OSError,
-                TimeoutError,
-                aiohttp.ClientError,
-                aiosqlite.Error,
-                csv.Error,
-                BotError,
-                RuntimeError,
-                HTTPException,
-                WebSocketDisconnect,
-                JWTError,
-                TelegramAPIError,
-            ):
-                return bad("texts.csv_error_encoding")
-            if not raw or len(raw) > WEB_CSV_MAX_BYTES:
-                return bad("texts.csv_error_web_file_size")
-            try:
-                table = [
-                    row
-                    for row in csv.reader(StringIO(raw.decode("utf-8-sig")))
-                    if any(cell.strip() for cell in row)
-                ]
-            except (UnicodeDecodeError, csv.Error):
-                return bad("texts.csv_error_encoding")
-            if not table:
-                return bad("texts.csv_error_empty")
-
-            header = [cell.strip().lstrip("\ufeff") for cell in table[0]]
-            importable = {
-                column
-                for column in CSV_COLUMNS
-                if column not in CSV_COOWNER_FORBIDDEN_COLUMNS
-                and column not in CSV_SENSITIVE_COLUMNS
-            }
-            if "user_id" not in header or len(set(header)) != len(header):
-                return bad("texts.csv_error_web_header_uid")
-            unknown = [
-                column
-                for column in header
-                if column not in CSV_COLUMNS and column not in LEGACY_CSV_COLUMNS
+                (
+                    len(_registrations_per_ip[client_ip]) >= _REGISTRATION_LIMIT,
+                    429,
+                    api_code("too_many_registrations_from_ip"),
+                ),
+                (existing is not None, 409, api_code("web_login_already_registered")),
             ]
-            if unknown:
-                return bad(
-                    "texts.csv_error_web_unknown_columns",
-                    columns=", ".join(unknown[:10]),
-                )
-            if len(table) - 1 > CSV_MAX_ROWS:
-                return bad("texts.csv_error_rows_limit", limit=CSV_MAX_ROWS)
-            if not any(column in importable for column in header if column != "user_id"):
-                return bad("texts.csv_error_web_no_update_columns")
-
-            operations, errors = await _prepare_csv_operations(
-                table,
-                header,
-                owner_uid=owner_uid,
-                allowed_uids=allowed_uids,
-                max_uid=await db.get_max_user_id(),
-                error_text=build_error,
-                allowed_columns=importable,
-            )
-            if errors:
-                return JSONResponse(
-                    status_code=400,
-                    content={
-                        **api_code("csv_import_failed"),
-                        **identity,
-                        "updated": 0,
-                        "created": 0,
-                        "items": [],
-                        "errors": errors[:20],
-                        "error_count": len(errors),
-                    },
-                )
-
-            updated = 0
-            created = 0
-            items: list[dict[str, Any]] = []
-            expiry_syncs: list[tuple[str, str]] = []
-            applied_operations: list[dict[str, Any]] = []
-            for operation in operations:
-                uid = to_int(operation["uid"], 0)
-                values = dict(operation["values"])
-                regen = bool(operation["regen"])
-                if operation["is_new"]:
-                    payload = dict(operation["effective"])
-                    payload.update(values)
-                    if regen:
-                        payload["vpn_url"] = ""
-                    created_uid = await db.insert_csv_user(payload, explicit_uid=uid or None)
-                    if not created_uid:
-                        errors.append(
-                            build_error(
-                                "texts.csv_error_create_failed",
-                                {"row": operation["row"]},
-                            )
-                        )
-                        continue
-                    uid = created_uid
-                    created += 1
-                    new_record: dict[str, Any] = {
-                        "uid": uid,
-                        "is_new": True,
-                        "created_emails": [],
-                    }
-                    applied_operations.append(new_record)
-                    if regen:
-                        created_emails: list[str] = new_record["created_emails"]
-                        new_sub_id = await _csv_regen_sub_id(
-                            uid, values, {**values, "user_id": uid}, created_emails
-                        )
-                        if not new_sub_id:
-                            applied_operations.pop()
-                            await _csv_cleanup_created_panel_clients(created_emails)
-                            await db.delete_user(uid)
-                            created -= 1
-                            errors.append(
-                                build_error(
-                                    "texts.csv_error_regen_failed",
-                                    {"row": operation["row"]},
-                                )
-                            )
-                            continue
-                        values["vpn_url"] = new_sub_id
-                        if not await db.update_user(uid, vpn_url=new_sub_id, force=True):
-                            await _csv_cleanup_created_panel_clients(created_emails)
-                            errors.append(
-                                build_error(
-                                    "texts.csv_error_write_failed",
-                                    {"row": operation["row"]},
-                                )
-                            )
-                            continue
-                else:
-                    created_emails = []
-                    if regen:
-                        new_sub_id = await _csv_regen_sub_id(
-                            uid, values, operation["existing"] or values, created_emails
-                        )
-                        if not new_sub_id:
-                            await _csv_cleanup_created_panel_clients(created_emails)
-                            errors.append(
-                                build_error(
-                                    "texts.csv_error_regen_failed",
-                                    {"row": operation["row"]},
-                                )
-                            )
-                            continue
-                        values["vpn_url"] = new_sub_id
-                    if values and not await db.update_user(uid, force=True, **values):
-                        await _csv_cleanup_created_panel_clients(created_emails)
-                        errors.append(
-                            build_error(
-                                "texts.csv_error_write_failed",
-                                {"row": operation["row"]},
-                            )
-                        )
-                        continue
-                    updated += 1
-                    applied_operations.append(
-                        {
-                            "uid": uid,
-                            "is_new": False,
-                            "created_emails": created_emails,
-                            "existing": operation.get("existing") or {},
-                            "fields": dict(values),
-                        }
-                    )
-                sub_id = str(values.get("vpn_url") or operation["effective"].get("vpn_url") or "")
-                url = (
-                    build_subscription_url(sub_id)
-                    if Config.SUB_PANEL_BASE
-                    else build_json_subscription_url(sub_id)
-                )
-                items.append({"uid": uid, "url": url})
-                expiry_value = str(values.get("expiry_sub_datatime") or "").strip()
-                previous_expiry = str(
-                    (operation.get("existing") or {}).get("expiry_sub_datatime") or ""
-                ).strip()
-                if expiry_value and (operation["is_new"] or expiry_value != previous_expiry):
-                    email = get_user_panel_email(
-                        uid, operation["existing"] or operation["effective"]
-                    )
-                    if email:
-                        expiry_syncs.append((email, expiry_value))
-                invalidate_expiry_alert_cache(
-                    to_int(operation["effective"].get("telegram_id"), 0), uid
-                )
-
-            if errors:
-                await _csv_compensate_operations(applied_operations)
-                applied_operations.clear()
-                updated = 0
-                created = 0
-                items.clear()
-                expiry_syncs.clear()
-
-            for email, expiry_value in expiry_syncs:
-                try:
-                    expiry_dt = parse_datetime_utc(expiry_value)
-                    if expiry_dt is None:
-                        errors.append(
-                            build_error("texts.csv_error_expiry_sync_failed", {"email": email})
-                        )
-                        continue
-                    if not await panel.set_client_expiry(email, expiry_dt):
-                        logger.warning(
-                            f"CSV import: не удалось выставить expiry в панели для {email}"
-                        )
-                        errors.append(
-                            build_error("texts.csv_error_expiry_sync_failed", {"email": email})
-                        )
-                except (
-                    ValueError,
-                    TypeError,
-                    KeyError,
-                    IndexError,
-                    AttributeError,
-                    OSError,
-                    TimeoutError,
-                    aiohttp.ClientError,
-                    aiosqlite.Error,
-                    csv.Error,
-                    BotError,
-                    RuntimeError,
-                    HTTPException,
-                    WebSocketDisconnect,
-                    JWTError,
-                    TelegramAPIError,
-                ):
-                    logger.exception(
-                        f"CSV import: ошибка синхронизации expiry в панели для {email}"
-                    )
-                    errors.append(
-                        build_error("texts.csv_error_expiry_sync_failed", {"email": email})
-                    )
-
-            if updated or created:
-
-                async def run_post_import_normalization() -> None:
-                    try:
-                        async with _csv_post_import_lock:
-                            report = await normalize_all_subscriptions_with_retry()
-                        logger.info(
-                            f"CSV import: нормализация подписок после редактирования БД: {report}"
-                        )
-                    except (
-                        ValueError,
-                        TypeError,
-                        KeyError,
-                        IndexError,
-                        AttributeError,
-                        OSError,
-                        TimeoutError,
-                        aiohttp.ClientError,
-                        aiosqlite.Error,
-                        csv.Error,
-                        BotError,
-                        RuntimeError,
-                        HTTPException,
-                        WebSocketDisconnect,
-                        JWTError,
-                        TelegramAPIError,
-                    ):
-                        logger.exception(
-                            "CSV import: ошибка нормализации подписок после редактирования БД"
-                        )
-
-                spawn_tracked_task(run_post_import_normalization())
-
-            return JSONResponse(
-                content={
-                    **api_code("csv_import_completed"),
-                    **identity,
-                    "updated": updated,
-                    "created": created,
-                    "items": items,
-                    "errors": errors[:20],
-                    "error_count": len(errors),
-                }
-            )
-
-        @self.app.post("/api/v1/admin/co-owners/reload")
-        async def api_admin_reload_co_owners(
-            admin: Annotated[str, Depends(_require_admin)],
-        ) -> JSONResponse:
-            try:
-                if not await Partner.reconcile_co_owners():
-                    return JSONResponse(
-                        status_code=500,
-                        content={
-                            **api_code("co_owners_config_invalid"),
-                            "errors": co_owners_registry.validation_errors()[:20],
-                        },
-                    )
-                configured = co_owners_registry.all_co_owners_map()
-                current = await db.get_co_owners()
-                return JSONResponse(
-                    content={
-                        "configured": len(configured),
-                        "active": len(current),
-                        "commission_percent": Config.CO_OWNERS_COMMISSION_PERCENT,
-                    }
-                )
-            except (
-                ValueError,
-                TypeError,
-                KeyError,
-                IndexError,
-                AttributeError,
-                OSError,
-                TimeoutError,
-                aiohttp.ClientError,
-                aiosqlite.Error,
-                csv.Error,
-                BotError,
-                RuntimeError,
-                HTTPException,
-                WebSocketDisconnect,
-                JWTError,
-                TelegramAPIError,
-            ) as e:
-                logger.error(f"api_admin_reload_co_owners: {e}")
-                return JSONResponse(
-                    status_code=500,
-                    content=api_code("internal_server_error"),
-                )
-
-        @self.app.get("/api/v1/referrals/stats")
-        async def api_referral_stats(
-            credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
-        ) -> JSONResponse:
-            if not credentials:
-                return JSONResponse(
-                    status_code=401,
-                    content=api_code("unauthorized"),
-                )
-            user = await db.get_user_by_session_token(credentials.credentials)
-            if not user:
-                return JSONResponse(
-                    status_code=401,
-                    content=api_code("invalid_session"),
-                )
-            user_id = user["user_id"]
-            try:
-                total_refs = await db.count_referrals(user_id)
-                paid_refs = await db.count_referrals_paid(user_id)
-                ref_code = user.get("ref_code", "")
-                if not ref_code:
-                    tg_id_for_ref = to_int(user.get("telegram_id"), 0)
-                    ref_code = (
-                        await db.ensure_ref_code(tg_id_for_ref) or "" if tg_id_for_ref else ""
-                    )
-                ref_link = get_ref_link(ref_code) if ref_code else ""
-                return JSONResponse(
-                    content={
-                        "ref_code": ref_code,
-                        "ref_link": ref_link,
-                        "total_refs": total_refs,
-                        "paid_refs": paid_refs,
-                        "unpaid_refs": total_refs - paid_refs,
-                        "conversion_rate": round(
-                            (paid_refs / total_refs * 100) if total_refs > 0 else 0, 2
-                        ),
-                        "bonus_days_per_paid": Config.REF_BONUS_DAYS,
-                    }
-                )
-            except (
-                ValueError,
-                TypeError,
-                KeyError,
-                IndexError,
-                AttributeError,
-                OSError,
-                TimeoutError,
-                aiohttp.ClientError,
-                aiosqlite.Error,
-                csv.Error,
-                BotError,
-                RuntimeError,
-                HTTPException,
-                WebSocketDisconnect,
-                JWTError,
-                TelegramAPIError,
-            ) as e:
-                logger.error(f"api_referral_stats: {e}")
-                return JSONResponse(
-                    status_code=500,
-                    content=api_code("internal_server_error"),
-                )
-
-        @self.app.post("/api/v1/admin/debug/cleanup")
-        async def api_admin_debug_cleanup(
-            req: DebugCleanupRequest, admin: Annotated[str, Depends(_require_admin)]
-        ) -> JSONResponse:
-            logger.info(f"API admin debug cleanup: dry_run={req.dry_run}")
-            try:
-                if req.dry_run:
-                    subscribed = await db.get_subscribed_user_ids()
-                    expired_count = 0
-                    traffic_exhausted_count = 0
-                    missing_count = 0
-                    for uid in subscribed:
-                        user = await db.find_user_by_any_id(uid)
-                        if not user or await is_admin_user(to_int(user.get("telegram_id"), 0)):
-                            continue
-                        try:
-                            state = await Subscription.get_subscription_state(uid)
-                            if state.get("status") == "expired" and req.cleanup_expired:
-                                expired_count += 1
-                            elif (
-                                state.get("status") == "traffic_exhausted"
-                                and req.cleanup_traffic_exhausted
-                            ):
-                                traffic_exhausted_count += 1
-                            elif state.get("status") == "missing_on_panel" and req.cleanup_missing:
-                                missing_count += 1
-                        except (
-                            ValueError,
-                            TypeError,
-                            KeyError,
-                            IndexError,
-                            AttributeError,
-                            OSError,
-                            TimeoutError,
-                            aiohttp.ClientError,
-                            aiosqlite.Error,
-                            csv.Error,
-                            BotError,
-                            RuntimeError,
-                            HTTPException,
-                            WebSocketDisconnect,
-                            JWTError,
-                            TelegramAPIError,
-                        ):
-                            logger.debug("Исключение обработано")
-                    return JSONResponse(
-                        content={
-                            "dry_run": True,
-                            "would_clean": {
-                                "expired": expired_count,
-                                "traffic_exhausted": traffic_exhausted_count,
-                                "missing_on_panel": missing_count,
-                                "total": expired_count + traffic_exhausted_count + missing_count,
-                            },
-                            "total_subscribed": len(subscribed),
-                        }
-                    )
-                else:
-                    report = await normalize_all_subscriptions_with_retry(
-                        max_iterations=2,
-                        cleanup_expired=req.cleanup_expired,
-                        cleanup_traffic_exhausted=req.cleanup_traffic_exhausted,
-                        cleanup_missing=req.cleanup_missing,
-                    )
-                    return JSONResponse(
-                        content={
-                            "dry_run": False,
-                            "report": report,
-                        }
-                    )
-            except (
-                ValueError,
-                TypeError,
-                KeyError,
-                IndexError,
-                AttributeError,
-                OSError,
-                TimeoutError,
-                aiohttp.ClientError,
-                aiosqlite.Error,
-                csv.Error,
-                BotError,
-                RuntimeError,
-                HTTPException,
-                WebSocketDisconnect,
-                JWTError,
-                TelegramAPIError,
-            ) as e:
-                logger.error(f"api_admin_debug_cleanup: {e}")
-                return JSONResponse(
-                    status_code=500,
-                    content=api_code("internal_server_error"),
-                )
-
-        @self.app.get("/api/v1/admin/debug/search")
-        async def api_admin_debug_search(
-            admin: Annotated[str, Depends(_require_admin)], q: str = Query("")
-        ) -> JSONResponse:
-            try:
-                users = await db.search_users(q)
-                return JSONResponse(
-                    content={
-                        "query": q,
-                        "count": len(users),
-                        "users": [sanitize_user(u) for u in users],
-                    }
-                )
-            except (
-                ValueError,
-                TypeError,
-                KeyError,
-                IndexError,
-                AttributeError,
-                OSError,
-                TimeoutError,
-                aiohttp.ClientError,
-                aiosqlite.Error,
-                csv.Error,
-                BotError,
-                RuntimeError,
-                HTTPException,
-                WebSocketDisconnect,
-                JWTError,
-                TelegramAPIError,
-            ) as e:
-                logger.error(f"api_admin_debug_search: {e}")
-                return JSONResponse(
-                    status_code=500,
-                    content=api_code("internal_server_error"),
-                )
-
-        @self.app.get("/api/v1/users")
-        async def api_admin_users(
-            admin: Annotated[str, Depends(_require_admin)],
-            page: int = Query(1, ge=1, le=10000),
-            limit: int = Query(50, ge=1, le=200),
-            search: str | None = None,
-            co_owner: bool = Query(False),
-        ) -> JSONResponse:
-            try:
-                if search and search.strip():
-                    all_users = await db.search_users(search.strip(), id_only=True)
-                else:
-                    all_users = await db.get_all_users()
-                if co_owner:
-                    all_users = [u for u in all_users if u.get("is_coowner")]
-                total = len(all_users)
-                start = max(0, (page - 1) * limit)
-                end = start + limit
-                paginated = all_users[start:end]
-
-                users = []
-                for u in paginated:
-                    users.append(
-                        {
-                            "user_id": u.get("user_id", 0),
-                            "telegram_id": u.get("telegram_id", 0),
-                            "username": u.get("username") or "",
-                            "join_date": u.get("join_date") or "",
-                            "plan_text": u.get("plan_text") or "",
-                            "subscription_id": u.get("subscription_id") or "",
-                            "vpn_url": u.get("vpn_url") or "",
-                            "expiry_sub_datatime": u.get("expiry_sub_datatime") or "",
-                            "ref_by": to_int(u.get("ref_by"), 0),
-                            "co_owner_ref_by": to_int(u.get("co_owner_ref_by"), 0),
-                            "is_coowner": 1 if u.get("is_coowner") else 0,
-                            "has_subscription": 1 if u.get("has_subscription") else 0,
-                            "is_mate": 1 if u.get("is_mate") else 0,
-                            "language": u.get("language") or "ru",
-                            "trust_score": u.get("trust_score", 0),
-                            "abuse_status": u.get("abuse_status") or None,
-                            "daily_traffic_usage": u.get("daily_traffic_usage"),
-                        }
-                    )
-
-                return JSONResponse(
-                    content={
-                        "users": users,
-                        "total": total,
-                        "page": page,
-                        "limit": limit,
-                    }
-                )
-            except (
-                ValueError,
-                TypeError,
-                KeyError,
-                IndexError,
-                AttributeError,
-                OSError,
-                TimeoutError,
-                aiohttp.ClientError,
-                aiosqlite.Error,
-                csv.Error,
-                BotError,
-                RuntimeError,
-                HTTPException,
-                WebSocketDisconnect,
-                JWTError,
-                TelegramAPIError,
-            ) as e:
-                logger.error(f"api_admin_users: {e}")
-                return JSONResponse(
-                    status_code=500,
-                    content=api_code("internal_server_error"),
-                )
-
-        @self.app.get("/api/v1/admin/health")
-        async def api_admin_health(admin: Annotated[str, Depends(_require_admin)]) -> JSONResponse:
-            try:
-                total_users = await db.get_total_users()
-                banned_users = await db.get_banned_users_count()
-                active_subs = len(await db.get_subscribed_user_ids())
-                mate_count = len(await db.get_mate_user_ids())
-                pending_payments = await json_db.read_all()
-                pending_count = len([p for p in pending_payments if p.get("status") == "pending"])
-                processing_count = len(
-                    [p for p in pending_payments if p.get("status") == "processing"]
-                )
-                all_partner_ops = await Partner.get_pending_partner_operations()
-                partner_pending = len(all_partner_ops)
-                return JSONResponse(
-                    content={
-                        "status": "ok",
-                        "users": {
-                            "total": total_users,
-                            "banned": banned_users,
-                            "active_subscriptions": active_subs,
-                            "partners": mate_count,
-                        },
-                        "payments": {
-                            "pending": pending_count,
-                            "processing": processing_count,
-                            "total_stored": len(pending_payments),
-                        },
-                        "partner_operations": {
-                            "pending": partner_pending,
-                        },
-                        "tech_work_mode": tech_work_service.is_enabled(),
-                    }
-                )
-            except (
-                ValueError,
-                TypeError,
-                KeyError,
-                IndexError,
-                AttributeError,
-                OSError,
-                TimeoutError,
-                aiohttp.ClientError,
-                aiosqlite.Error,
-                csv.Error,
-                BotError,
-                RuntimeError,
-                HTTPException,
-                WebSocketDisconnect,
-                JWTError,
-                TelegramAPIError,
-            ) as e:
-                logger.error(f"api_admin_health: {e}")
-                return JSONResponse(
-                    status_code=500,
-                    content=api_code("internal_server_error"),
-                )
-
-        @self.app.get("/api/v1/admin/panel-status")
-        async def api_admin_panel_status(
-            admin: Annotated[str, Depends(_require_admin)],
-        ) -> JSONResponse:
-            try:
-                panel_info = await panel.get_panel_info()
-                server_status = await panel.get_server_status(sanitize=True)
-                nodes_raw = await panel.get_nodes(sanitize=False)
-
-                minimal_panel = {
-                    "panel_version": panel_info.get("panel_version", ""),
-                    "xray_version": panel_info.get("xray_version", ""),
-                    "panel_base": panel_info.get("panel_base", ""),
-                }
-
-                minimal_status: dict[str, Any] = {}
-                if isinstance(server_status, dict):
-                    xray_obj = server_status.get("xray")
-                    xray_state = "offline"
-                    if isinstance(xray_obj, dict):
-                        raw_state = xray_obj.get("state")
-                        xray_state = (
-                            raw_state if raw_state and raw_state != "unknown" else "offline"
-                        )
-                    elif xray_obj is not None:
-                        xray_state = "offline"
-                    minimal_status["xray"] = {"state": xray_state}
-                    if "uptime" in server_status:
-                        minimal_status["uptime"] = server_status["uptime"]
-
-                minimal_nodes: list[dict[str, Any]] = []
-                for node in nodes_raw:
-                    if not isinstance(node, dict):
-                        continue
-                    node_status = node.get("status", "offline")
-                    if node_status == "unknown":
-                        node_status = "offline"
-                    minimal_nodes.append(
-                        {
-                            "name": node.get("name", ""),
-                            "status": node_status,
-                            "uptime": node.get("uptime"),
-                            "panel_version": node.get("panel_version", ""),
-                            "xray_version": node.get("xray_version", ""),
-                            "address": node.get("address"),
-                            "port": node.get("port"),
-                            "scheme": node.get("scheme"),
-                            "base_path": node.get("base_path") or node.get("basePath"),
-                            "panel_base": node.get("panel_base") or node.get("panelBase"),
-                        }
-                    )
-
-                return JSONResponse(
-                    content={
-                        "panel": minimal_panel,
-                        "server_status": minimal_status,
-                        "nodes": minimal_nodes,
-                    }
-                )
-            except (
-                ValueError,
-                TypeError,
-                KeyError,
-                IndexError,
-                AttributeError,
-                OSError,
-                TimeoutError,
-                aiohttp.ClientError,
-                aiosqlite.Error,
-                csv.Error,
-                BotError,
-                RuntimeError,
-                HTTPException,
-                WebSocketDisconnect,
-                JWTError,
-                TelegramAPIError,
-            ) as e:
-                logger.error(f"api_admin_panel_status: {e}")
-                return JSONResponse(
-                    status_code=500,
-                    content=api_code("internal_server_error"),
-                )
-
-        @self.app.post("/api/v1/admin/users/{user_id}/message")
-        async def api_admin_send_message(
-            user_id: int, message: dict[str, str], admin: Annotated[str, Depends(_require_admin)]
-        ) -> JSONResponse:
-            try:
-                target_user = await db.find_user_by_any_id(user_id)
-                if not target_user:
-                    return JSONResponse(
-                        status_code=404,
-                        content=api_code("user_not_found"),
-                    )
-                tg_id = target_user.get("telegram_id", 0)
-                if tg_id and await is_admin_user(tg_id):
-                    return JSONResponse(
-                        status_code=403,
-                        content=api_code("cannot_message_admin_user"),
-                    )
-                text = str(message.get("text", "")).strip()
-                if not text:
-                    return JSONResponse(
-                        status_code=400,
-                        content=api_code("empty_message"),
-                    )
-                sent = await safe_send_message(bot, tg_id, text)
-                return JSONResponse(
-                    content={
-                        **api_code("message_sent" if sent else "message_failed"),
-                        "sent": sent,
-                    }
-                )
-            except (
-                ValueError,
-                TypeError,
-                KeyError,
-                IndexError,
-                AttributeError,
-                OSError,
-                TimeoutError,
-                aiohttp.ClientError,
-                aiosqlite.Error,
-                csv.Error,
-                BotError,
-                RuntimeError,
-                HTTPException,
-                WebSocketDisconnect,
-                JWTError,
-                TelegramAPIError,
-            ) as e:
-                logger.error(f"api_admin_send_message {user_id}: {e}")
-                return JSONResponse(
-                    status_code=500,
-                    content=api_code("internal_server_error"),
-                )
-
-        @self.app.post("/api/v1/admin/users/{user_id}/ip-limit")
-        async def api_admin_change_ip_limit(
-            user_id: int, req: dict[str, int], admin: Annotated[str, Depends(_require_admin)]
-        ) -> JSONResponse:
-            try:
-                target_user = await db.find_user_by_any_id(user_id)
-                if not target_user:
-                    return JSONResponse(
-                        status_code=404,
-                        content=api_code("user_not_found"),
-                    )
-                tg_id = target_user.get("telegram_id", 0)
-                if tg_id and await is_admin_user(tg_id):
-                    return JSONResponse(
-                        status_code=403,
-                        content=api_code("cannot_modify_admin"),
-                    )
-                delta = int(req.get("delta", 0))
-                current_ip = to_int(target_user.get("ip_limit"), 1)
-                if req.get("ip_limit") is not None:
-                    new_ip = to_int(req.get("ip_limit"), 0)
-                else:
-                    new_ip = max(1, current_ip + delta)
-                if new_ip < 1:
-                    return JSONResponse(
-                        status_code=400,
-                        content=api_code("invalid_ip_limit"),
-                    )
-                internal_uid = to_int(target_user.get("user_id"), 0)
-
-                panel_synced = False
-                sub_id = target_user.get("vpn_url") or ""
-                if sub_id:
-                    clients_ok, clients = await panel.find_clients_by_sub_id_safe(str(sub_id))
-                    if not clients_ok:
-                        return JSONResponse(
-                            status_code=502,
-                            content={
-                                **api_code("panel_unavailable"),
-                                "panel_synced": False,
-                            },
-                        )
-                    for c in clients:
-                        email = str(c.get("email") or "")
-                        if not email:
-                            continue
-                        if not await panel.update_client(email, {"limitIp": new_ip}):
-                            return JSONResponse(
-                                status_code=502,
-                                content={
-                                    **api_code("panel_update_failed"),
-                                    "panel_synced": False,
-                                },
-                            )
-                        panel_synced = True
-
-                success = await db.update_user(internal_uid, ip_limit=new_ip, force=True)
-                if not success:
-                    return JSONResponse(
-                        status_code=500,
-                        content=api_code("update_failed"),
-                    )
-                return JSONResponse(
-                    content={
-                        "before": current_ip,
-                        "ip_limit": new_ip,
-                        "panel_synced": panel_synced,
-                    }
-                )
-            except (
-                ValueError,
-                TypeError,
-                KeyError,
-                IndexError,
-                AttributeError,
-                OSError,
-                TimeoutError,
-                aiohttp.ClientError,
-                aiosqlite.Error,
-                csv.Error,
-                BotError,
-                RuntimeError,
-                HTTPException,
-                WebSocketDisconnect,
-                JWTError,
-                TelegramAPIError,
-            ) as e:
-                logger.error(f"api_admin_change_ip_limit {user_id}: {e}")
-                return JSONResponse(
-                    status_code=500,
-                    content=api_code("internal_server_error"),
-                )
-
-        def _api_error_code(detail: Any, status: int) -> str:
-            if isinstance(detail, str) and re.fullmatch(r"[a-z0-9_]+", detail):
-                return detail
-            if isinstance(detail, dict):
-                candidate = str(detail.get("code") or detail.get("error") or "")
-                if re.fullmatch(r"[a-z0-9_]+", candidate):
-                    return candidate
-            return {
-                401: "unauthorized",
-                403: "forbidden",
-                404: "not_found",
-                405: "method_not_allowed",
-            }.get(status, "bad_request")
-
-        @self.app.exception_handler(StarletteHTTPException)
-        async def http_exception_handler(
-            request: Request, exc: StarletteHTTPException
-        ) -> JSONResponse:
-            logger.warning(f"HTTP exception: {exc.status_code} - {exc.detail}")
-            return JSONResponse(
-                status_code=exc.status_code,
-                content=api_code(_api_error_code(exc.detail, exc.status_code)),
-            )
-
-        @self.app.exception_handler(RequestValidationError)
-        async def validation_exception_handler(
-            request: Request, exc: RequestValidationError
-        ) -> JSONResponse:
-            return JSONResponse(
-                status_code=422,
-                content=api_code("validation_error", count=len(exc.errors())),
-            )
-
-        @self.app.exception_handler(Exception)
-        async def general_exception_handler(request: Request, exc: Exception) -> JSONResponse:
-            logger.error(f"Uncaught exception: {exc}")
+        )
+        if guard is not None:
+            return guard
+        password_hash = hash_password(req.password)
+        user = await db.create_web_account(web_login, password_hash, None)
+        if not user:
             return JSONResponse(
                 status_code=500,
-                content=api_code("internal_server_error"),
+                content=api_code("failed_to_create_account"),
             )
+        _registrations_per_ip[client_ip].append(now)
+        await db.ensure_ref_code_by_user_id(user["user_id"])
+        if req.ref_code:
+            ref_user = await db.get_user_by_coowner_code(req.ref_code)
+            is_co_owner_link = ref_user is not None
+            if not ref_user:
+                ref_user = await db.get_user_by_ref_code(req.ref_code)
+            if ref_user and ref_user.get("user_id") != user["user_id"]:
+                referrer_uid = to_int(ref_user.get("user_id"), 0)
+                if is_co_owner_link:
+                    await db.set_co_owner_ref_by(user["user_id"], referrer_uid)
+                else:
+                    await db.set_ref_by(user["user_id"], referrer_uid)
+                logger.info(
+                    "Пользователь %s приглашён %s через веб-регистрацию",
+                    format_identity(resolve_identity_from(user)),
+                    format_identity(resolve_identity_from(ref_user, referrer_uid)),
+                )
+        _clear_auth_failures(web_login, client_ip)
+        token = secrets.token_urlsafe(32)
+        expires = (datetime.now(UTC) + timedelta(seconds=Config.SESSION_MAX_AGE)).isoformat()
+        if not await db.update_web_auth(
+            user["user_id"],
+            {
+                "session_token": token,
+                "session_expires_at": expires,
+                "session_created_at": datetime.now(UTC).isoformat(),
+            },
+        ):
+            return JSONResponse(
+                status_code=500,
+                content=api_code("update_failed"),
+            )
+        logger.info(f"✅ API auth_register: пользователь зарегистрирован user_id={user['user_id']}")
+        return JSONResponse(
+            content={
+                "user_id": user["user_id"],
+                "web_id": user["web_id"],
+                "token": token,
+            },
+            status_code=201,
+            headers=_cookie_headers_for_session(token),
+        )
+    except (
+        ValueError,
+        TypeError,
+        KeyError,
+        IndexError,
+        AttributeError,
+        OSError,
+        TimeoutError,
+        aiohttp.ClientError,
+        aiosqlite.Error,
+        csv.Error,
+        BotError,
+        RuntimeError,
+        HTTPException,
+        WebSocketDisconnect,
+        JWTError,
+        TelegramAPIError,
+    ) as e:
+        logger.error(f"api_auth_register: {e}")
+        return JSONResponse(
+            status_code=500,
+            content=api_code("internal_server_error"),
+        )
 
 
-# --- Запуск ---
-async def main() -> None:
-    background_tasks: list[asyncio.Task] = []
-    loop = asyncio.get_running_loop()
-    shutdown_event = asyncio.Event()
+async def api_auth_login(req: WebLoginRequest, request: Request) -> JSONResponse:
+    logger.info(f"API auth_login: web_login={req.web_login}")
+    try:
+        web_login = req.web_login.strip()
+        client_ip = _client_ip(request)
+        lockout = _check_auth_lockout(web_login, client_ip)
+        if lockout is not None:
+            return JSONResponse(
+                status_code=429,
+                content=api_code("too_many_attempts", lockout=lockout),
+            )
+        cur = await db.conn.execute(
+            "SELECT * FROM users WHERE LOWER(web_login) = LOWER(?)",
+            (web_login,),
+        )
+        row = await cur.fetchone()
+        user = dict(row) if row else None
+        candidate_hash = user.get("password_hash", "") if user else _DUMMY_PASSWORD_HASH
+        password_ok = verify_password(req.password, candidate_hash)
+        if not user or not password_ok:
+            _record_auth_failure(web_login, client_ip)
+            logger.warning(f"⚠️ API auth_login: неверные учётные данные web_login={req.web_login}")
+            return JSONResponse(
+                status_code=401,
+                content=api_code("invalid_credentials"),
+            )
+        _clear_auth_failures(web_login, client_ip)
+        token = secrets.token_urlsafe(32)
+        expires = (datetime.now(UTC) + timedelta(seconds=Config.SESSION_MAX_AGE)).isoformat()
+        if not await db.update_web_auth(
+            user["user_id"],
+            {
+                "session_token": token,
+                "session_expires_at": expires,
+                "session_created_at": datetime.now(UTC).isoformat(),
+                "web_last_login": datetime.now(UTC).isoformat(),
+            },
+        ):
+            return JSONResponse(
+                status_code=500,
+                content=api_code("update_failed"),
+            )
+        if await is_admin_user(to_int(user.get("telegram_id"), 0)):
+            await Partner._ensure_admin_subscription(user["user_id"])
+        logger.info(f"✅ API auth_login: пользователь вошёл user_id={user['user_id']}")
+        return JSONResponse(
+            content={
+                "user_id": user["user_id"],
+                "web_id": user["web_id"],
+                "token": token,
+            },
+            headers=_cookie_headers_for_session(token),
+        )
+    except (
+        ValueError,
+        TypeError,
+        KeyError,
+        IndexError,
+        AttributeError,
+        OSError,
+        TimeoutError,
+        aiohttp.ClientError,
+        aiosqlite.Error,
+        csv.Error,
+        BotError,
+        RuntimeError,
+        HTTPException,
+        WebSocketDisconnect,
+        JWTError,
+        TelegramAPIError,
+    ) as e:
+        logger.error(f"api_auth_login: {e}")
+        return JSONResponse(
+            status_code=500,
+            content=api_code("internal_server_error"),
+        )
 
-    async def stop_polling_safely() -> None:
+
+async def api_auth_me(
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
+) -> JSONResponse:
+    user, error = await _require_auth_user(credentials)
+    if error:
+        return error
+    logger.info(f"API auth_me: пользователь запросил свой профиль user_id={user['user_id']}")
+    if bool(user.get("banned", False)):
+        return JSONResponse(
+            status_code=403,
+            content={
+                **api_code("account_banned"),
+                "banned": True,
+                "ban_reason": str(user.get("ban_reason", "")),
+            },
+        )
+    if await is_admin_user(to_int(user.get("telegram_id"), 0)):
         try:
-            await dp.stop_polling()
-        except RuntimeError:
-            pass
+            await Partner._ensure_admin_subscription(user["user_id"])
+            user = await db.find_user_by_any_id(user["user_id"]) or user
         except (
             ValueError,
             TypeError,
@@ -30985,421 +27886,4107 @@ async def main() -> None:
             aiosqlite.Error,
             csv.Error,
             BotError,
+            RuntimeError,
             HTTPException,
             WebSocketDisconnect,
             JWTError,
             TelegramAPIError,
         ) as e:
-            logger.warning(f"Ошибка остановки polling: {type(e).__name__}: {e}")
+            logger.error(f"api_auth_me: _ensure_admin_subscription error: {e}")
+    try:
+        profile = await _build_profile_response(user)
+        return JSONResponse(content=profile)
+    except (
+        ValueError,
+        TypeError,
+        KeyError,
+        IndexError,
+        AttributeError,
+        OSError,
+        TimeoutError,
+        aiohttp.ClientError,
+        aiosqlite.Error,
+        csv.Error,
+        BotError,
+        RuntimeError,
+        HTTPException,
+        WebSocketDisconnect,
+        JWTError,
+        TelegramAPIError,
+    ) as e:
+        logger.error(f"api_auth_me: {e}")
+        return JSONResponse(
+            status_code=500,
+            content=api_code("internal_server_error"),
+        )
 
+
+async def api_auth_logout(
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
+) -> JSONResponse:
+    user, error = await _require_auth_user(credentials)
+    if error:
+        return error
+    if user:
+        if not await db.update_web_auth(
+            user["user_id"],
+            {
+                "session_token": "",
+                "session_expires_at": "",
+            },
+        ):
+            return JSONResponse(
+                status_code=500,
+                content=api_code("update_failed"),
+                headers=_cookie_headers_clear(),
+            )
+        logger.info(f"API auth_logout: пользователь вышел user_id={user['user_id']}")
+    return JSONResponse(
+        content=api_code("logged_out"),
+        headers=_cookie_headers_clear(),
+    )
+
+
+async def api_auth_change_password(
+    req: WebPasswordChangeRequest,
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
+) -> JSONResponse:
+    user, error = await _require_auth_user(credentials)
+    if error:
+        return error
+    if not verify_password(req.old_password, user.get("password_hash", "")):
+        return JSONResponse(
+            status_code=400,
+            content=api_code("old_password_incorrect"),
+        )
+    new_hash = hash_password(req.new_password)
+    token = secrets.token_urlsafe(32)
+    expires = (datetime.now(UTC) + timedelta(seconds=Config.SESSION_MAX_AGE)).isoformat()
+    updated = await db.update_web_auth(
+        user["user_id"],
+        {
+            "password_hash": new_hash,
+            "session_token": token,
+            "session_expires_at": expires,
+            "session_created_at": datetime.now(UTC).isoformat(),
+        },
+    )
+    if not updated:
+        return JSONResponse(
+            status_code=500,
+            content=api_code("update_failed"),
+        )
+    await _notify_account_change(user["user_id"], "texts.password_changed_notification")
+    return JSONResponse(
+        content={**api_code("password_changed"), "token": token},
+        headers=_cookie_headers_for_session(token),
+    )
+
+
+async def api_auth_telegram_link(
+    req: WebTelegramLinkRequest,
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
+) -> JSONResponse:
+    user, error = await _require_auth_user(credentials)
+    if error:
+        return error
+    auth_state = await get_bot_auth_state(req.state)
+    guard = _guard_response(
+        [
+            (
+                not auth_state
+                or auth_state.get("state_type") != "link"
+                or auth_state.get("session_token") != hash_session_token(credentials.credentials),
+                403,
+                api_code("state_error"),
+            ),
+            (
+                bool(req.password)
+                and not verify_password(req.password, user.get("password_hash", "")),
+                400,
+                api_code("password_incorrect"),
+            ),
+            (
+                bool(user.get("telegram_id", 0)) and user["telegram_id"] != req.tg_id,
+                403,
+                api_code("account_already_linked_to_different_telegram"),
+            ),
+        ]
+    )
+    if guard is not None:
+        return guard
+    verified_tg_id = await consume_telegram_verification(req.state)
+    existing = await db.find_user_by_any_id(req.tg_id)
+    guard = _guard_response(
+        [
+            (
+                verified_tg_id is None or verified_tg_id != req.tg_id,
+                403,
+                api_code("state_error"),
+            ),
+            (
+                bool(existing)
+                and bool(existing.get("web_id"))
+                and existing["web_id"] == user["web_id"],
+                200,
+                api_code("telegram_already_linked"),
+            ),
+        ]
+    )
+    if guard is not None:
+        return guard
+    await db.reconcile_telegram_account(req.tg_id)
+    existing = await db.find_user_by_any_id(req.tg_id)
+    kept_id: int | None = None
+    if existing and to_int(existing.get("user_id"), 0) != to_int(user.get("user_id"), 0):
+        if existing.get("web_id") and existing["web_id"] != user["web_id"]:
+            kept_id = await db.merge_accounts(user["user_id"], existing["user_id"])
+        else:
+            kept_id = await db.merge_accounts(existing["user_id"], user["user_id"])
+        if not kept_id:
+            return JSONResponse(
+                status_code=500,
+                content=api_code("update_failed"),
+            )
+        user = await db.get_user_by_id(kept_id) or user
+    if to_int(user.get("telegram_id"), 0) != req.tg_id or kept_id is not None:
+        linked = await db.update_web_auth(
+            user["user_id"],
+            {
+                "telegram_id": req.tg_id,
+                "session_token": credentials.credentials,
+                "session_expires_at": (
+                    datetime.now(UTC) + timedelta(seconds=Config.SESSION_MAX_AGE)
+                ).isoformat(),
+                "session_created_at": datetime.now(UTC).isoformat(),
+                "web_last_login": datetime.now(UTC).isoformat(),
+                "web_auth_method": "telegram",
+            },
+        )
+        if not linked:
+            return JSONResponse(
+                status_code=500,
+                content=api_code("update_failed"),
+            )
+    await db.cleanup_telegram_phantoms(req.tg_id, user["user_id"])
+    return JSONResponse(content=api_code("telegram_linked"))
+
+
+async def api_auth_telegram_start() -> JSONResponse:
+    try:
+        state = secrets.token_urlsafe(32)
+        success = await create_bot_auth_state(state, "web_login", ttl=300)
+        if not success or not Config.BOT_USERNAME:
+            return JSONResponse(
+                status_code=500,
+                content=api_code("telegram_auth_not_configured"),
+            )
+        url = f"https://t.me/{Config.BOT_USERNAME}?start=web_login_{state}"
+        return JSONResponse(content={"url": url, "state": state})
+    except (
+        ValueError,
+        TypeError,
+        KeyError,
+        IndexError,
+        AttributeError,
+        OSError,
+        TimeoutError,
+        aiohttp.ClientError,
+        aiosqlite.Error,
+        csv.Error,
+        BotError,
+        RuntimeError,
+        HTTPException,
+        WebSocketDisconnect,
+        JWTError,
+        TelegramAPIError,
+    ) as e:
+        logger.error(f"api_auth_telegram_start: {e}")
+        return JSONResponse(
+            status_code=500,
+            content=api_code("internal_server_error"),
+        )
+
+
+async def api_auth_telegram_link_start(
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
+) -> JSONResponse:
+    try:
+        if not credentials:
+            return JSONResponse(
+                status_code=401,
+                content=api_code("unauthorized"),
+            )
+        _user, error = await _require_auth_user(credentials)
+        if error:
+            return error
+        state = secrets.token_urlsafe(32)
+        success = await create_bot_auth_state(
+            state, "link", ttl=300, session_token=credentials.credentials
+        )
+        if not success or not Config.BOT_USERNAME:
+            return JSONResponse(
+                status_code=500,
+                content=api_code("telegram_auth_not_configured"),
+            )
+        url = f"https://t.me/{Config.BOT_USERNAME}?start=web_link_{state}"
+        return JSONResponse(content={"url": url, "state": state})
+    except (
+        ValueError,
+        TypeError,
+        KeyError,
+        IndexError,
+        AttributeError,
+        OSError,
+        TimeoutError,
+        aiohttp.ClientError,
+        aiosqlite.Error,
+        csv.Error,
+        BotError,
+        RuntimeError,
+        HTTPException,
+        WebSocketDisconnect,
+        JWTError,
+        TelegramAPIError,
+    ) as e:
+        logger.error(f"api_auth_telegram_link_start: {e}")
+        return JSONResponse(
+            status_code=500,
+            content=api_code("internal_server_error"),
+        )
+
+
+async def api_auth_telegram_status(
+    state: str,
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
+) -> JSONResponse:
+    try:
+        auth_state = await get_bot_auth_state(state)
+        guard = _guard_response(
+            [
+                (not auth_state, 200, {"status": "pending"}),
+                (
+                    bool(auth_state)
+                    and auth_state.get("state_type") == "link"
+                    and (
+                        not credentials
+                        or auth_state.get("session_token")
+                        != hash_session_token(credentials.credentials)
+                    ),
+                    403,
+                    api_code("state_error"),
+                ),
+            ]
+        )
+        if guard is not None:
+            return guard
+        state_data = auth_state or {}
+        if state_data.get("completed"):
+            if state_data.get("state_type") == "link":
+                await consume_bot_auth_state(state)
+                return JSONResponse(content={"status": "completed"})
+            auth_token = state_data.get("auth_token", "")
+            user = await db.get_user_by_session_token(auth_token) if auth_token else None
+            if not user:
+                return JSONResponse(content={"status": "expired"})
+            await consume_bot_auth_state(state)
+            return JSONResponse(
+                content={"status": "completed", "token": auth_token},
+                headers=_cookie_headers_for_session(auth_token),
+            )
+        status = "pending"
+        created_at_str = state_data.get("created_at", "")
+        if created_at_str:
+            try:
+                created_at = datetime.fromisoformat(created_at_str)
+                elapsed = (datetime.now(UTC) - created_at).total_seconds()
+                if elapsed > WEB_LOGIN_TIMEOUT_SECONDS:
+                    status = "timeout"
+            except (ValueError, TypeError):
+                pass
+        return JSONResponse(content={"status": status})
+    except (
+        ValueError,
+        TypeError,
+        KeyError,
+        IndexError,
+        AttributeError,
+        OSError,
+        TimeoutError,
+        aiohttp.ClientError,
+        aiosqlite.Error,
+        csv.Error,
+        BotError,
+        RuntimeError,
+        HTTPException,
+        WebSocketDisconnect,
+        JWTError,
+        TelegramAPIError,
+    ) as e:
+        logger.error(f"api_auth_telegram_status: {e}")
+        return JSONResponse(
+            status_code=500,
+            content=api_code("internal_server_error"),
+        )
+
+
+async def api_config_features() -> JSONResponse:
+    try:
+        panel_types = Features.available_panel_types()
+        return JSONResponse(
+            content={
+                "payment_methods": Features.available_payment_methods(),
+                "panel_types": panel_types,
+                "features": Features.features_dict(),
+                "public_links": Features.public_links(),
+            }
+        )
+    except (
+        ValueError,
+        TypeError,
+        KeyError,
+        IndexError,
+        AttributeError,
+        OSError,
+        TimeoutError,
+        aiohttp.ClientError,
+        aiosqlite.Error,
+        csv.Error,
+        BotError,
+        RuntimeError,
+        HTTPException,
+        WebSocketDisconnect,
+        JWTError,
+        TelegramAPIError,
+    ) as e:
+        logger.error(f"api_config_features: {e}")
+        return JSONResponse(
+            status_code=500,
+            content=api_code("internal_server_error"),
+        )
+
+
+async def api_get_abuse_users(
+    admin: Annotated[str, Depends(_require_admin)],
+) -> JSONResponse:
+    abuse_users = await db.get_users_with_abuse()
+    return JSONResponse(content={"users": abuse_users})
+
+
+async def api_clear_abuse(
+    user_id: int, admin: Annotated[str, Depends(_require_admin)]
+) -> JSONResponse:
+    logger.info(f"API admin clear_abuse: user_id={user_id}")
+    try:
+        target_user = await db.find_user_by_any_id(user_id)
+        if not target_user:
+            return JSONResponse(
+                status_code=404,
+                content=api_code("user_not_found"),
+            )
+        tg_id = target_user.get("telegram_id", 0)
+        if tg_id and await is_admin_user(tg_id):
+            return JSONResponse(
+                status_code=403,
+                content=api_code("cannot_modify_admin"),
+            )
+        internal_uid = target_user.get("user_id", user_id)
+        if not await db.update_user(
+            internal_uid,
+            force=True,
+            abuse_status="",
+            low_traffic_alert_sent=0,
+        ):
+            return JSONResponse(
+                status_code=500,
+                content=api_code("update_failed"),
+            )
+        if target_user:
+            await safe_send_message(
+                bot,
+                tg_id,
+                translate(Config.DEFAULT_LANGUAGE, "texts.abuse_lifted"),
+            )
+            if not target_user.get("vpn_url"):
+                await Subscription.recreate_subscription_for_user(tg_id, target_user)
+        return JSONResponse(
+            content=api_code(
+                "abuse_admin_cleared",
+                user=identity_text(resolve_identity(user_id, tg_id)),
+            )
+        )
+    except (
+        ValueError,
+        TypeError,
+        KeyError,
+        IndexError,
+        AttributeError,
+        OSError,
+        TimeoutError,
+        aiohttp.ClientError,
+        aiosqlite.Error,
+        csv.Error,
+        BotError,
+        RuntimeError,
+        HTTPException,
+        WebSocketDisconnect,
+        JWTError,
+        TelegramAPIError,
+    ) as e:
+        logger.error(f"api_clear_abuse {user_id}: {e}")
+        return JSONResponse(
+            status_code=500,
+            content=api_code("internal_server_error"),
+        )
+
+
+async def _resolve_checkout_plan(
+    req: CreateCheckoutRequest,
+) -> tuple[
+    dict[str, Any] | None,
+    float,
+    str,
+    str,
+    dict[str, Any] | None,
+    int,
+    dict[str, Any],
+]:
+    plan: dict[str, Any] | None = None
+    amount = 0.0
+    plan_name = ""
+    plan_type = "catalog"
+    custom_plan_data: dict[str, Any] | None = None
+    if req.plan_id == "custom" and req.custom_plan:
+        custom_plan_data = req.custom_plan
+        plan_name = custom_plan_data.get("name", "Custom Plan")
+        traffic = to_int(custom_plan_data.get("traffic_gb"), 0)
+        ip = to_int(custom_plan_data.get("ip_limit"), 0)
+        days = to_int(custom_plan_data.get("duration_days"), 0)
+        servers = normalize_servers(custom_plan_data.get("servers"))
+        custom_error = ""
+        if not is_valid_custom_limits(traffic, ip, days):
+            custom_error = "invalid_custom_tariff_limits"
+        elif not is_valid_custom_servers(servers):
+            custom_error = "invalid_server_locations"
+        if custom_error:
+            custom_content = api_code(custom_error)
+            if custom_error == "invalid_custom_tariff_limits":
+                custom_content = {
+                    **api_code(custom_error),
+                    "gb_bounds": list(custom_gb_bounds()),
+                    "ip_bounds": list(custom_ip_bounds()),
+                    "days_bounds": list(custom_days_bounds()),
+                }
+            return None, 0.0, "", "custom", custom_plan_data, 400, custom_content
+        plan = build_custom_plan(traffic, ip, days, servers=servers, plan_name=plan_name or None)
+        amount = calculate_custom_tariff_total(traffic, ip, days, servers)
+        plan_type = "custom"
+    else:
+        plan = get_by_id(req.plan_id)
+        if not plan or not plan.get("active", True):
+            return None, 0.0, "", "catalog", None, 404, api_code("tariff_not_found")
+        if float(plan.get("price_rub", 0)) <= 0:
+            return None, 0.0, "", "catalog", None, 400, api_code("invalid_tariff_price")
+        amount = float(plan.get("price_rub", 0))
+        plan_name = plan.get("name", req.plan_id)
+    return plan, amount, plan_name, plan_type, custom_plan_data, 0, {}
+
+
+async def api_payment_status(
+    payment_id: str,
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
+) -> JSONResponse:
+    user, error = await _require_auth_user(credentials)
+    if error:
+        return error
+    payment = await json_db.find_by_id(payment_id)
+    if not payment:
+        return JSONResponse(status_code=404, content=api_code("payment_not_found"))
+    if str(payment.get("payment_method", "")).lower() not in (
+        "platega_sbp",
+        "p2p",
+        "yoomoney",
+    ):
+        return JSONResponse(status_code=404, content=api_code("payment_not_found"))
+    payment_user = to_int(payment.get("user_id"), 0)
+    payment_tg = to_int(payment.get("tg_id"), 0)
+    session_user_id = to_int(user.get("user_id"), 0)
+    session_tg = to_int(user.get("telegram_id"), 0)
+    if (payment_user and payment_user != session_user_id) or (
+        payment_tg and payment_tg != session_tg
+    ):
+        return JSONResponse(status_code=404, content=api_code("payment_not_found"))
+    payment_url = Platega.normalize_platega_qr(payment.get("payment_url"))
+    qr_data_url = str(payment.get("qr_data_url") or "")
+    if payment_url and not qr_data_url:
+        try:
+            _, qr_data_url = await Platega.render_platega_qr(payment_url)
+        except (
+            ValueError,
+            TypeError,
+            KeyError,
+            IndexError,
+            AttributeError,
+            OSError,
+            TimeoutError,
+            aiohttp.ClientError,
+            aiosqlite.Error,
+            csv.Error,
+            BotError,
+            RuntimeError,
+            HTTPException,
+            WebSocketDisconnect,
+            JWTError,
+            TelegramAPIError,
+        ) as e:
+            logger.warning(f"Не удалось пересоздать QR для {payment_id}: {e}")
+    return JSONResponse(
+        content={
+            "payment_id": payment_id,
+            "status": str(payment.get("status") or ""),
+            "payment_method": str(payment.get("payment_method") or ""),
+            "payment_details": payment.get("payment_details"),
+            "provider_status": str(payment.get("provider_status") or ""),
+            "paid_at": payment.get("paid_at"),
+            "qr_data_url": qr_data_url,
+            "payment_url": payment_url or "",
+            "expires_at": payment.get("expires_at"),
+        }
+    )
+
+
+async def api_platega_callback(
+    request: Request,
+) -> JSONResponse:
+    if not _platega_callback_authorized(request):
+        return JSONResponse(status_code=401, content={"status": "unauthorized"})
+    body = await _platega_callback_body(request)
+    if body is None:
+        return JSONResponse(status_code=400, content={"status": "invalid_body"})
+    transaction_id = str(body.get("id") or "").strip()
+    provider_status = str(body.get("status") or "").strip().upper()
+    amount = to_float(body.get("amount"), 0.0)
+    currency = str(body.get("currency") or "").strip().upper()
+    payload = str(body.get("payload") or "").strip()
+    refund_id = str(body.get("refundId") or "").strip()
+    ok_response = JSONResponse(status_code=200, content={"status": "ok"})
+    if not _platega_event_valid(transaction_id, provider_status):
+        return ok_response
+    event_id = f"{transaction_id}:{provider_status}:{refund_id}"[:PLATEGA_EVENT_ID_MAX_LENGTH]
+    payments = await json_db.read_all()
+    payment = _platega_find_payment(payments, transaction_id, payload)
+    payment_id, skip_event = _platega_payment_check(payment, amount, currency, event_id)
+    if skip_event:
+        return ok_response
+    if provider_status == "CONFIRMED":
+        return await _platega_handle_confirmed(payment_id, event_id, ok_response)
+    current_status = str((payment or {}).get("status") or "")
+    await _platega_handle_final(
+        payment_id,
+        event_id,
+        provider_status,
+        {"refund_id": refund_id, "body": body, "current_status": current_status},
+    )
+    return ok_response
+
+
+async def api_get_profile(
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
+) -> JSONResponse:
+    user, error = await _require_auth_user(credentials)
+    if error:
+        return error
+    if bool(user.get("banned", False)):
+        return JSONResponse(
+            status_code=403,
+            content={
+                **api_code("account_banned"),
+                "banned": True,
+                "ban_reason": str(user.get("ban_reason", "")),
+            },
+        )
+    if await is_admin_user(to_int(user.get("telegram_id"), 0)):
+        try:
+            await Partner._ensure_admin_subscription(user["user_id"])
+            user = await db.find_user_by_any_id(user["user_id"]) or user
+        except (
+            ValueError,
+            TypeError,
+            KeyError,
+            IndexError,
+            AttributeError,
+            OSError,
+            TimeoutError,
+            aiohttp.ClientError,
+            aiosqlite.Error,
+            csv.Error,
+            BotError,
+            RuntimeError,
+            HTTPException,
+            WebSocketDisconnect,
+            JWTError,
+            TelegramAPIError,
+        ) as e:
+            logger.error(f"api_get_profile: _ensure_admin_subscription error: {e}")
+    try:
+        profile = await _build_profile_response(user)
+        return JSONResponse(content=profile)
+    except (
+        ValueError,
+        TypeError,
+        KeyError,
+        IndexError,
+        AttributeError,
+        OSError,
+        TimeoutError,
+        aiohttp.ClientError,
+        aiosqlite.Error,
+        csv.Error,
+        BotError,
+        RuntimeError,
+        HTTPException,
+        WebSocketDisconnect,
+        JWTError,
+        TelegramAPIError,
+    ) as e:
+        logger.error(f"api_get_profile: {e}")
+        return JSONResponse(
+            status_code=500,
+            content=api_code("internal_server_error"),
+        )
+
+
+async def api_change_language(
+    req: Annotated[dict[str, str], Body()],
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
+) -> JSONResponse:
+    if not credentials:
+        return JSONResponse(
+            status_code=401,
+            content=api_code("unauthorized"),
+        )
+    user = await db.get_user_by_session_token(credentials.credentials)
+    if not user:
+        return JSONResponse(
+            status_code=401,
+            content=api_code("invalid_session"),
+        )
+    lang = str(req.get("language", "")).strip().lower()
+    if lang not in LANGUAGES:
+        return JSONResponse(
+            status_code=400,
+            content=api_code("language_not_supported"),
+        )
+    ok = await db.set_user_language_by_user_id(user["user_id"], lang)
+    if not ok:
+        return JSONResponse(
+            status_code=500,
+            content=api_code("failed_to_update_language"),
+        )
+    return JSONResponse(
+        content={
+            **api_code("language_updated"),
+            "language": lang,
+        }
+    )
+
+
+async def api_create_subscription(
+    req: CreateSubscriptionRequest,
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
+) -> JSONResponse:
+    if not credentials:
+        return JSONResponse(status_code=401, content=api_code("unauthorized"))
+    session_user = await db.get_user_by_session_token(credentials.credentials)
+    if not session_user:
+        return JSONResponse(status_code=401, content=api_code("invalid_session"))
+    return JSONResponse(status_code=410, content=api_code("use_checkout_endpoint"))
+
+
+async def api_renew_subscription(
+    req: CreateSubscriptionRequest,
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
+) -> JSONResponse:
+    if not credentials:
+        return JSONResponse(status_code=401, content=api_code("unauthorized"))
+    session_user = await db.get_user_by_session_token(credentials.credentials)
+    if not session_user:
+        return JSONResponse(status_code=401, content=api_code("invalid_session"))
+    return JSONResponse(status_code=410, content=api_code("use_checkout_endpoint"))
+
+
+async def api_trial_subscription(
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
+) -> JSONResponse:
+    token = credentials.credentials if credentials else ""
+    session_user = await db.get_user_by_session_token(token) if credentials else None
+    user_id = to_int(session_user.get("user_id"), 0) if session_user else 0
+    telegram_id = to_int(session_user.get("telegram_id"), 0) if session_user else 0
+    is_admin = bool(telegram_id) and await is_admin_user(telegram_id)
+    guard = _guard_response(
+        [
+            (not credentials, 401, api_code("unauthorized")),
+            (bool(credentials) and not session_user, 401, api_code("invalid_session")),
+            (
+                bool(session_user) and is_admin,
+                403,
+                api_code("trial_for_admins_via_telegram_bot"),
+            ),
+            (
+                bool(session_user) and not is_admin and not telegram_id,
+                403,
+                api_code("link_telegram_for_trial"),
+            ),
+        ]
+    )
+    if guard is not None:
+        return guard
+    user_lang = await get_user_language(telegram_id)
+    try:
+        pending = await json_db.has_pending_payment_for_user(user_id)
+        active = False
+        if not pending:
+            active = await Subscription.is_active_subscription(
+                user_id, notify_user_about_cleanup=True
+            )
+        if pending or active:
+            block_code = "payment_pending_block" if pending else "active_subscription_exists"
+            return JSONResponse(status_code=409, content=api_code(block_code))
+        plan = get_trial_plan()
+        if not plan or not is_trial_plan(plan):
+            return JSONResponse(
+                status_code=404,
+                content=api_code("trial_plan_not_found"),
+            )
+        trial_blocked = False
+        user = await db.get_user_by_id(user_id)
+        if user:
+            effective_user = await Partner.resolve_effective_co_owner(user)
+            if any(
+                to_int(source.get(field), 0)
+                for source in (user, effective_user)
+                for field in ("trial_used", "has_subscription")
+            ):
+                trial_blocked = True
+        claimed = False
+        vpn_url = ""
+        rolled_back = False
+        if not trial_blocked:
+            claimed, vpn_url, rolled_back = await Subscription.issue_trial_subscription(
+                user_id, plan
+            )
+        error_status = 0
+        error_content: dict[str, Any] = {}
+        stuck_claim = False
+        if trial_blocked or not claimed:
+            error_status = 409
+            error_content = api_code("trial_already_used_or_has_subscription")
+        elif not vpn_url:
+            error_status = 500
+            error_content = api_code("failed_to_create_trial_subscription")
+            stuck_claim = not rolled_back
+        if error_status:
+            if stuck_claim:
+                logger.error(f"API trial: застрявший захват триала user_id={user_id}")
+            return JSONResponse(status_code=error_status, content=error_content)
+        subscription_url = build_subscription_url(vpn_url) or build_json_subscription_url(vpn_url)
+        return JSONResponse(
+            content={
+                **api_code(
+                    "trial_subscription_created",
+                    plan_id=plan.get("id", ""),
+                    plan_name=plan.get("name", plan.get("id", "")),
+                    ip_limit=int(plan.get("ip_limit", 0)),
+                    traffic=format_traffic(plan.get("traffic_gb", 0), user_lang),
+                    servers=format_servers(plan.get("servers")),
+                    duration=format_duration(int(plan.get("duration_days", 30)), user_lang),
+                ),
+                "vpn_url": subscription_url,
+                "plan_id": plan.get("id", ""),
+            },
+            status_code=201,
+        )
+    except (
+        ValueError,
+        TypeError,
+        KeyError,
+        IndexError,
+        AttributeError,
+        OSError,
+        TimeoutError,
+        aiohttp.ClientError,
+        aiosqlite.Error,
+        csv.Error,
+        BotError,
+        RuntimeError,
+        HTTPException,
+        WebSocketDisconnect,
+        JWTError,
+        TelegramAPIError,
+    ) as e:
+        logger.error(f"api_trial_subscription: {e}")
+        return JSONResponse(
+            status_code=500,
+            content=api_code("internal_server_error"),
+        )
+
+
+async def api_test_subscription(
+    req: TestSubscriptionRequest,
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
+) -> JSONResponse:
+    token = credentials.credentials if credentials else ""
+    session_user = await db.get_user_by_session_token(token) if credentials else None
+    user_id = to_int(session_user.get("user_id"), 0) if session_user else 0
+    telegram_id = to_int(session_user.get("telegram_id", 0), 0) or user_id if session_user else 0
+    is_admin = bool(session_user) and await is_admin_user(telegram_id)
+    guard = _guard_response(
+        [
+            (not credentials, 401, api_code("unauthorized")),
+            (bool(credentials) and not session_user, 401, api_code("invalid_session")),
+            (bool(session_user) and not is_admin, 403, api_code("admin_only_feature")),
+        ]
+    )
+    if guard is not None:
+        return guard
+    try:
+        plan = None
+        plan_name = ""
+        if req.plan_id == "custom" and req.custom_plan:
+            custom_plan_data = req.custom_plan
+            plan_name = str(custom_plan_data.get("name") or "custom").strip()
+            traffic = to_int(custom_plan_data.get("traffic_gb"), 0)
+            ip = to_int(custom_plan_data.get("ip_limit"), 0)
+            days = to_int(custom_plan_data.get("duration_days"), 0)
+            servers = normalize_servers(custom_plan_data.get("servers"))
+            custom_error = ""
+            if not is_valid_custom_limits(traffic, ip, days):
+                custom_error = "invalid_custom_tariff_limits"
+            elif not is_valid_custom_servers(servers):
+                custom_error = "invalid_server_locations"
+            if custom_error:
+                custom_content = api_code(custom_error)
+                if custom_error == "invalid_custom_tariff_limits":
+                    custom_content = {
+                        **api_code(custom_error),
+                        "gb_bounds": list(custom_gb_bounds()),
+                        "ip_bounds": list(custom_ip_bounds()),
+                        "days_bounds": list(custom_days_bounds()),
+                    }
+                return JSONResponse(status_code=400, content=custom_content)
+            plan = build_custom_plan(
+                traffic,
+                ip,
+                days,
+                servers=servers,
+                plan_name=plan_name or None,
+            )
+            plan_name = plan_name or "custom"
+        else:
+            plan = get_by_id(req.plan_id)
+            plan_error_status = 0
+            plan_error_content: dict[str, Any] = {}
+            if not plan or not plan.get("active", True):
+                plan_error_status = 404
+                plan_error_content = api_code("tariff_not_found_or_inactive", plan_id=req.plan_id)
+            elif is_trial_plan(plan):
+                plan_error_status = 400
+                plan_error_content = api_code("trial_note")
+            if plan_error_status:
+                return JSONResponse(status_code=plan_error_status, content=plan_error_content)
+            plan_name = str(plan.get("id", req.plan_id))
+
+        sub_id = await Subscription.create_subscription(
+            telegram_id,
+            plan,
+            {"earn_trust": False, "is_admin_test": True},
+        )
+        if not sub_id:
+            return JSONResponse(
+                status_code=500,
+                content=api_code("failed_to_create_trial_subscription"),
+            )
+
+        vpn_url = build_subscription_url(sub_id)
+        json_vpn_url = build_json_subscription_url(sub_id)
+        return JSONResponse(
+            content={
+                **api_code("test_subscription_created_short", plan_name=plan_name),
+                "plan_id": plan_name,
+                "payment_id": sub_id,
+                "url": vpn_url,
+                "json_url": json_vpn_url,
+            },
+            status_code=200,
+        )
+    except (
+        ValueError,
+        TypeError,
+        KeyError,
+        IndexError,
+        AttributeError,
+        OSError,
+        TimeoutError,
+        aiohttp.ClientError,
+        aiosqlite.Error,
+        csv.Error,
+        BotError,
+        RuntimeError,
+        HTTPException,
+        WebSocketDisconnect,
+        JWTError,
+        TelegramAPIError,
+    ) as e:
+        logger.error(f"api_test_subscription: {e}")
+        return JSONResponse(
+            status_code=500,
+            content=api_code("internal_server_error"),
+        )
+
+
+async def api_get_subscription_link(
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
+) -> JSONResponse:
+    if not credentials:
+        return JSONResponse(
+            status_code=401,
+            content=api_code("unauthorized"),
+        )
+    user = await db.get_user_by_session_token(credentials.credentials)
+    if not user:
+        return JSONResponse(
+            status_code=401,
+            content=api_code("invalid_session"),
+        )
+    try:
+        sub_id = normalize_sub_id(user.get("vpn_url"))
+        if not sub_id:
+            return JSONResponse(
+                status_code=404,
+                content=api_code("no_active_subscription"),
+            )
+        vpn_url = build_subscription_url(sub_id)
+        json_vpn_url = build_json_subscription_url(sub_id)
+        return JSONResponse(
+            content={
+                "subscription_id": sub_id,
+                "vpn_url": vpn_url,
+                "json_vpn_url": json_vpn_url,
+                "plan_text": str(user.get("plan_text", "") or ""),
+                "traffic_gb": to_float(user.get("traffic_gb", 0), 0.0),
+                "ip_limit": to_int(user.get("ip_limit", 0), 0),
+                "plan_servers": parse_stored_servers(user.get("plan_servers")),
+            }
+        )
+    except (
+        ValueError,
+        TypeError,
+        KeyError,
+        IndexError,
+        AttributeError,
+        OSError,
+        TimeoutError,
+        aiohttp.ClientError,
+        aiosqlite.Error,
+        csv.Error,
+        BotError,
+        RuntimeError,
+        HTTPException,
+        WebSocketDisconnect,
+        JWTError,
+        TelegramAPIError,
+    ) as e:
+        logger.error(f"api_get_subscription_link: {e}")
+        return JSONResponse(
+            status_code=500,
+            content=api_code("internal_server_error"),
+        )
+
+
+async def api_add_traffic(
+    req: dict[str, Any],
+    request: Request,
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
+) -> JSONResponse:
+    current_role = await _get_current_user(request, credentials) if credentials else ""
+    target_uid = to_int(req.get("user_id", 0), 0)
+    target_user = await db.resolve_internal_uid(target_uid) if target_uid > 0 else 0
+    extra_gb = to_int(req.get("gb", 0), 0)
+    guard = _guard_response(
+        [
+            (not credentials, 401, api_code("unauthorized")),
+            (
+                bool(credentials) and current_role != "admin",
+                403,
+                api_code("admin_required"),
+            ),
+            (
+                bool(credentials) and current_role == "admin" and target_uid <= 0,
+                400,
+                api_code("user_id_required"),
+            ),
+            (target_uid > 0 and target_user <= 0, 404, api_code("user_not_found")),
+            (target_user > 0 and extra_gb <= 0, 400, api_code("gb_must_be_positive")),
+        ]
+    )
+    if guard is not None:
+        return guard
+    try:
+        target = await db.get_user_by_id(target_user) or {}
+        email = get_user_panel_email(target_user, target)
+        clients_ok = False
+        if email:
+            try:
+                clients_ok, _ = await panel.find_clients_full_by_email_safe(email)
+            except (
+                ValueError,
+                TypeError,
+                KeyError,
+                IndexError,
+                AttributeError,
+                OSError,
+                TimeoutError,
+                aiohttp.ClientError,
+                aiosqlite.Error,
+                csv.Error,
+                BotError,
+                RuntimeError,
+                HTTPException,
+                WebSocketDisconnect,
+                JWTError,
+                TelegramAPIError,
+            ) as e:
+                logger.error(f"api_add_traffic: поиск клиента {email}: {e}")
+                clients_ok = False
+        if not email or not clients_ok:
+            return JSONResponse(
+                status_code=502,
+                content={
+                    **api_code("panel_unavailable"),
+                    "panel_synced": False,
+                },
+            )
+        panel_synced = False
+        try:
+            panel_synced = await panel.add_client_traffic(email, extra_gb)
+        except (
+            ValueError,
+            TypeError,
+            KeyError,
+            IndexError,
+            AttributeError,
+            OSError,
+            TimeoutError,
+            aiohttp.ClientError,
+            aiosqlite.Error,
+            csv.Error,
+            BotError,
+            RuntimeError,
+            HTTPException,
+            WebSocketDisconnect,
+            JWTError,
+            TelegramAPIError,
+        ) as e:
+            logger.error(f"api_add_traffic: обновление клиента {email}: {e}")
+            panel_synced = False
+        if not panel_synced:
+            return JSONResponse(
+                status_code=502,
+                content={
+                    **api_code("panel_update_failed"),
+                    "panel_synced": False,
+                },
+            )
+        if to_int(target.get("traffic_disabled"), 0) == 1:
+            with suppress(Exception):
+                await panel.set_client_enabled(email, False)
+        if not await db.add_extra_traffic(target_user, extra_gb):
+            logger.error(f"api_add_traffic: не удалось записать {extra_gb} ГБ в БД")
+            return JSONResponse(
+                status_code=500,
+                content={
+                    **api_code("internal_server_error"),
+                    "panel_synced": True,
+                },
+            )
+        return JSONResponse(
+            content={
+                **api_code("added_gb", gb=extra_gb),
+                "extra_gb": extra_gb,
+                "panel_synced": panel_synced,
+            }
+        )
+    except (
+        ValueError,
+        TypeError,
+        KeyError,
+        IndexError,
+        AttributeError,
+        OSError,
+        TimeoutError,
+        aiohttp.ClientError,
+        aiosqlite.Error,
+        csv.Error,
+        BotError,
+        RuntimeError,
+        HTTPException,
+        WebSocketDisconnect,
+        JWTError,
+        TelegramAPIError,
+    ) as e:
+        logger.error(f"api_add_traffic: {e}")
+        return JSONResponse(
+            status_code=500,
+            content=api_code("internal_server_error"),
+        )
+
+
+async def api_verify_subscription(
+    sub_id: str,
+) -> JSONResponse:
+    try:
+        clients_ok, clients = await panel.find_clients_by_sub_id_safe(sub_id)
+        if not clients_ok:
+            return JSONResponse(
+                status_code=500,
+                content=api_code("panel_unavailable"),
+            )
+        if not clients:
+            return JSONResponse(content={"valid": False, "reason": "not_found"})
+        now_ms = int(time.time() * 1000)
+        active = False
+        max_expiry = 0
+        for c in clients:
+            exp = to_int(c.get("expiryTime"), 0)
+            if exp <= 0 or exp <= now_ms:
+                continue
+            total_gb = to_int(c.get("totalGB", 0), 0)
+            used = to_int(c.get("up", 0), 0) + to_int(c.get("down", 0), 0)
+            if total_gb > 0 and used >= total_gb:
+                continue
+            active = True
+            max_expiry = max(max_expiry, exp)
+        return JSONResponse(
+            content={
+                "valid": active,
+                "max_expiry": max_expiry,
+                "clients_count": len(clients),
+            }
+        )
+    except (
+        ValueError,
+        TypeError,
+        KeyError,
+        IndexError,
+        AttributeError,
+        OSError,
+        TimeoutError,
+        aiohttp.ClientError,
+        aiosqlite.Error,
+        csv.Error,
+        BotError,
+        RuntimeError,
+        HTTPException,
+        WebSocketDisconnect,
+        JWTError,
+        TelegramAPIError,
+    ) as e:
+        logger.error(f"api_verify_subscription: {e}")
+        return JSONResponse(
+            status_code=500,
+            content=api_code("internal_server_error"),
+        )
+
+
+async def api_get_locations() -> JSONResponse:
+    try:
+        locations = get_custom_locations()
+        return JSONResponse(content={"locations": locations})
+    except (
+        ValueError,
+        TypeError,
+        KeyError,
+        IndexError,
+        AttributeError,
+        OSError,
+        TimeoutError,
+        aiohttp.ClientError,
+        aiosqlite.Error,
+        csv.Error,
+        BotError,
+        RuntimeError,
+        HTTPException,
+        WebSocketDisconnect,
+        JWTError,
+        TelegramAPIError,
+    ) as e:
+        logger.error(f"api_get_locations: {e}")
+        return JSONResponse(
+            status_code=500,
+            content=api_code("internal_server_error"),
+        )
+
+
+async def api_partner_public_info() -> JSONResponse:
+    try:
+        return JSONResponse(
+            content={
+                "commission_percent": Config.PARTNER_COMMISSION_PERCENT,
+                "min_followers": Config.PARTNER_MIN_FOLLOWERS,
+                "min_avg_reach": Config.PARTNER_MIN_AVG_REACH,
+                "required_socials": ", ".join(Config.required_socials_list()),
+                "terms_url": Config.PARTNER_TERMS_URL,
+                "min_period_months": Config.PARTNER_MIN_PERIOD_MONTHS,
+                "max_period_months": Config.PARTNER_MAX_PERIOD_MONTHS,
+                "bonus_days_min": Config.PARTNER_BONUS_DAYS_MIN,
+                "bonus_days_max": Config.PARTNER_BONUS_DAYS_MAX,
+                "trust_points_min": Config.PARTNER_TRUST_POINTS_MIN,
+                "trust_points_max": Config.PARTNER_TRUST_POINTS_MAX,
+            }
+        )
+    except (
+        ValueError,
+        TypeError,
+        KeyError,
+        IndexError,
+        AttributeError,
+        OSError,
+        TimeoutError,
+        aiohttp.ClientError,
+        aiosqlite.Error,
+        csv.Error,
+        BotError,
+        RuntimeError,
+        HTTPException,
+        WebSocketDisconnect,
+        JWTError,
+        TelegramAPIError,
+    ) as e:
+        logger.error(f"api_partner_public_info: {e}")
+        return JSONResponse(
+            status_code=500,
+            content=api_code("internal_server_error"),
+        )
+
+
+async def api_partner_profile(
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
+) -> JSONResponse:
+    if not credentials:
+        return JSONResponse(
+            status_code=401,
+            content=api_code("unauthorized"),
+        )
+    user = await db.get_user_by_session_token(credentials.credentials)
+    if not user:
+        return JSONResponse(
+            status_code=401,
+            content=api_code("invalid_session"),
+        )
+    user_id = user["user_id"]
+    if not bool(user.get("is_mate")):
+        try:
+            ops = await Partner.get_pending_partner_operations()
+            pending = any(
+                Partner.partner_operation_belongs_to(
+                    op,
+                    to_int(user.get("user_id"), user_id),
+                    to_int(user.get("telegram_id"), 0),
+                )
+                and op.get("op_type") == "partner_new"
+                for op in ops
+            )
+        except (
+            ValueError,
+            TypeError,
+            KeyError,
+            IndexError,
+            AttributeError,
+            OSError,
+            TimeoutError,
+            aiohttp.ClientError,
+            aiosqlite.Error,
+            csv.Error,
+            BotError,
+            RuntimeError,
+            HTTPException,
+            WebSocketDisconnect,
+            JWTError,
+            TelegramAPIError,
+        ):
+            pending = bool(user.get("pending_partner_application"))
+        return JSONResponse(
+            status_code=403,
+            content={
+                **api_code("not_a_partner"),
+                "pending_partner_application": pending,
+            },
+        )
+    try:
+        ref_count = await db.count_partner_referrals(user_id)
+        ref_paid = await db.count_partner_referrals_paid(user_id)
+        ref_link_code = str(user.get("mate_ref_link_code", "") or "")
+        ref_link = get_ref_link(ref_link_code) if ref_link_code else ""
+        commission_total = to_float(user.get("mate_commission_total", 0), 0.0)
+        conversion_rate = round((ref_paid / ref_count * 100) if ref_count > 0 else 0, 2)
+        avg_commission_per_paid = round(commission_total / ref_paid if ref_paid > 0 else 0, 2)
+        return JSONResponse(
+            content={
+                "balance": to_float(user.get("mate_balance", 0), 0.0),
+                "commission_total": commission_total,
+                "referrals_count": ref_count,
+                "referrals_paid": ref_paid,
+                "conversion_rate": conversion_rate,
+                "avg_commission_per_paid": avg_commission_per_paid,
+                "period_months": to_int(user.get("mate_period_months", 0), 0),
+                "subscription_id": str(user.get("mate_subscription_id", "") or ""),
+                "expiry": str(user.get("mate_expiry", "") or ""),
+                "ref_link_code": ref_link_code,
+                "ref_link": ref_link,
+            }
+        )
+    except (
+        ValueError,
+        TypeError,
+        KeyError,
+        IndexError,
+        AttributeError,
+        OSError,
+        TimeoutError,
+        aiohttp.ClientError,
+        aiosqlite.Error,
+        csv.Error,
+        BotError,
+        RuntimeError,
+        HTTPException,
+        WebSocketDisconnect,
+        JWTError,
+        TelegramAPIError,
+    ) as e:
+        logger.error(f"api_partner_profile: {e}")
+        return JSONResponse(
+            status_code=500,
+            content=api_code("internal_server_error"),
+        )
+
+
+async def api_partner_apply(
+    req: dict[str, Any],
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
+) -> JSONResponse:
+    token = credentials.credentials if credentials else ""
+    session_user = await db.get_user_by_session_token(token) if credentials else None
+    tg_id = to_int(session_user.get("telegram_id"), 0) if session_user else 0
+    internal_uid = to_int(session_user.get("user_id"), 0) if session_user else 0
+    mate_status = str(session_user.get("mate_status") or "").strip().lower() if session_user else ""
+    already_partner = bool(session_user) and (
+        bool(session_user.get("is_mate")) or mate_status in {"pending", "active"}
+    )
+    is_admin = bool(tg_id) and await is_admin_user(tg_id)
+    guard = _guard_response(
+        [
+            (not credentials, 401, api_code("unauthorized")),
+            (bool(credentials) and not session_user, 401, api_code("invalid_session")),
+            (
+                bool(session_user) and tg_id <= 0,
+                403,
+                api_code("partner_requires_telegram"),
+            ),
+            (bool(tg_id) and is_admin, 403, api_code("admins_cannot_apply")),
+            (
+                bool(session_user) and not Config.PARTNER_ENABLED,
+                403,
+                api_code("partner_disabled"),
+            ),
+            (already_partner, 409, api_code("partner_already")),
+        ]
+    )
+    if guard is not None:
+        return guard
+    try:
+        followers = to_int(req.get("followers", 0), 0)
+        social_links = str(req.get("social_links", "")).strip()
+        nickname = str(req.get("nickname", "")).strip()
+        period_months = to_int(req.get("period_months", 0), 0)
+        bonus_type = str(req.get("bonus_type", "")).strip()
+        bonus_value = to_int(req.get("bonus_value", 0), 0)
+        validation_error = ""
+        if not social_links or not nickname:
+            validation_error = "social_links_and_nickname_required"
+        elif not re.match(r"^[a-zA-Z0-9_]+$", nickname):
+            validation_error = "nickname_english_letters_digits"
+        elif (
+            period_months < Config.PARTNER_MIN_PERIOD_MONTHS
+            or period_months > Config.PARTNER_MAX_PERIOD_MONTHS
+        ):
+            validation_error = "partner_period_out_of_range"
+        if validation_error:
+            error_content = api_code(validation_error)
+            if validation_error == "partner_period_out_of_range":
+                error_content = api_code(
+                    validation_error,
+                    min_months=Config.PARTNER_MIN_PERIOD_MONTHS,
+                    max_months=Config.PARTNER_MAX_PERIOD_MONTHS,
+                )
+            return JSONResponse(status_code=400, content=error_content)
+        app_id = await db.add_partner_application(
+            internal_uid,
+            {
+                "followers": followers,
+                "social_links": social_links,
+                "nickname": nickname,
+                "period_months": period_months,
+                "bonus_type": bonus_type,
+                "bonus_value": bonus_value,
+            },
+        )
+        if app_id:
+            operation_id = await Partner.add_partner_operation(
+                internal_uid,
+                "partner_new",
+                {
+                    "followers": followers,
+                    "social_links": social_links,
+                    "nickname": nickname,
+                    "period_months": period_months,
+                    "bonus_type": bonus_type,
+                    "bonus_value": bonus_value,
+                    "pd_consent": 1,
+                    "source": "web",
+                    "app_id": app_id,
+                },
+            )
+            if not operation_id:
+                current_user = await db.find_user_by_any_id(internal_uid)
+                current_status = str((current_user or {}).get("mate_status") or "").strip().lower()
+                if current_status not in {"pending", "active"}:
+                    await db.update_user(
+                        internal_uid,
+                        mate_status="",
+                        mate_nickname="",
+                        mate_social_links="",
+                        mate_followers=0,
+                        mate_period_months=0,
+                        mate_bonus_type="",
+                        mate_bonus_value=0,
+                        force=True,
+                    )
+                logger.warning(f"api_partner_apply: заявка {app_id} без операции (user {tg_id})")
+                return JSONResponse(
+                    status_code=409,
+                    content={
+                        **api_code("partner_already"),
+                        "app_id": app_id,
+                    },
+                )
+            return JSONResponse(
+                content={
+                    **api_code("application_submitted"),
+                    "app_id": app_id,
+                    "operation_id": operation_id,
+                },
+                status_code=201,
+            )
+        return JSONResponse(
+            status_code=500,
+            content=api_code("failed_to_submit_application"),
+        )
+    except (
+        ValueError,
+        TypeError,
+        KeyError,
+        IndexError,
+        AttributeError,
+        OSError,
+        TimeoutError,
+        aiohttp.ClientError,
+        aiosqlite.Error,
+        csv.Error,
+        BotError,
+        RuntimeError,
+        HTTPException,
+        WebSocketDisconnect,
+        JWTError,
+        TelegramAPIError,
+    ) as e:
+        logger.error(f"api_partner_apply: {e}")
+        return JSONResponse(
+            status_code=500,
+            content=api_code("internal_server_error"),
+        )
+
+
+async def api_partner_pending_status(
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
+) -> JSONResponse:
+    if not credentials:
+        return JSONResponse(
+            status_code=401,
+            content=api_code("unauthorized"),
+        )
+    session_user = await db.get_user_by_session_token(credentials.credentials)
+    if not session_user:
+        return JSONResponse(
+            status_code=401,
+            content=api_code("invalid_session"),
+        )
+    internal_uid = to_int(session_user.get("user_id"), 0)
+    tg_id = to_int(session_user.get("telegram_id"), 0)
+    own_ids = {uid for uid in (internal_uid, tg_id) if uid > 0}
+    try:
+        ops = await Partner.get_pending_partner_operations()
+        pending = any(
+            to_int(o.get("user_id"), 0) in own_ids and o.get("op_type") == "partner_new"
+            for o in ops
+        )
+        return JSONResponse(content={"has_pending_application": pending})
+    except (
+        ValueError,
+        TypeError,
+        KeyError,
+        IndexError,
+        AttributeError,
+        OSError,
+        TimeoutError,
+        aiohttp.ClientError,
+        aiosqlite.Error,
+        csv.Error,
+        BotError,
+        RuntimeError,
+        HTTPException,
+        WebSocketDisconnect,
+        JWTError,
+        TelegramAPIError,
+    ) as e:
+        logger.error(f"api_partner_pending_status: {e}")
+        return JSONResponse(
+            status_code=500,
+            content=api_code("internal_server_error"),
+        )
+
+
+async def api_partner_renew(
+    req: dict[str, Any],
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
+) -> JSONResponse:
+    token = credentials.credentials if credentials else ""
+    session_user = await db.get_user_by_session_token(token) if credentials else None
+    tg_id = to_int(session_user.get("telegram_id"), 0) if session_user else 0
+    guard = _guard_response(
+        [
+            (not credentials, 401, api_code("unauthorized")),
+            (bool(credentials) and not session_user, 401, api_code("invalid_session")),
+            (bool(session_user) and not tg_id, 403, api_code("link_telegram_for_renewal")),
+        ]
+    )
+    if guard is not None:
+        return guard
+    internal_uid = to_int(session_user.get("user_id"), 0) or tg_id if session_user else tg_id
+    try:
+        if not bool(session_user.get("is_mate")):
+            return JSONResponse(
+                status_code=403,
+                content=api_code("not_a_partner"),
+            )
+        months = to_int(req.get("months", session_user.get("mate_period_months", 1)), 1)
+        if months <= 0:
+            months = 1
+        if months < Config.PARTNER_MIN_PERIOD_MONTHS or months > Config.PARTNER_MAX_PERIOD_MONTHS:
+            return JSONResponse(
+                status_code=400,
+                content=api_code(
+                    "partner_period_out_of_range",
+                    min_months=Config.PARTNER_MIN_PERIOD_MONTHS,
+                    max_months=Config.PARTNER_MAX_PERIOD_MONTHS,
+                ),
+            )
+        operation_id = await Partner.add_partner_operation(
+            internal_uid,
+            "partner_renewal",
+            {
+                "months": months,
+                "period_months": months,
+                "amount": 0,
+                "free": True,
+                "source": "web",
+            },
+        )
+        if not operation_id:
+            return JSONResponse(
+                status_code=409,
+                content=api_code("partner_renew_already_requested"),
+            )
+        return JSONResponse(
+            content={
+                **api_code("partner_renew_request_submitted", months=months),
+                "operation_id": operation_id,
+                "months": months,
+                "amount": 0,
+            },
+            status_code=201,
+        )
+    except (
+        ValueError,
+        TypeError,
+        KeyError,
+        IndexError,
+        AttributeError,
+        OSError,
+        TimeoutError,
+        aiohttp.ClientError,
+        aiosqlite.Error,
+        csv.Error,
+        BotError,
+        RuntimeError,
+        HTTPException,
+        WebSocketDisconnect,
+        JWTError,
+        TelegramAPIError,
+    ) as e:
+        logger.error(f"api_partner_renew: {e}")
+        return JSONResponse(
+            status_code=500,
+            content=api_code("internal_server_error"),
+        )
+
+
+async def api_partner_withdraw(
+    req: dict[str, Any],
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
+) -> JSONResponse:
+    token = credentials.credentials if credentials else ""
+    session_user = await db.get_user_by_session_token(token) if credentials else None
+    guard = _guard_response(
+        [
+            (not credentials, 401, api_code("unauthorized")),
+            (bool(credentials) and not session_user, 401, api_code("invalid_session")),
+            (
+                bool(session_user) and not bool(session_user.get("is_mate")),
+                403,
+                api_code("not_a_partner"),
+            ),
+        ]
+    )
+    if guard is not None:
+        return guard
+    internal_uid = to_int(session_user.get("user_id"), 0) if session_user else 0
+    withdrawal_id = None
+    debited = False
+    try:
+        amount = to_float(req.get("amount"), 0.0)
+        fio = str(req.get("fio", "")).strip()
+        phone = str(req.get("phone", "")).strip()
+        bank = str(req.get("bank", "")).strip()
+        validation_error = _withdraw_validation_error(amount, fio, phone, bank)
+        if validation_error:
+            return JSONResponse(
+                status_code=400,
+                content=api_code(validation_error),
+            )
+        fresh_user = await db.get_user_by_id(internal_uid)
+        balance = to_float(fresh_user.get("mate_balance"), 0.0) if fresh_user else 0.0
+        if not await db.debit_partner_balance(internal_uid, amount):
+            return JSONResponse(
+                status_code=400,
+                content={
+                    **api_code("partner_insufficient_balance"),
+                    "balance": balance,
+                },
+            )
+        debited = True
+        withdrawal_id = await db.add_partner_withdrawal_request(
+            internal_uid, amount, fio=fio, phone=phone, bank=bank
+        )
+        operation_id = None
+        if withdrawal_id:
+            operation_id = await Partner.add_partner_operation(
+                internal_uid,
+                "partner_withdrawal",
+                {
+                    "amount": amount,
+                    "phone": phone,
+                    "fio": fio,
+                    "bank": bank,
+                    "source": "web",
+                    "withdrawal_id": withdrawal_id,
+                },
+            )
+        if withdrawal_id and operation_id:
+            return JSONResponse(
+                content={
+                    **api_code("withdrawal_request_submitted"),
+                    "withdrawal_id": withdrawal_id,
+                },
+                status_code=201,
+            )
+        if withdrawal_id:
+            await db.remove_partner_withdrawal_request(internal_uid, withdrawal_id)
+        await db.restore_partner_balance(internal_uid, amount)
+        return JSONResponse(
+            status_code=500,
+            content=api_code("failed_to_create_withdrawal"),
+        )
+    except (
+        ValueError,
+        TypeError,
+        KeyError,
+        IndexError,
+        AttributeError,
+        OSError,
+        TimeoutError,
+        aiohttp.ClientError,
+        aiosqlite.Error,
+        csv.Error,
+        BotError,
+        RuntimeError,
+        HTTPException,
+        WebSocketDisconnect,
+        JWTError,
+        TelegramAPIError,
+    ) as e:
+        logger.error(f"api_partner_withdraw: {e}")
+        if debited:
+            if withdrawal_id:
+                with suppress(Exception):
+                    await db.remove_partner_withdrawal_request(internal_uid, withdrawal_id)
+            with suppress(Exception):
+                await db.restore_partner_balance(internal_uid, amount)
+        return JSONResponse(
+            status_code=500,
+            content=api_code("internal_server_error"),
+        )
+
+
+async def ws_notifications(websocket: WebSocket, user_id: str) -> None:
+    if tech_work_service.is_enabled():
+        await websocket.close(code=1013)
+        return
+    token = websocket.query_params.get("token", "").strip()
+    auth_header = websocket.headers.get("authorization", "")
+    if auth_header.startswith(BEARER_PREFIX):
+        token = token or auth_header[len(BEARER_PREFIX) :].strip()
+    session_user = await db.get_user_by_session_token(token) if token else None
+    if not session_user:
+        logger.warning("WS notifications: неавторизованное подключение")
+        await websocket.close(code=4001)
+        return
+
+    internal_uid = to_int(session_user.get("user_id"), 0)
+    telegram_uid = to_int(session_user.get("telegram_id"), 0)
+    if not internal_uid or user_id not in {
+        str(internal_uid),
+        str(telegram_uid),
+    }:
+        logger.warning("WS notifications: попытка подключения к чужому user_id")
+        await websocket.close(code=4003)
+        return
+
+    key = f"notif_{internal_uid}"
+    logger.info(f"WS connect: notifications uid={internal_uid}")
+    await websocket.accept()
+    if key not in _active_connections:
+        _active_connections[key] = []
+    _active_connections[key].append(websocket)
+    try:
+        while True:
+            await websocket.receive_text()
+    except WebSocketDisconnect:
+        logger.info(f"WS disconnect: notifications uid={internal_uid}")
+    finally:
+        connections = _active_connections.get(key, [])
+        if websocket in connections:
+            connections.remove(websocket)
+        if key in _active_connections and not _active_connections[key]:
+            del _active_connections[key]
+
+
+async def ws_admin(websocket: WebSocket) -> None:
+    auth_header = websocket.headers.get("authorization", "")
+    header_key = (
+        auth_header.replace(BEARER_PREFIX, "").strip()
+        if auth_header.startswith("Bearer ")
+        else auth_header.strip()
+    )
+
+    if _is_admin_token(header_key):
+        logger.info("WS admin: авторизованное подключение (Authorization header)")
+    else:
+        logger.warning("WS admin: неавторизованное подключение (неверный admin_key)")
+        await websocket.close(code=4001)
+        return
+    await websocket.accept()
+    _admin_connections.append(websocket)
+    try:
+        while True:
+            await websocket.receive_text()
+    except WebSocketDisconnect:
+        logger.info("WS admin: отключение")
+    finally:
+        if websocket in _admin_connections:
+            _admin_connections.remove(websocket)
+
+
+async def api_generate_custom_tariff(
+    req: CustomTariffRequest,
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
+) -> JSONResponse:
+    token = credentials.credentials if credentials else ""
+    session_user = await db.get_user_by_session_token(token) if credentials else None
+    guard = _guard_response(
+        [
+            (not credentials, 401, api_code("unauthorized")),
+            (
+                bool(credentials) and not session_user and not _is_admin_token(token),
+                401,
+                api_code("invalid_session"),
+            ),
+        ]
+    )
+    if guard is not None:
+        return guard
+    try:
+        guard = _guard_response(
+            [
+                (not custom_tariff_enabled(), 403, api_code("custom_tariffs_disabled")),
+                (
+                    not is_valid_custom_limits(req.traffic_gb, req.ip_limit, req.duration_days),
+                    400,
+                    {
+                        **api_code("invalid_custom_tariff_limits"),
+                        "gb_bounds": list(custom_gb_bounds()),
+                        "ip_bounds": list(custom_ip_bounds()),
+                        "days_bounds": list(custom_days_bounds()),
+                    },
+                ),
+                (
+                    bool(req.servers) and not is_valid_custom_servers(req.servers),
+                    400,
+                    api_code("invalid_server_locations"),
+                ),
+            ]
+        )
+        if guard is not None:
+            return guard
+        plan = build_custom_plan(
+            req.traffic_gb, req.ip_limit, req.duration_days, servers=req.servers
+        )
+        total_price = calculate_custom_tariff_total(
+            req.traffic_gb, req.ip_limit, req.duration_days, req.servers
+        )
+        amount_error = payment_amount_limit_error_code(total_price)
+        if amount_error:
+            return JSONResponse(
+                status_code=400,
+                content=api_code(amount_error, max_amount=PAYMENT_MAX_AMOUNT_RUB),
+            )
+        return JSONResponse(
+            content={
+                "plan": plan,
+                "total_price": total_price,
+                "formatted_name": plan["name"],
+                "price_rub": plan["price_rub"],
+            },
+            status_code=200,
+        )
+    except (
+        ValueError,
+        TypeError,
+        KeyError,
+        IndexError,
+        AttributeError,
+        OSError,
+        TimeoutError,
+        aiohttp.ClientError,
+        aiosqlite.Error,
+        csv.Error,
+        BotError,
+        RuntimeError,
+        HTTPException,
+        WebSocketDisconnect,
+        JWTError,
+        TelegramAPIError,
+    ) as e:
+        logger.error(f"api_generate_custom_tariff: {e}")
+        return JSONResponse(
+            status_code=500,
+            content=api_code("internal_server_error"),
+        )
+
+
+async def api_get_custom_tariff_params(
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
+) -> JSONResponse:
+    if not credentials:
+        return JSONResponse(
+            status_code=401,
+            content=api_code("unauthorized"),
+        )
+    token = credentials.credentials
+    session_user = await db.get_user_by_session_token(token)
+    if (
+        not session_user
+        and not _is_admin_token(token)
+        and not (Config.BOT_API_KEY and secrets.compare_digest(token, Config.BOT_API_KEY))
+    ):
+        return JSONResponse(
+            status_code=401,
+            content=api_code("invalid_session"),
+        )
+    try:
+        min_gb, max_gb = custom_gb_bounds()
+        min_ip, max_ip = custom_ip_bounds()
+        min_days, max_days = custom_days_bounds()
+        locations = get_custom_locations()
+        return JSONResponse(
+            content={
+                "base_price": Config.CUSTOM_TARIFF_BASE_PRICE,
+                "gb_coef": Config.CUSTOM_TARIFF_GB_COEF,
+                "ip_day_coef": Config.CUSTOM_TARIFF_IP_DAY_COEF,
+                "min_gb": min_gb,
+                "max_gb": max_gb,
+                "min_ip": min_ip,
+                "max_ip": max_ip,
+                "min_days": min_days,
+                "max_days": max_days,
+                "locations": [
+                    {
+                        "code": loc.get("code", ""),
+                        "name": loc.get("name", ""),
+                        "flag": loc.get("flag", ""),
+                        "label": loc.get("label", ""),
+                        "price_per_day_rub": loc.get("price_per_day_rub", 0),
+                    }
+                    for loc in locations
+                ],
+            },
+            status_code=200,
+        )
+    except (
+        ValueError,
+        TypeError,
+        KeyError,
+        IndexError,
+        AttributeError,
+        OSError,
+        TimeoutError,
+        aiohttp.ClientError,
+        aiosqlite.Error,
+        csv.Error,
+        BotError,
+        RuntimeError,
+        HTTPException,
+        WebSocketDisconnect,
+        JWTError,
+        TelegramAPIError,
+    ) as e:
+        logger.error(f"api_get_custom_tariff_params: {e}")
+        return JSONResponse(
+            status_code=500,
+            content=api_code("internal_server_error"),
+        )
+
+
+async def api_partner_stats(
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
+) -> JSONResponse:
+    if not credentials:
+        return JSONResponse(
+            status_code=401,
+            content=api_code("unauthorized"),
+        )
+    user = await db.get_user_by_session_token(credentials.credentials)
+    if not user:
+        return JSONResponse(
+            status_code=401,
+            content=api_code("invalid_session"),
+        )
+    user_id = user["user_id"]
+    if not bool(user.get("is_mate")):
+        return JSONResponse(
+            status_code=403,
+            content=api_code("not_a_partner"),
+        )
+    try:
+        total_refs = await db.count_partner_referrals(user_id)
+        paid_refs = await db.count_partner_referrals_paid(user_id)
+        balance = to_float(user.get("mate_balance", 0), 0.0)
+        commission_total = to_float(user.get("mate_commission_total", 0), 0.0)
+        return JSONResponse(
+            content={
+                "total_refs": total_refs,
+                "paid_refs": paid_refs,
+                "unpaid_refs": total_refs - paid_refs,
+                "balance": balance,
+                "commission_total": commission_total,
+                "conversion_rate": round(
+                    (paid_refs / total_refs * 100) if total_refs > 0 else 0, 2
+                ),
+                "avg_commission_per_paid": round(
+                    commission_total / paid_refs if paid_refs > 0 else 0, 2
+                ),
+            }
+        )
+    except (
+        ValueError,
+        TypeError,
+        KeyError,
+        IndexError,
+        AttributeError,
+        OSError,
+        TimeoutError,
+        aiohttp.ClientError,
+        aiosqlite.Error,
+        csv.Error,
+        BotError,
+        RuntimeError,
+        HTTPException,
+        WebSocketDisconnect,
+        JWTError,
+        TelegramAPIError,
+    ) as e:
+        logger.error(f"api_partner_stats: {e}")
+        return JSONResponse(
+            status_code=500,
+            content=api_code("internal_server_error"),
+        )
+
+
+async def api_partner_channels(
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
+) -> JSONResponse:
+    session_user, error = await _require_partner_user(credentials)
+    if error:
+        return error
+    user_id = to_int(session_user.get("user_id"), 0)
+    try:
+        channels = await db.get_partner_channels(user_id)
+        safe_channels = [
+            {
+                **ch,
+                "last_error": Partner._partner_channel_error_code(
+                    ch.get("last_error"), ch.get("last_status")
+                ),
+            }
+            for ch in channels
+        ]
+        return JSONResponse(
+            content={
+                "channels": safe_channels,
+                "count": len(safe_channels),
+            }
+        )
+    except (
+        ValueError,
+        TypeError,
+        KeyError,
+        IndexError,
+        AttributeError,
+        OSError,
+        TimeoutError,
+        aiohttp.ClientError,
+        aiosqlite.Error,
+        csv.Error,
+        BotError,
+        RuntimeError,
+        HTTPException,
+        WebSocketDisconnect,
+        JWTError,
+        TelegramAPIError,
+    ) as e:
+        logger.error(f"api_partner_channels: {e}")
+        return JSONResponse(
+            status_code=500,
+            content=api_code("internal_server_error"),
+        )
+
+
+async def api_add_partner_channel(
+    req: dict[str, Any],
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
+) -> JSONResponse:
+    session_user, error = await _require_partner_user(credentials)
+    if error:
+        return error
+    user_id = to_int(session_user.get("user_id"), 0)
+    tg_id = to_int(session_user.get("telegram_id"), 0)
+    try:
+        channel_id = to_int(req.get("channel_id"), 0)
+        if channel_id <= 0 or not bot:
+            status = 400 if channel_id <= 0 else 500
+            code = "channel_id_required" if channel_id <= 0 else "internal_server_error"
+            return JSONResponse(status_code=status, content=api_code(code))
+        check = await Partner.verify_channel_rights(bot, channel_id)
+        if not check["ok"]:
+            return JSONResponse(
+                status_code=400,
+                content={
+                    **api_code("failed_to_add_channel"),
+                    "error": check.get("error", ""),
+                },
+            )
+        title = str(req.get("title") or check.get("title") or "").strip()
+        username = str(req.get("username") or check.get("username") or "").strip()
+        success = await db.add_partner_channel(channel_id, user_id, tg_id, title, username)
+        if not success:
+            return JSONResponse(
+                status_code=500,
+                content=api_code("failed_to_add_channel"),
+            )
+        return JSONResponse(
+            content={
+                **api_code("partner_channel_added", channel=str(channel_id)),
+                "channel_id": channel_id,
+            },
+            status_code=201,
+        )
+    except (
+        ValueError,
+        TypeError,
+        KeyError,
+        IndexError,
+        AttributeError,
+        OSError,
+        TimeoutError,
+        aiohttp.ClientError,
+        aiosqlite.Error,
+        csv.Error,
+        BotError,
+        RuntimeError,
+        HTTPException,
+        WebSocketDisconnect,
+        JWTError,
+        TelegramAPIError,
+    ) as e:
+        logger.error(f"api_add_partner_channel: {e}")
+        return JSONResponse(
+            status_code=500,
+            content=api_code("internal_server_error"),
+        )
+
+
+async def api_remove_partner_channel(
+    channel_id: int,
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
+) -> JSONResponse:
+    session_user, error = await _require_partner_user(credentials)
+    if error:
+        return error
+    user_id = to_int(session_user.get("user_id"), 0)
+    tg_id = to_int(session_user.get("telegram_id"), 0)
+    if not tg_id or not bool(session_user.get("is_mate")):
+        return JSONResponse(
+            status_code=403,
+            content=api_code(
+                "link_telegram_for_partner_channels" if not tg_id else "not_a_partner"
+            ),
+        )
+    try:
+        channels = await db.get_partner_channels(user_id)
+        if not any(to_int(ch.get("channel_id"), 0) == channel_id for ch in channels):
+            return JSONResponse(
+                status_code=404,
+                content=api_code("channel_not_found"),
+            )
+        success = await db.remove_partner_channel(channel_id, user_id)
+        if not success:
+            return JSONResponse(
+                status_code=500,
+                content=api_code("failed_to_remove_channel"),
+            )
+        return JSONResponse(content=api_code("partner_channel_removed", channel=str(channel_id)))
+    except (
+        ValueError,
+        TypeError,
+        KeyError,
+        IndexError,
+        AttributeError,
+        OSError,
+        TimeoutError,
+        aiohttp.ClientError,
+        aiosqlite.Error,
+        csv.Error,
+        BotError,
+        RuntimeError,
+        HTTPException,
+        WebSocketDisconnect,
+        JWTError,
+        TelegramAPIError,
+    ) as e:
+        logger.error(f"api_remove_partner_channel: {e}")
+        return JSONResponse(
+            status_code=500,
+            content=api_code("internal_server_error"),
+        )
+
+
+async def api_verify_partner_channels(
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
+) -> JSONResponse:
+    session_user, error = await _require_partner_user(credentials)
+    if error:
+        return error
+    if not bool(session_user.get("is_mate")):
+        return JSONResponse(
+            status_code=403,
+            content=api_code("not_a_partner"),
+        )
+    if not bot:
+        return JSONResponse(
+            status_code=500,
+            content=api_code("internal_server_error"),
+        )
+    try:
+        channels = await db.get_all_active_partner_channels()
+        user_id = to_int(session_user.get("user_id"), 0)
+        owned = [ch for ch in channels if to_int(ch.get("owner_user_id"), 0) == user_id]
+        total = len(owned)
+        verified = 0
+        for ch in owned:
+            ch_id = to_int(ch.get("channel_id"), 0)
+            if not ch_id:
+                continue
+            rights = await Partner.verify_channel_rights(bot, ch_id)
+            if rights["ok"]:
+                await db.update_partner_channel_status(
+                    ch_id,
+                    {
+                        "is_owner_verified": 1,
+                        "has_posting_rights": 1,
+                        "is_active": 1,
+                        "last_status": "verified",
+                        "last_error": "",
+                    },
+                )
+                verified += 1
+            else:
+                await db.update_partner_channel_status(
+                    ch_id,
+                    {
+                        "is_owner_verified": 0,
+                        "has_posting_rights": 0,
+                        "is_active": 0,
+                        "last_status": "error",
+                        "last_error": Partner._partner_channel_error_code(
+                            rights.get("error"), "error"
+                        ),
+                    },
+                )
+        return JSONResponse(content={"count": verified, "total": total})
+    except (
+        ValueError,
+        TypeError,
+        KeyError,
+        IndexError,
+        AttributeError,
+        OSError,
+        TimeoutError,
+        aiohttp.ClientError,
+        aiosqlite.Error,
+        csv.Error,
+        BotError,
+        RuntimeError,
+        HTTPException,
+        WebSocketDisconnect,
+        JWTError,
+        TelegramAPIError,
+    ) as e:
+        logger.error(f"api_verify_partner_channels: {e}")
+        return JSONResponse(
+            status_code=500,
+            content=api_code("internal_server_error"),
+        )
+
+
+async def api_partner_autopost(
+    req: dict[str, Any],
+    request: Request,
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
+) -> JSONResponse:
+    if not credentials:
+        return JSONResponse(
+            status_code=401,
+            content=api_code("unauthorized"),
+        )
+    if await _get_current_user(request, credentials) != "admin":
+        return JSONResponse(
+            status_code=403,
+            content=api_code("admin_required"),
+        )
+    if not Config.PARTNER_NEW_AUTO_MODE:
+        return JSONResponse(
+            status_code=403,
+            content=api_code("partner_auto_mode_disabled"),
+        )
+    try:
+        text = str(req.get("text", "")).strip()
+        if not text:
+            return JSONResponse(
+                status_code=400,
+                content=api_code("text_required"),
+            )
+        channels = await db.get_all_active_partner_channels()
+        sent = 0
+        failed = 0
+        for ch in channels:
+            ch_id = to_int(ch.get("channel_id"), 0)
+            if not ch_id:
+                failed += 1
+                continue
+            try:
+                for part in split_long_text(text):
+                    await bot.send_message(ch_id, part)
+                sent += 1
+            except (
+                ValueError,
+                TypeError,
+                KeyError,
+                IndexError,
+                AttributeError,
+                OSError,
+                TimeoutError,
+                aiohttp.ClientError,
+                aiosqlite.Error,
+                csv.Error,
+                BotError,
+                RuntimeError,
+                HTTPException,
+                WebSocketDisconnect,
+                JWTError,
+                TelegramAPIError,
+            ) as e:
+                logger.error(f"Autopost to channel {ch_id}: {e}")
+                failed += 1
+        return JSONResponse(
+            content={
+                "sent": sent,
+                "failed": failed,
+                "total": len(channels),
+            }
+        )
+    except (
+        ValueError,
+        TypeError,
+        KeyError,
+        IndexError,
+        AttributeError,
+        OSError,
+        TimeoutError,
+        aiohttp.ClientError,
+        aiosqlite.Error,
+        csv.Error,
+        BotError,
+        RuntimeError,
+        HTTPException,
+        WebSocketDisconnect,
+        JWTError,
+        TelegramAPIError,
+    ) as e:
+        logger.error(f"api_partner_autopost: {e}")
+        return JSONResponse(
+            status_code=500,
+            content=api_code("internal_server_error"),
+        )
+
+
+async def api_admin_user_detail(
+    user_id: int, admin: Annotated[str, Depends(_require_admin)]
+) -> JSONResponse:
+    try:
+        target, error = await _api_scoped_target(user_id, None)
+        if error:
+            return error
+        return JSONResponse(content=_api_user_detail_payload(target))
+    except (
+        ValueError,
+        TypeError,
+        KeyError,
+        IndexError,
+        AttributeError,
+        OSError,
+        TimeoutError,
+        aiohttp.ClientError,
+        aiosqlite.Error,
+        csv.Error,
+        BotError,
+        RuntimeError,
+        HTTPException,
+        WebSocketDisconnect,
+        JWTError,
+        TelegramAPIError,
+    ) as e:
+        logger.error(f"api_admin_user_detail {user_id}: {e}")
+        return JSONResponse(status_code=500, content=api_code("internal_server_error"))
+
+
+async def api_admin_user_delete(
+    user_id: int, admin: Annotated[str, Depends(_require_admin)]
+) -> JSONResponse:
+    try:
+        target, error = await _api_scoped_target(user_id, None)
+        if error:
+            return error
+        return await _api_do_delete(target, "admin")
+    except (
+        ValueError,
+        TypeError,
+        KeyError,
+        IndexError,
+        AttributeError,
+        OSError,
+        TimeoutError,
+        aiohttp.ClientError,
+        aiosqlite.Error,
+        csv.Error,
+        BotError,
+        RuntimeError,
+        HTTPException,
+        WebSocketDisconnect,
+        JWTError,
+        TelegramAPIError,
+    ) as e:
+        logger.error(f"api_admin_user_delete {user_id}: {e}")
+        return JSONResponse(status_code=500, content=api_code("internal_server_error"))
+
+
+async def api_admin_user_ban(
+    user_id: int, req: dict[str, Any], admin: Annotated[str, Depends(_require_admin)]
+) -> JSONResponse:
+    try:
+        target, error = await _api_scoped_target(user_id, None)
+        if error:
+            return error
+        return await _api_do_ban(
+            target,
+            str(req.get("reason") or "").strip(),
+            bool(req.get("notify", True)),
+        )
+    except (
+        ValueError,
+        TypeError,
+        KeyError,
+        IndexError,
+        AttributeError,
+        OSError,
+        TimeoutError,
+        aiohttp.ClientError,
+        aiosqlite.Error,
+        csv.Error,
+        BotError,
+        RuntimeError,
+        HTTPException,
+        WebSocketDisconnect,
+        JWTError,
+        TelegramAPIError,
+    ) as e:
+        logger.error(f"api_admin_user_ban {user_id}: {e}")
+        return JSONResponse(status_code=500, content=api_code("internal_server_error"))
+
+
+async def api_admin_user_unban(
+    user_id: int, req: dict[str, Any], admin: Annotated[str, Depends(_require_admin)]
+) -> JSONResponse:
+    try:
+        target, error = await _api_scoped_target(user_id, None)
+        if error:
+            return error
+        return await _api_do_unban(
+            target,
+            str(req.get("reason") or "").strip(),
+            bool(req.get("notify", True)),
+        )
+    except (
+        ValueError,
+        TypeError,
+        KeyError,
+        IndexError,
+        AttributeError,
+        OSError,
+        TimeoutError,
+        aiohttp.ClientError,
+        aiosqlite.Error,
+        csv.Error,
+        BotError,
+        RuntimeError,
+        HTTPException,
+        WebSocketDisconnect,
+        JWTError,
+        TelegramAPIError,
+    ) as e:
+        logger.error(f"api_admin_user_unban {user_id}: {e}")
+        return JSONResponse(status_code=500, content=api_code("internal_server_error"))
+
+
+async def api_admin_user_reset_trial(
+    user_id: int, admin: Annotated[str, Depends(_require_admin)]
+) -> JSONResponse:
+    try:
+        target, error = await _api_scoped_target(user_id, None)
+        if error:
+            return error
+        return await _api_do_reset_trial(target)
+    except (
+        ValueError,
+        TypeError,
+        KeyError,
+        IndexError,
+        AttributeError,
+        OSError,
+        TimeoutError,
+        aiohttp.ClientError,
+        aiosqlite.Error,
+        csv.Error,
+        BotError,
+        RuntimeError,
+        HTTPException,
+        WebSocketDisconnect,
+        JWTError,
+        TelegramAPIError,
+    ) as e:
+        logger.error(f"api_admin_user_reset_trial {user_id}: {e}")
+        return JSONResponse(status_code=500, content=api_code("internal_server_error"))
+
+
+async def api_admin_user_reset_referral(
+    user_id: int, admin: Annotated[str, Depends(_require_admin)]
+) -> JSONResponse:
+    try:
+        target, error = await _api_scoped_target(user_id, None)
+        if error:
+            return error
+        return await _api_do_reset_referral(target)
+    except (
+        ValueError,
+        TypeError,
+        KeyError,
+        IndexError,
+        AttributeError,
+        OSError,
+        TimeoutError,
+        aiohttp.ClientError,
+        aiosqlite.Error,
+        csv.Error,
+        BotError,
+        RuntimeError,
+        HTTPException,
+        WebSocketDisconnect,
+        JWTError,
+        TelegramAPIError,
+    ) as e:
+        logger.error(f"api_admin_user_reset_referral {user_id}: {e}")
+        return JSONResponse(status_code=500, content=api_code("internal_server_error"))
+
+
+async def api_admin_user_add_traffic(
+    user_id: int, req: dict[str, Any], admin: Annotated[str, Depends(_require_admin)]
+) -> JSONResponse:
+    try:
+        target, error = await _api_scoped_target(user_id, None)
+        if error:
+            return error
+        return await _api_do_add_traffic(target, to_int(req.get("gb"), 0))
+    except (
+        ValueError,
+        TypeError,
+        KeyError,
+        IndexError,
+        AttributeError,
+        OSError,
+        TimeoutError,
+        aiohttp.ClientError,
+        aiosqlite.Error,
+        csv.Error,
+        BotError,
+        RuntimeError,
+        HTTPException,
+        WebSocketDisconnect,
+        JWTError,
+        TelegramAPIError,
+    ) as e:
+        logger.error(f"api_admin_user_add_traffic {user_id}: {e}")
+        return JSONResponse(status_code=500, content=api_code("internal_server_error"))
+
+
+async def api_admin_user_delete_subscription(
+    user_id: int, admin: Annotated[str, Depends(_require_admin)]
+) -> JSONResponse:
+    try:
+        target, error = await _api_scoped_target(user_id, None)
+        if error:
+            return error
+        return await _api_do_delete_subscription(target)
+    except (
+        ValueError,
+        TypeError,
+        KeyError,
+        IndexError,
+        AttributeError,
+        OSError,
+        TimeoutError,
+        aiohttp.ClientError,
+        aiosqlite.Error,
+        csv.Error,
+        BotError,
+        RuntimeError,
+        HTTPException,
+        WebSocketDisconnect,
+        JWTError,
+        TelegramAPIError,
+    ) as e:
+        logger.error(f"api_admin_user_delete_subscription {user_id}: {e}")
+        return JSONResponse(status_code=500, content=api_code("internal_server_error"))
+
+
+async def api_co_owner_user_detail(
+    user_id: int,
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
+) -> JSONResponse:
+    try:
+        actor, error = await _require_co_owner_user(credentials)
+        if error:
+            return error
+        target, target_error = await _api_scoped_target(user_id, actor)
+        if target_error:
+            return target_error
+        return JSONResponse(content=_api_user_detail_payload(target))
+    except (
+        ValueError,
+        TypeError,
+        KeyError,
+        IndexError,
+        AttributeError,
+        OSError,
+        TimeoutError,
+        aiohttp.ClientError,
+        aiosqlite.Error,
+        csv.Error,
+        BotError,
+        RuntimeError,
+        HTTPException,
+        WebSocketDisconnect,
+        JWTError,
+        TelegramAPIError,
+    ) as e:
+        logger.error(f"api_co_owner_user_detail {user_id}: {e}")
+        return JSONResponse(status_code=500, content=api_code("internal_server_error"))
+
+
+async def api_co_owner_user_delete(
+    user_id: int,
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
+) -> JSONResponse:
+    try:
+        actor, error = await _require_co_owner_user(credentials)
+        if error:
+            return error
+        target, target_error = await _api_scoped_target(user_id, actor)
+        if target_error:
+            return target_error
+        return await _api_do_delete(target, "co_owner")
+    except (
+        ValueError,
+        TypeError,
+        KeyError,
+        IndexError,
+        AttributeError,
+        OSError,
+        TimeoutError,
+        aiohttp.ClientError,
+        aiosqlite.Error,
+        csv.Error,
+        BotError,
+        RuntimeError,
+        HTTPException,
+        WebSocketDisconnect,
+        JWTError,
+        TelegramAPIError,
+    ) as e:
+        logger.error(f"api_co_owner_user_delete {user_id}: {e}")
+        return JSONResponse(status_code=500, content=api_code("internal_server_error"))
+
+
+async def api_co_owner_user_message(
+    user_id: int,
+    message: dict[str, str],
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
+) -> JSONResponse:
+    try:
+        actor, error = await _require_co_owner_user(credentials)
+        if error:
+            return error
+        target, target_error = await _api_scoped_target(user_id, actor)
+        if target_error:
+            return target_error
+        return await _api_do_message(target, str(message.get("text") or ""))
+    except (
+        ValueError,
+        TypeError,
+        KeyError,
+        IndexError,
+        AttributeError,
+        OSError,
+        TimeoutError,
+        aiohttp.ClientError,
+        aiosqlite.Error,
+        csv.Error,
+        BotError,
+        RuntimeError,
+        HTTPException,
+        WebSocketDisconnect,
+        JWTError,
+        TelegramAPIError,
+    ) as e:
+        logger.error(f"api_co_owner_user_message {user_id}: {e}")
+        return JSONResponse(status_code=500, content=api_code("internal_server_error"))
+
+
+async def api_co_owner_user_ip_limit(
+    user_id: int,
+    req: dict[str, Any],
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
+) -> JSONResponse:
+    try:
+        actor, error = await _require_co_owner_user(credentials)
+        if error:
+            return error
+        target, target_error = await _api_scoped_target(user_id, actor)
+        if target_error:
+            return target_error
+        return await _api_do_ip_limit(target, req)
+    except (
+        ValueError,
+        TypeError,
+        KeyError,
+        IndexError,
+        AttributeError,
+        OSError,
+        TimeoutError,
+        aiohttp.ClientError,
+        aiosqlite.Error,
+        csv.Error,
+        BotError,
+        RuntimeError,
+        HTTPException,
+        WebSocketDisconnect,
+        JWTError,
+        TelegramAPIError,
+    ) as e:
+        logger.error(f"api_co_owner_user_ip_limit {user_id}: {e}")
+        return JSONResponse(status_code=500, content=api_code("internal_server_error"))
+
+
+async def api_co_owner_user_ban(
+    user_id: int,
+    req: dict[str, Any],
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
+) -> JSONResponse:
+    try:
+        actor, error = await _require_co_owner_user(credentials)
+        if error:
+            return error
+        target, target_error = await _api_scoped_target(user_id, actor)
+        if target_error:
+            return target_error
+        return await _api_do_ban(
+            target,
+            str(req.get("reason") or "").strip(),
+            bool(req.get("notify", True)),
+        )
+    except (
+        ValueError,
+        TypeError,
+        KeyError,
+        IndexError,
+        AttributeError,
+        OSError,
+        TimeoutError,
+        aiohttp.ClientError,
+        aiosqlite.Error,
+        csv.Error,
+        BotError,
+        RuntimeError,
+        HTTPException,
+        WebSocketDisconnect,
+        JWTError,
+        TelegramAPIError,
+    ) as e:
+        logger.error(f"api_co_owner_user_ban {user_id}: {e}")
+        return JSONResponse(status_code=500, content=api_code("internal_server_error"))
+
+
+async def api_co_owner_user_unban(
+    user_id: int,
+    req: dict[str, Any],
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
+) -> JSONResponse:
+    try:
+        actor, error = await _require_co_owner_user(credentials)
+        if error:
+            return error
+        target, target_error = await _api_scoped_target(user_id, actor)
+        if target_error:
+            return target_error
+        return await _api_do_unban(
+            target,
+            str(req.get("reason") or "").strip(),
+            bool(req.get("notify", True)),
+        )
+    except (
+        ValueError,
+        TypeError,
+        KeyError,
+        IndexError,
+        AttributeError,
+        OSError,
+        TimeoutError,
+        aiohttp.ClientError,
+        aiosqlite.Error,
+        csv.Error,
+        BotError,
+        RuntimeError,
+        HTTPException,
+        WebSocketDisconnect,
+        JWTError,
+        TelegramAPIError,
+    ) as e:
+        logger.error(f"api_co_owner_user_unban {user_id}: {e}")
+        return JSONResponse(status_code=500, content=api_code("internal_server_error"))
+
+
+async def api_co_owner_user_reset_trial(
+    user_id: int,
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
+) -> JSONResponse:
+    try:
+        actor, error = await _require_co_owner_user(credentials)
+        if error:
+            return error
+        target, target_error = await _api_scoped_target(user_id, actor)
+        if target_error:
+            return target_error
+        return await _api_do_reset_trial(target)
+    except (
+        ValueError,
+        TypeError,
+        KeyError,
+        IndexError,
+        AttributeError,
+        OSError,
+        TimeoutError,
+        aiohttp.ClientError,
+        aiosqlite.Error,
+        csv.Error,
+        BotError,
+        RuntimeError,
+        HTTPException,
+        WebSocketDisconnect,
+        JWTError,
+        TelegramAPIError,
+    ) as e:
+        logger.error(f"api_co_owner_user_reset_trial {user_id}: {e}")
+        return JSONResponse(status_code=500, content=api_code("internal_server_error"))
+
+
+async def api_co_owner_user_reset_referral(
+    user_id: int,
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
+) -> JSONResponse:
+    try:
+        actor, error = await _require_co_owner_user(credentials)
+        if error:
+            return error
+        target, target_error = await _api_scoped_target(user_id, actor)
+        if target_error:
+            return target_error
+        return await _api_do_reset_referral(target)
+    except (
+        ValueError,
+        TypeError,
+        KeyError,
+        IndexError,
+        AttributeError,
+        OSError,
+        TimeoutError,
+        aiohttp.ClientError,
+        aiosqlite.Error,
+        csv.Error,
+        BotError,
+        RuntimeError,
+        HTTPException,
+        WebSocketDisconnect,
+        JWTError,
+        TelegramAPIError,
+    ) as e:
+        logger.error(f"api_co_owner_user_reset_referral {user_id}: {e}")
+        return JSONResponse(status_code=500, content=api_code("internal_server_error"))
+
+
+async def api_co_owner_user_add_traffic(
+    user_id: int,
+    req: dict[str, Any],
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
+) -> JSONResponse:
+    try:
+        actor, error = await _require_co_owner_user(credentials)
+        if error:
+            return error
+        target, target_error = await _api_scoped_target(user_id, actor)
+        if target_error:
+            return target_error
+        return await _api_do_add_traffic(target, to_int(req.get("gb"), 0))
+    except (
+        ValueError,
+        TypeError,
+        KeyError,
+        IndexError,
+        AttributeError,
+        OSError,
+        TimeoutError,
+        aiohttp.ClientError,
+        aiosqlite.Error,
+        csv.Error,
+        BotError,
+        RuntimeError,
+        HTTPException,
+        WebSocketDisconnect,
+        JWTError,
+        TelegramAPIError,
+    ) as e:
+        logger.error(f"api_co_owner_user_add_traffic {user_id}: {e}")
+        return JSONResponse(status_code=500, content=api_code("internal_server_error"))
+
+
+async def api_co_owner_user_delete_subscription(
+    user_id: int,
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
+) -> JSONResponse:
+    try:
+        actor, error = await _require_co_owner_user(credentials)
+        if error:
+            return error
+        target, target_error = await _api_scoped_target(user_id, actor)
+        if target_error:
+            return target_error
+        return await _api_do_delete_subscription(target)
+    except (
+        ValueError,
+        TypeError,
+        KeyError,
+        IndexError,
+        AttributeError,
+        OSError,
+        TimeoutError,
+        aiohttp.ClientError,
+        aiosqlite.Error,
+        csv.Error,
+        BotError,
+        RuntimeError,
+        HTTPException,
+        WebSocketDisconnect,
+        JWTError,
+        TelegramAPIError,
+    ) as e:
+        logger.error(f"api_co_owner_user_delete_subscription {user_id}: {e}")
+        return JSONResponse(status_code=500, content=api_code("internal_server_error"))
+
+
+async def api_co_owner_profile(
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
+) -> JSONResponse:
+    owner, error = await _require_co_owner_user(credentials)
+    if error:
+        return error
+    owner = await Partner.resolve_effective_co_owner(owner)
+    code = str(owner.get("coowner_code") or "")
+    return JSONResponse(
+        content={
+            "uid": to_int(owner.get("user_id"), 0),
+            "nickname": Partner.co_owner_nickname(owner),
+            "telegram_id": to_int(owner.get("telegram_id"), 0),
+            "ref_code": code,
+            "telegram_link": get_ref_link(code),
+            "web_link": get_co_owner_web_link(code),
+            "subscription_id": str(owner.get("subscription_id") or ""),
+            "vpn_url": str(owner.get("vpn_url") or ""),
+            "expiry": str(owner.get("expiry_sub_datatime") or ""),
+            "commission_percent": Config.CO_OWNERS_COMMISSION_PERCENT,
+        }
+    )
+
+
+async def api_co_owner_stats(
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
+) -> JSONResponse:
+    owner, error = await _require_co_owner_user(credentials)
+    if error:
+        return error
+    owner = await Partner.resolve_effective_co_owner(owner)
+    return JSONResponse(content=await Partner.build_co_owner_stats(owner))
+
+
+async def api_co_owner_users(
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
+    search: str | None = Query(None, max_length=64),
+) -> JSONResponse:
+    owner, error = await _require_co_owner_user(credentials)
+    if error:
+        return error
+    owner = await Partner.resolve_effective_co_owner(owner)
+    tree = await Partner.collect_co_owner_tree(to_int(owner.get("user_id"), 0))
+    if search and search.strip():
+        q = search.strip()
+        query_int = None
+        with suppress(ValueError, TypeError):
+            query_int = int(q)
+        needle = q.lower()
+
+        def co_owner_matches(user: dict[str, Any]) -> bool:
+            if query_int is not None and (
+                to_int(user.get("user_id"), 0) == query_int
+                or to_int(user.get("telegram_id"), 0) == query_int
+            ):
+                return True
+            return any(
+                needle in str(user.get(field) or "").lower() for field in CSV_TEXT_SEARCH_FIELDS
+            )
+
+        tree = [(user, depth) for user, depth in tree if co_owner_matches(user)]
+    items = []
+    for user, _depth in tree:
+        items.append(
+            {
+                "user_id": to_int(user.get("user_id"), 0),
+                "telegram_id": to_int(user.get("telegram_id"), 0),
+                "join_date": str(user.get("join_date") or ""),
+                "username": str(user.get("username") or ""),
+                "has_subscription": bool(user.get("has_subscription")),
+                "subscription_id": str(user.get("subscription_id") or ""),
+                "vpn_url": str(user.get("vpn_url") or ""),
+                "expiry_sub_datatime": str(user.get("expiry_sub_datatime") or ""),
+                "ref_by": to_int(user.get("ref_by"), 0),
+            }
+        )
+    return JSONResponse(content={"users": items, "total": len(items)})
+
+
+async def api_co_owner_payments(
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
+) -> JSONResponse:
+    owner, error = await _require_co_owner_user(credentials)
+    if error:
+        return error
+    owner = await Partner.resolve_effective_co_owner(owner)
+    tree = await Partner.collect_co_owner_tree(to_int(owner.get("user_id"), 0))
+    ids = {to_int(user.get("user_id"), 0) for user, _ in tree}
+    records = await Partner.co_owner_payments(ids)
+    percent = Config.CO_OWNERS_COMMISSION_PERCENT
+    items = []
+    for record in records:
+        amount = to_float(record.get("amount"), 0.0)
+        items.append(
+            {
+                "payment_id": str(record.get("payment_id") or ""),
+                "uid": to_int(record.get("user_id"), 0),
+                "amount": amount,
+                "status": str(record.get("status") or ""),
+                "method": str(record.get("payment_method") or ""),
+                "timestamp": str(record.get("timestamp") or ""),
+                "commission": round(amount * percent / 100, 2),
+            }
+        )
+    total = round(sum(item["amount"] for item in items), 2)
+    return JSONResponse(
+        content={
+            "payments": items,
+            "total": total,
+            "commission": round(sum(item["commission"] for item in items), 2),
+        }
+    )
+
+
+async def api_co_owner_rotate_link(
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
+) -> JSONResponse:
+    owner, error = await _require_co_owner_user(credentials)
+    if error:
+        return error
+    owner = await Partner.resolve_effective_co_owner(owner)
+    uid = to_int(owner.get("user_id"), 0)
+    code = await db.rotate_coowner_code(uid)
+    if not code:
+        return JSONResponse(
+            status_code=500,
+            content=api_code("internal_server_error"),
+        )
+    return JSONResponse(
+        content={
+            "ref_code": code,
+            "telegram_link": get_ref_link(code),
+            "web_link": get_co_owner_web_link(code),
+        }
+    )
+
+
+async def api_co_owner_csv_import(
+    payload: CoOwnerCsvImportRequest,
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
+) -> JSONResponse:
+    owner, error = await _require_co_owner_user(credentials)
+    if error:
+        return error
+    owner = await Partner.resolve_effective_co_owner(owner)
+    owner_uid = to_int(owner.get("user_id"), 0)
+    allowed_uids = await _co_owner_allowed_uids(owner_uid)
+    owner_code = str(owner.get("coowner_code") or "")
+    owner_web_link = get_co_owner_web_link(owner_code)
+    identity = {
+        "uid": owner_uid,
+        "telegram_link": get_ref_link(owner_code),
+        "web_link": owner_web_link,
+    }
+    build_error = _csv_web_error()
+
+    def bad(key: str, status: int = 400, **kwargs: Any) -> JSONResponse:
+        return JSONResponse(
+            status_code=status,
+            content={
+                **api_code(
+                    key.removeprefix("texts."),
+                    **{name: str(value) for name, value in kwargs.items()},
+                ),
+                **identity,
+            },
+        )
+
+    table, error_key = _csv_web_read(payload)
+    header: list[str] = []
+    importable: set[str] = set()
+    error_kwargs: dict[str, Any] = {}
+    if not error_key:
+        header, importable, error_key, error_kwargs = _csv_web_header(table)
+    if error_key:
+        return bad(error_key, **error_kwargs)
+    operations, errors = await _prepare_csv_operations(
+        {
+            "table": table,
+            "header": header,
+            "owner_uid": owner_uid,
+            "allowed_uids": allowed_uids,
+            "max_uid": await db.get_max_user_id(),
+            "error_text": build_error,
+            "allowed_columns": importable,
+        }
+    )
+    if errors:
+        return JSONResponse(
+            status_code=400,
+            content={
+                **api_code("csv_import_failed"),
+                **identity,
+                "updated": 0,
+                "created": 0,
+                "items": [],
+                "errors": errors[:20],
+                "error_count": len(errors),
+            },
+        )
+    updated = 0
+    created = 0
+    items: list[dict[str, Any]] = []
+    expiry_syncs: list[tuple[str, str]] = []
+    applied_operations: list[dict[str, Any]] = []
+    for operation in operations:
+        values = dict(operation["values"])
+        if operation["is_new"]:
+            uid = await _csv_apply_created(
+                operation, values, build_error, errors, applied_operations
+            )
+            if uid is None:
+                continue
+            created += 1
+        else:
+            result = await _csv_apply_existing(operation, values, build_error, errors)
+            if result is None:
+                continue
+            uid, created_emails = result
+            updated += 1
+            applied_operations.append(
+                {
+                    "uid": uid,
+                    "is_new": False,
+                    "created_emails": created_emails,
+                    "existing": operation.get("existing") or {},
+                    "fields": dict(values),
+                }
+            )
+        _csv_collect_operation(operation, values, uid, items, expiry_syncs)
+    return await _csv_finalize_import(
+        {
+            "identity": identity,
+            "updated": updated,
+            "created": created,
+            "items": items,
+            "errors": errors,
+            "expiry_syncs": expiry_syncs,
+            "applied_operations": applied_operations,
+        },
+        build_error,
+        api_code,
+    )
+
+
+async def api_admin_reload_co_owners(
+    admin: Annotated[str, Depends(_require_admin)],
+) -> JSONResponse:
+    try:
+        if not await Partner.reconcile_co_owners():
+            return JSONResponse(
+                status_code=500,
+                content={
+                    **api_code("co_owners_config_invalid"),
+                    "errors": co_owners_registry.validation_errors()[:20],
+                },
+            )
+        configured = co_owners_registry.all_co_owners_map()
+        current = await db.get_co_owners()
+        return JSONResponse(
+            content={
+                "configured": len(configured),
+                "active": len(current),
+                "commission_percent": Config.CO_OWNERS_COMMISSION_PERCENT,
+            }
+        )
+    except (
+        ValueError,
+        TypeError,
+        KeyError,
+        IndexError,
+        AttributeError,
+        OSError,
+        TimeoutError,
+        aiohttp.ClientError,
+        aiosqlite.Error,
+        csv.Error,
+        BotError,
+        RuntimeError,
+        HTTPException,
+        WebSocketDisconnect,
+        JWTError,
+        TelegramAPIError,
+    ) as e:
+        logger.error(f"api_admin_reload_co_owners: {e}")
+        return JSONResponse(
+            status_code=500,
+            content=api_code("internal_server_error"),
+        )
+
+
+async def api_referral_stats(
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
+) -> JSONResponse:
+    if not credentials:
+        return JSONResponse(
+            status_code=401,
+            content=api_code("unauthorized"),
+        )
+    user = await db.get_user_by_session_token(credentials.credentials)
+    if not user:
+        return JSONResponse(
+            status_code=401,
+            content=api_code("invalid_session"),
+        )
+    user_id = user["user_id"]
+    try:
+        total_refs = await db.count_referrals(user_id)
+        paid_refs = await db.count_referrals_paid(user_id)
+        ref_code = user.get("ref_code", "")
+        if not ref_code:
+            tg_id_for_ref = to_int(user.get("telegram_id"), 0)
+            ref_code = await db.ensure_ref_code(tg_id_for_ref) or "" if tg_id_for_ref else ""
+        ref_link = get_ref_link(ref_code) if ref_code else ""
+        return JSONResponse(
+            content={
+                "ref_code": ref_code,
+                "ref_link": ref_link,
+                "total_refs": total_refs,
+                "paid_refs": paid_refs,
+                "unpaid_refs": total_refs - paid_refs,
+                "conversion_rate": round(
+                    (paid_refs / total_refs * 100) if total_refs > 0 else 0, 2
+                ),
+                "bonus_days_per_paid": Config.REF_BONUS_DAYS,
+            }
+        )
+    except (
+        ValueError,
+        TypeError,
+        KeyError,
+        IndexError,
+        AttributeError,
+        OSError,
+        TimeoutError,
+        aiohttp.ClientError,
+        aiosqlite.Error,
+        csv.Error,
+        BotError,
+        RuntimeError,
+        HTTPException,
+        WebSocketDisconnect,
+        JWTError,
+        TelegramAPIError,
+    ) as e:
+        logger.error(f"api_referral_stats: {e}")
+        return JSONResponse(
+            status_code=500,
+            content=api_code("internal_server_error"),
+        )
+
+
+async def api_admin_debug_cleanup(
+    req: DebugCleanupRequest, admin: Annotated[str, Depends(_require_admin)]
+) -> JSONResponse:
+    logger.info(f"API admin debug cleanup: dry_run={req.dry_run}")
+    try:
+        if req.dry_run:
+            subscribed = await db.get_subscribed_user_ids()
+            expired_count = 0
+            traffic_exhausted_count = 0
+            missing_count = 0
+            for uid in subscribed:
+                user = await db.find_user_by_any_id(uid)
+                if not user or await is_admin_user(to_int(user.get("telegram_id"), 0)):
+                    continue
+                try:
+                    state = await Subscription.get_subscription_state(uid)
+                    if state.get("status") == "expired" and req.cleanup_expired:
+                        expired_count += 1
+                    elif (
+                        state.get("status") == "traffic_exhausted" and req.cleanup_traffic_exhausted
+                    ):
+                        traffic_exhausted_count += 1
+                    elif state.get("status") == "missing_on_panel" and req.cleanup_missing:
+                        missing_count += 1
+                except (
+                    ValueError,
+                    TypeError,
+                    KeyError,
+                    IndexError,
+                    AttributeError,
+                    OSError,
+                    TimeoutError,
+                    aiohttp.ClientError,
+                    aiosqlite.Error,
+                    csv.Error,
+                    BotError,
+                    RuntimeError,
+                    HTTPException,
+                    WebSocketDisconnect,
+                    JWTError,
+                    TelegramAPIError,
+                ):
+                    logger.debug("Исключение обработано")
+            return JSONResponse(
+                content={
+                    "dry_run": True,
+                    "would_clean": {
+                        "expired": expired_count,
+                        "traffic_exhausted": traffic_exhausted_count,
+                        "missing_on_panel": missing_count,
+                        "total": expired_count + traffic_exhausted_count + missing_count,
+                    },
+                    "total_subscribed": len(subscribed),
+                }
+            )
+        else:
+            report = await normalize_all_subscriptions_with_retry(
+                {
+                    "max_iterations": 2,
+                    "cleanup_expired": req.cleanup_expired,
+                    "cleanup_traffic_exhausted": req.cleanup_traffic_exhausted,
+                    "cleanup_missing": req.cleanup_missing,
+                }
+            )
+            return JSONResponse(
+                content={
+                    "dry_run": False,
+                    "report": report,
+                }
+            )
+    except (
+        ValueError,
+        TypeError,
+        KeyError,
+        IndexError,
+        AttributeError,
+        OSError,
+        TimeoutError,
+        aiohttp.ClientError,
+        aiosqlite.Error,
+        csv.Error,
+        BotError,
+        RuntimeError,
+        HTTPException,
+        WebSocketDisconnect,
+        JWTError,
+        TelegramAPIError,
+    ) as e:
+        logger.error(f"api_admin_debug_cleanup: {e}")
+        return JSONResponse(
+            status_code=500,
+            content=api_code("internal_server_error"),
+        )
+
+
+async def api_admin_debug_search(
+    admin: Annotated[str, Depends(_require_admin)], q: str = Query("")
+) -> JSONResponse:
+    try:
+        users = await db.search_users(q)
+        return JSONResponse(
+            content={
+                "query": q,
+                "count": len(users),
+                "users": [sanitize_user(u) for u in users],
+            }
+        )
+    except (
+        ValueError,
+        TypeError,
+        KeyError,
+        IndexError,
+        AttributeError,
+        OSError,
+        TimeoutError,
+        aiohttp.ClientError,
+        aiosqlite.Error,
+        csv.Error,
+        BotError,
+        RuntimeError,
+        HTTPException,
+        WebSocketDisconnect,
+        JWTError,
+        TelegramAPIError,
+    ) as e:
+        logger.error(f"api_admin_debug_search: {e}")
+        return JSONResponse(
+            status_code=500,
+            content=api_code("internal_server_error"),
+        )
+
+
+async def api_admin_users(
+    admin: Annotated[str, Depends(_require_admin)],
+    page: int = Query(1, ge=1, le=10000),
+    limit: int = Query(50, ge=1, le=200),
+    search: str | None = None,
+    co_owner: bool = Query(False),
+) -> JSONResponse:
+    try:
+        if search and search.strip():
+            all_users = await db.search_users(search.strip(), id_only=True)
+        else:
+            all_users = await db.get_all_users()
+        if co_owner:
+            all_users = [u for u in all_users if u.get("is_coowner")]
+        total = len(all_users)
+        start = max(0, (page - 1) * limit)
+        end = start + limit
+        paginated = all_users[start:end]
+
+        users = []
+        for u in paginated:
+            users.append(
+                {
+                    "user_id": u.get("user_id", 0),
+                    "telegram_id": u.get("telegram_id", 0),
+                    "username": u.get("username") or "",
+                    "join_date": u.get("join_date") or "",
+                    "plan_text": u.get("plan_text") or "",
+                    "subscription_id": u.get("subscription_id") or "",
+                    "vpn_url": u.get("vpn_url") or "",
+                    "expiry_sub_datatime": u.get("expiry_sub_datatime") or "",
+                    "ref_by": to_int(u.get("ref_by"), 0),
+                    "co_owner_ref_by": to_int(u.get("co_owner_ref_by"), 0),
+                    "is_coowner": 1 if u.get("is_coowner") else 0,
+                    "has_subscription": 1 if u.get("has_subscription") else 0,
+                    "is_mate": 1 if u.get("is_mate") else 0,
+                    "language": u.get("language") or "ru",
+                    "trust_score": u.get("trust_score", 0),
+                    "abuse_status": u.get("abuse_status") or None,
+                    "daily_traffic_usage": u.get("daily_traffic_usage"),
+                }
+            )
+
+        return JSONResponse(
+            content={
+                "users": users,
+                "total": total,
+                "page": page,
+                "limit": limit,
+            }
+        )
+    except (
+        ValueError,
+        TypeError,
+        KeyError,
+        IndexError,
+        AttributeError,
+        OSError,
+        TimeoutError,
+        aiohttp.ClientError,
+        aiosqlite.Error,
+        csv.Error,
+        BotError,
+        RuntimeError,
+        HTTPException,
+        WebSocketDisconnect,
+        JWTError,
+        TelegramAPIError,
+    ) as e:
+        logger.error(f"api_admin_users: {e}")
+        return JSONResponse(
+            status_code=500,
+            content=api_code("internal_server_error"),
+        )
+
+
+async def api_admin_health(admin: Annotated[str, Depends(_require_admin)]) -> JSONResponse:
+    try:
+        total_users = await db.get_total_users()
+        banned_users = await db.get_banned_users_count()
+        active_subs = len(await db.get_subscribed_user_ids())
+        mate_count = len(await db.get_mate_user_ids())
+        pending_payments = await json_db.read_all()
+        pending_count = len([p for p in pending_payments if p.get("status") == "pending"])
+        processing_count = len([p for p in pending_payments if p.get("status") == "processing"])
+        all_partner_ops = await Partner.get_pending_partner_operations()
+        partner_pending = len(all_partner_ops)
+        return JSONResponse(
+            content={
+                "status": "ok",
+                "users": {
+                    "total": total_users,
+                    "banned": banned_users,
+                    "active_subscriptions": active_subs,
+                    "partners": mate_count,
+                },
+                "payments": {
+                    "pending": pending_count,
+                    "processing": processing_count,
+                    "total_stored": len(pending_payments),
+                },
+                "partner_operations": {
+                    "pending": partner_pending,
+                },
+                "tech_work_mode": tech_work_service.is_enabled(),
+            }
+        )
+    except (
+        ValueError,
+        TypeError,
+        KeyError,
+        IndexError,
+        AttributeError,
+        OSError,
+        TimeoutError,
+        aiohttp.ClientError,
+        aiosqlite.Error,
+        csv.Error,
+        BotError,
+        RuntimeError,
+        HTTPException,
+        WebSocketDisconnect,
+        JWTError,
+        TelegramAPIError,
+    ) as e:
+        logger.error(f"api_admin_health: {e}")
+        return JSONResponse(
+            status_code=500,
+            content=api_code("internal_server_error"),
+        )
+
+
+async def api_admin_panel_status(
+    admin: Annotated[str, Depends(_require_admin)],
+) -> JSONResponse:
+    try:
+        panel_info = await panel.get_panel_info()
+        server_status = await panel.get_server_status(sanitize=True)
+        nodes_raw = await panel.get_nodes(sanitize=False)
+
+        minimal_panel = {
+            "panel_version": panel_info.get("panel_version", ""),
+            "xray_version": panel_info.get("xray_version", ""),
+            "panel_base": panel_info.get("panel_base", ""),
+        }
+
+        minimal_status: dict[str, Any] = {}
+        if isinstance(server_status, dict):
+            xray_obj = server_status.get("xray")
+            xray_state = "offline"
+            if isinstance(xray_obj, dict):
+                raw_state = xray_obj.get("state")
+                xray_state = raw_state if raw_state and raw_state != "unknown" else "offline"
+            elif xray_obj is not None:
+                xray_state = "offline"
+            minimal_status["xray"] = {"state": xray_state}
+            if "uptime" in server_status:
+                minimal_status["uptime"] = server_status["uptime"]
+
+        minimal_nodes: list[dict[str, Any]] = []
+        for node in nodes_raw:
+            if not isinstance(node, dict):
+                continue
+            node_status = node.get("status", "offline")
+            if node_status == "unknown":
+                node_status = "offline"
+            minimal_nodes.append(
+                {
+                    "name": node.get("name", ""),
+                    "status": node_status,
+                    "uptime": node.get("uptime"),
+                    "panel_version": node.get("panel_version", ""),
+                    "xray_version": node.get("xray_version", ""),
+                    "address": node.get("address"),
+                    "port": node.get("port"),
+                    "scheme": node.get("scheme"),
+                    "base_path": node.get("base_path") or node.get("basePath"),
+                    "panel_base": node.get("panel_base") or node.get("panelBase"),
+                }
+            )
+
+        return JSONResponse(
+            content={
+                "panel": minimal_panel,
+                "server_status": minimal_status,
+                "nodes": minimal_nodes,
+            }
+        )
+    except (
+        ValueError,
+        TypeError,
+        KeyError,
+        IndexError,
+        AttributeError,
+        OSError,
+        TimeoutError,
+        aiohttp.ClientError,
+        aiosqlite.Error,
+        csv.Error,
+        BotError,
+        RuntimeError,
+        HTTPException,
+        WebSocketDisconnect,
+        JWTError,
+        TelegramAPIError,
+    ) as e:
+        logger.error(f"api_admin_panel_status: {e}")
+        return JSONResponse(
+            status_code=500,
+            content=api_code("internal_server_error"),
+        )
+
+
+async def api_admin_send_message(
+    user_id: int, message: dict[str, str], admin: Annotated[str, Depends(_require_admin)]
+) -> JSONResponse:
+    try:
+        target_user = await db.find_user_by_any_id(user_id)
+        if not target_user:
+            return JSONResponse(
+                status_code=404,
+                content=api_code("user_not_found"),
+            )
+        tg_id = target_user.get("telegram_id", 0)
+        if tg_id and await is_admin_user(tg_id):
+            return JSONResponse(
+                status_code=403,
+                content=api_code("cannot_message_admin_user"),
+            )
+        text = str(message.get("text", "")).strip()
+        if not text:
+            return JSONResponse(
+                status_code=400,
+                content=api_code("empty_message"),
+            )
+        sent = await safe_send_message(bot, tg_id, text)
+        return JSONResponse(
+            content={
+                **api_code("message_sent" if sent else "message_failed"),
+                "sent": sent,
+            }
+        )
+    except (
+        ValueError,
+        TypeError,
+        KeyError,
+        IndexError,
+        AttributeError,
+        OSError,
+        TimeoutError,
+        aiohttp.ClientError,
+        aiosqlite.Error,
+        csv.Error,
+        BotError,
+        RuntimeError,
+        HTTPException,
+        WebSocketDisconnect,
+        JWTError,
+        TelegramAPIError,
+    ) as e:
+        logger.error(f"api_admin_send_message {user_id}: {e}")
+        return JSONResponse(
+            status_code=500,
+            content=api_code("internal_server_error"),
+        )
+
+
+async def api_admin_change_ip_limit(
+    user_id: int, req: dict[str, int], admin: Annotated[str, Depends(_require_admin)]
+) -> JSONResponse:
+    try:
+        target_user = await db.find_user_by_any_id(user_id)
+        tg_id = target_user.get("telegram_id", 0) if target_user else 0
+        guard = _guard_response(
+            [
+                (not target_user, 404, api_code("user_not_found")),
+                (
+                    bool(tg_id) and await is_admin_user(tg_id),
+                    403,
+                    api_code("cannot_modify_admin"),
+                ),
+            ]
+        )
+        if guard is not None:
+            return guard
+        delta = int(req.get("delta", 0))
+        current_ip = to_int(target_user.get("ip_limit"), 1)
+        if req.get("ip_limit") is not None:
+            new_ip = to_int(req.get("ip_limit"), 0)
+        else:
+            new_ip = max(1, current_ip + delta)
+        if new_ip < 1:
+            return JSONResponse(
+                status_code=400,
+                content=api_code("invalid_ip_limit"),
+            )
+        internal_uid = to_int(target_user.get("user_id"), 0)
+
+        panel_synced = False
+        sub_id = target_user.get("vpn_url") or ""
+        if sub_id:
+            clients_ok, clients = await panel.find_clients_by_sub_id_safe(str(sub_id))
+            panel_error = "" if clients_ok else "panel_unavailable"
+            if clients_ok:
+                for c in clients:
+                    email = str(c.get("email") or "")
+                    if not email:
+                        continue
+                    if not await panel.update_client(email, {"limitIp": new_ip}):
+                        panel_error = "panel_update_failed"
+                        break
+                    panel_synced = True
+            if panel_error:
+                return JSONResponse(
+                    status_code=502,
+                    content={**api_code(panel_error), "panel_synced": False},
+                )
+
+        success = await db.update_user(internal_uid, ip_limit=new_ip, force=True)
+        if not success:
+            return JSONResponse(
+                status_code=500,
+                content=api_code("update_failed"),
+            )
+        return JSONResponse(
+            content={
+                "before": current_ip,
+                "ip_limit": new_ip,
+                "panel_synced": panel_synced,
+            }
+        )
+    except (
+        ValueError,
+        TypeError,
+        KeyError,
+        IndexError,
+        AttributeError,
+        OSError,
+        TimeoutError,
+        aiohttp.ClientError,
+        aiosqlite.Error,
+        csv.Error,
+        BotError,
+        RuntimeError,
+        HTTPException,
+        WebSocketDisconnect,
+        JWTError,
+        TelegramAPIError,
+    ) as e:
+        logger.error(f"api_admin_change_ip_limit {user_id}: {e}")
+        return JSONResponse(
+            status_code=500,
+            content=api_code("internal_server_error"),
+        )
+
+
+async def http_exception_handler(request: Request, exc: StarletteHTTPException) -> JSONResponse:
+    logger.warning(f"HTTP exception: {exc.status_code} - {exc.detail}")
+    return JSONResponse(
+        status_code=exc.status_code,
+        content=api_code(_api_error_code(exc.detail, exc.status_code)),
+    )
+
+
+async def validation_exception_handler(
+    request: Request, exc: RequestValidationError
+) -> JSONResponse:
+    return JSONResponse(
+        status_code=422,
+        content=api_code("validation_error", count=len(exc.errors())),
+    )
+
+
+async def general_exception_handler(request: Request, exc: Exception) -> JSONResponse:
+    logger.error(f"Uncaught exception: {exc}")
+    return JSONResponse(
+        status_code=500,
+        content=api_code("internal_server_error"),
+    )
+
+
+# --- Запуск ---
+async def _stop_polling_safely() -> None:
+    try:
+        await dp.stop_polling()
+    except RuntimeError:
+        pass
+    except _HANDLED_ERRORS as e:
+        logger.warning(f"Ошибка остановки polling: {type(e).__name__}: {e}")
+
+
+def _install_signal_handlers(
+    background_tasks: list[asyncio.Task],
+    shutdown_event: asyncio.Event,
+    loop: asyncio.AbstractEventLoop,
+) -> None:
     def signal_handler(sig: int, frame: Any) -> None:
         logger.info(f"Получен сигнал {sig}. Запуск graceful shutdown...")
         shutdown_event.set()
         for task in background_tasks:
             if not task.done():
                 task.cancel()
-        polling_stop_task = loop.create_task(stop_polling_safely())
-        background_tasks.append(polling_stop_task)
+        background_tasks.append(loop.create_task(_stop_polling_safely()))
 
     for sig in (signal.SIGINT, signal.SIGTERM):
         with suppress(AttributeError, ValueError):
             signal.signal(sig, signal_handler)
 
+
+async def _validate_main_startup() -> bool:
     try:
         Config.validate()
         logger.info("Конфигурация валидна")
     except ConfigError as e:
         logger.critical(f"Ошибка конфигурации:\n{e}")
         sys.exit(1)
-
     feature_errors = Features.validate()
-    if feature_errors:
-        error_msg = "Ошибка конфигурации функций:\n" + "\n".join(f"  • {e}" for e in feature_errors)
-        logger.critical(error_msg)
-        try:
-            bot_temp = Bot(
-                token=Config.BOT_TOKEN,
-                default=DefaultBotProperties(parse_mode=ParseMode.HTML),
-            )
-            for admin_id in Config.ADMIN_USER_IDS:
-                with suppress(Exception):
-                    await safe_send_message(bot_temp, admin_id, error_msg)
-            await bot_temp.session.close()
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ):
-            logger.debug("Исключение обработано")
-        return
-    logger.info("Функции валидированы")
+    if not feature_errors:
+        logger.info("Функции валидированы")
+        return True
+    error_msg = "Ошибка конфигурации функций:\n" + "\n".join(f"  • {e}" for e in feature_errors)
+    logger.critical(error_msg)
+    try:
+        bot_temp = Bot(
+            token=Config.BOT_TOKEN,
+            default=DefaultBotProperties(parse_mode=ParseMode.HTML),
+        )
+        for admin_id in Config.ADMIN_USER_IDS:
+            with suppress(Exception):
+                await safe_send_message(bot_temp, admin_id, error_msg)
+        await bot_temp.session.close()
+    except _HANDLED_ERRORS:
+        logger.debug("Исключение обработано")
+    return False
 
+
+def _load_main_tariffs() -> bool:
     try:
         load_tariffs()
         logger.info("Тарифы загружены успешно")
-    except (
-        ValueError,
-        TypeError,
-        KeyError,
-        IndexError,
-        AttributeError,
-        OSError,
-        TimeoutError,
-        aiohttp.ClientError,
-        aiosqlite.Error,
-        csv.Error,
-        BotError,
-        RuntimeError,
-        HTTPException,
-        WebSocketDisconnect,
-        JWTError,
-        TelegramAPIError,
-    ) as e:
+    except _HANDLED_ERRORS as e:
         logger.critical(f"Не удалось загрузить тарифы: {type(e).__name__}: {e}")
-        return
-
+        return False
     if not is_valid_bot_token_format(Config.BOT_TOKEN):
         logger.critical("BOT_TOKEN не настроен или некорректен")
-        return
-
+        return False
     logger.info("Формат BOT_TOKEN корректен")
+    return True
 
+
+async def _notify_admins_started() -> None:
+    for admin_id in Config.ADMIN_USER_IDS:
+        try:
+            await safe_send_message(
+                bot,
+                admin_id,
+                translate(Config.DEFAULT_LANGUAGE, "texts.bot_started"),
+            )
+            logger.info(f"Уведомление администратора {admin_id} отправлено")
+        except _HANDLED_ERRORS:
+            logger.debug("Исключение обработано")
+
+
+async def _startup_services() -> None:
+    await db.connect()
+    logger.info("База данных подключена")
     try:
-        await db.connect()
-        logger.info("База данных подключена")
+        await Partner._ensure_partner_ops_file()
+        logger.info("partner_operations.json инициализирована")
+    except _HANDLED_ERRORS as e:
+        logger.warning(f"Не удалось инициализировать partner_operations.json: {e}")
+    try:
+        await panel.start()
+        logger.info("PanelAPI запущен")
+    except _HANDLED_ERRORS as e:
+        logger.warning(f"PanelAPI не удалось запустить: {e}")
+    try:
+        me = await bot.get_me()
+        set_bot_username(me.username or "")
+        logger.info(f"Бот авторизован как @{Config.BOT_USERNAME}")
+    except _HANDLED_ERRORS as e:
+        logger.warning(f"Не удалось получить информацию о боте: {e}")
+        set_bot_username("")
+    try:
+        await Partner.ensure_startup_admin_accounts()
+        logger.info("Админ-аккаунты и подписки проверены при запуске")
+    except _HANDLED_ERRORS as e:
+        logger.warning(f"Не удалось проверить админ-аккаунты при запуске: {e}")
+    try:
+        await Partner.reconcile_co_owners()
+        logger.info("Реестр со-владельцев синхронизирован с co_owners.json")
+    except _HANDLED_ERRORS as e:
+        logger.warning(f"Не удалось синхронизировать со-владельцев при запуске: {e}")
+    await _notify_admins_started()
 
+
+async def _run_api_server(bot_api: BOT_FastAPI) -> None:
+    attempt = 0
+    while True:
         try:
-            await Partner._ensure_partner_ops_file()
-            logger.info("partner_operations.json инициализирована")
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
-            logger.warning(f"Не удалось инициализировать partner_operations.json: {e}")
+            import uvicorn
 
-        try:
-            await panel.start()
-            logger.info("PanelAPI запущен")
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
-            logger.warning(f"PanelAPI не удалось запустить: {e}")
+            await uvicorn.Server(
+                uvicorn.Config(
+                    bot_api.app,
+                    host=Config.FASTAPI_HOST,
+                    port=Config.FASTAPI_PORT,
+                    log_level="info",
+                )
+            ).serve()
+            return
+        except (asyncio.CancelledError, KeyboardInterrupt):
+            raise
+        except SystemExit as e:
+            logger.error(f"FastAPI сервер завершился: {e}")
+        except _HANDLED_ERRORS as e:
+            logger.error(f"Ошибка FastAPI сервера: {e}")
+        attempt += 1
+        delay = min(60, 2**attempt)
+        logger.warning(
+            f"Перезапуск FastAPI через {delay} с (попытка {attempt}). Проверьте порт и логи."
+        )
+        await asyncio.sleep(delay)
 
-        try:
-            me = await bot.get_me()
-            set_bot_username(me.username or "")
-            logger.info(f"Бот авторизован как @{Config.BOT_USERNAME}")
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
-            logger.warning(f"Не удалось получить информацию о боте: {e}")
-            set_bot_username("")
 
-        try:
-            await Partner.ensure_startup_admin_accounts()
-            logger.info("Админ-аккаунты и подписки проверены при запуске")
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
-            logger.warning(f"Не удалось проверить админ-аккаунты при запуске: {e}")
+def _start_background_tasks(background_tasks: list[asyncio.Task]) -> None:
+    bot_api = BOT_FastAPI()
+    try:
+        background_tasks.append(spawn_tracked_task(_run_api_server(bot_api)))
+        logger.info(f"FastAPI сервер запущен на {Config.FASTAPI_HOST}:{Config.FASTAPI_PORT}")
+        background_tasks.append(spawn_tracked_task(Subscription.check_expired_subscriptions()))
+        background_tasks.append(
+            spawn_tracked_task(Subscription.check_traffic_reset_and_low_balance())
+        )
+        background_tasks.append(spawn_tracked_task(check_traffic_abuse()))
+        background_tasks.append(spawn_tracked_task(Subscription.cleanup_old_payments()))
+        if Config.platega_credentials_configured():
+            background_tasks.append(spawn_tracked_task(reconcile_platega_payments()))
+        background_tasks.append(spawn_tracked_task(check_partner_expiry_notifications()))
+        if Features.partner_new_auto_mode_available():
+            background_tasks.append(spawn_tracked_task(Partner.check_partner_channels_loop()))
+            logger.info("Фоновая проверка ТГК партнёров запущена (авто-партнёрка)")
+        background_tasks.append(spawn_tracked_task(cleanup_admin_test_subscriptions_periodic()))
+        background_tasks.append(spawn_tracked_task(cleanup_bot_auth_states_periodic()))
+        background_tasks.append(spawn_tracked_task(SSLUpdateTask.run()))
+        logger.info("Фоновые задачи запущены")
+    except _HANDLED_ERRORS as e:
+        logger.warning(f"Не удалось запустить часть фоновых задач: {e}")
 
-        try:
-            await Partner.reconcile_co_owners()
-            logger.info("Реестр со-владельцев синхронизирован с co_owners.json")
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
-            logger.warning(f"Не удалось синхронизировать со-владельцев при запуске: {e}")
 
+async def _cancel_tasks(tasks: list[asyncio.Task]) -> None:
+    for task in tasks:
+        if not task.done():
+            task.cancel()
+    if tasks:
+        with suppress(asyncio.CancelledError):
+            await asyncio.gather(*tasks, return_exceptions=True)
+
+
+async def _notify_admins_stopped() -> None:
+    try:
         for admin_id in Config.ADMIN_USER_IDS:
-            try:
+            with suppress(Exception):
                 await safe_send_message(
                     bot,
                     admin_id,
-                    translate(Config.DEFAULT_LANGUAGE, "texts.bot_started"),
+                    translate(Config.DEFAULT_LANGUAGE, "texts.bot_stopped"),
                 )
-                logger.info(f"Уведомление администратора {admin_id} отправлено")
-            except (
-                ValueError,
-                TypeError,
-                KeyError,
-                IndexError,
-                AttributeError,
-                OSError,
-                TimeoutError,
-                aiohttp.ClientError,
-                aiosqlite.Error,
-                csv.Error,
-                BotError,
-                RuntimeError,
-                HTTPException,
-                WebSocketDisconnect,
-                JWTError,
-                TelegramAPIError,
-            ):
-                logger.debug("Исключение обработано")
+    except _HANDLED_ERRORS:
+        logger.debug("Исключение обработано")
 
-        # --- FastAPI сервер ---
-        bot_api = BOT_FastAPI()
 
-        async def run_api() -> None:
-            attempt = 0
-            while True:
-                try:
-                    import uvicorn
+async def _shutdown_runtime(background_tasks: list[asyncio.Task]) -> None:
+    logger.info("🛑 Запуск graceful shutdown...")
+    if tech_work_service.is_enabled():
+        logger.info("Выключение режима тех. работ при shutdown")
+        await tech_work_service.set_enabled(False)
+    logger.info("Остановка фоновых задач...")
+    await _cancel_tasks(background_tasks)
+    await _cancel_tasks(list(_scheduled_tasks))
+    await _notify_admins_stopped()
+    await Subscription.cleanup_stale_payments()
+    await panel.close()
+    await db.close()
+    if bot.session:
+        await bot.session.close()
+    logger.info("✅ Бот остановлен")
 
-                    await uvicorn.Server(
-                        uvicorn.Config(
-                            bot_api.app,
-                            host=Config.FASTAPI_HOST,
-                            port=Config.FASTAPI_PORT,
-                            log_level="info",
-                        )
-                    ).serve()
-                    return
-                except (asyncio.CancelledError, KeyboardInterrupt):
-                    raise
-                except SystemExit as e:
-                    logger.error(f"FastAPI сервер завершился: {e}")
-                except (
-                    ValueError,
-                    TypeError,
-                    KeyError,
-                    IndexError,
-                    AttributeError,
-                    OSError,
-                    TimeoutError,
-                    aiohttp.ClientError,
-                    aiosqlite.Error,
-                    csv.Error,
-                    BotError,
-                    RuntimeError,
-                    HTTPException,
-                    WebSocketDisconnect,
-                    JWTError,
-                    TelegramAPIError,
-                ) as e:
-                    logger.error(f"Ошибка FastAPI сервера: {e}")
-                attempt += 1
-                delay = min(60, 2**attempt)
-                logger.warning(
-                    f"Перезапуск FastAPI через {delay} с (попытка {attempt}). "
-                    "Проверьте порт и логи."
-                )
-                await asyncio.sleep(delay)
 
-        try:
-            background_tasks.append(spawn_tracked_task(run_api()))
-            logger.info(f"FastAPI сервер запущен на {Config.FASTAPI_HOST}:{Config.FASTAPI_PORT}")
-            background_tasks.append(spawn_tracked_task(Subscription.check_expired_subscriptions()))
-            background_tasks.append(
-                spawn_tracked_task(Subscription.check_traffic_reset_and_low_balance())
-            )
-            background_tasks.append(spawn_tracked_task(check_traffic_abuse()))
-            background_tasks.append(spawn_tracked_task(Subscription.cleanup_old_payments()))
-            if Config.platega_credentials_configured():
-                background_tasks.append(spawn_tracked_task(reconcile_platega_payments()))
-            background_tasks.append(spawn_tracked_task(check_partner_expiry_notifications()))
-            if Features.partner_new_auto_mode_available():
-                background_tasks.append(spawn_tracked_task(Partner.check_partner_channels_loop()))
-                logger.info("Фоновая проверка ТГК партнёров запущена (авто-партнёрка)")
-            background_tasks.append(spawn_tracked_task(cleanup_admin_test_subscriptions_periodic()))
-            background_tasks.append(spawn_tracked_task(cleanup_bot_auth_states_periodic()))
-            background_tasks.append(spawn_tracked_task(SSLUpdateTask.run()))
-            logger.info("Фоновые задачи запущены")
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
-            logger.warning(f"Не удалось запустить часть фоновых задач: {e}")
-
+async def main() -> None:
+    background_tasks: list[asyncio.Task] = []
+    loop = asyncio.get_running_loop()
+    shutdown_event = asyncio.Event()
+    _install_signal_handlers(background_tasks, shutdown_event, loop)
+    if not await _validate_main_startup():
+        return
+    if not _load_main_tariffs():
+        return
+    try:
+        await _startup_services()
+        _start_background_tasks(background_tasks)
         logger.info("Запуск polling...")
         await dp.start_polling(bot)
         logger.info("Polling завершен")
-
     except ConfigError as e:
         logger.critical(f"Ошибка конфигурации: {e}")
         sys.exit(1)
     except (asyncio.CancelledError, KeyboardInterrupt):
         logger.info("Остановка бота")
-    except (
-        ValueError,
-        TypeError,
-        KeyError,
-        IndexError,
-        AttributeError,
-        OSError,
-        TimeoutError,
-        aiohttp.ClientError,
-        aiosqlite.Error,
-        csv.Error,
-        BotError,
-        RuntimeError,
-        HTTPException,
-        WebSocketDisconnect,
-        JWTError,
-        TelegramAPIError,
-    ) as e:
+    except _HANDLED_ERRORS as e:
         logger.critical(f"Неожиданная ошибка: {type(e).__name__}: {e}", exc_info=True)
         sys.exit(1)
     finally:
-        logger.info("🛑 Запуск graceful shutdown...")
-
-        if tech_work_service.is_enabled():
-            logger.info("Выключение режима тех. работ при shutdown")
-            await tech_work_service.set_enabled(False)
-
-        logger.info("Остановка фоновых задач...")
-        for task in background_tasks:
-            if not task.done():
-                task.cancel()
-        if background_tasks:
-            with suppress(asyncio.CancelledError):
-                await asyncio.gather(*background_tasks, return_exceptions=True)
-        for task in tuple(_scheduled_tasks):
-            if not task.done():
-                task.cancel()
-        if _scheduled_tasks:
-            with suppress(asyncio.CancelledError):
-                await asyncio.gather(*tuple(_scheduled_tasks), return_exceptions=True)
-
-        try:
-            for admin_id in Config.ADMIN_USER_IDS:
-                with suppress(Exception):
-                    await safe_send_message(
-                        bot,
-                        admin_id,
-                        translate(Config.DEFAULT_LANGUAGE, "texts.bot_stopped"),
-                    )
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ):
-            logger.debug("Исключение обработано")
-
-        await Subscription.cleanup_stale_payments()
-
-        await panel.close()
-        await db.close()
-        if bot.session:
-            await bot.session.close()
-
-        logger.info("✅ Бот остановлен")
+        await _shutdown_runtime(background_tasks)
 
 
 class Payments:
@@ -31680,19 +32267,19 @@ class P2P(Payments):
 
     @staticmethod
     async def create_manual_payment(
-        *,
-        internal_uid: int,
-        telegram_id: int,
-        plan_id: str,
-        plan_type: str,
-        plan_name: str,
-        amount: int,
-        original_amount: float,
-        discount_percent: float,
-        method: str,
-        custom_plan: dict[str, Any] | None = None,
-        source: str = "bot",
+        data: dict[str, Any],
     ) -> tuple[dict[str, Any] | None, str]:
+        internal_uid = int(data["internal_uid"])
+        telegram_id = int(data["telegram_id"])
+        plan_id = str(data["plan_id"])
+        plan_type = str(data["plan_type"])
+        plan_name = str(data["plan_name"])
+        amount = int(data["amount"])
+        original_amount = float(data["original_amount"])
+        discount_percent = float(data["discount_percent"])
+        method = str(data["method"])
+        custom_plan = data.get("custom_plan")
+        source = str(data.get("source", "bot"))
         payment_details = P2P.manual_payment_details(method)
         if not payment_details:
             return None, "payment_method_unavailable"
@@ -31745,14 +32332,15 @@ class YooMoney(Payments):
     @staticmethod
     async def _show_yoomoney_payment(
         event: CallbackQuery,
+        details: dict[str, Any],
         *,
-        uid: int,
-        amount: int,
-        plan_name: str,
-        confirm_callback: str,
         lang: str,
-        targets_suffix: str = "#",
     ) -> None:
+        uid = int(details["uid"])
+        amount = int(details["amount"])
+        plan_name = str(details["plan_name"])
+        confirm_callback = str(details["confirm_callback"])
+        targets_suffix = str(details.get("targets_suffix", "#"))
         order_id = f"{uid}_{uuid.uuid4().hex[:8]}"
         pay_url = YooMoney.build_yoomoney_quickpay_url(
             amount, order_id, targets_suffix=targets_suffix
@@ -31936,25 +32524,7 @@ class Platega(Payments):
         return Image.alpha_composite(base.convert("RGBA"), blended)
 
     @staticmethod
-    def _render_platega_qr_sync(payload: str, settings: dict[str, Any]) -> bytes:
-        size_px = max(128, min(2048, to_int(settings.get("size_px"), 720)))
-        quiet = max(0, min(16, to_int(settings.get("quiet_zone_modules"), 4)))
-        error = str(settings.get("error_correction", "H")).strip().upper()
-        if error not in {"L", "M", "Q", "H"}:
-            error = "H"
-        render = settings.get("render") if isinstance(settings.get("render"), dict) else {}
-        pixel_step = max(1, min(8, to_int(render.get("pixel_step"), 1)))
-        work_size = max(64, size_px // pixel_step)
-        scale = max(1, min(24, to_int(settings.get("scale"), 12)))
-        requested_version = max(1, min(40, to_int(settings.get("version"), 0)))
-        try:
-            qr = segno.make(payload, error=error, version=requested_version or None)
-        except segno.DataOverflowError:
-            qr = segno.make(payload, error=error)
-        matrix = qr.matrix
-        module_count = len(matrix) + 2 * quiet
-        module_px = max(1, scale, work_size // module_count)
-        canvas_size = module_count * module_px
+    def _qr_background(settings: dict[str, Any], canvas_size: int) -> Image.Image:
         background = (
             settings.get("background") if isinstance(settings.get("background"), dict) else {}
         )
@@ -32000,6 +32570,16 @@ class Platega(Payments):
                 str(grad.get("blend", "normal")),
                 to_float(grad.get("opacity"), 1.0),
             )
+        return image
+
+    @staticmethod
+    def _qr_module_mask(
+        matrix: Any,
+        quiet: int,
+        module_px: int,
+        canvas_size: int,
+        render: dict[str, Any],
+    ) -> Image.Image:
         module_mask = Image.new("L", (canvas_size, canvas_size), 0)
         mask_draw = ImageDraw.Draw(module_mask)
         shape = str(render.get("module_shape", "square")).lower()
@@ -32023,14 +32603,19 @@ class Platega(Payments):
             module_mask = module_mask.point(
                 lambda value: 255 if value >= IMAGE_GRAY_THRESHOLD else 0
             )
-        modules = Image.new("RGBA", (canvas_size, canvas_size), (0, 0, 0, 255))
-        modules.putalpha(module_mask)
-        image = Image.alpha_composite(image, modules)
+        return module_mask
+
+    @staticmethod
+    def _qr_module_gradients(
+        gradients: list[Any],
+        image: Image.Image,
+        module_mask: Image.Image,
+        canvas_size: int,
+    ) -> Image.Image:
         for grad in gradients:
             if not isinstance(grad, dict) or not grad.get("enabled", True):
                 continue
-            apply_to = str(grad.get("apply_to", "modules")).lower()
-            if apply_to != "modules":
+            if str(grad.get("apply_to", "modules")).lower() != "modules":
                 continue
             stops = grad.get("stops") if isinstance(grad.get("stops"), list) else []
             layer = Platega._qr_gradient_image(
@@ -32044,16 +32629,19 @@ class Platega(Payments):
             opacity = to_float(grad.get("opacity"), 1.0)
             layer.putalpha(alpha.point(lambda a, opacity=opacity: int(a * opacity)))
             image = Image.alpha_composite(image.convert("RGBA"), layer)
-        smoothing = str(render.get("smoothing", "lanczos")).lower()
-        resample = QR_SMOOTHING_FILTERS.get(smoothing, Image.Resampling.LANCZOS)
-        if canvas_size != size_px:
-            image = image.resize((size_px, size_px), resample)
-        if not render.get("antialias", True) and resample != Image.Resampling.NEAREST:
-            image = image.resize((size_px, size_px), Image.Resampling.NEAREST)
-        for overlay in (
-            settings.get("overlays") if isinstance(settings.get("overlays"), list) else []
-        ):
-            if not isinstance(overlay, dict) or str(overlay.get("type", "text")).lower() != "text":
+        return image
+
+    @staticmethod
+    def _qr_text_overlays(
+        settings: dict[str, Any],
+        image: Image.Image,
+        size_px: int,
+    ) -> Image.Image:
+        overlays = settings.get("overlays") if isinstance(settings.get("overlays"), list) else []
+        for overlay in overlays:
+            if not isinstance(overlay, dict):
+                continue
+            if str(overlay.get("type", "text")).lower() != "text":
                 continue
             font_path = Platega._qr_asset_path(overlay.get("font"))
             font_size = max(8, to_int(overlay.get("font_size_px"), 24))
@@ -32078,57 +32666,81 @@ class Platega(Payments):
             if rotation:
                 layer = layer.rotate(rotation, expand=False)
             image = Image.alpha_composite(image.convert("RGBA"), layer)
-        for spec in settings.get("images") if isinstance(settings.get("images"), list) else []:
+        return image
+
+    @staticmethod
+    def _qr_logo_layer(spec: dict[str, Any], size_px: int) -> Image.Image | None:
+        path = Platega._qr_asset_path(spec.get("path"))
+        if not path or not path.is_file():
+            return None
+        ratio = max(0.05, min(0.22, to_float(spec.get("size_ratio"), 0.18)))
+        padding = max(0, to_int(spec.get("padding_px"), 0))
+        side = max(1, int(size_px * ratio))
+        with Image.open(path) as opened:
+            logo = Platega._qr_fit_image(opened.convert("RGBA"), (side, side), "contain")
+        mask_kind = str(spec.get("mask", "none")).lower()
+        if mask_kind in {"rounded_rect", "circle"}:
+            mask = Image.new("L", (side, side), 0)
+            mask_draw = ImageDraw.Draw(mask)
+            radius = max(0, to_int(spec.get("corner_radius_px"), 0))
+            if mask_kind == "circle":
+                mask_draw.ellipse((0, 0, side - 1, side - 1), fill=255)
+            else:
+                mask_draw.rounded_rectangle(
+                    (0, 0, side - 1, side - 1), radius=min(radius, side // 2), fill=255
+                )
+            logo.putalpha(mask)
+        layer_size = side + 2 * padding
+        layer = Image.new("RGBA", (size_px, size_px), (0, 0, 0, 0))
+        if spec.get("background") is not None:
+            bg_color = Platega._qr_color(spec.get("background"), (255, 255, 255))
+            bg_opacity = max(0.0, min(1.0, to_float(spec.get("background_opacity"), 1.0)))
+            bg_draw = ImageDraw.Draw(layer)
+            bg_box = (
+                size_px // 2 - layer_size // 2,
+                size_px // 2 - layer_size // 2,
+                size_px // 2 + layer_size // 2,
+                size_px // 2 + layer_size // 2,
+            )
+            bg_draw.rounded_rectangle(
+                bg_box,
+                radius=max(0, side // 8),
+                fill=(*bg_color, int(255 * bg_opacity)),
+            )
+        dx, dy = Platega._qr_offset(spec.get("offset_px"))
+        x, y = Platega._qr_anchor_xy(
+            str(spec.get("anchor", "center")),
+            (size_px, size_px),
+            (layer_size, layer_size),
+        )
+        layer.alpha_composite(logo, (x + padding + dx, y + padding + dy))
+        rotation = to_float(spec.get("rotation_deg"), 0.0)
+        if rotation:
+            layer = layer.rotate(rotation, expand=False)
+        return layer
+
+    @staticmethod
+    def _qr_logo_images(
+        settings: dict[str, Any],
+        image: Image.Image,
+        size_px: int,
+    ) -> Image.Image:
+        images = settings.get("images") if isinstance(settings.get("images"), list) else []
+        for spec in images:
             if not isinstance(spec, dict) or not spec.get("enabled", True):
                 continue
-            path = Platega._qr_asset_path(spec.get("path"))
-            if not path or not path.is_file():
+            layer = Platega._qr_logo_layer(spec, size_px)
+            if layer is None:
                 continue
-            ratio = max(0.05, min(0.22, to_float(spec.get("size_ratio"), 0.18)))
-            padding = max(0, to_int(spec.get("padding_px"), 0))
-            side = max(1, int(size_px * ratio))
-            with Image.open(path) as opened:
-                logo = Platega._qr_fit_image(opened.convert("RGBA"), (side, side), "contain")
-            mask_kind = str(spec.get("mask", "none")).lower()
-            if mask_kind in {"rounded_rect", "circle"}:
-                mask = Image.new("L", (side, side), 0)
-                mask_draw = ImageDraw.Draw(mask)
-                radius = max(0, to_int(spec.get("corner_radius_px"), 0))
-                if mask_kind == "circle":
-                    mask_draw.ellipse((0, 0, side - 1, side - 1), fill=255)
-                else:
-                    mask_draw.rounded_rectangle(
-                        (0, 0, side - 1, side - 1), radius=min(radius, side // 2), fill=255
-                    )
-                logo.putalpha(mask)
-            layer_size = side + 2 * padding
-            layer = Image.new("RGBA", (size_px, size_px), (0, 0, 0, 0))
-            if spec.get("background") is not None:
-                bg_color = Platega._qr_color(spec.get("background"), (255, 255, 255))
-                bg_opacity = max(0.0, min(1.0, to_float(spec.get("background_opacity"), 1.0)))
-                bg_draw = ImageDraw.Draw(layer)
-                bg_box = (
-                    size_px // 2 - layer_size // 2,
-                    size_px // 2 - layer_size // 2,
-                    size_px // 2 + layer_size // 2,
-                    size_px // 2 + layer_size // 2,
-                )
-                bg_draw.rounded_rectangle(
-                    bg_box,
-                    radius=max(0, side // 8),
-                    fill=(*bg_color, int(255 * bg_opacity)),
-                )
-            dx, dy = Platega._qr_offset(spec.get("offset_px"))
-            x, y = Platega._qr_anchor_xy(
-                str(spec.get("anchor", "center")),
-                (size_px, size_px),
-                (layer_size, layer_size),
-            )
-            layer.alpha_composite(logo, (x + padding + dx, y + padding + dy))
-            rotation = to_float(spec.get("rotation_deg"), 0.0)
-            if rotation:
-                layer = layer.rotate(rotation, expand=False)
             image = Platega._qr_blend(image, layer, str(spec.get("blend", "normal")), 1.0)
+        return image
+
+    @staticmethod
+    def _qr_full_gradients(
+        gradients: list[Any],
+        image: Image.Image,
+        size_px: int,
+    ) -> Image.Image:
         for grad in gradients:
             if not isinstance(grad, dict) or not grad.get("enabled", True):
                 continue
@@ -32147,6 +32759,44 @@ class Platega(Payments):
                 str(grad.get("blend", "normal")),
                 to_float(grad.get("opacity"), 1.0),
             )
+        return image
+
+    @staticmethod
+    def _render_platega_qr_sync(payload: str, settings: dict[str, Any]) -> bytes:
+        size_px = max(128, min(2048, to_int(settings.get("size_px"), 720)))
+        quiet = max(0, min(16, to_int(settings.get("quiet_zone_modules"), 4)))
+        error = str(settings.get("error_correction", "H")).strip().upper()
+        if error not in {"L", "M", "Q", "H"}:
+            error = "H"
+        render = settings.get("render") if isinstance(settings.get("render"), dict) else {}
+        pixel_step = max(1, min(8, to_int(render.get("pixel_step"), 1)))
+        work_size = max(64, size_px // pixel_step)
+        scale = max(1, min(24, to_int(settings.get("scale"), 12)))
+        requested_version = max(1, min(40, to_int(settings.get("version"), 0)))
+        try:
+            qr = segno.make(payload, error=error, version=requested_version or None)
+        except segno.DataOverflowError:
+            qr = segno.make(payload, error=error)
+        matrix = qr.matrix
+        module_count = len(matrix) + 2 * quiet
+        module_px = max(1, scale, work_size // module_count)
+        canvas_size = module_count * module_px
+        image = Platega._qr_background(settings, canvas_size)
+        module_mask = Platega._qr_module_mask(matrix, quiet, module_px, canvas_size, render)
+        modules = Image.new("RGBA", (canvas_size, canvas_size), (0, 0, 0, 255))
+        modules.putalpha(module_mask)
+        image = Image.alpha_composite(image, modules)
+        gradients = settings.get("gradients") if isinstance(settings.get("gradients"), list) else []
+        image = Platega._qr_module_gradients(gradients, image, module_mask, canvas_size)
+        smoothing = str(render.get("smoothing", "lanczos")).lower()
+        resample = QR_SMOOTHING_FILTERS.get(smoothing, Image.Resampling.LANCZOS)
+        if canvas_size != size_px:
+            image = image.resize((size_px, size_px), resample)
+        if not render.get("antialias", True) and resample != Image.Resampling.NEAREST:
+            image = image.resize((size_px, size_px), Image.Resampling.NEAREST)
+        image = Platega._qr_text_overlays(settings, image, size_px)
+        image = Platega._qr_logo_images(settings, image, size_px)
+        image = Platega._qr_full_gradients(gradients, image, size_px)
         output = settings.get("output") if isinstance(settings.get("output"), dict) else {}
         buffer = BytesIO()
         image.convert("RGB").save(
@@ -32275,17 +32925,15 @@ class Platega(Payments):
         return "", ""
 
     @staticmethod
-    async def platega_create_transaction(
-        *,
-        payment_id: str,
-        amount: int,
-        user_email: str,
-        user_id: int,
-        user_name: str,
-        description: str,
-        return_url: str,
-        failed_url: str,
-    ) -> dict[str, Any]:
+    async def platega_create_transaction(data: dict[str, Any]) -> dict[str, Any]:
+        payment_id = str(data["payment_id"])
+        amount = int(data["amount"])
+        user_email = str(data["user_email"])
+        user_id = int(data["user_id"])
+        user_name = str(data["user_name"])
+        description = str(data["description"])
+        return_url = str(data["return_url"])
+        failed_url = str(data["failed_url"])
         amount_error = payment_amount_limit_error_code(amount)
         if amount_error:
             raise PlategaError(
@@ -32332,10 +32980,7 @@ class Platega(Payments):
         return await Platega.platega_request("GET", f"/h2h/{quote(transaction_id, safe='')}")
 
     @staticmethod
-    def normalize_platega_qr(value: Any) -> str | None:
-        raw = str(value or "").strip()
-        if not raw:
-            return None
+    def _platega_qr_normalize_raw(raw: str) -> str | None:
         if "://" not in raw:
             if not raw.startswith(Config.PLATEGA_PAYMENT_HOST):
                 return None
@@ -32343,20 +32988,43 @@ class Platega(Payments):
             if suffix and suffix[0] not in ("/", ":"):
                 return None
             raw = f"https://{raw}"
-        parsed = urlparse(raw)
-        if parsed.scheme != "https" or parsed.hostname != Config.PLATEGA_PAYMENT_HOST:
-            return None
+        return raw
+
+    @staticmethod
+    def _platega_qr_parsed_ok(parsed: Any) -> bool:
         if parsed.username or parsed.password or parsed.port not in (None, 443):
-            return None
-        if parsed.fragment:
-            return None
-        query = parse_qs(parsed.query, keep_blank_values=True)
+            return False
+        return not parsed.fragment
+
+    @staticmethod
+    def _platega_qr_query_ok(query: dict[str, list[str]]) -> bool:
         allowed = PLATEGA_ALLOWED_QUERY_PARAMS
         if any(key not in allowed for key in query):
+            return False
+        return all(
+            re.fullmatch(r"[A-Za-z0-9_-]+", value) for values in query.values() for value in values
+        )
+
+    @staticmethod
+    def normalize_platega_qr(value: Any) -> str | None:
+        def _url_ok(raw: str) -> bool:
+            parsed = urlparse(raw)
+            if parsed.scheme != "https" or parsed.hostname != Config.PLATEGA_PAYMENT_HOST:
+                return False
+            if not Platega._platega_qr_parsed_ok(parsed):
+                return False
+            query = parse_qs(parsed.query, keep_blank_values=True)
+            return Platega._platega_qr_query_ok(query)
+
+        raw = str(value or "").strip()
+        if not raw:
             return None
-        for values in query.values():
-            if any(not re.fullmatch(r"[A-Za-z0-9_-]+", value) for value in values):
-                return None
+        raw = Platega._platega_qr_normalize_raw(raw)
+        if raw is None:
+            return None
+        if not _url_ok(raw):
+            return None
+        parsed = urlparse(raw)
         return urlunparse(parsed._replace(netloc=parsed.hostname or ""))
 
     @staticmethod
@@ -32401,29 +33069,182 @@ class Platega(Payments):
 
     @staticmethod
     async def create_platega_payment(
-        *,
-        internal_uid: int,
-        telegram_id: int,
-        plan_id: str,
-        plan_type: str,
-        plan_name: str,
-        amount: int,
-        original_amount: float,
-        discount_percent: float,
-        email: str,
-        custom_plan: dict[str, Any] | None = None,
-        redirect_source: str = "bot",
+        data: dict[str, Any],
     ) -> tuple[dict[str, Any] | None, str]:
-        if not Config.platega_available():
-            return None, "payment_method_unavailable"
-        normalized_email = Platega.normalize_platega_email(email)
-        if not normalized_email:
-            return None, "invalid_email"
-        if amount <= 0:
-            return None, "invalid_amount"
+        return await Platega._platega_payment_flow(data)
+
+    @staticmethod
+    def _platega_validate(data: dict[str, Any]) -> tuple[str, str]:
+        normalized_email = Platega.normalize_platega_email(str(data["email"]))
+        amount = int(data["amount"])
         amount_error = payment_amount_limit_error_code(amount)
+        if not Config.platega_available():
+            return "payment_method_unavailable", normalized_email
+        if not normalized_email:
+            return "invalid_email", normalized_email
+        if amount <= 0:
+            return "invalid_amount", normalized_email
         if amount_error:
-            return None, amount_error
+            return amount_error, normalized_email
+        return "", normalized_email
+
+    @staticmethod
+    async def _mark_payment_failed(
+        payment_id: str,
+        transaction_id: str,
+        reason: str,
+    ) -> None:
+        if transaction_id:
+            await json_db.update_payment_fields(
+                payment_id,
+                {
+                    "status": "provider_canceled",
+                    "provider_canceled_at": datetime.now(UTC).isoformat(),
+                    "provider_error": reason,
+                },
+            )
+        else:
+            await json_db.remove(lambda p: str(p.get("payment_id")) == payment_id)
+
+    @staticmethod
+    async def _create_platega_payment_record(
+        data: dict[str, Any],
+        payment_id: str,
+        normalized_email: str,
+        user_name: str,
+    ) -> tuple[str, dict[str, Any] | None, dict[str, Any] | None, str]:
+        transaction_id = ""
+        try:
+            return_url, failed_url = Platega.platega_redirect_urls(
+                str(data.get("redirect_source", "bot"))
+            )
+            created = await Platega.platega_create_transaction(
+                {
+                    "payment_id": payment_id,
+                    "amount": int(data["amount"]),
+                    "user_email": normalized_email,
+                    "user_id": int(data["internal_uid"]),
+                    "user_name": user_name,
+                    "description": f"{Config.VPN_NAME}: {data['plan_name']}"[:128],
+                    "return_url": return_url,
+                    "failed_url": failed_url,
+                }
+            )
+            transaction_id = str(created.get("transactionId") or "").strip()
+            if not transaction_id:
+                raise PlategaError(
+                    "Platega: отсутствует transactionId", code="missing_transaction_id"
+                )
+            await json_db.update_payment_fields(
+                payment_id, {"provider_transaction_id": transaction_id}
+            )
+            status_data = await Platega.platega_get_transaction(transaction_id)
+            return transaction_id, status_data, created, ""
+        except (
+            PlategaError,
+            ValueError,
+            TypeError,
+            KeyError,
+            IndexError,
+            AttributeError,
+            OSError,
+            TimeoutError,
+            aiohttp.ClientError,
+            aiosqlite.Error,
+            csv.Error,
+            BotError,
+            RuntimeError,
+            HTTPException,
+            WebSocketDisconnect,
+            JWTError,
+            TelegramAPIError,
+        ) as e:
+            if isinstance(e, PlategaError):
+                reason = str(e.error_code)
+                await Platega._mark_payment_failed(payment_id, transaction_id, reason)
+                logger.error(f"platega: платёж {payment_id} не создан: code={e.error_code}")
+            else:
+                reason = "platega_error"
+                await Platega._mark_payment_failed(payment_id, transaction_id, reason)
+                logger.exception(f"platega: непредвиденная ошибка создания платежа {payment_id}")
+            return transaction_id, None, None, reason
+
+    @staticmethod
+    async def _platega_qr_stage(
+        ctx: dict[str, Any],
+    ) -> tuple[Any, bytes, str, str]:
+        payment_id = str(ctx["payment_id"])
+        transaction_id = str(ctx["transaction_id"])
+        qr_value: Any = None
+        try:
+            h2h_data = await Platega.platega_get_h2h_qr(transaction_id)
+        except (
+            ValueError,
+            TypeError,
+            KeyError,
+            IndexError,
+            AttributeError,
+            OSError,
+            TimeoutError,
+            aiohttp.ClientError,
+            aiosqlite.Error,
+            csv.Error,
+            BotError,
+            RuntimeError,
+            HTTPException,
+            WebSocketDisconnect,
+            JWTError,
+            TelegramAPIError,
+        ):
+            h2h_data = None
+        if isinstance(h2h_data, dict):
+            qr_value = h2h_data.get("qr")
+        payment_url = qr_value
+        if not payment_url:
+            await Platega._mark_payment_failed(payment_id, transaction_id, "invalid_payment_url")
+            logger.error(f"platega: получена некорректная ссылка оплаты для {payment_id}")
+            return None, b"", "", "invalid_payment_url"
+        try:
+            png_bytes, qr_data_url = await Platega.render_platega_qr(payment_url)
+        except (
+            ValueError,
+            TypeError,
+            KeyError,
+            IndexError,
+            AttributeError,
+            OSError,
+            TimeoutError,
+            aiohttp.ClientError,
+            aiosqlite.Error,
+            csv.Error,
+            BotError,
+            RuntimeError,
+            HTTPException,
+            WebSocketDisconnect,
+            JWTError,
+            TelegramAPIError,
+        ):
+            await Platega._mark_payment_failed(payment_id, transaction_id, "qr_render_failed")
+            logger.exception(f"platega: не удалось отрисовать QR для {payment_id}")
+            return payment_url, b"", "", "qr_render_failed"
+        return payment_url, png_bytes, qr_data_url, ""
+
+    @staticmethod
+    async def _platega_payment_flow(
+        data: dict[str, Any],
+    ) -> tuple[dict[str, Any] | None, str]:
+        internal_uid = int(data["internal_uid"])
+        telegram_id = int(data["telegram_id"])
+        plan_id = str(data["plan_id"])
+        plan_type = str(data["plan_type"])
+        plan_name = str(data["plan_name"])
+        amount = int(data["amount"])
+        original_amount = float(data["original_amount"])
+        discount_percent = float(data["discount_percent"])
+        custom_plan = data.get("custom_plan")
+        validation_error, normalized_email = Platega._platega_validate(data)
+        if validation_error:
+            return None, validation_error
         payment_id = f"pay_{internal_uid}_{int(time.time() * 1000)}_{uuid.uuid4().hex[:8]}"
         user = await db.find_user_by_any_id(telegram_id or internal_uid)
         user_name = ""
@@ -32452,125 +33273,16 @@ class Platega(Payments):
             payment_data["custom_plan"] = custom_plan
         if not await json_db.add_pending_for_user(internal_uid, payment_data):
             return None, "duplicate"
-
-        async def _drop_failed_payment() -> None:
-            await json_db.remove(lambda p: str(p.get("payment_id")) == payment_id)
-
-        transaction_id = ""
-
-        async def _fail_payment(reason: str) -> None:
-            if transaction_id:
-                await json_db.update_payment_fields(
-                    payment_id,
-                    {
-                        "status": "provider_canceled",
-                        "provider_canceled_at": datetime.now(UTC).isoformat(),
-                        "provider_error": reason,
-                    },
-                )
-            else:
-                await _drop_failed_payment()
-
-        try:
-            return_url, failed_url = Platega.platega_redirect_urls(redirect_source)
-            created = await Platega.platega_create_transaction(
-                payment_id=payment_id,
-                amount=amount,
-                user_email=normalized_email,
-                user_id=internal_uid,
-                user_name=user_name,
-                description=f"{Config.VPN_NAME}: {plan_name}"[:128],
-                return_url=return_url,
-                failed_url=failed_url,
-            )
-            transaction_id = str(created.get("transactionId") or "").strip()
-            if not transaction_id:
-                raise PlategaError(
-                    "Platega: отсутствует transactionId", code="missing_transaction_id"
-                )
-            await json_db.update_payment_fields(
-                payment_id, {"provider_transaction_id": transaction_id}
-            )
-            status_data = await Platega.platega_get_transaction(transaction_id)
-        except PlategaError as e:
-            await _fail_payment(str(e.error_code))
-            logger.error(f"platega: платёж {payment_id} не создан: code={e.error_code}")
-            return None, e.error_code
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ):
-            await _fail_payment("platega_error")
-            logger.exception(f"platega: непредвиденная ошибка создания платежа {payment_id}")
-            return None, "platega_error"
-
-        qr_value: Any = None
-        h2h_data: dict[str, Any] | None = None
-        try:
-            h2h_data = await Platega.platega_get_h2h_qr(transaction_id)
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ):
-            h2h_data = None
-        if isinstance(h2h_data, dict):
-            qr_value = h2h_data.get("qr")
-        payment_url = qr_value
-        if not payment_url:
-            await _fail_payment("invalid_payment_url")
-            logger.error(f"platega: получена некорректная ссылка оплаты для {payment_id}")
-            return None, "invalid_payment_url"
-        try:
-            png_bytes, qr_data_url = await Platega.render_platega_qr(payment_url)
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ):
-            await _fail_payment("qr_render_failed")
-            logger.exception(f"platega: не удалось отрисовать QR для {payment_id}")
-            return None, "qr_render_failed"
+        transaction_id, status_data, created, reason = await Platega._create_platega_payment_record(
+            data, payment_id, normalized_email, user_name
+        )
+        if reason:
+            return None, reason
+        payment_url, png_bytes, qr_data_url, failure_code = await Platega._platega_qr_stage(
+            {"payment_id": payment_id, "transaction_id": transaction_id}
+        )
+        if failure_code:
+            return None, failure_code
         provider_payload = Platega.platega_provider_payload(status_data, created)
         provider_status = str(provider_payload.get("status") or "PENDING")
         expires_at = (
@@ -32589,7 +33301,7 @@ class Platega(Payments):
         }
         updated = await json_db.update_payment_fields(payment_id, changes)
         if not updated:
-            await _fail_payment("storage_error")
+            await Platega._mark_payment_failed(payment_id, transaction_id, "storage_error")
             return None, "storage_error"
         updated["qr_png"] = png_bytes
         return updated, ""
@@ -32622,10 +33334,12 @@ class Platega(Payments):
             bot,
             user_id,
             "photo",
-            file_bytes=png_bytes,
-            file_name="platega-qr.png",
-            caption=caption,
-            reply_markup=keyboard,
+            {
+                "file_bytes": png_bytes,
+                "file_name": "platega-qr.png",
+                "caption": caption,
+                "reply_markup": keyboard,
+            },
         )
         if not sent:
             logger.error(f"Не удалось отправить QR Platega пользователю {user_id}")
@@ -32712,21 +33426,59 @@ class Platega(Payments):
         if existing:
             return await Platega._payment_check_reuse(existing), True, ""
         payment, error = await Platega.create_platega_payment(
-            internal_uid=internal_uid,
-            telegram_id=telegram_id,
-            plan_id=str(data.get(_PAYMENT_CHECK_PLAN_KEY) or ""),
-            plan_type="catalog",
-            plan_name=str(data.get(_PAYMENT_CHECK_PLAN_NAME_KEY) or ""),
-            amount=to_int(data.get(_PAYMENT_CHECK_AMOUNT_KEY), 0),
-            original_amount=to_float(data.get(_PAYMENT_CHECK_ORIGINAL_KEY), 0.0),
-            discount_percent=0.0,
-            email=str(data.get(_PAYMENT_CHECK_EMAIL_KEY) or ""),
+            {
+                "internal_uid": internal_uid,
+                "telegram_id": telegram_id,
+                "plan_id": str(data.get(_PAYMENT_CHECK_PLAN_KEY) or ""),
+                "plan_type": "catalog",
+                "plan_name": str(data.get(_PAYMENT_CHECK_PLAN_NAME_KEY) or ""),
+                "amount": to_int(data.get(_PAYMENT_CHECK_AMOUNT_KEY), 0),
+                "original_amount": to_float(data.get(_PAYMENT_CHECK_ORIGINAL_KEY), 0.0),
+                "discount_percent": 0.0,
+                "email": str(data.get(_PAYMENT_CHECK_EMAIL_KEY) or ""),
+            }
         )
         if not payment and error == "duplicate":
             existing = await json_db.get_active_payment_for_user(internal_uid)
             if existing:
                 return await Platega._payment_check_reuse(existing), True, ""
         return payment, False, error
+
+
+_REF_BONUS_KEYS: dict[tuple[bool, bool], dict[str, str]] = {
+    (False, False): {
+        "added_key": "texts.referral_bonus_days_added",
+        "created_key": "texts.referral_bonus_subscription_created",
+        "suffix_key": "texts.referral_bonus_plan_suffix",
+        "admin_extend_failed": "texts.referral_bonus_extend_failed_admin",
+        "admin_no_plan": "texts.referral_bonus_no_plan_admin",
+        "admin_create_failed": "texts.referral_bonus_create_failed_admin",
+    },
+    (False, True): {
+        "added_key": "texts.partner_ref_bonus_days_added",
+        "created_key": "texts.partner_ref_bonus_subscription_created",
+        "suffix_key": "texts.partner_ref_bonus_plan_suffix",
+        "admin_extend_failed": "texts.partner_bonus_extend_failed_admin",
+        "admin_no_plan": "texts.partner_bonus_no_plan_admin",
+        "admin_create_failed": "texts.partner_bonus_create_failed_admin",
+    },
+    (True, False): {
+        "added_key": "texts.ref_bonus_days_granted",
+        "created_key": "texts.ref_bonus_days_granted_subscription",
+        "suffix_key": "texts.referral_bonus_plan_suffix",
+        "admin_extend_failed": "texts.referral_bonus_extend_failed_admin",
+        "admin_no_plan": "texts.referral_bonus_no_plan_admin",
+        "admin_create_failed": "texts.referral_bonus_create_failed_admin",
+    },
+    (True, True): {
+        "added_key": "texts.ref_bonus_days_granted_partner",
+        "created_key": "texts.ref_bonus_days_granted_subscription_partner",
+        "suffix_key": "texts.partner_ref_bonus_plan_suffix",
+        "admin_extend_failed": "texts.partner_bonus_extend_failed_admin",
+        "admin_no_plan": "texts.partner_bonus_no_plan_admin",
+        "admin_create_failed": "texts.partner_bonus_create_failed_admin",
+    },
+}
 
 
 class Partner:
@@ -33339,7 +34091,7 @@ class Partner:
                 for part in split_long_text(msg):
                     await bot.send_message(channel_id, part, parse_mode=ParseMode.HTML)
                 await db.update_partner_channel_status(
-                    channel_id, last_status="posted", last_error=""
+                    channel_id, {"last_status": "posted", "last_error": ""}
                 )
                 sent += 1
             except (
@@ -33365,7 +34117,7 @@ class Partner:
                     "channel_not_found" if isinstance(e, TelegramBadRequest) else "posting_failed"
                 )
                 await db.update_partner_channel_status(
-                    channel_id, last_status="error", last_error=error_code
+                    channel_id, {"last_status": "error", "last_error": error_code}
                 )
                 logger.warning(f"send_auto_post_to_partner_channels {channel_id}: {e}")
         return {"sent": sent, "failed": failed, "total": len(channels)}
@@ -33376,7 +34128,7 @@ class Partner:
             try:
                 await asyncio.sleep(Config.PARTNER_CHANNEL_CHECK_INTERVAL_SEC)
                 channels = await db.get_all_active_partner_channels()
-                if not channels:
+                if not channels or not bot:
                     continue
                 by_owner: dict[int, list[dict[str, Any]]] = {}
                 for ch in channels:
@@ -33386,31 +34138,33 @@ class Partner:
                     by_owner.setdefault(owner_uid, []).append(ch)
                 for owner_user_id, owner_channels in by_owner.items():
                     still_active = 0
-                    if not bot:
-                        continue
                     for ch in owner_channels:
                         channel_id = to_int(ch.get("channel_id"), 0)
                         check = await Partner.verify_channel_rights(bot, channel_id)
                         if check["ok"]:
                             await db.update_partner_channel_status(
                                 channel_id,
-                                is_owner_verified=1,
-                                has_posting_rights=1,
-                                is_active=1,
-                                last_status="verified",
-                                last_error="",
+                                {
+                                    "is_owner_verified": 1,
+                                    "has_posting_rights": 1,
+                                    "is_active": 1,
+                                    "last_status": "verified",
+                                    "last_error": "",
+                                },
                             )
                             still_active += 1
                         else:
                             await db.update_partner_channel_status(
                                 channel_id,
-                                is_owner_verified=0,
-                                has_posting_rights=0,
-                                is_active=0,
-                                last_status="lost_rights",
-                                last_error=Partner._partner_channel_error_code(
-                                    check.get("error"), "lost_rights"
-                                ),
+                                {
+                                    "is_owner_verified": 0,
+                                    "has_posting_rights": 0,
+                                    "is_active": 0,
+                                    "last_status": "lost_rights",
+                                    "last_error": Partner._partner_channel_error_code(
+                                        check.get("error"), "lost_rights"
+                                    ),
+                                },
                             )
                             owner_tg = to_int(ch.get("owner_telegram_id"), 0)
                             if owner_tg:
@@ -33459,26 +34213,30 @@ class Partner:
         if await panel.get_client_by_email(email):
             await panel.delete_client(email)
         client = await panel.create_client(
-            email=email,
-            limit_ip=0,
-            total_gb=0,
-            days=36500,
-            inbound_ids=inbound_ids,
-            sub_id=sub_id,
-            tg_id=tg_id,
-            comment=comment,
+            email,
+            {
+                "limit_ip": 0,
+                "total_gb": 0,
+                "days": 36500,
+                "inbound_ids": inbound_ids,
+                "sub_id": sub_id,
+                "tg_id": tg_id,
+                "comment": comment,
+            },
         )
         if not client:
             sub_id = build_coowner_sub_id(nickname)
             client = await panel.create_client(
-                email=email,
-                limit_ip=0,
-                total_gb=0,
-                days=36500,
-                inbound_ids=inbound_ids,
-                sub_id=sub_id,
-                tg_id=tg_id,
-                comment=comment,
+                email,
+                {
+                    "limit_ip": 0,
+                    "total_gb": 0,
+                    "days": 36500,
+                    "inbound_ids": inbound_ids,
+                    "sub_id": sub_id,
+                    "tg_id": tg_id,
+                    "comment": comment,
+                },
             )
         if not client:
             raise RuntimeError(f"Панель не создала клиента со-владельца {email}")
@@ -33486,13 +34244,15 @@ class Partner:
         expiry_dt = datetime.now(UTC) + timedelta(days=36500)
         ok = await db.set_subscription(
             uid,
-            plan_text="Co-Owner",
-            plan_servers=json.dumps(get_all_location_codes()),
-            ip_limit=0,
-            vpn_url=sub_id,
-            traffic_gb=0,
-            subscription_id=CO_OWNER_PLAN_ID,
-            expiry_sub_datatime=expiry_dt.isoformat(),
+            {
+                "plan_text": "Co-Owner",
+                "plan_servers": json.dumps(get_all_location_codes()),
+                "ip_limit": 0,
+                "vpn_url": sub_id,
+                "traffic_gb": 0,
+                "subscription_id": CO_OWNER_PLAN_ID,
+                "expiry_sub_datatime": expiry_dt.isoformat(),
+            },
         )
         if not ok:
             raise RuntimeError(f"Не удалось сохранить подписку со-владельца {uid} в БД")
@@ -33743,6 +34503,124 @@ class Partner:
 
     @staticmethod
     async def _ensure_admin_subscription(admin_id: int) -> bool:
+        return await Partner._ensure_admin_sub_sync(admin_id)
+
+    @staticmethod
+    async def _update_admin_client(
+        client: dict[str, Any],
+        ctx: dict[str, Any],
+    ) -> tuple[bool, str]:
+        existing_email = str(ctx["email"])
+        admin_sub_id = str(ctx["admin_sub_id"])
+        ip_limit = int(ctx["ip_limit"])
+        inbound_ids = ctx["inbound_ids"]
+        data = dict(client)
+        data["email"] = existing_email
+        data["enable"] = True
+        data["limitIp"] = ip_limit
+        data["totalGB"] = 0
+        data["subId"] = admin_sub_id
+        data["inboundIds"] = inbound_ids
+        updated, msg = await panel.update_client_detailed(existing_email, data)
+        if not updated:
+            log_suffix = str(ctx.get("log_suffix", ""))
+            logger.error(
+                f"_ensure_admin_subscription: не удалось обновить Admin клиент{log_suffix}: {msg}"
+            )
+            return False, existing_email
+        await panel.attach_client_to_inbounds(existing_email, inbound_ids)
+        return True, existing_email
+
+    @staticmethod
+    async def _sync_admin_client(ctx: dict[str, Any]) -> tuple[bool, str]:
+        admin_id = int(ctx["admin_id"])
+        admin_email = str(ctx["admin_email"])
+        admin_sub_id = str(ctx["admin_sub_id"])
+        ip_limit = int(ctx["ip_limit"])
+        inbound_ids = ctx["inbound_ids"]
+        days = int(ctx["days"])
+        traffic_gb = int(ctx["traffic_gb"])
+        telegram_id = int(ctx["telegram_id"])
+        servers = ctx["servers"]
+
+        existing = None
+        existing_email = admin_email
+        ok, sub_clients = await panel.find_clients_by_sub_id_safe(admin_sub_id)
+        if ok and sub_clients:
+            c0 = sub_clients[0]
+            existing_email = str(c0.get("email") or admin_email)
+            existing = await panel.get_client_by_email(existing_email) or c0
+        if not existing:
+            existing = await panel.get_client_by_email(admin_email)
+            if existing:
+                existing_email = admin_email
+
+        if existing:
+            ok, existing_email = await Partner._update_admin_client(
+                existing,
+                {
+                    "email": existing_email,
+                    "admin_sub_id": admin_sub_id,
+                    "ip_limit": ip_limit,
+                    "inbound_ids": inbound_ids,
+                },
+            )
+            if not ok:
+                return False, existing_email
+            logger.info(
+                f"Admin {telegram_id}: обновлён клиент '{admin_sub_id}' "
+                f"(привязка ко всем inbound'ам)"
+            )
+            return True, existing_email
+
+        client = await panel.create_client(
+            admin_email,
+            {
+                "limit_ip": ip_limit,
+                "total_gb": traffic_gb,
+                "days": days,
+                "servers": servers,
+                "sub_id": admin_sub_id,
+                "tg_id": telegram_id,
+                "comment": f"Admin:{telegram_id}",
+            },
+        )
+        if not client:
+            logger.warning(
+                f"_ensure_admin_subscription {admin_id}: subId '{admin_sub_id}' "
+                f"уже занят, обновляем существующего клиента"
+            )
+            ok2, sub_clients2 = await panel.find_clients_by_sub_id_safe(admin_sub_id)
+            if not ok2 or not sub_clients2:
+                logger.error(
+                    f"_ensure_admin_subscription {admin_id}: не удалось создать Admin клиент"
+                )
+                return False, existing_email
+            c1 = sub_clients2[0]
+            existing_email = str(c1.get("email") or admin_email)
+            existing = await panel.get_client_by_email(existing_email) or c1
+            ok, existing_email = await Partner._update_admin_client(
+                existing,
+                {
+                    "email": existing_email,
+                    "admin_sub_id": admin_sub_id,
+                    "ip_limit": ip_limit,
+                    "inbound_ids": inbound_ids,
+                    "log_suffix": " по subId",
+                },
+            )
+            if not ok:
+                return False, existing_email
+            logger.info(f"Admin {telegram_id}: обновлён существующий клиент '{admin_sub_id}'")
+            return True, existing_email
+
+        logger.info(
+            f"Admin {telegram_id}: создан клиент '{admin_sub_id}' (все inbound'ы, безлимит)"
+        )
+        return True, existing_email
+
+    @staticmethod
+    async def _ensure_admin_sub_sync(admin_id: int) -> bool:
         async with _admin_sub_lock:
             try:
                 user_data = await db.find_user_by_any_id(admin_id)
@@ -33762,88 +34640,20 @@ class Partner:
                     )
                     return False
 
-                existing = None
-                existing_email = admin_email
-                ok, sub_clients = await panel.find_clients_by_sub_id_safe(admin_sub_id)
-                if ok and sub_clients:
-                    c0 = sub_clients[0]
-                    existing_email = str(c0.get("email") or admin_email)
-                    existing = await panel.get_client_by_email(existing_email) or c0
-                if not existing:
-                    existing = await panel.get_client_by_email(admin_email)
-                    if existing:
-                        existing_email = admin_email
-
-                if existing:
-                    client = dict(existing)
-                    client["email"] = existing_email
-                    client["enable"] = True
-                    client["limitIp"] = ip_limit
-                    client["totalGB"] = 0
-                    client["subId"] = admin_sub_id
-                    client["inboundIds"] = inbound_ids
-                    updated, msg = await panel.update_client_detailed(existing_email, client)
-                    if not updated:
-                        logger.error(
-                            f"_ensure_admin_subscription: не удалось обновить Admin клиент: {msg}"
-                        )
-                        return False
-                    await panel.attach_client_to_inbounds(existing_email, inbound_ids)
-                    logger.info(
-                        f"Admin {telegram_id}: обновлён клиент '{admin_sub_id}' "
-                        f"(привязка ко всем inbound'ам)"
-                    )
-                else:
-                    internal_uid = to_int(user_data.get("user_id"), 0)
-                    client = await panel.create_client(
-                        email=admin_email,
-                        limit_ip=ip_limit,
-                        total_gb=traffic_gb,
-                        days=days,
-                        servers=servers,
-                        sub_id=admin_sub_id,
-                        tg_id=telegram_id,
-                        comment=f"Admin:{telegram_id}",
-                    )
-                    if not client:
-                        logger.warning(
-                            f"_ensure_admin_subscription {admin_id}: subId '{admin_sub_id}' "
-                            f"уже занят, обновляем существующего клиента"
-                        )
-                        ok2, sub_clients2 = await panel.find_clients_by_sub_id_safe(admin_sub_id)
-                        if ok2 and sub_clients2:
-                            c1 = sub_clients2[0]
-                            existing_email = str(c1.get("email") or admin_email)
-                            existing = await panel.get_client_by_email(existing_email) or c1
-                            client = dict(existing)
-                            client["email"] = existing_email
-                            client["enable"] = True
-                            client["limitIp"] = ip_limit
-                            client["totalGB"] = 0
-                            client["subId"] = admin_sub_id
-                            client["inboundIds"] = inbound_ids
-                            updated, msg = await panel.update_client_detailed(
-                                existing_email, client
-                            )
-                            if not updated:
-                                logger.error(
-                                    f"_ensure_admin_subscription: не удалось обновить Admin клиент "
-                                    f"по subId: {msg}"
-                                )
-                                return False
-                            await panel.attach_client_to_inbounds(existing_email, inbound_ids)
-                            logger.info(
-                                f"Admin {telegram_id}: обновлён существующий клиент '{admin_sub_id}'"
-                            )
-                        else:
-                            logger.error(
-                                f"_ensure_admin_subscription {admin_id}: не удалось создать Admin клиент"
-                            )
-                            return False
-                    else:
-                        logger.info(
-                            f"Admin {telegram_id}: создан клиент '{admin_sub_id}' (все inbound'ы, безлимит)"
-                        )
+                ctx = {
+                    "admin_id": admin_id,
+                    "admin_email": admin_email,
+                    "admin_sub_id": admin_sub_id,
+                    "ip_limit": ip_limit,
+                    "inbound_ids": inbound_ids,
+                    "days": days,
+                    "traffic_gb": traffic_gb,
+                    "telegram_id": telegram_id,
+                    "servers": servers,
+                }
+                client_ok, existing_email = await Partner._sync_admin_client(ctx)
+                if not client_ok:
+                    return False
 
                 internal_uid = to_int(user_data.get("user_id"), 0) or to_int(admin_id, 0)
                 stored_sub_id = normalize_sub_id(user_data.get("vpn_url"))
@@ -33895,28 +34705,31 @@ class Partner:
                         f"Admin {telegram_id}: подписка '{admin_sub_id}' уже синхронизирована, "
                         f"автосинхронизация пропущена"
                     )
-                    return True
-
-                expiry_dt = datetime.now(UTC) + timedelta(days=days)
-                expiry_sub_datatime = expiry_dt.isoformat()
-                if not await db.set_subscription(
-                    internal_uid,
-                    plan_text=admin_sub_id,
-                    ip_limit=ip_limit,
-                    vpn_url=admin_sub_id,
-                    traffic_gb=traffic_gb,
-                    plan_servers=servers,
-                    subscription_id=admin_sub_id,
-                    expiry_sub_datatime=expiry_sub_datatime,
-                ):
-                    logger.error(
-                        f"Admin {telegram_id}: не удалось переписать подписку в БД на '{admin_sub_id}'"
+                else:
+                    expiry_dt = datetime.now(UTC) + timedelta(days=days)
+                    expiry_sub_datatime = expiry_dt.isoformat()
+                    if not await db.set_subscription(
+                        internal_uid,
+                        {
+                            "plan_text": admin_sub_id,
+                            "ip_limit": ip_limit,
+                            "vpn_url": admin_sub_id,
+                            "traffic_gb": traffic_gb,
+                            "plan_servers": servers,
+                            "subscription_id": admin_sub_id,
+                            "expiry_sub_datatime": expiry_sub_datatime,
+                        },
+                    ):
+                        logger.error(
+                            f"Admin {telegram_id}: не удалось переписать подписку в БД "
+                            f"на '{admin_sub_id}'"
+                        )
+                        return False
+                    logger.info(
+                        f"Admin {telegram_id}: подписка восстановлена из .env в '{admin_sub_id}' "
+                        f"(был vpn_url='{stored_sub_id}', "
+                        f"subscription_id='{stored_subscription_id}')"
                     )
-                    return False
-                logger.info(
-                    f"Admin {telegram_id}: подписка восстановлена из .env в '{admin_sub_id}' "
-                    f"(был vpn_url='{stored_sub_id}', subscription_id='{stored_subscription_id}')"
-                )
                 return True
             except (
                 ValueError,
@@ -34152,41 +34965,13 @@ class Partner:
         user = await db.find_user_by_any_id(referrer_id)
         if not user:
             return False
-        if is_referee:
-            added_key = (
-                "texts.ref_bonus_days_granted_partner"
-                if is_partner
-                else "texts.ref_bonus_days_granted"
-            )
-            created_key = (
-                "texts.ref_bonus_days_granted_subscription_partner"
-                if is_partner
-                else "texts.ref_bonus_days_granted_subscription"
-            )
-        else:
-            added_key = (
-                "texts.partner_ref_bonus_days_added"
-                if is_partner
-                else "texts.referral_bonus_days_added"
-            )
-            created_key = (
-                "texts.partner_ref_bonus_subscription_created"
-                if is_partner
-                else "texts.referral_bonus_subscription_created"
-            )
-        suffix_key = (
-            "texts.partner_ref_bonus_plan_suffix"
-            if is_partner
-            else "texts.referral_bonus_plan_suffix"
-        )
-        if is_partner:
-            admin_extend_failed = "texts.partner_bonus_extend_failed_admin"
-            admin_no_plan = "texts.partner_bonus_no_plan_admin"
-            admin_create_failed = "texts.partner_bonus_create_failed_admin"
-        else:
-            admin_extend_failed = "texts.referral_bonus_extend_failed_admin"
-            admin_no_plan = "texts.referral_bonus_no_plan_admin"
-            admin_create_failed = "texts.referral_bonus_create_failed_admin"
+        keys = _REF_BONUS_KEYS[(is_referee, is_partner)]
+        added_key = keys["added_key"]
+        created_key = keys["created_key"]
+        suffix_key = keys["suffix_key"]
+        admin_extend_failed = keys["admin_extend_failed"]
+        admin_no_plan = keys["admin_no_plan"]
+        admin_create_failed = keys["admin_create_failed"]
         tg_id = to_int(user.get("telegram_id"), referrer_id)
         lang = await get_user_language(tg_id)
         pending = await db.get_bonus_days_pending(referrer_id)
@@ -34194,137 +34979,132 @@ class Partner:
         internal_uid = user.get("user_id", referrer_id)
         base_email = get_user_panel_email(internal_uid, user)
         has_active = await Subscription.is_active_subscription(referrer_id)
-        if has_active:
-            if await panel.extend_client_expiry(base_email, total):
-                if pending > 0:
-                    try:
-                        await db.clear_bonus_days_pending(referrer_id)
-                    except (
-                        ValueError,
-                        TypeError,
-                        KeyError,
-                        IndexError,
-                        AttributeError,
-                        OSError,
-                        TimeoutError,
-                        aiohttp.ClientError,
-                        aiosqlite.Error,
-                        csv.Error,
-                        BotError,
-                        RuntimeError,
-                        HTTPException,
-                        WebSocketDisconnect,
-                        JWTError,
-                        TelegramAPIError,
-                    ) as e:
-                        logger.critical(
-                            f"Не удалось очистить bonus_days_pending для {referrer_id}: {e}"
-                        )
-                        with suppress(Exception):
-                            if not await db.get_bonus_days_pending(referrer_id):
-                                await db.add_bonus_days_pending(referrer_id, total)
-                try:
-                    await notify_user(
-                        tg_id,
-                        translate(
-                            lang,
-                            added_key,
-                            bonus_days=format_duration(total),
-                        ),
-                    )
-                except (
-                    ValueError,
-                    TypeError,
-                    KeyError,
-                    IndexError,
-                    AttributeError,
-                    OSError,
-                    TimeoutError,
-                    aiohttp.ClientError,
-                    aiosqlite.Error,
-                    csv.Error,
-                    BotError,
-                    RuntimeError,
-                    HTTPException,
-                    WebSocketDisconnect,
-                    JWTError,
-                    TelegramAPIError,
-                ) as e:
-                    logger.error(f"notify_referral_bonus {referrer_id}: {e}")
-                return True
-            if await db.add_bonus_days_pending(referrer_id, bonus_days):
-                try:
-                    await notify_admins(
-                        translate(
-                            Config.DEFAULT_LANGUAGE,
-                            admin_extend_failed,
-                            **user_kw(internal_uid, tg_id),
-                            bonus_days=format_duration(bonus_days),
-                        )
-                    )
-                except (
-                    ValueError,
-                    TypeError,
-                    KeyError,
-                    IndexError,
-                    AttributeError,
-                    OSError,
-                    TimeoutError,
-                    aiohttp.ClientError,
-                    aiosqlite.Error,
-                    csv.Error,
-                    BotError,
-                    RuntimeError,
-                    HTTPException,
-                    WebSocketDisconnect,
-                    JWTError,
-                    TelegramAPIError,
-                ) as e:
-                    logger.error(f"notify_admins referral bonus {referrer_id}: {e}")
-                return True
-            return False
-        min_plan = get_minimal_by_price()
-        if not min_plan:
-            if await db.add_bonus_days_pending(referrer_id, bonus_days):
-                try:
-                    await notify_admins(
-                        translate(
-                            Config.DEFAULT_LANGUAGE,
-                            admin_no_plan,
-                            **user_kw(internal_uid, tg_id),
-                        )
-                    )
-                except (
-                    ValueError,
-                    TypeError,
-                    KeyError,
-                    IndexError,
-                    AttributeError,
-                    OSError,
-                    TimeoutError,
-                    aiohttp.ClientError,
-                    aiosqlite.Error,
-                    csv.Error,
-                    BotError,
-                    RuntimeError,
-                    HTTPException,
-                    WebSocketDisconnect,
-                    JWTError,
-                    TelegramAPIError,
-                ) as e:
-                    logger.error(f"notify_admins referral bonus {referrer_id}: {e}")
-                return True
-            return False
-        vpn_url = await Subscription.create_subscription(
-            tg_id or referrer_id,
-            min_plan,
-            days_override=bonus_days,
-            plan_suffix=translate(lang, suffix_key),
-            earn_trust=False,
-        )
-        if vpn_url:
+
+        async def _notify_user_safely(user_id: int, text: str, log_context: str) -> None:
             try:
-                await notify_user(
+                await notify_user(user_id, text)
+            except (
+                ValueError,
+                TypeError,
+                KeyError,
+                IndexError,
+                AttributeError,
+                OSError,
+                TimeoutError,
+                aiohttp.ClientError,
+                aiosqlite.Error,
+                csv.Error,
+                BotError,
+                RuntimeError,
+                HTTPException,
+                WebSocketDisconnect,
+                JWTError,
+                TelegramAPIError,
+            ) as e:
+                logger.error(f"{log_context}: {e}")
+
+        async def _notify_admins_safely(text: str, log_context: str) -> None:
+            try:
+                await notify_admins(text)
+            except (
+                ValueError,
+                TypeError,
+                KeyError,
+                IndexError,
+                AttributeError,
+                OSError,
+                TimeoutError,
+                aiohttp.ClientError,
+                aiosqlite.Error,
+                csv.Error,
+                BotError,
+                RuntimeError,
+                HTTPException,
+                WebSocketDisconnect,
+                JWTError,
+                TelegramAPIError,
+            ) as e:
+                logger.error(f"{log_context}: {e}")
+
+        async def _clear_bonus_days_pending_safely() -> None:
+            try:
+                await db.clear_bonus_days_pending(referrer_id)
+            except (
+                ValueError,
+                TypeError,
+                KeyError,
+                IndexError,
+                AttributeError,
+                OSError,
+                TimeoutError,
+                aiohttp.ClientError,
+                aiosqlite.Error,
+                csv.Error,
+                BotError,
+                RuntimeError,
+                HTTPException,
+                WebSocketDisconnect,
+                JWTError,
+                TelegramAPIError,
+            ) as e:
+                logger.critical(f"Не удалось очистить bonus_days_pending для {referrer_id}: {e}")
+                with suppress(Exception):
+                    if not await db.get_bonus_days_pending(referrer_id):
+                        await db.add_bonus_days_pending(referrer_id, total)
+
+        async def _grant_bonus_days_to_admin(
+            admin_key: str,
+            notify_kwargs: dict[str, Any],
+        ) -> bool:
+            if not await db.add_bonus_days_pending(referrer_id, bonus_days):
+                return False
+            await _notify_admins_safely(
+                translate(
+                    Config.DEFAULT_LANGUAGE,
+                    admin_key,
+                    **notify_kwargs,
+                ),
+                f"notify_admins referral bonus {referrer_id}",
+            )
+            return True
+
+        async def _apply_active_bonus() -> bool:
+            if not await panel.extend_client_expiry(base_email, total):
+                return await _grant_bonus_days_to_admin(
+                    admin_extend_failed,
+                    {
+                        **user_kw(internal_uid, tg_id),
+                        "bonus_days": format_duration(bonus_days),
+                    },
+                )
+            if pending > 0:
+                await _clear_bonus_days_pending_safely()
+            await _notify_user_safely(
+                tg_id,
+                translate(
+                    lang,
+                    added_key,
+                    bonus_days=format_duration(total),
+                ),
+                f"notify_referral_bonus {referrer_id}",
+            )
+            return True
+
+        async def _apply_new_bonus() -> bool:
+            min_plan = get_minimal_by_price()
+            if not min_plan:
+                return await _grant_bonus_days_to_admin(admin_no_plan, user_kw(internal_uid, tg_id))
+            vpn_url = await Subscription.create_subscription(
+                tg_id or referrer_id,
+                min_plan,
+                {
+                    "days_override": bonus_days,
+                    "plan_suffix": translate(lang, suffix_key),
+                    "earn_trust": False,
+                },
+            )
+            if vpn_url:
+                await _notify_user_safely(
                     tg_id,
                     translate(
                         lang,
@@ -34335,57 +35115,16 @@ class Partner:
                             lang, "texts.subscription_setup_required"
                         ),
                     ),
+                    f"notify_referral_subscription {referrer_id}",
                 )
-            except (
-                ValueError,
-                TypeError,
-                KeyError,
-                IndexError,
-                AttributeError,
-                OSError,
-                TimeoutError,
-                aiohttp.ClientError,
-                aiosqlite.Error,
-                csv.Error,
-                BotError,
-                RuntimeError,
-                HTTPException,
-                WebSocketDisconnect,
-                JWTError,
-                TelegramAPIError,
-            ) as e:
-                logger.error(f"notify_referral_subscription {referrer_id}: {e}")
-            return True
-        if await db.add_bonus_days_pending(referrer_id, bonus_days):
-            try:
-                await notify_admins(
-                    translate(
-                        Config.DEFAULT_LANGUAGE,
-                        admin_create_failed,
-                        **user_kw(internal_uid, tg_id),
-                    )
-                )
-            except (
-                ValueError,
-                TypeError,
-                KeyError,
-                IndexError,
-                AttributeError,
-                OSError,
-                TimeoutError,
-                aiohttp.ClientError,
-                aiosqlite.Error,
-                csv.Error,
-                BotError,
-                RuntimeError,
-                HTTPException,
-                WebSocketDisconnect,
-                JWTError,
-                TelegramAPIError,
-            ) as e:
-                logger.error(f"notify_admins referral bonus {referrer_id}: {e}")
-            return True
-        return False
+                return True
+            return await _grant_bonus_days_to_admin(
+                admin_create_failed, user_kw(internal_uid, tg_id)
+            )
+
+        if has_active:
+            return await _apply_active_bonus()
+        return await _apply_new_bonus()
 
     @staticmethod
     async def grant_referee_days_bonus_after_payment(uid: int, ref_by: int) -> None:
@@ -34603,6 +35342,116 @@ async def _expiry_alert_ready(
     return user_data, max_expiry
 
 
+def _panel_client_options(ctx: dict[str, Any]) -> dict[str, Any]:
+    plan = ctx["plan"]
+    return {
+        "limit_ip": int(plan.get("ip_limit", 0)),
+        "total_gb": int(plan.get("traffic_gb", 0)),
+        "days": int(ctx["days"]),
+        "servers": ctx["plan_servers"],
+        "inbound_ids": ctx["inbound_ids"],
+        "sub_id": ctx["desired_sub_id"] or None,
+        "tg_id": int(ctx["tg_id"]),
+        "comment": str(ctx["client_comment"]),
+    }
+
+
+async def _restore_client_backup(
+    old_client_backup: dict[str, Any] | None,
+    user_id: int,
+    info_text: str,
+) -> None:
+    if not old_client_backup:
+        return
+    try:
+        await panel.create_or_restore_client_from_backup(old_client_backup)
+        logger.info(f"create_subscription: {info_text} для user {user_id}")
+    except _HANDLED_ERRORS as restore_err:
+        logger.error(
+            f"create_subscription: не удалось восстановить старого клиента для user {user_id}: "
+            f"{restore_err}"
+        )
+
+
+async def _delete_client_quietly(email: str, user_id: int) -> None:
+    try:
+        await panel.delete_client(email)
+    except _HANDLED_ERRORS as e:
+        logger.warning(
+            f"create_subscription: ошибка удаления старого клиента для user {user_id}: {e}"
+        )
+
+
+async def _retry_panel_client(ctx: dict[str, Any]) -> dict[str, Any] | None:
+    base_email = str(ctx["base_email"])
+    user_id = int(ctx["user_id"])
+    logger.warning(f"create_subscription: повторная попытка для user {user_id} (Duplicate email?)")
+    try:
+        direct = await panel.get_client_by_email(base_email)
+        if direct:
+            direct_email = direct.get("email") or base_email
+            if await panel.delete_client(direct_email):
+                logger.info(f"create_subscription: принудительно удалён {direct_email}")
+            else:
+                logger.warning(f"create_subscription: не удалось удалить {direct_email}")
+        for _ in range(5):
+            if not await panel.get_client_by_email(base_email):
+                break
+            await asyncio.sleep(0.3)
+        return await panel.create_client(base_email, _panel_client_options(ctx))
+    except _HANDLED_ERRORS as e:
+        logger.error(
+            f"create_subscription: ошибка при повторном создании клиента для user {user_id}: {e}"
+        )
+        await _restore_client_backup(
+            ctx.get("old_client_backup"), user_id, "попытка восстановления старого клиента"
+        )
+        await Subscription._notify_subscription_creation_failed(
+            user_id, str(ctx["plan_name"]), error=str(e)
+        )
+        return None
+
+
+async def _create_panel_client(
+    ctx: dict[str, Any],
+) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
+    base_email = str(ctx["base_email"])
+    user_id = int(ctx["user_id"])
+    desired_sub_id = str(ctx["desired_sub_id"] or "")
+    old_client_backup: dict[str, Any] | None = None
+    try:
+        old_client = await panel.get_client_by_email(base_email)
+        if old_client and isinstance(old_client, dict):
+            old_client_backup = dict(old_client)
+        ctx["old_client_backup"] = old_client_backup
+        if desired_sub_id:
+            await _remove_orphan_panel_client(
+                desired_sub_id, {base_email}, int(ctx["internal_user_id"])
+            )
+        await _delete_client_quietly(base_email, user_id)
+        client = await panel.create_client(base_email, _panel_client_options(ctx))
+    except _HANDLED_ERRORS as e:
+        logger.error(f"create_subscription: ошибка при создании клиента для user {user_id}: {e}")
+        await _restore_client_backup(
+            old_client_backup, user_id, "попытка восстановления старого клиента"
+        )
+        await Subscription._notify_subscription_creation_failed(
+            user_id, str(ctx["plan_name"]), error=str(e)
+        )
+        return None, old_client_backup
+    if client:
+        return client, old_client_backup
+    client = await _retry_panel_client(ctx)
+    if client:
+        return client, old_client_backup
+    logger.error(f"create_subscription: не удалось создать клиента для user {user_id}")
+    await _restore_client_backup(old_client_backup, user_id, "восстановлен старый клиент")
+    await Subscription._notify_subscription_creation_failed(
+        user_id, str(ctx["plan_name"]), error="panel_creation_failed"
+    )
+    return None, old_client_backup
+
+
 class Subscription:
     @staticmethod
     def _cleanup_trust_value(value: Any) -> int | None:
@@ -34691,6 +35540,87 @@ class Subscription:
         return format_payment_time(next_reset.isoformat())
 
     @staticmethod
+    async def _revoke_stray_admin_sub(ctx: dict[str, Any]) -> dict[str, Any] | None:
+        if ctx["sub_id"] != ctx["admin_sub_id"] or await is_admin_user(ctx["telegram_id"]):
+            return None
+        ident = str(ctx["ident"])
+        internal_uid = int(ctx["internal_uid"])
+        _found_ok, admin_clients = await panel.find_clients_by_sub_id_safe(ctx["admin_sub_id"])
+        emails = {
+            str(client.get("email") or "")
+            for client in admin_clients
+            if str(client.get("email") or "").strip()
+        }
+        emails.add(Config.ADMIN_SUB_EMAIL or f"admin@{Config.VPN_NAME.lower()}.com")
+        deleted_any = False
+        for email in emails:
+            with suppress(Exception):
+                deleted_any = await panel.delete_client(email) or deleted_any
+        result: dict[str, Any] = {"status": "no_subscription", "panel_available": True}
+        if not deleted_any:
+            result["panel_available"] = False
+            logger.error(f"Не удалось удалить Admin-подписку не-админа {ident}: клиент не найден")
+            return result
+        if not await db.remove_subscription(internal_uid):
+            logger.error(f"Не удалось автоудалить Admin-подписку не-админа {ident}")
+        logger.info(f"Автоудалена Admin-подписка не-админа {ident}")
+        return result
+
+    @staticmethod
+    def _panel_state(
+        status: str,
+        ctx: dict[str, Any],
+        clients: list[dict[str, Any]] | None = None,
+        used_bytes: int = 0,
+        panel_available: bool = True,
+    ) -> dict[str, Any]:
+        state: dict[str, Any] = {
+            "status": status,
+            "panel_available": panel_available,
+            "user_id": ctx["internal_uid"],
+            "telegram_id": ctx["telegram_id"],
+            "traffic_disabled": ctx["traffic_disabled"],
+            "sub_id": ctx["sub_id"],
+            "clients": clients or [],
+            "max_expiry": ctx["max_expiry"],
+            "used_bytes": used_bytes,
+            "used_gb": used_bytes / BYTES_IN_GB,
+            "traffic_gb": ctx["traffic_gb"],
+            "traffic_bytes": ctx["traffic_bytes"],
+        }
+        if status == "traffic_exhausted":
+            state["already_suspended"] = ctx["traffic_disabled"] == 1
+        return state
+
+    @staticmethod
+    async def _panel_based_state(
+        base_email: str,
+        sub_id: str,
+        admin_sub_id: str,
+        ctx: dict[str, Any],
+        ident: str,
+    ) -> dict[str, Any]:
+        panel_ok, panel_clients = await panel.get_client_stats_safe(base_email)
+        if not panel_ok:
+            logger.warning(f"get_subscription_state: панель недоступна для {ident} ({base_email})")
+            return Subscription._panel_state("active", ctx, panel_available=False)
+        if not panel_clients and sub_id == admin_sub_id:
+            ok_admin, admin_clients = await panel.find_clients_by_sub_id_safe(sub_id)
+            if ok_admin and admin_clients:
+                panel_clients = admin_clients
+        if not panel_clients:
+            logger.warning(
+                f"get_subscription_state: клиент отсутствует на панели у {ident} ({base_email})"
+            )
+            return Subscription._panel_state("missing_on_panel", ctx)
+        used_bytes = sum(
+            max(0, to_int(c.get("up"), 0)) + max(0, to_int(c.get("down"), 0)) for c in panel_clients
+        )
+        exhausted = ctx["traffic_bytes"] > 0 and used_bytes >= ctx["traffic_bytes"]
+        status = "traffic_exhausted" if exhausted else "active"
+        return Subscription._panel_state(status, ctx, panel_clients, used_bytes)
+
+    @staticmethod
     async def get_subscription_state(user_id: int) -> dict[str, Any]:
         user = await db.find_user_by_any_id(user_id)
         if not user:
@@ -34704,27 +35634,17 @@ class Subscription:
 
         sub_id = normalize_sub_id(user.get("vpn_url"))
         admin_sub_id = Config.ADMIN_SUB_ID or "Admin"
-        if sub_id == admin_sub_id and not await is_admin_user(telegram_id):
-            _found_ok, admin_clients = await panel.find_clients_by_sub_id_safe(admin_sub_id)
-            emails = {
-                str(client.get("email") or "")
-                for client in admin_clients
-                if str(client.get("email") or "").strip()
+        revoked = await Subscription._revoke_stray_admin_sub(
+            {
+                "sub_id": sub_id,
+                "admin_sub_id": admin_sub_id,
+                "telegram_id": telegram_id,
+                "ident": ident,
+                "internal_uid": internal_uid,
             }
-            emails.add(Config.ADMIN_SUB_EMAIL or f"admin@{Config.VPN_NAME.lower()}.com")
-            deleted_any = False
-            for email in emails:
-                with suppress(Exception):
-                    deleted_any = await panel.delete_client(email) or deleted_any
-            if not deleted_any:
-                logger.error(
-                    f"Не удалось удалить Admin-подписку не-админа {ident}: клиент не найден"
-                )
-                return {"status": "no_subscription", "panel_available": False}
-            if not await db.remove_subscription(internal_uid):
-                logger.error(f"Не удалось автоудалить Admin-подписку не-админа {ident}")
-            logger.info(f"Автоудалена Admin-подписка не-админа {ident}")
-            return {"status": "no_subscription", "panel_available": True}
+        )
+        if revoked is not None:
+            return revoked
 
         if not sub_id or not user.get("has_subscription"):
             return {
@@ -34749,84 +35669,140 @@ class Subscription:
         extra_gb = max(0, to_int(user.get("extra_sub_gb"), 0))
         total_traffic_gb = traffic_gb + extra_gb
         traffic_bytes = int(total_traffic_gb * BYTES_IN_GB)
-        used_bytes = 0
-        used_gb = 0.0
-        clients: list[dict[str, Any]] = []
-        panel_ok, panel_clients = await panel.get_client_stats_safe(base_email)
-        if not panel_ok:
-            logger.warning(f"get_subscription_state: панель недоступна для {ident} ({base_email})")
-            return {
-                "status": "active",
-                "panel_available": False,
-                "user_id": internal_uid,
-                "telegram_id": telegram_id,
-                "traffic_disabled": to_int(user.get("traffic_disabled"), 0),
-                "sub_id": sub_id,
-                "clients": [],
-                "max_expiry": max_expiry,
-                "used_bytes": 0,
-                "used_gb": 0.0,
-                "traffic_gb": total_traffic_gb,
-                "traffic_bytes": traffic_bytes,
-            }
-        if not panel_clients and sub_id == admin_sub_id:
-            ok_admin, admin_clients = await panel.find_clients_by_sub_id_safe(sub_id)
-            if ok_admin and admin_clients:
-                panel_clients = admin_clients
-        if not panel_clients:
-            logger.warning(
-                f"get_subscription_state: клиент отсутствует на панели у {ident} ({base_email})"
-            )
-            return {
-                "status": "missing_on_panel",
-                "panel_available": True,
-                "user_id": internal_uid,
-                "telegram_id": telegram_id,
-                "traffic_disabled": to_int(user.get("traffic_disabled"), 0),
-                "sub_id": sub_id,
-                "clients": [],
-                "max_expiry": max_expiry,
-                "used_bytes": 0,
-                "used_gb": 0.0,
-                "traffic_gb": total_traffic_gb,
-                "traffic_bytes": traffic_bytes,
-            }
-        clients = panel_clients
-        used_bytes = sum(
-            max(0, to_int(c.get("up"), 0)) + max(0, to_int(c.get("down"), 0)) for c in panel_clients
-        )
-        used_gb = used_bytes / BYTES_IN_GB
-        traffic_disabled = to_int(user.get("traffic_disabled"), 0)
-        if traffic_bytes > 0 and used_bytes >= traffic_bytes:
-            return {
-                "status": "traffic_exhausted",
-                "panel_available": True,
-                "already_suspended": traffic_disabled == 1,
-                "user_id": internal_uid,
-                "telegram_id": telegram_id,
-                "traffic_disabled": traffic_disabled,
-                "sub_id": sub_id,
-                "clients": clients,
-                "max_expiry": max_expiry,
-                "used_bytes": used_bytes,
-                "used_gb": used_gb,
-                "traffic_gb": total_traffic_gb,
-                "traffic_bytes": traffic_bytes,
-            }
-        return {
-            "status": "active",
-            "panel_available": True,
-            "user_id": internal_uid,
+        ctx = {
+            "internal_uid": internal_uid,
             "telegram_id": telegram_id,
-            "traffic_disabled": traffic_disabled,
+            "traffic_disabled": to_int(user.get("traffic_disabled"), 0),
             "sub_id": sub_id,
-            "clients": clients,
             "max_expiry": max_expiry,
-            "used_bytes": used_bytes,
-            "used_gb": used_gb,
             "traffic_gb": total_traffic_gb,
             "traffic_bytes": traffic_bytes,
         }
+        return await Subscription._panel_based_state(base_email, sub_id, admin_sub_id, ctx, ident)
+
+    @staticmethod
+    async def _cleanup_reenable_suspended(
+        ctx: dict[str, Any],
+        result: dict[str, Any],
+    ) -> None:
+        client = await panel.get_client_by_email(ctx["base_email"])
+        if client and client.get("enable"):
+            result["changed"] = await panel.set_client_enabled(ctx["base_email"], False)
+        result["success"] = True
+
+    @staticmethod
+    async def _cleanup_trust(
+        ctx: dict[str, Any],
+    ) -> tuple[int | None, int | None, int, bool]:
+        if (
+            not Config.TRUST_SCORE_ENABLED
+            or ctx["is_admin"]
+            or ctx["reason"] != "traffic_exhausted"
+        ):
+            return None, None, 0, False
+        internal_uid = int(ctx["internal_uid"])
+        trust_before = await db.get_trust_score(internal_uid)
+        changed, _before, after, delta = await apply_trust_score_delta(
+            internal_uid, -TRUST_SCORE_PENALTY_TRAFFIC_EXHAUSTED
+        )
+        if not changed:
+            return trust_before, None, 0, False
+        return trust_before, after, delta, True
+
+    @staticmethod
+    async def _cleanup_suspend(
+        ctx: dict[str, Any],
+        result: dict[str, Any],
+        trust_before: int | None,
+        trust_after: int | None,
+        trust_delta: int,
+    ) -> None:
+        ident = ctx["ident"]
+        base_email = ctx["base_email"]
+        internal_uid = int(ctx["internal_uid"])
+        try:
+            disabled = await panel.set_client_enabled(base_email, False)
+        except _HANDLED_ERRORS as e:
+            logger.error(f"cleanup_subscription: ошибка отключения {ident}: {e}")
+            disabled = False
+        db_updated = bool(await db.set_traffic_disabled(internal_uid, True))
+        if disabled:
+            result["changed"] = True
+            logger.info(f"⏸ Клиент {ident} отключён за трафик без удаления подписки")
+        else:
+            logger.warning(f"⚠️ Не удалось отключить клиента {ident} за трафик")
+        result["success"] = db_updated or disabled
+        if not (result["changed"] and ctx["notify"] and not ctx["is_admin"]):
+            return
+
+        def _suspend_text(user_lang: str) -> str:
+            return Subscription.build_subscription_traffic_suspend_message(
+                Subscription._next_traffic_reset_date(ctx["user_data"], ctx["plan"]),
+                trust_before=trust_before,
+                trust_after=trust_after,
+                trust_delta=trust_delta,
+                lang=user_lang,
+            )
+
+        await _send_cleanup_notification(
+            internal_uid,
+            int(ctx["tg_id"]),
+            int(ctx["user_id"]),
+            ctx["lang"],
+            _suspend_text,
+        )
+
+    @staticmethod
+    async def _cleanup_delete(
+        ctx: dict[str, Any],
+        result: dict[str, Any],
+        trust_before: int | None,
+        trust_after: int | None,
+        trust_delta: int,
+    ) -> None:
+        ident = ctx["ident"]
+        reason = ctx["reason"]
+        base_email = ctx["base_email"]
+        internal_uid = int(ctx["internal_uid"])
+        try:
+            deleted = await panel.delete_client(base_email)
+        except _HANDLED_ERRORS as e:
+            logger.error(f"cleanup_subscription: ошибка удаления с панели {ident}: {e}")
+            deleted = False
+        if deleted:
+            result["changed"] = True
+            if await db.remove_subscription(internal_uid):
+                result["success"] = True
+                logger.info(f"🗑 Подписка {ident} очищена из БД (reason={reason})")
+            else:
+                logger.error(
+                    f"⚠️ Подписка {ident} не удалена из БД после удаления "
+                    f"клиента с панели (reason={reason})"
+                )
+        else:
+            logger.warning(
+                f"⚠️ Подписка {ident} не удалена из БД, т.к. клиент не удалён с панели "
+                f"(reason={reason})"
+            )
+        if not (deleted and ctx["notify"] and not ctx["is_admin"]):
+            return
+
+        def _cleanup_text(user_lang: str) -> str:
+            return Subscription.build_subscription_cleanup_message(
+                reason,
+                trust_before=trust_before,
+                trust_after=trust_after,
+                trust_delta=trust_delta,
+                lang=user_lang,
+            )
+
+        await _send_cleanup_notification(
+            internal_uid,
+            int(ctx["tg_id"]),
+            int(ctx["user_id"]),
+            ctx["lang"],
+            _cleanup_text,
+        )
 
     @staticmethod
     async def cleanup_subscription(
@@ -34872,122 +35848,31 @@ class Subscription:
             reason == "traffic_exhausted" and Subscription.should_suspend_on_traffic_exhausted(plan)
         )
         already_suspended = to_int(user_data.get("traffic_disabled"), 0) == 1
-        base_email = get_user_panel_email(internal_uid, user_data)
-
+        ctx = {
+            "internal_uid": internal_uid,
+            "tg_id": tg_id,
+            "user_id": user_id,
+            "lang": lang,
+            "ident": ident,
+            "reason": reason,
+            "base_email": get_user_panel_email(internal_uid, user_data),
+            "user_data": user_data,
+            "plan": plan,
+            "is_admin": is_admin,
+            "notify": notify_user_about_cleanup,
+        }
         if suspend_by_traffic and already_suspended:
-            client = await panel.get_client_by_email(base_email)
-            if client and client.get("enable"):
-                result["changed"] = await panel.set_client_enabled(base_email, False)
-            result["success"] = True
+            await Subscription._cleanup_reenable_suspended(ctx, result)
             return result
-
-        trust_before: int | None = None
-        trust_after: int | None = None
-        trust_delta = 0
-
-        if Config.TRUST_SCORE_ENABLED and not is_admin and reason == "traffic_exhausted":
-            trust_before = await db.get_trust_score(internal_uid)
-            changed, _before, after, delta = await apply_trust_score_delta(
-                internal_uid, -TRUST_SCORE_PENALTY_TRAFFIC_EXHAUSTED
-            )
-            if changed:
-                trust_after = after
-                trust_delta = delta
-                result["changed"] = True
-
+        trust_before, trust_after, trust_delta, trust_changed = await Subscription._cleanup_trust(
+            ctx
+        )
+        if trust_changed:
+            result["changed"] = True
         if suspend_by_traffic:
-            try:
-                disabled = await panel.set_client_enabled(base_email, False)
-            except (
-                ValueError,
-                TypeError,
-                KeyError,
-                IndexError,
-                AttributeError,
-                OSError,
-                TimeoutError,
-                aiohttp.ClientError,
-                aiosqlite.Error,
-                csv.Error,
-                BotError,
-                RuntimeError,
-                HTTPException,
-                WebSocketDisconnect,
-                JWTError,
-                TelegramAPIError,
-            ) as e:
-                logger.error(f"cleanup_subscription: ошибка отключения {ident}: {e}")
-                disabled = False
-            db_updated = bool(await db.set_traffic_disabled(internal_uid, True))
-            if disabled:
-                result["changed"] = True
-                logger.info(f"⏸ Клиент {ident} отключён за трафик без удаления подписки")
-            else:
-                logger.warning(f"⚠️ Не удалось отключить клиента {ident} за трафик")
-            result["success"] = db_updated or disabled
-            if result["changed"] and notify_user_about_cleanup and not is_admin:
-
-                def _suspend_text(user_lang: str) -> str:
-                    return Subscription.build_subscription_traffic_suspend_message(
-                        Subscription._next_traffic_reset_date(user_data, plan),
-                        trust_before=trust_before,
-                        trust_after=trust_after,
-                        trust_delta=trust_delta,
-                        lang=user_lang,
-                    )
-
-                await _send_cleanup_notification(internal_uid, tg_id, user_id, lang, _suspend_text)
+            await Subscription._cleanup_suspend(ctx, result, trust_before, trust_after, trust_delta)
         else:
-            try:
-                deleted = await panel.delete_client(base_email)
-            except (
-                ValueError,
-                TypeError,
-                KeyError,
-                IndexError,
-                AttributeError,
-                OSError,
-                TimeoutError,
-                aiohttp.ClientError,
-                aiosqlite.Error,
-                csv.Error,
-                BotError,
-                RuntimeError,
-                HTTPException,
-                WebSocketDisconnect,
-                JWTError,
-                TelegramAPIError,
-            ) as e:
-                logger.error(f"cleanup_subscription: ошибка удаления с панели {ident}: {e}")
-                deleted = False
-            if deleted:
-                result["changed"] = True
-                if await db.remove_subscription(internal_uid):
-                    result["success"] = True
-                    logger.info(f"🗑 Подписка {ident} очищена из БД (reason={reason})")
-                else:
-                    logger.error(
-                        f"⚠️ Подписка {ident} не удалена из БД после удаления "
-                        f"клиента с панели (reason={reason})"
-                    )
-            else:
-                logger.warning(
-                    f"⚠️ Подписка {ident} не удалена из БД, т.к. клиент не удалён с панели "
-                    f"(reason={reason})"
-                )
-            if deleted and notify_user_about_cleanup and not is_admin:
-
-                def _cleanup_text(user_lang: str) -> str:
-                    return Subscription.build_subscription_cleanup_message(
-                        reason,
-                        trust_before=trust_before,
-                        trust_after=trust_after,
-                        trust_delta=trust_delta,
-                        lang=user_lang,
-                    )
-
-                await _send_cleanup_notification(internal_uid, tg_id, user_id, lang, _cleanup_text)
-
+            await Subscription._cleanup_delete(ctx, result, trust_before, trust_after, trust_delta)
         result["trust_before"] = trust_before
         result["trust_after"] = trust_after
         result["trust_delta"] = trust_delta
@@ -35200,58 +36085,106 @@ class Subscription:
     async def create_subscription(
         user_id: int,
         plan: dict[str, Any],
-        *,
-        extra_days: int = 0,
-        days_override: int | None = None,
-        plan_suffix: str | None = None,
-        earn_trust: bool = True,
-        paid_amount: float | None = None,
-        is_admin_test: bool = False,
-        include_bonus_days: bool = True,
+        options: dict[str, Any] | None = None,
     ) -> str | None:
         async with get_subscription_lock(user_id):
-            return await Subscription._create_subscription_unlocked(
-                user_id,
-                plan,
-                extra_days=extra_days,
-                days_override=days_override,
-                plan_suffix=plan_suffix,
-                earn_trust=earn_trust,
-                paid_amount=paid_amount,
-                is_admin_test=is_admin_test,
-                include_bonus_days=include_bonus_days,
-            )
+            return await Subscription._create_subscription_unlocked(user_id, plan, options)
 
     @staticmethod
     async def _create_subscription_unlocked(
         user_id: int,
         plan: dict[str, Any],
-        *,
-        extra_days: int = 0,
-        days_override: int | None = None,
-        plan_suffix: str | None = None,
-        earn_trust: bool = True,
-        paid_amount: float | None = None,
-        is_admin_test: bool = False,
-        include_bonus_days: bool = True,
+        options: dict[str, Any] | None = None,
     ) -> str | None:
-        if not plan:
-            logger.error(f"create_subscription: план не указан для user {user_id}")
-            return None
-        if not validate_user_id(user_id):
-            logger.error(f"create_subscription: некорректный user_id {user_id}")
+        return await Subscription._create_subscription_flow(user_id, plan, options)
+
+    @staticmethod
+    async def _record_referral(user_id: int, db_user: dict[str, Any] | None) -> None:
+        if not db_user or db_user.get("ref_by") or not db_user.get("ref_code"):
+            return
+        ref_user = await db.get_user_by_ref_code(db_user.get("ref_code"))
+        if ref_user and ref_user.get("user_id") != user_id:
+            await db.set_ref_by(user_id, ref_user.get("user_id"))
+            logger.info(
+                f"Пользователь {user_id} реферал записан по ref_code: {db_user.get('ref_code')}"
+            )
+
+    @staticmethod
+    async def _persist_subscription(ctx: dict[str, Any]) -> bool:
+        user_id = int(ctx["user_id"])
+        internal_user_id = int(ctx["internal_user_id"])
+        sub_id = str(ctx["sub_id"])
+        plan: dict[str, Any] = ctx["plan"]
+        plan_name = str(ctx["plan_name"])
+        if ctx["is_admin_test"]:
+            await db.set_admin_test_subscription(internal_user_id, sub_id, str(ctx["expiry"]))
+            await Partner._ensure_admin_subscription(internal_user_id)
+            logger.info(
+                f"✅ Тестовая подписка создана для админа {user_id}, sub_id={mask_sub_id(sub_id)}"
+            )
+            return True
+        saved = await db.set_subscription(
+            internal_user_id,
+            {
+                "plan_text": plan_name,
+                "ip_limit": int(plan.get("ip_limit", 0)),
+                "traffic_gb": int(plan.get("traffic_gb", 0)),
+                "vpn_url": sub_id,
+                "plan_servers": ctx["plan_servers"],
+                "subscription_id": plan.get("id", ""),
+                "expiry_sub_datatime": ctx["expiry"],
+            },
+        )
+        if not saved:
+            logger.error(
+                f"create_subscription: не удалось сохранить подписку в БД "
+                f"для user {user_id} (панель создала клиента {ctx['base_email']})"
+            )
+            await Subscription._rollback_panel_creation(
+                user_id, str(ctx["base_email"]), ctx["old_client_backup"], "ошибки записи в БД"
+            )
+            await Subscription._notify_subscription_creation_failed(
+                user_id, plan_name, error="db_write_failed"
+            )
+            return False
+        if int(ctx["pending"]) > 0:
+            await db.clear_bonus_days_pending(user_id)
+        if Config.TRUST_SCORE_ENABLED and ctx["earn_trust"]:
+            paid_amount = ctx["paid_amount"]
+            accrual_base = (
+                to_float(paid_amount, 0.0)
+                if paid_amount is not None
+                else to_float(plan.get("price_rub", 0), 0.0)
+            )
+            earned = int((accrual_base * TRUST_SCORE_EARN_PERCENT) / 100)
+            if earned > 0:
+                await db.add_trust_score(user_id, earned)
+        logger.info(f"✅ Подписка создана для user {user_id}")
+        return True
+
+    @staticmethod
+    async def _create_subscription_flow(
+        user_id: int,
+        plan: dict[str, Any],
+        options: dict[str, Any] | None = None,
+    ) -> str | None:
+        opts = options or {}
+        extra_days = int(opts.get("extra_days", 0))
+        days_override = opts.get("days_override")
+        plan_suffix = opts.get("plan_suffix")
+        earn_trust = bool(opts.get("earn_trust", True))
+        paid_amount = opts.get("paid_amount")
+        is_admin_test = bool(opts.get("is_admin_test", False))
+        include_bonus_days = bool(opts.get("include_bonus_days", True))
+        if not plan or not validate_user_id(user_id):
+            if not plan:
+                logger.error(f"create_subscription: план не указан для user {user_id}")
+            else:
+                logger.error(f"create_subscription: некорректный user_id {user_id}")
             return None
         await db.add_user(user_id)
-
         db_user = await db.find_user_by_any_id(user_id)
-        if db_user and not db_user.get("ref_by") and db_user.get("ref_code"):
-            ref_user = await db.get_user_by_ref_code(db_user.get("ref_code"))
-            if ref_user and ref_user.get("user_id") != user_id:
-                await db.set_ref_by(user_id, ref_user.get("user_id"))
-                logger.info(
-                    f"Пользователь {user_id} реферал записан по ref_code: {db_user.get('ref_code')}"
-                )
-
+        await Subscription._record_referral(user_id, db_user)
         internal_user_id = db_user["user_id"] if db_user else user_id
         pending = await db.get_bonus_days_pending(user_id) if include_bonus_days else 0
         days = (
@@ -35261,233 +36194,33 @@ class Subscription:
         )
         if days <= 0:
             days = 1
-
         plan_servers = get_plan_servers(plan)
         inbound_ids = await panel.get_matching_inbound_ids(plan_servers)
         if not inbound_ids:
             logger.error(f"create_subscription: нет matching inbound'ов для user {user_id}")
             return None
-
         base_email = get_user_panel_email(internal_user_id, db_user or {})
         desired_sub_id = normalize_sub_id((db_user or {}).get("vpn_url") or "")
         plan_name = plan.get("name", plan.get("id", ""))
         if plan_suffix:
             plan_name = f"{plan_name}{plan_suffix}"
-        old_client_backup: dict[str, Any] | None = None
-        client = None
-        tg_id = to_int((db_user or {}).get("telegram_id"), 0)
-        client_comment = str(plan_name or plan.get("id", ""))
-        try:
-            old_client = await panel.get_client_by_email(base_email)
-            if old_client and isinstance(old_client, dict):
-                old_client_backup = dict(old_client)
-            if desired_sub_id:
-                await _remove_orphan_panel_client(desired_sub_id, {base_email}, internal_user_id)
-            try:
-                await panel.delete_client(base_email)
-            except (
-                ValueError,
-                TypeError,
-                KeyError,
-                IndexError,
-                AttributeError,
-                OSError,
-                TimeoutError,
-                aiohttp.ClientError,
-                aiosqlite.Error,
-                csv.Error,
-                BotError,
-                RuntimeError,
-                HTTPException,
-                WebSocketDisconnect,
-                JWTError,
-                TelegramAPIError,
-            ) as e:
-                logger.warning(
-                    f"create_subscription: ошибка удаления старого клиента для user {user_id}: {e}"
-                )
-
-            client = await panel.create_client(
-                email=base_email,
-                limit_ip=int(plan.get("ip_limit", 0)),
-                total_gb=int(plan.get("traffic_gb", 0)),
-                days=days,
-                servers=plan_servers,
-                inbound_ids=inbound_ids,
-                sub_id=desired_sub_id or None,
-                tg_id=tg_id,
-                comment=client_comment,
-            )
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
-            logger.error(
-                f"create_subscription: ошибка при создании клиента для user {user_id}: {e}"
-            )
-            if old_client_backup:
-                try:
-                    await panel.create_or_restore_client_from_backup(old_client_backup)
-                    logger.info(
-                        f"create_subscription: попытка восстановления старого клиента для user {user_id}"
-                    )
-                except (
-                    ValueError,
-                    TypeError,
-                    KeyError,
-                    IndexError,
-                    AttributeError,
-                    OSError,
-                    TimeoutError,
-                    aiohttp.ClientError,
-                    aiosqlite.Error,
-                    csv.Error,
-                    BotError,
-                    RuntimeError,
-                    HTTPException,
-                    WebSocketDisconnect,
-                    JWTError,
-                    TelegramAPIError,
-                ) as restore_err:
-                    logger.error(
-                        f"create_subscription: не удалось восстановить старого клиента для user {user_id}: "
-                        f"{restore_err}"
-                    )
-            await Subscription._notify_subscription_creation_failed(
-                user_id, plan_name, error=str(e)
-            )
-            return None
-
+        ctx = {
+            "base_email": base_email,
+            "user_id": user_id,
+            "internal_user_id": internal_user_id,
+            "desired_sub_id": desired_sub_id,
+            "plan": plan,
+            "days": days,
+            "plan_servers": plan_servers,
+            "inbound_ids": inbound_ids,
+            "tg_id": to_int((db_user or {}).get("telegram_id"), 0),
+            "client_comment": str(plan_name or plan.get("id", "")),
+            "plan_name": plan_name,
+            "old_client_backup": None,
+        }
+        client, old_client_backup = await _create_panel_client(ctx)
         if not client:
-            logger.warning(
-                f"create_subscription: повторная попытка для user {user_id} (Duplicate email?)"
-            )
-            try:
-                direct = await panel.get_client_by_email(base_email)
-                if direct:
-                    direct_email = direct.get("email") or base_email
-                    if await panel.delete_client(direct_email):
-                        logger.info(f"create_subscription: принудительно удалён {direct_email}")
-                    else:
-                        logger.warning(f"create_subscription: не удалось удалить {direct_email}")
-                for _ in range(5):
-                    if not await panel.get_client_by_email(base_email):
-                        break
-                    await asyncio.sleep(0.3)
-                client = await panel.create_client(
-                    email=base_email,
-                    limit_ip=int(plan.get("ip_limit", 0)),
-                    total_gb=int(plan.get("traffic_gb", 0)),
-                    days=days,
-                    servers=plan_servers,
-                    inbound_ids=inbound_ids,
-                    sub_id=desired_sub_id or None,
-                    tg_id=tg_id,
-                    comment=client_comment,
-                )
-            except (
-                ValueError,
-                TypeError,
-                KeyError,
-                IndexError,
-                AttributeError,
-                OSError,
-                TimeoutError,
-                aiohttp.ClientError,
-                aiosqlite.Error,
-                csv.Error,
-                BotError,
-                RuntimeError,
-                HTTPException,
-                WebSocketDisconnect,
-                JWTError,
-                TelegramAPIError,
-            ) as e:
-                logger.error(
-                    f"create_subscription: ошибка при повторном создании клиента для user {user_id}: {e}"
-                )
-                if old_client_backup:
-                    try:
-                        await panel.create_or_restore_client_from_backup(old_client_backup)
-                        logger.info(
-                            f"create_subscription: попытка восстановления старого клиента для user {user_id}"
-                        )
-                    except (
-                        ValueError,
-                        TypeError,
-                        KeyError,
-                        IndexError,
-                        AttributeError,
-                        OSError,
-                        TimeoutError,
-                        aiohttp.ClientError,
-                        aiosqlite.Error,
-                        csv.Error,
-                        BotError,
-                        RuntimeError,
-                        HTTPException,
-                        WebSocketDisconnect,
-                        JWTError,
-                        TelegramAPIError,
-                    ) as restore_err:
-                        logger.error(
-                            f"create_subscription: не удалось восстановить старого клиента для user {user_id}: "
-                            f"{restore_err}"
-                        )
-                await Subscription._notify_subscription_creation_failed(
-                    user_id, plan_name, error=str(e)
-                )
-                return None
-
-        if not client:
-            logger.error(f"create_subscription: не удалось создать клиента для user {user_id}")
-            if old_client_backup:
-                try:
-                    await panel.create_or_restore_client_from_backup(old_client_backup)
-                    logger.info(
-                        f"create_subscription: восстановлен старый клиент для user {user_id}"
-                    )
-                except (
-                    ValueError,
-                    TypeError,
-                    KeyError,
-                    IndexError,
-                    AttributeError,
-                    OSError,
-                    TimeoutError,
-                    aiohttp.ClientError,
-                    aiosqlite.Error,
-                    csv.Error,
-                    BotError,
-                    RuntimeError,
-                    HTTPException,
-                    WebSocketDisconnect,
-                    JWTError,
-                    TelegramAPIError,
-                ) as restore_err:
-                    logger.error(
-                        f"create_subscription: не удалось восстановить старого клиента для user {user_id}: "
-                        f"{restore_err}"
-                    )
-            await Subscription._notify_subscription_creation_failed(
-                user_id, plan_name, error="panel_creation_failed"
-            )
             return None
-
         sub_id = normalize_sub_id(client.get("subId", "")) or desired_sub_id or ""
         if not sub_id:
             logger.error(f"create_subscription: панель не вернула subId для user {user_id}")
@@ -35495,54 +36228,26 @@ class Subscription:
                 user_id, base_email, old_client_backup, "отсутствия subId"
             )
             return None
-        plan_id_for_db = plan.get("id", "")
-        expiry_dt = datetime.now(UTC) + timedelta(days=days)
-        expiry_sub_datatime = expiry_dt.isoformat()
-
-        if is_admin_test:
-            await db.set_admin_test_subscription(internal_user_id, sub_id, expiry_sub_datatime)
-            await Partner._ensure_admin_subscription(internal_user_id)
-            logger.info(
-                f"✅ Тестовая подписка создана для админа {user_id}, sub_id={mask_sub_id(sub_id)}"
-            )
-            return sub_id
-
-        if not await db.set_subscription(
-            internal_user_id,
-            plan_text=plan_name,
-            ip_limit=int(plan.get("ip_limit", 0)),
-            traffic_gb=int(plan.get("traffic_gb", 0)),
-            vpn_url=sub_id,
-            plan_servers=plan_servers,
-            subscription_id=plan_id_for_db,
-            expiry_sub_datatime=expiry_sub_datatime,
-        ):
-            logger.error(
-                f"create_subscription: не удалось сохранить подписку в БД "
-                f"для user {user_id} (панель создала клиента {base_email})"
-            )
-            await Subscription._rollback_panel_creation(
-                user_id, base_email, old_client_backup, "ошибки записи в БД"
-            )
-            await Subscription._notify_subscription_creation_failed(
-                user_id, plan_name, error="db_write_failed"
-            )
+        expiry_sub_datatime = (datetime.now(UTC) + timedelta(days=days)).isoformat()
+        saved = await Subscription._persist_subscription(
+            {
+                "user_id": user_id,
+                "internal_user_id": internal_user_id,
+                "sub_id": sub_id,
+                "plan": plan,
+                "plan_name": plan_name,
+                "plan_servers": plan_servers,
+                "expiry": expiry_sub_datatime,
+                "is_admin_test": is_admin_test,
+                "pending": pending,
+                "earn_trust": earn_trust,
+                "paid_amount": paid_amount,
+                "base_email": base_email,
+                "old_client_backup": old_client_backup,
+            }
+        )
+        if not saved:
             return None
-
-        if pending > 0:
-            await db.clear_bonus_days_pending(user_id)
-
-        if Config.TRUST_SCORE_ENABLED and earn_trust:
-            accrual_base = (
-                to_float(paid_amount, 0.0)
-                if paid_amount is not None
-                else to_float(plan.get("price_rub", 0), 0.0)
-            )
-            earned = int((accrual_base * TRUST_SCORE_EARN_PERCENT) / 100)
-            if earned > 0:
-                await db.add_trust_score(user_id, earned)
-
-        logger.info(f"✅ Подписка создана для user {user_id}")
         return sub_id
 
     @staticmethod
@@ -35559,9 +36264,11 @@ class Subscription:
                 vpn_url = await Subscription._create_subscription_unlocked(
                     user_id,
                     plan,
-                    plan_suffix=plan_suffix,
-                    earn_trust=False,
-                    include_bonus_days=False,
+                    {
+                        "plan_suffix": plan_suffix,
+                        "earn_trust": False,
+                        "include_bonus_days": False,
+                    },
                 )
             except (
                 ValueError,
@@ -35644,15 +36351,15 @@ class Subscription:
             return await Subscription._create_subscription_unlocked(
                 user_id,
                 plan,
-                extra_days=extra_days,
-                earn_trust=earn_trust,
-                paid_amount=paid_amount,
+                {
+                    "extra_days": extra_days,
+                    "earn_trust": earn_trust,
+                    "paid_amount": paid_amount,
+                },
             )
 
         pending = await db.get_bonus_days_pending(user_id)
-        days = int(plan.get("duration_days", 30)) + extra_days + pending
-        if days <= 0:
-            days = 1
+        days = max(1, int(plan.get("duration_days", 30)) + extra_days + pending)
 
         plan_servers = get_plan_servers(plan)
         inbound_ids = await panel.get_matching_inbound_ids(plan_servers)
@@ -35669,9 +36376,11 @@ class Subscription:
             return await Subscription._create_subscription_unlocked(
                 user_id,
                 plan,
-                extra_days=extra_days,
-                earn_trust=earn_trust,
-                paid_amount=paid_amount,
+                {
+                    "extra_days": extra_days,
+                    "earn_trust": earn_trust,
+                    "paid_amount": paid_amount,
+                },
             )
 
         plan_traffic_gb = int(plan.get("traffic_gb", 0))
@@ -35691,13 +36400,15 @@ class Subscription:
         ).isoformat()
         if not await db.set_subscription(
             internal_uid,
-            plan_text=str(plan.get("name", plan.get("id", ""))),
-            ip_limit=int(plan.get("ip_limit", 0)),
-            traffic_gb=plan_traffic_gb,
-            vpn_url=sub_id,
-            plan_servers=plan_servers,
-            subscription_id=str(plan.get("id", "")),
-            expiry_sub_datatime=expiry_sub_datatime,
+            {
+                "plan_text": str(plan.get("name", plan.get("id", ""))),
+                "ip_limit": int(plan.get("ip_limit", 0)),
+                "traffic_gb": plan_traffic_gb,
+                "vpn_url": sub_id,
+                "plan_servers": plan_servers,
+                "subscription_id": str(plan.get("id", "")),
+                "expiry_sub_datatime": expiry_sub_datatime,
+            },
         ):
             logger.error(
                 f"renew_subscription: не удалось сохранить продление в БД для user {internal_uid}"
@@ -35957,6 +36668,57 @@ class Subscription:
         return max(0, int(reset_dt.timestamp() * 1000))
 
     @staticmethod
+    async def _reset_traffic_cycle(
+        uid: int,
+        base_email: str,
+        traffic_disabled: bool,
+        now: datetime,
+    ) -> bool:
+        if await panel.reset_client_traffic(base_email):
+            reenabled = True
+            if traffic_disabled:
+                reenabled = await panel.set_client_enabled(base_email, True)
+                if not reenabled:
+                    logger.warning(f"Не удалось явно включить клиента после сброса: {base_email}")
+            if reenabled:
+                if traffic_disabled:
+                    await db.set_traffic_disabled(uid, False)
+                    lang = await get_user_language(uid)
+                    with suppress(Exception):
+                        await notify_user(
+                            uid, translate(lang, "texts.subscription_traffic_restored")
+                        )
+                await db.set_traffic_reset_at(uid, now.isoformat())
+            await db.set_low_traffic_alert_sent(uid, False)
+            logger.info(f"Трафик сброшен по 30-дневному циклу: uid={uid}, {base_email}")
+        else:
+            logger.warning(f"Не удалось сбросить трафик: uid={uid}, {base_email}")
+        return True
+
+    @staticmethod
+    async def _notify_low_traffic(
+        uid: int,
+        state: dict[str, Any],
+        traffic_gb: float,
+        reset_ms: int,
+        reset_interval_ms: int,
+    ) -> None:
+        used_gb = max(0.0, to_float(state.get("used_gb"), 0.0))
+        remaining = traffic_gb - used_gb
+        if 0 < remaining < LOW_TRAFFIC_ALERT_GB:
+            next_reset = datetime.fromtimestamp((reset_ms + reset_interval_ms) / 1000, tz=UTC)
+            lang = await get_user_language(uid)
+            text = translate(
+                lang,
+                "texts.subscription_low_traffic",
+                remaining_gb=f"{remaining:.1f}",
+                reset_date=format_payment_time(next_reset.isoformat()),
+            )
+            if await notify_user(uid, text):
+                await db.set_low_traffic_alert_sent(uid, True)
+                logger.info(f"Уведомление о низком трафике отправлено: uid={uid}")
+
+    @staticmethod
     async def _process_traffic_cycle(uid: int) -> bool:
         user = await db.find_user_by_any_id(uid)
         if not user:
@@ -35971,17 +36733,14 @@ class Subscription:
         if subscription_id in excluded_ids or user.get("admin_test_sub_id"):
             return False
         plan = resolve_user_plan(user)
-        if not plan or not is_new_tariff_plan(plan):
-            return False
-        if not find_plan_by_id_any(subscription_id):
+        if not plan or not is_new_tariff_plan(plan) or not find_plan_by_id_any(subscription_id):
             return False
         state = await Subscription.get_subscription_state(uid)
         status = state.get("status")
         traffic_disabled = to_int(user.get("traffic_disabled"), 0) == 1
-        if status != "active" and not (status == "traffic_exhausted" and traffic_disabled):
-            return False
         traffic_gb = max(0.0, to_float(state.get("traffic_gb"), 0.0))
-        if traffic_gb <= 0:
+        status_allowed = status == "active" or (status == "traffic_exhausted" and traffic_disabled)
+        if traffic_gb <= 0 or not status_allowed:
             return False
         now = datetime.now(UTC)
         now_ms = int(now.timestamp() * 1000)
@@ -35997,47 +36756,11 @@ class Subscription:
             await db.set_low_traffic_alert_sent(uid, False)
             reset_ms = now_ms
         if now_ms - reset_ms >= reset_interval_ms:
-            if await panel.reset_client_traffic(base_email):
-                reenabled = True
-                if traffic_disabled:
-                    reenabled = await panel.set_client_enabled(base_email, True)
-                    if not reenabled:
-                        logger.warning(
-                            f"Не удалось явно включить клиента после сброса: {base_email}"
-                        )
-                if reenabled:
-                    if traffic_disabled:
-                        await db.set_traffic_disabled(uid, False)
-                        lang = await get_user_language(uid)
-                        with suppress(Exception):
-                            await notify_user(
-                                uid, translate(lang, "texts.subscription_traffic_restored")
-                            )
-                    await db.set_traffic_reset_at(uid, now.isoformat())
-                await db.set_low_traffic_alert_sent(uid, False)
-                logger.info(f"Трафик сброшен по 30-дневному циклу: uid={uid}, {base_email}")
-            else:
-                logger.warning(f"Не удалось сбросить трафик: uid={uid}, {base_email}")
-            return True
-        if traffic_disabled:
-            return True
-        if to_int(user.get("low_traffic_alert_sent"), 0) == 1:
-            return True
-        used_gb = max(0.0, to_float(state.get("used_gb"), 0.0))
-        remaining = traffic_gb - used_gb
-        if not 0 < remaining < LOW_TRAFFIC_ALERT_GB:
-            return True
-        next_reset = datetime.fromtimestamp((reset_ms + reset_interval_ms) / 1000, tz=UTC)
-        lang = await get_user_language(uid)
-        text = translate(
-            lang,
-            "texts.subscription_low_traffic",
-            remaining_gb=f"{remaining:.1f}",
-            reset_date=format_payment_time(next_reset.isoformat()),
-        )
-        if await notify_user(uid, text):
-            await db.set_low_traffic_alert_sent(uid, True)
-            logger.info(f"Уведомление о низком трафике отправлено: uid={uid}")
+            return await Subscription._reset_traffic_cycle(uid, base_email, traffic_disabled, now)
+        if not traffic_disabled and to_int(user.get("low_traffic_alert_sent"), 0) != 1:
+            await Subscription._notify_low_traffic(
+                uid, state, traffic_gb, reset_ms, reset_interval_ms
+            )
         return True
 
     @staticmethod
@@ -36120,8 +36843,7 @@ class Subscription:
             success = await Subscription.create_subscription(
                 user_id,
                 plan,
-                extra_days=0,
-                earn_trust=False,
+                {"extra_days": 0, "earn_trust": False},
             )
             if success:
                 logger.info(f"recreate_subscription_for_user: restored for {user_id}")
@@ -36148,6 +36870,74 @@ class Subscription:
         ) as e:
             logger.error(f"recreate_subscription_for_user {user_id}: {type(e).__name__}: {e}")
             return False
+
+    @staticmethod
+    async def _abuse_usage_counters(
+        user_id: int,
+        user: dict[str, Any],
+        used_gb: float,
+        today: str,
+        uid: int,
+    ) -> tuple[str, float, float]:
+        stored_date = str(user.get("daily_traffic_date", "") or "").strip()
+        stored_daily = to_float(user.get("daily_traffic_gb"), 0.0)
+        stored_total = to_float(user.get("total_traffic_gb"), 0.0)
+        abuse_status = str(user.get("abuse_status") or "")
+        if stored_date == today:
+            daily_usage = stored_daily
+            total_usage = stored_total
+        else:
+            daily_usage = 0.0
+            total_usage = stored_total
+            if abuse_status == "warning_daily":
+                abuse_status = ""
+            if not await db.update_user(
+                user_id,
+                daily_traffic_date=today,
+                daily_traffic_gb=0.0,
+                abuse_status=abuse_status,
+            ):
+                logger.warning(f"Не удалось сбросить дневной учёт трафика для {uid}")
+        delta_gb = max(0.0, used_gb - total_usage)
+        if delta_gb > 0:
+            daily_usage += delta_gb
+            total_usage += delta_gb
+            if not await db.update_user(
+                user_id,
+                daily_traffic_date=today,
+                daily_traffic_gb=round(daily_usage, 4),
+                total_traffic_gb=round(total_usage, 4),
+            ):
+                logger.warning(f"Не удалось сохранить учёт трафика для {uid}")
+        return abuse_status, daily_usage, total_usage
+
+    @staticmethod
+    async def _abuse_apply_limits(
+        uid: int,
+        user: dict[str, Any],
+        data: dict[str, Any],
+    ) -> None:
+        telegram_id = int(data["telegram_id"])
+        user_id = int(data["user_id"])
+        daily_usage = float(data["daily_usage"])
+        total_usage = float(data["total_usage"])
+        abuse_status = str(data["abuse_status"])
+        daily_limit_gb = float(data["daily_limit"])
+        total_limit_gb = float(data["total_limit"])
+        if daily_usage > daily_limit_gb and abuse_status != "warning_daily":
+            await Subscription._handle_daily_abuse(
+                telegram_id, user_id, daily_usage, daily_limit_gb
+            )
+            abuse_status = "warning_daily"
+            if not await db.update_user(user_id, abuse_status="warning_daily"):
+                logger.warning(f"Не удалось отметить дневной abuse для {uid}")
+        if total_usage > total_limit_gb:
+            await Subscription._handle_total_abuse(
+                telegram_id, user_id, total_usage, total_limit_gb
+            )
+            if not await db.update_user(user_id, abuse_status="blocked"):
+                logger.warning(f"Не удалось заблокировать abuse для {uid}")
+            await Subscription._suspend_subscription(uid, user)
 
     @staticmethod
     async def _run_traffic_abuse_check() -> None:
@@ -36198,58 +36988,25 @@ class Subscription:
                 user_traffic_gb = max(0.0, to_float(user.get("traffic_gb"), 0.0))
                 extra_gb = max(0, to_int(user.get("extra_sub_gb"), 0))
                 total_traffic_gb = user_traffic_gb + extra_gb
-
-                is_unlimited = total_traffic_gb <= 0
-
-                if is_unlimited:
-                    stored_date = str(user.get("daily_traffic_date", "") or "").strip()
-                    stored_daily = to_float(user.get("daily_traffic_gb"), 0.0)
-                    stored_total = to_float(user.get("total_traffic_gb"), 0.0)
-                    abuse_status = str(user.get("abuse_status") or "")
-
-                    if stored_date == today:
-                        daily_usage = stored_daily
-                        total_usage = stored_total
-                    else:
-                        daily_usage = 0.0
-                        total_usage = stored_total
-                        if abuse_status == "warning_daily":
-                            abuse_status = ""
-                        if not await db.update_user(
-                            user_id,
-                            daily_traffic_date=today,
-                            daily_traffic_gb=0.0,
-                            abuse_status=abuse_status,
-                        ):
-                            logger.warning(f"Не удалось сбросить дневной учёт трафика для {uid}")
-
-                    delta_gb = max(0.0, used_gb - total_usage)
-                    if delta_gb > 0:
-                        daily_usage += delta_gb
-                        total_usage += delta_gb
-                        if not await db.update_user(
-                            user_id,
-                            daily_traffic_date=today,
-                            daily_traffic_gb=round(daily_usage, 4),
-                            total_traffic_gb=round(total_usage, 4),
-                        ):
-                            logger.warning(f"Не удалось сохранить учёт трафика для {uid}")
-
-                    if daily_usage > daily_limit_gb and abuse_status != "warning_daily":
-                        await Subscription._handle_daily_abuse(
-                            telegram_id, user_id, daily_usage, daily_limit_gb
-                        )
-                        abuse_status = "warning_daily"
-                        if not await db.update_user(user_id, abuse_status="warning_daily"):
-                            logger.warning(f"Не удалось отметить дневной abuse для {uid}")
-
-                    if total_usage > total_limit_gb:
-                        await Subscription._handle_total_abuse(
-                            telegram_id, user_id, total_usage, total_limit_gb
-                        )
-                        if not await db.update_user(user_id, abuse_status="blocked"):
-                            logger.warning(f"Не удалось заблокировать abuse для {uid}")
-                        await Subscription._suspend_subscription(uid, user)
+                if total_traffic_gb <= 0:
+                    (
+                        abuse_status,
+                        daily_usage,
+                        total_usage,
+                    ) = await Subscription._abuse_usage_counters(user_id, user, used_gb, today, uid)
+                    await Subscription._abuse_apply_limits(
+                        uid,
+                        user,
+                        {
+                            "telegram_id": telegram_id,
+                            "user_id": user_id,
+                            "daily_usage": daily_usage,
+                            "total_usage": total_usage,
+                            "abuse_status": abuse_status,
+                            "daily_limit": daily_limit_gb,
+                            "total_limit": total_limit_gb,
+                        },
+                    )
 
             except (
                 ValueError,
