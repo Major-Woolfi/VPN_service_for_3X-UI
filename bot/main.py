@@ -3991,6 +3991,49 @@ def build_trust_change_line(delta: int, before: int, after: int) -> str:
 # --- База данных SQLite ---
 
 
+def _subscription_flag_order(a: Any, b: Any) -> int | None:
+    if a and not b:
+        return 1
+    if b and not a:
+        return -1
+    if not a and not b:
+        return 0
+    return None
+
+
+def _subscription_expiry_order(a_expiry: Any, b_expiry: Any) -> int | None:
+    if not a_expiry or not b_expiry:
+        return None
+    try:
+        a_dt = datetime.fromisoformat(a_expiry)
+        b_dt = datetime.fromisoformat(b_expiry)
+    except (ValueError, TypeError):
+        return None
+    if a_dt > b_dt:
+        return 1
+    if b_dt > a_dt:
+        return -1
+    return None
+
+
+def _subscription_traffic_order(a: dict[str, Any], b: dict[str, Any]) -> int | None:
+    a_traffic = a.get("traffic_gb", 0) + a.get("extra_sub_gb", 0)
+    b_traffic = b.get("traffic_gb", 0) + b.get("extra_sub_gb", 0)
+    if a_traffic > b_traffic:
+        return 1
+    if b_traffic > a_traffic:
+        return -1
+    return None
+
+
+def _subscription_ip_order(a: int, b: int) -> int | None:
+    if a > b:
+        return 1
+    if b > a:
+        return -1
+    return None
+
+
 class Database:
     ALTER_COLUMN_OVERRIDES: ClassVar[dict[str, str]] = {"join_date": "TIMESTAMP"}
     USER_COLUMN_DEFS: ClassVar[dict[str, str]] = {
@@ -4239,9 +4282,9 @@ class Database:
                     continue
             elif not Database._merge_is_empty(keeper.get(field)):
                 continue
-            if field in {"banned", "ban_reason", "is_coowner", "is_mate"} and not val:
-                continue
-            if field == "trial_used" and Database._merge_has_active_subscription(keeper):
+            if (field in {"banned", "ban_reason", "is_coowner", "is_mate"} and not val) or (
+                field == "trial_used" and Database._merge_has_active_subscription(keeper)
+            ):
                 continue
             updates[field] = val
         for field in ("trust_score", "discount_percent"):
@@ -6740,11 +6783,9 @@ class Database:
             return False
         internal_uid = to_int(user.get("user_id"), 0)
         telegram_id = to_int(user.get("telegram_id"), 0)
-        if internal_uid <= 0:
+        if internal_uid <= 0 or not self.conn:
             return False
         if telegram_id and await is_admin_user(telegram_id):
-            return False
-        if not self.conn:
             return False
         try:
             async with self.lock:
@@ -8146,42 +8187,22 @@ class Database:
     @log_error
     async def _compare_subscriptions(self, user_a: dict[str, Any], user_b: dict[str, Any]) -> int:
         try:
-            a_sub = user_a.get("has_subscription", 0)
-            b_sub = user_b.get("has_subscription", 0)
-            if a_sub and not b_sub:
-                return 1
-            if b_sub and not a_sub:
-                return -1
-            if not a_sub and not b_sub:
-                return 0
-
-            a_expiry = user_a.get("expiry_sub_datatime", "")
-            b_expiry = user_b.get("expiry_sub_datatime", "")
-            if a_expiry and b_expiry:
-                try:
-                    a_dt = datetime.fromisoformat(a_expiry)
-                    b_dt = datetime.fromisoformat(b_expiry)
-                    if a_dt > b_dt:
-                        return 1
-                    if b_dt > a_dt:
-                        return -1
-                except (ValueError, TypeError):
-                    pass
-
-            a_traffic = user_a.get("traffic_gb", 0) + user_a.get("extra_sub_gb", 0)
-            b_traffic = user_b.get("traffic_gb", 0) + user_b.get("extra_sub_gb", 0)
-            if a_traffic > b_traffic:
-                return 1
-            if b_traffic > a_traffic:
-                return -1
-
-            a_ip = user_a.get("ip_limit", 0)
-            b_ip = user_b.get("ip_limit", 0)
-            if a_ip > b_ip:
-                return 1
-            if b_ip > a_ip:
-                return -1
-
+            order = _subscription_flag_order(
+                user_a.get("has_subscription", 0), user_b.get("has_subscription", 0)
+            )
+            if order is not None:
+                return order
+            order = _subscription_expiry_order(
+                user_a.get("expiry_sub_datatime", ""), user_b.get("expiry_sub_datatime", "")
+            )
+            if order is not None:
+                return order
+            order = _subscription_traffic_order(user_a, user_b)
+            if order is not None:
+                return order
+            order = _subscription_ip_order(user_a.get("ip_limit", 0), user_b.get("ip_limit", 0))
+            if order is not None:
+                return order
             return 0
         except (
             ValueError,
@@ -8660,13 +8681,13 @@ class Database:
                 if not row:
                     return False
                 data = dict(row)
-                if data.get("has_subscription", 0):
-                    return False
-                if data.get("web_id"):
-                    return False
-                if data.get("web_login") or data.get("password_hash"):
-                    return False
-                if self.has_profile_data(data):
+                if (
+                    data.get("has_subscription", 0)
+                    or data.get("web_id")
+                    or data.get("web_login")
+                    or data.get("password_hash")
+                    or self.has_profile_data(data)
+                ):
                     return False
                 await self.conn.execute("DELETE FROM users WHERE user_id = ?", (user_id,))
                 await self.conn.commit()
@@ -10377,29 +10398,30 @@ class PanelAPI:
             password=str(backup.get("password", "") or ""),
         )
         payload: dict[str, Any] = {"client": client, "inboundIds": inbound_ids}
+        restored = False
         try:
             status, data, _ = await self._request_json_with_reauth(
                 "POST", url, headers=self._headers(), json=payload
             )
             if status in (200, 201) and data.get("success"):
-                created = await self.get_client_by_email(email)
-                if not isinstance(created, dict):
-                    created = dict(client)
-                created["password"] = client["password"]
-                created["auth"] = client["auth"]
-                ok, msg = await self.update_client_detailed(email, created)
+                restored_client = await self.get_client_by_email(email)
+                if not isinstance(restored_client, dict):
+                    restored_client = dict(client)
+                restored_client["password"] = client["password"]
+                restored_client["auth"] = client["auth"]
+                ok, msg = await self.update_client_detailed(email, restored_client)
                 if not ok:
                     logger.error(
                         f"create_or_restore_client_from_backup: не записаны секреты {email}: {msg}"
                     )
                 logger.info(f"✅ create_or_restore_client_from_backup: клиент восстановлен {email}")
                 self._invalidate_clients_cache()
-                return True
-            logger.error(
-                f"create_or_restore_client_from_backup: ошибка для {email}: "
-                f"status={status}, msg={data.get('msg')}"
-            )
-            return False
+                restored = True
+            else:
+                logger.error(
+                    f"create_or_restore_client_from_backup: ошибка для {email}: "
+                    f"status={status}, msg={data.get('msg')}"
+                )
         except (
             ValueError,
             TypeError,
@@ -10419,7 +10441,7 @@ class PanelAPI:
             TelegramAPIError,
         ) as e:
             logger.error(f"create_or_restore_client_from_backup: исключение для {email}: {e}")
-            return False
+        return restored
 
     @log_error
     async def delete_client(self, base_email: str) -> bool:
@@ -15226,16 +15248,16 @@ async def cmd_custom_choose_payment_method(event: CallbackQuery, state: FSMConte
     F.data.startswith("custom:confirm_payment:test:"),
 )
 @admin_confirm_guard("debug_menu", debug_menu=False)
-async def cmd_custom_confirm_test(event: CallbackQuery, state: FSMContext, **kwargs):
+async def _custom_confirm_test_user_id(event: CallbackQuery, state: FSMContext) -> int | None:
     if not await ensure_custom_tariff_access(event, state):
-        return
+        return None
     parts = event.data.split(":")
     if len(parts) < MIN_PARTS_MORE:
         await event.answer(
             translate(Config.DEFAULT_LANGUAGE, "texts.request_processing_error"),
             show_alert=True,
         )
-        return
+        return None
     try:
         user_id = int(parts[3])
     except ValueError:
@@ -15243,18 +15265,25 @@ async def cmd_custom_confirm_test(event: CallbackQuery, state: FSMContext, **kwa
             translate(Config.DEFAULT_LANGUAGE, "texts.invalid_user_identifier"),
             show_alert=True,
         )
-        return
+        return None
     if user_id != (get_event_user_id(event) or 0):
         await event.answer(
             translate(Config.DEFAULT_LANGUAGE, "texts.wrong_user_error"),
             show_alert=True,
         )
-        return
+        return None
     if not await is_admin_user(user_id):
         await event.answer(
             translate(Config.DEFAULT_LANGUAGE, "texts.admin_only_feature"),
             show_alert=True,
         )
+        return None
+    return user_id
+
+
+async def cmd_custom_confirm_test(event: CallbackQuery, state: FSMContext, **kwargs):
+    user_id = await _custom_confirm_test_user_id(event, state)
+    if user_id is None:
         return
     data = await state.get_data()
     traffic = to_int(data.get("custom_traffic_gb"), 0)
@@ -15660,28 +15689,38 @@ def build_payment_method_keyboard(
 
 @router.callback_query(F.data.startswith("pay_p2p:"))
 @router.callback_query(F.data.startswith("pay_yoomoney:"))
-async def cmd_pay_manual_catalog(event: CallbackQuery, **kwargs) -> None:
-    lang = await get_lang(event)
+async def _pay_manual_catalog_target(
+    event: CallbackQuery, lang: str
+) -> tuple[str, int, str] | None:
     method = str(event.data or "").split(":", 1)[0].removeprefix("pay_")
     if method not in ("p2p", "yoomoney"):
         await event.answer(translate(lang, "texts.request_processing_error"), show_alert=True)
-        return
+        return None
     if method not in Features.available_payment_methods():
         await event.answer(translate(lang, "texts.no_payment_methods"), show_alert=True)
-        return
+        return None
     parts = (event.data or "").split(":")
     if len(parts) < PLATEGA_CALLBACK_PARTS_MIN:
         await event.answer(translate(lang, "texts.request_processing_error"), show_alert=True)
-        return
+        return None
     plan_id = parts[1]
     try:
         uid = int(parts[2])
     except ValueError:
         await event.answer(translate(lang, "texts.invalid_user_identifier"), show_alert=True)
-        return
+        return None
     if uid != (get_event_user_id(event) or 0):
         await event.answer(translate(lang, "texts.wrong_user_error"), show_alert=True)
+        return None
+    return method, uid, plan_id
+
+
+async def cmd_pay_manual_catalog(event: CallbackQuery, **kwargs) -> None:
+    lang = await get_lang(event)
+    target = await _pay_manual_catalog_target(event, lang)
+    if target is None:
         return
+    method, uid, plan_id = target
     plan, error = get_purchasable_catalog_plan(plan_id)
     if not plan:
         await event.answer(error, show_alert=True)
@@ -15728,8 +15767,7 @@ async def cmd_pay_manual_catalog(event: CallbackQuery, **kwargs) -> None:
 
 
 @router.callback_query(F.data.startswith("confirm_payment:"))
-async def cmd_confirm_payment(event: CallbackQuery, **kwargs: Any) -> None:
-    lang = await get_lang(event)
+async def _pay_confirm_target(event: CallbackQuery, lang: str) -> tuple[str, str, int] | None:
     parts = (event.data or "").split(":")
     if len(parts) == MIN_PARTS:
         method = "p2p"
@@ -15741,29 +15779,38 @@ async def cmd_confirm_payment(event: CallbackQuery, **kwargs: Any) -> None:
         raw_uid = parts[3]
     else:
         await event.answer(translate(lang, "texts.payment_processing_error"), show_alert=True)
-        return
+        return None
     if method not in ("p2p", "yoomoney"):
         await event.answer(translate(lang, "texts.payment_processing_error"), show_alert=True)
-        return
+        return None
     if method not in Features.available_payment_methods():
         await event.answer(translate(lang, "texts.no_payment_methods"), show_alert=True)
-        return
+        return None
     try:
         uid = int(raw_uid)
     except ValueError:
         await event.answer(translate(lang, "texts.payment_processing_error"), show_alert=True)
-        return
+        return None
     if uid != (get_event_user_id(event) or 0):
         await event.answer(translate(lang, "texts.wrong_user_error"), show_alert=True)
+        return None
+    return method, plan_id, uid
+
+
+async def cmd_confirm_payment(event: CallbackQuery, **kwargs: Any) -> None:
+    lang = await get_lang(event)
+    target = await _pay_confirm_target(event, lang)
+    if target is None:
         return
+    method, plan_id, uid = target
     lang = await get_user_language(uid)
     plan, error = get_purchasable_catalog_plan(plan_id)
     if not plan:
         await event.answer(error, show_alert=True)
         return
-    if await Payments.block_active_subscription_purchase(event, uid, lang):
-        return
-    if await Payments.block_if_pending_payment(event, uid):
+    if await Payments.block_active_subscription_purchase(event, uid, lang) or (
+        await Payments.block_if_pending_payment(event, uid)
+    ):
         return
     price = to_float(plan.get("price_rub", 0), 0.0)
     trust = await db.get_trust_score(uid)
@@ -15838,9 +15885,9 @@ async def cmd_pay_platega_sbp(event: CallbackQuery, state: FSMContext, **kwargs)
     if not plan:
         await event.answer(error, show_alert=True)
         return
-    if await Payments.block_active_subscription_purchase(event, uid, lang):
-        return
-    if await Payments.block_if_pending_payment(event, uid):
+    if await Payments.block_active_subscription_purchase(event, uid, lang) or (
+        await Payments.block_if_pending_payment(event, uid)
+    ):
         return
     price = to_float(plan.get("price_rub", 0), 0.0)
     trust = await db.get_trust_score(uid)
@@ -16042,29 +16089,34 @@ async def cmd_custom_pay_manual(event: CallbackQuery, state: FSMContext, **kwarg
 @router.callback_query(
     CustomTariffState.waiting_for_confirm, F.data.startswith("custom:confirm_payment:")
 )
-async def cmd_custom_confirm_payment(event: CallbackQuery, state: FSMContext, **kwargs) -> None:
-    if not await ensure_custom_tariff_access(event, state):
-        return
-    lang = await get_lang(event)
+async def _custom_confirm_target(
+    event: CallbackQuery, state: FSMContext, lang: str
+) -> tuple[int, str] | None:
     parts = (event.data or "").split(":")
     if len(parts) < MIN_PARTS_MORE:
         await event.answer(translate(lang, "texts.request_processing_error"), show_alert=True)
-        return
+        return None
     method = parts[2]
     if method not in ("p2p", "yoomoney"):
         await event.answer(translate(lang, "texts.payment_processing_error"), show_alert=True)
-        return
+        return None
     if method not in Features.available_payment_methods():
         await event.answer(translate(lang, "texts.no_payment_methods"), show_alert=True)
-        return
+        return None
     try:
         uid = int(parts[3])
     except ValueError:
         await event.answer(translate(lang, "texts.invalid_user_identifier"), show_alert=True)
-        return
+        return None
     if uid != (get_event_user_id(event) or 0):
         await event.answer(translate(lang, "texts.wrong_user_error"), show_alert=True)
-        return
+        return None
+    return uid, method
+
+
+async def _custom_confirm_tariff_data(
+    event: CallbackQuery, state: FSMContext, lang: str
+) -> tuple[int, dict[str, Any], str, float, int] | None:
     data = await state.get_data()
     amount = to_int(data.get("custom_final_amount"), -1)
     base_amount = to_int(data.get("custom_base_amount"), -1)
@@ -16077,7 +16129,7 @@ async def cmd_custom_confirm_payment(event: CallbackQuery, state: FSMContext, **
             reply_markup=main_menu_keyboard(lang),
             delete_origin=True,
         )
-        return
+        return None
     traffic = to_int(data.get("custom_traffic_gb"), 0)
     ip = to_int(data.get("custom_ip_limit"), 0)
     days = to_int(data.get("custom_duration_days"), 0)
@@ -16096,7 +16148,7 @@ async def cmd_custom_confirm_payment(event: CallbackQuery, state: FSMContext, **
             reply_markup=main_menu_keyboard(lang),
             delete_origin=True,
         )
-        return
+        return None
     resolved_name = plan_name or build_custom_plan_name(traffic, ip, days, servers)
     custom_plan = {
         "traffic_gb": traffic,
@@ -16105,6 +16157,96 @@ async def cmd_custom_confirm_payment(event: CallbackQuery, state: FSMContext, **
         "servers": servers,
         "plan_name": plan_name,
     }
+    original_amount = to_float(data.get("custom_base_amount"), float(amount))
+    discount_percent = to_int(data.get("custom_discount_percent"), 0)
+    return amount, custom_plan, resolved_name, original_amount, discount_percent
+
+
+async def _custom_confirm_target(
+    event: CallbackQuery, state: FSMContext, lang: str
+) -> tuple[int, str] | None:
+    parts = (event.data or "").split(":")
+    if len(parts) < MIN_PARTS_MORE:
+        await event.answer(translate(lang, "texts.request_processing_error"), show_alert=True)
+        return None
+    method = parts[2]
+    if method not in ("p2p", "yoomoney"):
+        await event.answer(translate(lang, "texts.payment_processing_error"), show_alert=True)
+        return None
+    if method not in Features.available_payment_methods():
+        await event.answer(translate(lang, "texts.no_payment_methods"), show_alert=True)
+        return None
+    try:
+        uid = int(parts[3])
+    except ValueError:
+        await event.answer(translate(lang, "texts.invalid_user_identifier"), show_alert=True)
+        return None
+    if uid != (get_event_user_id(event) or 0):
+        await event.answer(translate(lang, "texts.wrong_user_error"), show_alert=True)
+        return None
+    return uid, method
+
+
+async def _custom_confirm_tariff_data(
+    event: CallbackQuery, state: FSMContext, lang: str
+) -> tuple[int, dict[str, Any], str, float, int] | None:
+    data = await state.get_data()
+    amount = to_int(data.get("custom_final_amount"), -1)
+    base_amount = to_int(data.get("custom_base_amount"), -1)
+    amount_error = payment_amount_limit_error_code(amount)
+    if amount_error:
+        await state.clear()
+        await smart_answer(
+            event,
+            translate(lang, f"texts.{amount_error}", max_amount=PAYMENT_MAX_AMOUNT_RUB),
+            reply_markup=main_menu_keyboard(lang),
+            delete_origin=True,
+        )
+        return None
+    traffic = to_int(data.get("custom_traffic_gb"), 0)
+    ip = to_int(data.get("custom_ip_limit"), 0)
+    days = to_int(data.get("custom_duration_days"), 0)
+    servers = normalize_servers(data.get("custom_servers"))
+    plan_name = str(data.get("custom_plan_name") or "").strip()
+    if (
+        amount < 0
+        or base_amount < 0
+        or not is_valid_custom_limits(traffic, ip, days)
+        or not is_valid_custom_servers(servers)
+    ):
+        await state.clear()
+        await smart_answer(
+            event,
+            translate(lang, "texts.custom_tariff_payment_prepare_failed"),
+            reply_markup=main_menu_keyboard(lang),
+            delete_origin=True,
+        )
+        return None
+    resolved_name = plan_name or build_custom_plan_name(traffic, ip, days, servers)
+    custom_plan = {
+        "traffic_gb": traffic,
+        "ip_limit": ip,
+        "duration_days": days,
+        "servers": servers,
+        "plan_name": plan_name,
+    }
+    original_amount = to_float(data.get("custom_base_amount"), float(amount))
+    discount_percent = to_int(data.get("custom_discount_percent"), 0)
+    return amount, custom_plan, resolved_name, original_amount, discount_percent
+
+
+async def cmd_custom_confirm_payment(event: CallbackQuery, state: FSMContext, **kwargs) -> None:
+    if not await ensure_custom_tariff_access(event, state):
+        return
+    lang = await get_lang(event)
+    target = await _custom_confirm_target(event, state, lang)
+    if target is None:
+        return
+    uid, method = target
+    tariff = await _custom_confirm_tariff_data(event, state, lang)
+    if tariff is None:
+        return
+    amount, custom_plan, resolved_name, original_amount, discount_percent = tariff
     if await Payments.block_active_subscription_purchase(event, uid, lang):
         return
     if await Payments.block_if_pending_payment(event, uid):
@@ -16121,8 +16263,8 @@ async def cmd_custom_confirm_payment(event: CallbackQuery, state: FSMContext, **
         plan_type="custom",
         plan_name=resolved_name,
         amount=amount,
-        original_amount=to_float(data.get("custom_base_amount"), float(amount)),
-        discount_percent=to_int(data.get("custom_discount_percent"), 0),
+        original_amount=original_amount,
+        discount_percent=discount_percent,
         method=method,
         custom_plan=custom_plan,
     )
@@ -16167,9 +16309,9 @@ async def cmd_platega_email(event: Message, state: FSMContext, **kwargs):
             translate(lang, f"texts.{amount_error}", max_amount=PAYMENT_MAX_AMOUNT_RUB)
         )
         return
-    if await Payments.block_active_subscription_purchase(event, uid, lang):
-        return
-    if await Payments.block_if_pending_payment(event, uid):
+    if await Payments.block_active_subscription_purchase(
+        event, uid, lang
+    ) or await Payments.block_if_pending_payment(event, uid):
         return
     internal_uid, tg_id = await Payments.resolve_payment_identity(uid)
     if internal_uid <= 0:
@@ -16205,12 +16347,12 @@ async def cmd_platega_email(event: Message, state: FSMContext, **kwargs):
                     ]
                 ),
             )
-            return
-        logger.error(f"platega: не удалось создать платёж для {uid}: {error}")
-        await event.answer(
-            translate(lang, "texts.platega_payment_created_error"),
-            reply_markup=main_menu_keyboard(lang),
-        )
+        else:
+            logger.error(f"platega: не удалось создать платёж для {uid}: {error}")
+            await event.answer(
+                translate(lang, "texts.platega_payment_created_error"),
+                reply_markup=main_menu_keyboard(lang),
+            )
         return
     await event.answer(translate(lang, "texts.platega_payment_created"))
     await Platega.send_platega_payment_message(tg_id or uid, payment, lang)
@@ -19846,15 +19988,17 @@ async def _csv_validate_ref_by(
         return False, ref_by
     if ref_by == 0:
         return True, 0
-    if target_uid and ref_by == target_uid:
-        return False, ref_by
-    if allowed_uids is not None and ref_by not in allowed_uids:
+    if (target_uid and ref_by == target_uid) or (
+        allowed_uids is not None and ref_by not in allowed_uids
+    ):
         return False, ref_by
     referrer = await db.find_user_by_any_id(ref_by)
-    if not referrer:
-        return False, ref_by
-    referrer_uid = to_int(referrer.get("user_id"), 0)
-    if not referrer_uid or await is_admin_user(to_int(referrer.get("telegram_id"), 0)):
+    referrer_uid = to_int(referrer.get("user_id"), 0) if referrer else 0
+    if (
+        not referrer
+        or not referrer_uid
+        or await is_admin_user(to_int(referrer.get("telegram_id"), 0))
+    ):
         return False, ref_by
     current = referrer_uid
     seen: set[int] = set()
@@ -20184,10 +20328,10 @@ def _csv_default(column: str) -> Any:
         return 0
     if default_value == "CURRENT_TIMESTAMP":
         return datetime.now(UTC).isoformat()
-    if re.fullmatch(r"-?\d+", default_value):
-        return int(default_value)
-    if re.fullmatch(r"-?\d+\.\d+", default_value):
-        return float(default_value)
+    number_match = re.fullmatch(r"-?\d+(\.\d+)?", default_value)
+    if number_match:
+        text = number_match.group(0)
+        return int(text) if "." not in text else float(text)
     return default_value
 
 
@@ -20228,41 +20372,61 @@ def _csv_parse_value(column: str, raw: str) -> Any:
     if column == "vpn_url" and value.lower() in CSV_REGEN_MARKERS:
         return value.lower()
     if value.lower() in CSV_NULL_MARKERS:
-        if column in {"ref_code", "ref_by"}:
-            return None
-        if column in CSV_BOOL_COLUMNS or column in CSV_INT_COLUMNS:
-            return 0
-        if column in CSV_FLOAT_COLUMNS:
-            return 0.0
-        return ""
-    if column in CSV_BOOL_COLUMNS:
-        lowered = value.lower()
-        if lowered in CSV_TRUE_VALUES:
-            return 1
-        if lowered in CSV_FALSE_VALUES:
-            return 0
-        raise ValueError(f"boolean: {value}")
-    if column in CSV_INT_COLUMNS:
-        if not value:
-            return None if column == "ref_by" else 0
-        try:
-            return int(value)
-        except ValueError as exc:
-            try:
-                number = float(value.replace(",", "."))
-            except ValueError:
-                raise ValueError(f"integer: {value}") from exc
-            if not number.is_integer():
-                raise ValueError(f"integer: {value}") from exc
-            return int(number)
+        return _csv_null_value(column)
+    return _csv_parse_typed_value(column, value)
+
+
+def _csv_null_value(column: str) -> int | float | str | None:
+    if column in {"ref_code", "ref_by"}:
+        return None
+    if column in CSV_BOOL_COLUMNS or column in CSV_INT_COLUMNS:
+        return 0
     if column in CSV_FLOAT_COLUMNS:
-        if not value:
-            return 0.0
-        try:
-            return float(value.replace(",", "."))
-        except ValueError as exc:
-            raise ValueError(f"number: {value}") from exc
+        return 0.0
+    return ""
+
+
+def _csv_parse_typed_value(column: str, value: str) -> Any:
+    if column in CSV_BOOL_COLUMNS:
+        return _csv_bool_value(value)
+    if column in CSV_INT_COLUMNS:
+        return _csv_int_value(column, value)
+    if column in CSV_FLOAT_COLUMNS:
+        return _csv_float_value(value)
     return value or _csv_default(column)
+
+
+def _csv_bool_value(value: str) -> int:
+    lowered = value.lower()
+    if lowered in CSV_TRUE_VALUES:
+        return 1
+    if lowered in CSV_FALSE_VALUES:
+        return 0
+    raise ValueError(f"boolean: {value}")
+
+
+def _csv_int_value(column: str, value: str) -> int | None:
+    if not value:
+        return None if column == "ref_by" else 0
+    try:
+        return int(value)
+    except ValueError as exc:
+        try:
+            number = float(value.replace(",", "."))
+        except ValueError:
+            raise ValueError(f"integer: {value}") from exc
+        if not number.is_integer():
+            raise ValueError(f"integer: {value}") from exc
+        return int(number)
+
+
+def _csv_float_value(value: str) -> float:
+    if not value:
+        return 0.0
+    try:
+        return float(value.replace(",", "."))
+    except ValueError as exc:
+        raise ValueError(f"number: {value}") from exc
 
 
 def _csv_parse_servers(raw: Any) -> list[str]:
@@ -21342,24 +21506,23 @@ async def process_trust_user_id(event: Message, state: FSMContext, **kwargs):
 
 
 @router.message(TrustScoreState.waiting_for_amount)
-async def process_trust_amount(event: Message, state: FSMContext, **kwargs):
-    lang = await get_lang(event)
+async def _trust_amount_input(event: Message, state: FSMContext, lang: str) -> int | None:
     if not Config.TRUST_SCORE_ENABLED:
         await state.clear()
         await event.answer(translate(lang, "texts.trust_system_disabled"), show_alert=True)
-        return
+        return None
     val = event.text.strip() if event.text else ""
     if is_cancel_text(val, lang):
         await state.clear()
         await cmd_start(event, state)
-        return
+        return None
     if not val.isdigit():
         await event.answer(translate(lang, "texts.trust_amount_invalid"))
-        return
+        return None
     amount = int(val)
     if amount <= 0:
         await event.answer(translate(lang, "texts.amount_must_be_positive"))
-        return
+        return None
     if amount > TRUST_SCORE_MAX:
         await event.answer(
             translate(
@@ -21368,6 +21531,14 @@ async def process_trust_amount(event: Message, state: FSMContext, **kwargs):
                 max_amount=TRUST_SCORE_MAX,
             )
         )
+        return None
+    return amount
+
+
+async def process_trust_amount(event: Message, state: FSMContext, **kwargs):
+    lang = await get_lang(event)
+    amount = await _trust_amount_input(event, state, lang)
+    if amount is None:
         return
     data = await state.get_data()
     action = data.get("action")
@@ -21800,13 +21971,13 @@ async def process_add_traffic_gb(event: Message, state: FSMContext, **kwargs):
         await state.clear()
         await cmd_start(event, state)
         return
-    if not val.isdigit():
-        await event.answer(translate(lang, "texts.add_traffic_gb_invalid"))
+    if not val.isdigit() or int(val) <= 0:
+        if not val.isdigit():
+            await event.answer(translate(lang, "texts.add_traffic_gb_invalid"))
+        else:
+            await event.answer(translate(lang, "texts.add_traffic_gb_positive"))
         return
     gb = int(val)
-    if gb <= 0:
-        await event.answer(translate(lang, "texts.add_traffic_gb_positive"))
-        return
     data = await state.get_data()
     uid: int = int(data.get("traffic_user_id", 0))
     await state.clear()
@@ -22796,13 +22967,10 @@ async def process_payment_check_target(event: Message, state: FSMContext, **kwar
             await _show_user_matches(event, results)
             return
         user = results[0] if results else None
-    if not user:
+    if not user or to_int(user.get("user_id"), 0) <= 0:
         await event.answer(translate(lang, "texts.user_not_found"))
         return
     target_uid = to_int(user.get("user_id"), 0)
-    if target_uid <= 0:
-        await event.answer(translate(lang, "texts.user_not_found"))
-        return
     if await is_admin_user(target_uid):
         await event.answer(translate(lang, "texts.cannot_modify_admin"))
         return
@@ -22930,6 +23098,7 @@ async def cmd_payment_check_confirm(event: CallbackQuery, state: FSMContext, **k
     amount = to_int(data.get(_PAYMENT_CHECK_AMOUNT_KEY), 0)
     back_to = str(data.get(_DEBUG_RETURN_KEY) or "debug_menu")
     error_markup = kb(_debug_back_rows(lang, back_to))
+    amount_error = payment_amount_limit_error_code(amount)
     if (
         role not in {"admin", "co_owner"}
         or actor_uid <= 0
@@ -22937,19 +23106,15 @@ async def cmd_payment_check_confirm(event: CallbackQuery, state: FSMContext, **k
         or not plan_id
         or amount <= 0
         or not email
+        or amount_error
     ):
+        if amount_error:
+            message = translate(lang, f"texts.{amount_error}", max_amount=PAYMENT_MAX_AMOUNT_RUB)
+        else:
+            message = translate(lang, "texts.state_error")
         await smart_answer(
             event,
-            translate(lang, "texts.state_error"),
-            reply_markup=error_markup,
-            delete_origin=True,
-        )
-        return
-    amount_error = payment_amount_limit_error_code(amount)
-    if amount_error:
-        await smart_answer(
-            event,
-            translate(lang, f"texts.{amount_error}", max_amount=PAYMENT_MAX_AMOUNT_RUB),
+            message,
             reply_markup=error_markup,
             delete_origin=True,
         )
@@ -23724,10 +23889,9 @@ async def process_delete_account_user_id(event: Message, state: FSMContext, **kw
 
 @router.message(DeleteAccountState.waiting_for_confirm)
 @admin_confirm_guard()
-async def process_delete_account_confirm(event: Message, state: FSMContext, **kwargs):
-    lang = await get_lang(event)
-    val = (event.text or "").strip()
-    back_to = await _debug_return_to(state, "debug_account")
+async def _resolve_delete_account(
+    event: Message, state: FSMContext, lang: str, val: str, back_to: str
+) -> tuple[int, dict[str, Any]] | None:
     if is_cancel_text(val, lang):
         await state.clear()
         await smart_answer(
@@ -23736,28 +23900,40 @@ async def process_delete_account_confirm(event: Message, state: FSMContext, **kw
             reply_markup=kb(_debug_back_rows(lang, back_to)),
             delete_origin=True,
         )
-        return
+        return None
     if not is_yes_text(val, lang):
         await event.answer(translate(lang, "texts.delete_account_need_yes"))
-        return
+        return None
 
     internal_uid = to_int((await state.get_data()).get("delete_account_uid"), 0)
     await state.clear()
     if internal_uid <= 0:
         await _debug_finish(event, lang, translate(lang, "texts.state_error"), back_to)
-        return
+        return None
 
     user_data = await db.find_user_by_any_id(internal_uid)
     if not user_data:
         await _debug_finish(event, lang, translate(lang, "texts.user_not_found"), back_to)
-        return
+        return None
     tg_id = to_int(user_data.get("telegram_id"), 0)
-    ident = user_kw(internal_uid, tg_id)
     if tg_id and await is_admin_user(tg_id):
         await _debug_finish(
             event, lang, translate(lang, "texts.delete_account_admin_denied"), back_to
         )
+        return None
+    return internal_uid, user_data
+
+
+async def process_delete_account_confirm(event: Message, state: FSMContext, **kwargs):
+    lang = await get_lang(event)
+    val = (event.text or "").strip()
+    back_to = await _debug_return_to(state, "debug_account")
+    resolved = await _resolve_delete_account(event, state, lang, val, back_to)
+    if resolved is None:
         return
+    internal_uid, user_data = resolved
+    tg_id = to_int(user_data.get("telegram_id"), 0)
+    ident = user_kw(internal_uid, tg_id)
 
     await _debug_notify_user(tg_id, "texts.delete_account_notification")
 
@@ -25364,7 +25540,8 @@ class CreateCheckoutRequest(BaseModel):
     def validate_checkout_request(self) -> "CreateCheckoutRequest":
         available_methods = Features.available_payment_methods()
         if self.method is None:
-            self.method = available_methods[0] if available_methods else "platega_sbp"  # type: ignore[assignment]
+            default_method: CheckoutMethod = "platega_sbp"
+            self.method = available_methods[0] if available_methods else default_method
         if self.method == "platega_sbp":
             normalized = Platega.normalize_platega_email(self.email or "")
             if not normalized:
@@ -34404,6 +34581,28 @@ class Partner:
         )
 
 
+async def _expiry_alert_ready(
+    user_id: int, state: dict[str, Any], days: int | None = None
+) -> tuple[dict[str, Any], int] | None:
+    if days is None:
+        days = Config.EXPIRY_ALERT_DAYS
+    user_data = await db.find_user_by_any_id(user_id)
+    if not user_data or not to_int(user_data.get("telegram_id"), 0):
+        return None
+    max_expiry = to_int(state.get("max_expiry"), 0)
+    if max_expiry <= 0:
+        expiry_dt = parse_datetime_utc(user_data.get("expiry_sub_datatime"))
+        if expiry_dt is not None:
+            max_expiry = int(expiry_dt.timestamp() * 1000)
+    if max_expiry <= 0:
+        return None
+    if state.get("status") != "active" or not is_expiring_soon({"max_expiry": max_expiry}, days):
+        return None
+    if not await should_send_expiry_alert(user_id):
+        return None
+    return user_data, max_expiry
+
+
 class Subscription:
     @staticmethod
     def _cleanup_trust_value(value: Any) -> int | None:
@@ -35572,29 +35771,10 @@ class Subscription:
     async def notify_expiring_subscription(
         user_id: int, state: dict[str, Any], days: int | None = None
     ) -> bool:
-        if days is None:
-            days = Config.EXPIRY_ALERT_DAYS
-
-        user_data = await db.find_user_by_any_id(user_id)
-        if not user_data:
+        ready = await _expiry_alert_ready(user_id, state, days)
+        if ready is None:
             return False
-        if not to_int(user_data.get("telegram_id"), 0):
-            return False
-        max_expiry = to_int(state.get("max_expiry"), 0)
-        if max_expiry <= 0:
-            expiry_dt = parse_datetime_utc(user_data.get("expiry_sub_datatime"))
-            if expiry_dt is not None:
-                max_expiry = int(expiry_dt.timestamp() * 1000)
-        if max_expiry <= 0:
-            return False
-
-        if state.get("status") != "active" or not is_expiring_soon(
-            {"max_expiry": max_expiry}, days
-        ):
-            return False
-
-        if not await should_send_expiry_alert(user_id):
-            return False
+        user_data, max_expiry = ready
 
         lang = await get_user_language(user_id)
         days_left = max(
