@@ -27,8 +27,7 @@ export async function resolveServerSession(): Promise<ServerSessionState> {
 
   try {
     let result = await fetchServerProfileResult(token);
-    // После тяжёлой записи в БД возможен transient 401. Перепроверяем сессию
-    // свежим запросом, чтобы не разлогинить пользователя по ложной ошибке.
+
     if (result.status === 401) {
       result = await fetchServerProfileResult(token, true);
     }

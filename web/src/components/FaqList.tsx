@@ -71,7 +71,6 @@ export default function FaqList() {
       }
 
       if (items.length > 0) {
-        // ID включает categoryKey с дефисами, поэтому берём последний числовой сегмент.
         items.sort((a, b) => numericTail(a.id) - numericTail(b.id));
         categories.push({
           key: categoryKey,

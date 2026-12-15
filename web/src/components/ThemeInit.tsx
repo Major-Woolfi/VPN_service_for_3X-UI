@@ -2,10 +2,12 @@
 
 import { useEffect } from "react";
 
-const THEME_KEY = "vpn_theme";
+import { Constants } from "@/lib/constants";
+
+const THEME_KEY = Constants.THEME_COOKIE;
 const THEME_COLORS = {
-  dark: "#0a0a0a",
-  light: "#ffffff",
+  dark: Constants.THEME_COLOR_DARK,
+  light: Constants.THEME_COLOR_LIGHT,
 };
 
 type Theme = keyof typeof THEME_COLORS;
@@ -66,7 +68,6 @@ export default function ThemeInit() {
 
     if (typeof MutationObserver === "undefined") return;
 
-    // ThemeProvider меняет класс на html - мета-теги и cookie следуют за ним.
     const observer = new MutationObserver(() => {
       const theme = document.documentElement.classList.contains("theme-light") ? "light" : "dark";
       updateThemeMeta(theme);

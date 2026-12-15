@@ -5,6 +5,7 @@ import { useLanguage } from "@/contexts/LanguageContext";
 import { useFeatures } from "@/contexts/FeaturesContext";
 import { getPublicLinksFromFeatures } from "@/lib/api";
 import { safeHref } from "@/lib/safe-next";
+import { Routes } from "@/lib/constants";
 
 export default function BannedPage() {
   const { t } = useLanguage();
@@ -15,7 +16,7 @@ export default function BannedPage() {
 
   return (
     <>
-      <Header currentPage="/banned" />
+      <Header currentPage={Routes.BANNED} />
       <main>
         <div className="profile">
           <div className="profile-header no-avatar">

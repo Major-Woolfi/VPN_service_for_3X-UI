@@ -122,8 +122,6 @@ export default function ProfilePage() {
     ? (user?.admin_subscription?.json_url ?? "")
     : (activeSublink?.json_vpn_url ?? "");
 
-  // Секция показывает только реально отрисованные ссылки, чтобы не оставалось
-  // пустых заголовков, когда запрос ссылки вернул пустой результат.
   const hasSublink = Boolean(vpnUrl || jsonVpnUrl);
   const adminTestVpnUrl = user?.admin_test_subscription?.url ?? "";
   const adminTestJsonUrl = user?.admin_test_subscription?.json_url ?? "";

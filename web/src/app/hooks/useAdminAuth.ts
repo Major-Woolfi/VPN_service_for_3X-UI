@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/contexts/AuthContext";
+import { Routes } from "@/lib/constants";
 
 export function useAdminAuth(nextPage: string) {
   const { loading: authLoading, user: authUser } = useAuth();
@@ -15,7 +16,7 @@ export function useAdminAuth(nextPage: string) {
       return;
     }
     if (!authUser.is_admin) {
-      router.replace("/profile");
+      router.replace(Routes.PROFILE);
       return;
     }
   }, [authLoading, router, authUser, nextPage]);

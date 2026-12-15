@@ -1,9 +1,9 @@
 import { MetadataRoute } from "next";
 
 import { getFeaturesServer } from "@/lib/server/bot-data";
+import { Routes } from "@/lib/constants";
 import { buildSiteUrl, getServerSiteOrigin } from "@/lib/site-url";
 
-// Карта генерируется по живым фичам бота, поэтому не пререндерится на этапе сборки.
 export const dynamic = "force-dynamic";
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
@@ -18,14 +18,14 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     priority: number;
     changeFrequency: MetadataRoute.Sitemap[number]["changeFrequency"];
   }> = [
-    { url: "/", priority: 1.0, changeFrequency: "weekly" },
+    { url: Routes.HOME, priority: 1.0, changeFrequency: "weekly" },
     ...(features?.features.partner === true
-      ? [{ url: "/partner", priority: 0.8, changeFrequency: "monthly" as const }]
+      ? [{ url: Routes.PARTNER, priority: 0.8, changeFrequency: "monthly" as const }]
       : []),
-    { url: "/qa", priority: 0.8, changeFrequency: "monthly" },
-    { url: "/tos", priority: 0.5, changeFrequency: "monthly" },
-    { url: "/privacy", priority: 0.5, changeFrequency: "monthly" },
-    { url: "/offer", priority: 0.4, changeFrequency: "monthly" },
+    { url: Routes.QA, priority: 0.8, changeFrequency: "monthly" },
+    { url: Routes.TOS, priority: 0.5, changeFrequency: "monthly" },
+    { url: Routes.PRIVACY, priority: 0.5, changeFrequency: "monthly" },
+    { url: Routes.OFFER, priority: 0.4, changeFrequency: "monthly" },
   ];
 
   return routes.map((route) => ({

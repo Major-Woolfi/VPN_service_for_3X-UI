@@ -1,6 +1,5 @@
 @import "tailwindcss";
 
-/* === RESET & BASE === */
 *,
 *::before,
 *::after {
@@ -37,8 +36,6 @@
   --transition: 0.2s ease;
 }
 
-/* Единые параметры адаптивных сеток. min(100%, ...) не даёт колонке
-   вылезти за контейнер на узких экранах. */
 :root {
   --grid-gap-sm: 12px;
   --grid-gap: 16px;
@@ -134,7 +131,6 @@ img {
   display: block;
 }
 
-/* === HEADER === */
 .github-nav {
   position: sticky;
   top: 0;
@@ -253,7 +249,6 @@ img {
   border-bottom: 2px solid var(--accent);
 }
 
-/* === MOBILE MENU === */
 .side-nav {
   position: fixed;
   top: 0;
@@ -567,7 +562,6 @@ img {
   font-size: 14px;
 }
 
-/* === MAIN CONTAINER === */
 .profile {
   width: 100%;
   max-width: min(var(--content-max), 100%);
@@ -575,7 +569,6 @@ img {
   padding: 32px clamp(16px, 4vw, 40px) 60px;
 }
 
-/* === PROFILE HEADER === */
 .profile-header {
   display: flex;
   align-items: flex-start;
@@ -585,7 +578,6 @@ img {
   border-bottom: 1px solid var(--border-color);
 }
 
-/* Legal pages: hide avatar, center content */
 .profile-header.no-avatar {
   align-items: center;
   text-align: center;
@@ -676,7 +668,6 @@ img {
   color: var(--text-primary);
 }
 
-/* === SECTIONS === */
 .pinned-section,
 .contributions-section {
   background: var(--bg-secondary);
@@ -686,7 +677,6 @@ img {
   margin-bottom: 20px;
 }
 
-/* === TYPOGRAPHY & WRAP === */
 .profile,
 .pinned-content,
 .contributions-content,
@@ -746,7 +736,6 @@ h3 {
   margin-bottom: 0;
 }
 
-/* Inline code */
 p code,
 li code {
   background: var(--bg-tertiary);
@@ -757,7 +746,6 @@ li code {
   color: var(--accent);
 }
 
-/* === BLOCKQUOTE === */
 blockquote {
   margin: 16px 0;
   padding: 12px 16px;
@@ -771,7 +759,6 @@ blockquote {
   word-wrap: break-word;
 }
 
-/* === FAQ LIST === */
 .faq-list {
   margin-top: 16px;
 }
@@ -783,7 +770,6 @@ blockquote {
   color: var(--text-primary);
 }
 
-/* === FAQ SEARCH === */
 .faq-search-input {
   width: 100%;
   padding: 12px 16px;
@@ -809,7 +795,6 @@ blockquote {
   color: var(--text-muted);
 }
 
-/* === NUMBER INPUT SPINNER === */
 input[type="number"] {
   -moz-appearance: textfield;
   appearance: textfield;
@@ -890,7 +875,6 @@ input[type="number"]::-webkit-inner-spin-button {
   border-left: 1px solid var(--border-color);
 }
 
-/* === SELECT DROPDOWN === */
 select {
   width: 100%;
   padding: 12px 16px;
@@ -924,7 +908,6 @@ select option {
   padding: 8px;
 }
 
-/* === FORM INPUT === */
 .form-input {
   width: 100%;
   padding: 12px 16px;
@@ -955,7 +938,6 @@ select.form-input {
   cursor: pointer;
 }
 
-/* === CHECKBOX === */
 .checkbox-wrapper {
   display: flex;
   align-items: flex-start;
@@ -1042,7 +1024,6 @@ select:focus-visible,
   margin-top: 0;
 }
 
-/* === FAQ === */
 .faq-item {
   border: 1px solid var(--border-color);
   border-radius: var(--radius-sm);
@@ -1148,7 +1129,6 @@ select:focus-visible,
   word-wrap: break-word;
 }
 
-/* === BUTTONS === */
 .button {
   display: flex;
   align-items: center;
@@ -1201,12 +1181,10 @@ select:focus-visible,
   color: #fff;
 }
 
-/* Buttons inside contributions section */
 .contributions-content .button {
   margin-bottom: 8px;
 }
 
-/* === AUTH METHOD BUTTONS === */
 .auth-method-tabs {
   display: flex;
   gap: 8px;
@@ -1237,7 +1215,6 @@ select:focus-visible,
   color: var(--text-primary);
 }
 
-/* === TELEGRAM BUTTON === */
 .btn-telegram {
   display: flex;
   align-items: center;
@@ -1275,7 +1252,6 @@ select:focus-visible,
   flex-shrink: 0;
 }
 
-/* === WAITING INDICATOR === */
 .waiting-indicator {
   display: flex;
   align-items: center;
@@ -1298,7 +1274,6 @@ select:focus-visible,
   animation: spin 0.8s linear infinite;
 }
 
-/* === ANIMATIONS === */
 .fade-in {
   opacity: 1;
   transform: translateY(20px);
@@ -1324,7 +1299,6 @@ select:focus-visible,
   }
 }
 
-/* === RESPONSIVE === */
 @media (max-width: 768px) {
   .github-nav {
     padding: 10px 16px;
@@ -1390,10 +1364,6 @@ select:focus-visible,
   }
 }
 
-/* === RESPONSIVE DATA TABLES ===
-   На десктопе - обычная таблица с горизонтальной прокруткой.
-   На телефоне каждая строка становится карточкой, а подпись колонки
-   берётся из data-label: узкие колонки больше не сжимают друг друга. */
 .data-table-wrap {
   overflow-x: auto;
   margin-top: 16px;
@@ -1493,7 +1463,6 @@ select:focus-visible,
   }
 }
 
-/* Таблица соовнеров: все колонки в одну строку, горизонтальная прокрутка. */
 .data-table-wrap.co-owners-table {
   overflow-x: auto;
 }
@@ -1563,7 +1532,6 @@ select:focus-visible,
   }
 }
 
-/* === SCROLLBAR === */
 ::-webkit-scrollbar {
   width: 8px;
 }
@@ -1581,7 +1549,6 @@ select:focus-visible,
   background: var(--text-muted);
 }
 
-/* === BACK TO TOP BUTTON === */
 .back-to-top {
   position: fixed;
   bottom: 24px;
@@ -1604,8 +1571,15 @@ select:focus-visible,
 }
 
 .stat-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 112px;
   padding: 20px;
   background: var(--bg-tertiary);
+  border: 1px solid var(--border-color);
   border-radius: var(--radius-md);
   text-align: center;
 }
@@ -1613,6 +1587,7 @@ select:focus-visible,
 .stat-value {
   font-size: 28px;
   font-weight: 700;
+  line-height: 1.2;
   color: var(--accent);
   overflow-wrap: anywhere;
   word-break: break-word;
@@ -1620,8 +1595,8 @@ select:focus-visible,
 
 .stat-label {
   font-size: 14px;
+  line-height: 1.4;
   color: var(--text-secondary);
-  margin-top: 8px;
 }
 
 .stat-flex {
@@ -1652,9 +1627,6 @@ select:focus-visible,
   height: 20px;
 }
 
-/* === UTILITIES === */
-/* Единая динамическая сетка: количество колонок зависит от ширины
-   контейнера, а не от жёстких breakpoints. */
 .grid-auto-fit {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--grid-card-min)), 1fr));
@@ -1675,7 +1647,6 @@ select:focus-visible,
   gap: var(--grid-gap);
 }
 
-/* Динамическая сетка блоков внутри разделов */
 .content-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--grid-content-min)), 1fr));
@@ -1731,7 +1702,6 @@ select:focus-visible,
   margin-top: 16px;
 }
 
-/* === CO-OWNERS PAGE === */
 .co-owners-page {
   display: flex;
   flex-direction: column;
@@ -2044,8 +2014,6 @@ select:focus-visible,
   color: var(--accent-hover);
 }
 
-/* Сетка нод: главная карточка занимает всю строку, остальные делят ширину
-   поровну и растягиваются до полной ширины контейнера. */
 .node-stack {
   display: flex;
   flex-direction: column;
@@ -2083,6 +2051,7 @@ select:focus-visible,
   flex-direction: column;
   gap: 10px;
   min-width: 0;
+  min-height: 112px;
   padding: 16px 18px;
   background: var(--bg-tertiary);
   border: 1px solid var(--border-color);
@@ -2178,19 +2147,65 @@ button.node-card--link {
 .card {
   padding: 20px;
   background: var(--bg-tertiary);
+  border: 1px solid var(--border-color);
   border-radius: var(--radius-md);
 }
 
 .tariff-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 16px;
+  width: 100%;
+  min-height: 168px;
+  text-align: left;
   cursor: pointer;
+  font: inherit;
+  color: inherit;
   transition:
     transform 0.2s ease,
-    box-shadow 0.2s ease;
+    box-shadow 0.2s ease,
+    border-color 0.2s ease;
 }
 
-.tariff-card:hover {
+.tariff-card:hover:not(:disabled) {
   transform: translateY(-2px);
   box-shadow: var(--shadow-md);
+  border-color: var(--accent);
+}
+
+.tariff-card:disabled {
+  cursor: default;
+  opacity: 0.72;
+}
+
+.tariff-card__body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.tariff-card__name {
+  font-weight: 600;
+  font-size: 16px;
+  line-height: 1.4;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+
+.tariff-card__meta {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.tariff-card__price {
+  font-weight: 700;
+  font-size: 20px;
+  line-height: 1.2;
+  color: var(--accent);
 }
 
 .error-message {
@@ -2283,13 +2298,11 @@ button.node-card--link {
   border-top: 1px solid var(--border-color);
 }
 
-/* === SELECTION === */
 ::selection {
   background: var(--accent-solid);
   color: #fff;
 }
 
-/* === SPINNER === */
 @keyframes spin {
   from {
     transform: rotate(0deg);
@@ -2299,7 +2312,6 @@ button.node-card--link {
   }
 }
 
-/* === PULSE DOT === */
 @keyframes pulse {
   0% {
     opacity: 1;
@@ -2333,7 +2345,6 @@ button.node-card--link {
   box-shadow: 0 0 6px var(--danger);
 }
 
-/* === LOGIN/REGISTER CENTERED === */
 .text-center {
   text-align: center;
 }
@@ -2454,17 +2465,14 @@ button.node-card--link {
   margin-right: auto;
 }
 
-/* Specific selectors for login/register pages */
 .flex.gap-2.mb-2.max-w-xs.mx-auto > button {
   flex: 1;
 }
 
-/* Center the telegram login hint text */
 .text-center.text-secondary.text-sm {
   text-align: center;
 }
 
-/* === MISSING UTILITIES (used in JSX, previously undefined) === */
 .flex {
   display: flex;
 }

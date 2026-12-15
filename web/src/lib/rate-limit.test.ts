@@ -12,7 +12,7 @@ test("getClientIp prefers a validated real IP from a trusted proxy", () => {
   assert.equal(getClientIp(headers({ "x-real-ip": "203.0.113.7:8443" }), 1), "203.0.113.7");
   assert.equal(getClientIp(headers({ "x-real-ip": "[2001:db8::1]:443" }), 1), "2001:db8::1");
   assert.equal(getClientIp(headers({ "x-real-ip": "::ffff:203.0.113.7" }), 1), "203.0.113.7");
-  // Полный IPv6 без "::" не должен терять последнюю группу как мнимый порт.
+
   assert.equal(
     getClientIp(headers({ "x-real-ip": "2001:db8:0:0:0:0:0:1" }), 1),
     "2001:db8:0:0:0:0:0:1",

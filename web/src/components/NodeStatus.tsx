@@ -33,7 +33,6 @@ export default function NodeStatus({ admin }: { admin?: boolean } = {}) {
   const requestIdRef = useRef(0);
   const inFlightRef = useRef(false);
 
-  // t нужен только для отрисовки: его смена не должна пересоздавать запрос статуса.
   useEffect(() => {
     let mounted = true;
     const abortController = new AbortController();
@@ -69,7 +68,16 @@ export default function NodeStatus({ admin }: { admin?: boolean } = {}) {
     };
 
     fetchData();
-    const interval = setInterval(fetchData, PANEL_STATUS_POLL_INTERVAL_MS);
+    const schedule = () =>
+      window.setTimeout(() => {
+        void fetchData().finally(() => {
+          if (mounted) timer = schedule();
+        });
+      }, PANEL_STATUS_POLL_INTERVAL_MS);
+    let timer = 0;
+    void fetchData().finally(() => {
+      if (mounted) timer = schedule();
+    });
 
     const onVisibilityChange = () => {
       if (!document.hidden) {
@@ -82,7 +90,7 @@ export default function NodeStatus({ admin }: { admin?: boolean } = {}) {
       mounted = false;
       requestIdRef.current += 1;
       abortController.abort();
-      clearInterval(interval);
+      clearTimeout(timer);
       document.removeEventListener("visibilitychange", onVisibilityChange);
     };
   }, [admin]);

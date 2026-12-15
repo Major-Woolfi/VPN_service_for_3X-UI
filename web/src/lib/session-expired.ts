@@ -2,9 +2,10 @@ import "server-only";
 
 import { createHmac, timingSafeEqual } from "node:crypto";
 
+import { Constants, Routes } from "./constants";
 import { safeNextPath } from "./safe-next";
 
-const DEV_SIGNING_SECRET = "development-secret";
+const DEV_SIGNING_SECRET = Constants.DEV_SIGNING_SECRET;
 
 let warnedMissingSecret = false;
 
@@ -30,10 +31,8 @@ function signNext(next: string): string {
   return createHmac("sha256", secret).update(next).digest("hex");
 }
 
-// Подпись разрешает внутренний редирект даже если браузер пометил переход как cross-site.
-// Без подписи такой запрос остаётся запрещённым.
 export function createSessionExpiredToken(next: string): string {
-  return signNext(safeNextPath(next, "/profile"));
+  return signNext(safeNextPath(next, Routes.PROFILE));
 }
 
 export function verifySessionExpiredToken(next: string | null, token: string | null): boolean {
@@ -50,7 +49,7 @@ export function verifySessionExpiredToken(next: string | null, token: string | n
 }
 
 export function buildSessionExpiredRedirect(next: string): string {
-  const normalized = safeNextPath(next, "/profile");
+  const normalized = safeNextPath(next, Routes.PROFILE);
   const params = new URLSearchParams({
     next: normalized,
     sig: createSessionExpiredToken(normalized),

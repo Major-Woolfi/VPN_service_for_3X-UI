@@ -15,8 +15,6 @@ export function getConfiguredSiteOrigin(): string | null {
   return configured ? parseOrigin(configured) : null;
 }
 
-// Host и X-Forwarded-Host не источник origin: в проде без NEXT_PUBLIC_SITE_URL
-// редиректы и canonical не строятся, в dev допустим fallback на origin запроса.
 export function getSiteOrigin(request?: NextRequest): string {
   const configured = getConfiguredSiteOrigin();
   if (configured) return configured;

@@ -66,7 +66,7 @@
   "texts": {
     "3x_ui": "3X-UI",
     "about": "Über {vpnName}",
-    "about_text": "{vpnName} ist ein VPN-Dienst auf Basis des XRay-26.11.9-Kerns (3X-UI-3.11.0-Panel) mit XHTTP-Transport. VLESS-Protokoll mit Post-Quanten-Verschlüsselung ML-KEM-768 (random). Zwei Verbindungsoptionen: POST + REALITY auf Port 8443 und PUT + TLS über CDN Video auf Port 443. xPadding-Verschleierung, Session-ID und xMUX-Multiplexing. Die eingehende Server-IP unterscheidet sich von der ausgehenden, beide befinden sich jedoch auf demselben Server. Geschwindigkeit bis zu 1 Gbit/s. Strikte No-Logs-Richtlinie: Es werden keine Logs geführt, Nutzerdaten werden absolut nicht protokolliert. Zentralserver in der Schweiz, Exit-Nodes in der Schweiz, Island, Finnland, den Niederlanden und Polen.",
+    "about_text": "{vpnName} ist ein VPN-Dienst auf Basis des XRay-26.11.9-Kerns (3X-UI-3.12.0-Panel) mit XHTTP-Transport. VLESS-Protokoll mit Post-Quanten-Verschlüsselung ML-KEM-768 (random). Zwei Verbindungsoptionen: POST + REALITY auf Port 8443 und GET + TLS über CDN auf Port 443. xPadding-Verschleierung, Session-ID und xMUX-Multiplexing. Die eingehende Server-IP unterscheidet sich von der ausgehenden, beide befinden sich jedoch auf demselben Server: Die eingehende IP nimmt nur Traffic an, die ausgehende sendet nur Traffic. Das erhöht die Sicherheit ohne zusätzlichen Overhead. Geschwindigkeit bis zu 1 Gbit/s. Strikte No-Logs-Richtlinie: Es werden keine Logs geführt, Nutzerdaten werden absolut nicht protokolliert. Zentralserver in der Schweiz, Exit-Nodes in der Schweiz, Island, Finnland, den Niederlanden und Polen.",
     "about_text_2": "Das Projekt wurde von einem einzelnen Enthusiasten gegründet und wird von ihm betreut. Wir sind offen für Feedback und verbessern den Dienst laufend.",
     "abuse": "ABUSE",
     "abuse_status_blocked": "Gesperrt",
@@ -347,20 +347,20 @@
     "feature_19": "Open-Source-Code (MIT-Lizenz)",
     "feature_20": "24/7-Support über Telegram",
     "feature_3": "VLESS-Protokoll mit ML-KEM-768-Verschlüsselung",
-    "feature_4": "XHTTP-Transport: POST + REALITY und PUT + TLS über CDN",
+    "feature_4": "XHTTP-Transport: POST + REALITY und GET + TLS über CDN",
     "feature_5": "Post-Quanten-Verschlüsselung ML-KEM-768 (random)",
     "feature_6": "xPadding- und Session-ID-Parameter im Cookie",
     "feature_7": "xMUX-Multiplexing",
     "feature_8": "No-Logs-Richtlinie - Nutzerdaten werden absolut nicht protokolliert",
     "feature_9": "Zentralserver in der Schweiz",
     "features": "Was bietet Ihnen {vpnName}?",
-    "guide": "Laden Sie INCY oder Happ aus einer offiziellen Quelle herunter - Links für Ihre Plattform finden Sie unten.\n\nÖffnen Sie die App, fügen Sie Ihren Abo-Link ein und tippen Sie auf \"Anwenden\" - das VPN funktioniert. Optional können Sie eine Konfiguration importieren und unter \"Einstellungen\" das Proxy-Verhalten pro App festlegen.\n\nLinks mit latest verweisen immer auf die neueste stabile Version.\n\niOS - INCY im App Store: https://apps.apple.com/ru/app/incy/id6756943388\niOS - Happ im App Store (USA): https://apps.apple.com/us/app/happ-proxy-utility/id6504287215\niOS - Happ im App Store (Russland): https://apps.apple.com/ru/app/happ-lite/id6799917773\n\nFalls die Apps nicht sichtbar sind, ändern Sie das Land Ihres Apple-Accounts. Stellen Sie vorher sicher, dass Sie das Passwort Ihres Apple-Accounts kennen.\n\n1. Einstellungen - Apple-Account - Medien & Käufe - Account anzeigen.\n2. Land/Region - Vereinigte Staaten - Fortfahren - Akzeptieren.\n3. Zahlungsmethode - Keine - tippen Sie oben rechts auf den blauen Haken.\n4. Falls das System Sie nicht durchlässt, wählen Sie den Bundesstaat Alaska.\n\nAdresse: 2242 Abbot Rd\nStadt: Anchorage\nBundesstaat: Alaska\nPLZ: 99507\nTelefonnummer: 907336-XXX\n\nDanach erscheint eine Aufforderung zur Account-Bestätigung. Geben Sie das Passwort Ihres Apple-Accounts ein.\n\nAndroid - INCY bei Google Play: https://play.google.com/store/apps/details?id=llc.itdev.incy\nINCY - APK: https://github.com/INCY-DEV/incy-platforms/releases/download/latest/Incy.apk\nHapp bei Google Play: https://play.google.com/store/apps/details?id=com.happproxy\nHapp - universelle APK (neueste Version): https://github.com/Happ-proxy/happ-android/releases/download/latest/Happ.apk\n\nWenn der Store nicht verfügbar ist oder die App nicht installiert, installieren Sie die APK von GitHub.\n\nWindows - INCY, Installationsprogramm: https://github.com/INCY-DEV/incy-platforms/releases/download/latest/incy-windows-setup.exe\nINCY, Portable ZIP: https://github.com/INCY-DEV/incy-platforms/releases/download/latest/incy-windows-portable.zip\nHapp, x64 (neueste Version): https://github.com/Happ-proxy/happ-desktop/releases/download/latest/setup-Happ.x64.exe\nHapp, ARM64 (neueste Version): https://github.com/Happ-proxy/happ-desktop/releases/download/latest/setup-Happ.arm64.exe\n\nLinux (x64) - INCY, DEB: https://github.com/INCY-DEV/incy-platforms/releases/download/latest/incy-linux-x64.deb\nINCY, RPM: https://github.com/INCY-DEV/incy-platforms/releases/download/latest/incy-linux-x64.rpm\nINCY, Portable ZIP: https://github.com/INCY-DEV/incy-platforms/releases/download/latest/incy-linux-x64-portable.zip\nHapp, DEB x64 (neueste Version): https://github.com/Happ-proxy/happ-desktop/releases/download/latest/Happ.linux.x64.deb\nHapp, DEB ARM64 (neueste Version): https://github.com/Happ-proxy/happ-desktop/releases/download/latest/Happ.linux.arm64.deb\nHapp, RPM x64 (neueste Version): https://github.com/Happ-proxy/happ-desktop/releases/download/latest/Happ.linux.x64.rpm\nHapp, RPM ARM64 (neueste Version): https://github.com/Happ-proxy/happ-desktop/releases/download/latest/Happ.linux.arm64.rpm\n\nBenötigen Sie weitere Hilfe - wenden Sie sich an den Support.\n\nWichtig: Wir verwenden XRay 26.11.9 (3X-UI 3.11.0) mit XHTTP-Transport und REALITY-Plugin.",
+    "guide": "Laden Sie INCY oder Happ aus einer offiziellen Quelle herunter - Links für Ihre Plattform finden Sie unten.\n\nÖffnen Sie die App, fügen Sie Ihren Abo-Link ein und tippen Sie auf \"Anwenden\" - das VPN funktioniert. Optional können Sie eine Konfiguration importieren und unter \"Einstellungen\" das Proxy-Verhalten pro App festlegen.\n\nLinks mit latest verweisen immer auf die neueste stabile Version.\n\niOS - INCY im App Store: https://apps.apple.com/ru/app/incy/id6756943388\niOS - Happ im App Store (USA): https://apps.apple.com/us/app/happ-proxy-utility/id6504287215\niOS - Happ im App Store (Russland): https://apps.apple.com/ru/app/happ-lite/id6799917773\n\nFalls die Apps nicht sichtbar sind, ändern Sie das Land Ihres Apple-Accounts. Stellen Sie vorher sicher, dass Sie das Passwort Ihres Apple-Accounts kennen.\n\n1. Einstellungen - Apple-Account - Medien & Käufe - Account anzeigen.\n2. Land/Region - Vereinigte Staaten - Fortfahren - Akzeptieren.\n3. Zahlungsmethode - Keine - tippen Sie oben rechts auf den blauen Haken.\n4. Falls das System Sie nicht durchlässt, wählen Sie den Bundesstaat Alaska.\n\nAdresse: 2242 Abbot Rd\nStadt: Anchorage\nBundesstaat: Alaska\nPLZ: 99507\nTelefonnummer: 907336-XXX\n\nDanach erscheint eine Aufforderung zur Account-Bestätigung. Geben Sie das Passwort Ihres Apple-Accounts ein.\n\nAndroid - INCY bei Google Play: https://play.google.com/store/apps/details?id=llc.itdev.incy\nINCY - APK: https://github.com/INCY-DEV/incy-platforms/releases/download/latest/Incy.apk\nHapp bei Google Play: https://play.google.com/store/apps/details?id=com.happproxy\nHapp - universelle APK (neueste Version): https://github.com/Happ-proxy/happ-android/releases/download/latest/Happ.apk\n\nWenn der Store nicht verfügbar ist oder die App nicht installiert, installieren Sie die APK von GitHub.\n\nWindows - INCY, Installationsprogramm: https://github.com/INCY-DEV/incy-platforms/releases/download/latest/incy-windows-setup.exe\nINCY, Portable ZIP: https://github.com/INCY-DEV/incy-platforms/releases/download/latest/incy-windows-portable.zip\nHapp, x64 (neueste Version): https://github.com/Happ-proxy/happ-desktop/releases/download/latest/setup-Happ.x64.exe\nHapp, ARM64 (neueste Version): https://github.com/Happ-proxy/happ-desktop/releases/download/latest/setup-Happ.arm64.exe\n\nLinux (x64) - INCY, DEB: https://github.com/INCY-DEV/incy-platforms/releases/download/latest/incy-linux-x64.deb\nINCY, RPM: https://github.com/INCY-DEV/incy-platforms/releases/download/latest/incy-linux-x64.rpm\nINCY, Portable ZIP: https://github.com/INCY-DEV/incy-platforms/releases/download/latest/incy-linux-x64-portable.zip\nHapp, DEB x64 (neueste Version): https://github.com/Happ-proxy/happ-desktop/releases/download/latest/Happ.linux.x64.deb\nHapp, DEB ARM64 (neueste Version): https://github.com/Happ-proxy/happ-desktop/releases/download/latest/Happ.linux.arm64.deb\nHapp, RPM x64 (neueste Version): https://github.com/Happ-proxy/happ-desktop/releases/download/latest/Happ.linux.x64.rpm\nHapp, RPM ARM64 (neueste Version): https://github.com/Happ-proxy/happ-desktop/releases/download/latest/Happ.linux.arm64.rpm\n\nBenötigen Sie weitere Hilfe - wenden Sie sich an den Support.\n\nWichtig: Wir verwenden XRay 26.11.9 (3X-UI 3.12.0) mit XHTTP-Transport: POST + REALITY auf Port 8443 und GET + TLS über CDN auf Port 443.",
     "guide_title": "Was und wie herunterladen",
     "have_account": "Haben Sie bereits ein Konto?",
     "how_it_works": "So funktioniert es",
     "how_it_works_text": "Laden Sie Freunde über Ihren Empfehlungslink ein und erhalten Sie +{days} Abotage für jede bezahlte Empfehlung.",
     "important": "Wichtig",
-    "important_text": "Wir verwenden XRay 26.11.9 (3X-UI 3.11.0) mit XHTTP-Transport: POST + REALITY auf Port 8443 und PUT + TLS über CDN Video auf Port 443. Die eingehende IP unterscheidet sich von der ausgehenden, befindet sich aber auf demselben Server. Für einen stabilen Betrieb ist ein Client mit regelmäßigen Updates erforderlich, einschließlich des XRay-Kerns.",
+    "important_text": "Wir verwenden XRay 26.11.9 (3X-UI 3.12.0) mit XHTTP-Transport: POST + REALITY auf Port 8443 und GET + TLS über CDN auf Port 443. Die eingehende IP unterscheidet sich von der ausgehenden, beide auf demselben Server: Die eingehende IP nimmt nur Traffic an, die ausgehende sendet nur Traffic. Für einen stabilen Betrieb ist ein Client mit regelmäßigen Updates erforderlich, einschließlich des XRay-Kerns.",
     "ip_label": "IP",
     "ips": "IP-Adressen",
     "language": "Oberflächensprache",
@@ -851,20 +851,20 @@
             "answer": "Zuerst eine klare Abgrenzung: sing-box und clash sind eigene Kerne. Obwohl sie technisch abwärtskompatibel zu XRay sind, unterstützen sie nicht alle Funktionen und Plugins, die wir verwenden. v2rayN und Shadowrocket sind Clients, die den XRay-Kern nutzen, werden aber nicht empfohlen, weil sie nicht denselben Funktionsumfang und Komfort wie INCY bieten. INCY unterstützt hingegen alle unsere Technologien vollständig und sorgt für das beste Nutzungserlebnis."
           },
           "9": {
-            "question": "Wie richte ich App-Proxy ein, damit Banken, Behördendienste und lokale Dienste korrekt funktionieren?",
-            "answer": "Im Gegensatz zu anderen hat unser Dienst den App-Bypass bereits vor langer Zeit direkt im Abo integriert (174 Apps, die unter \"Anti-Fraud 2.0\" fallen, werden umgangen). Zusätzliche Einstellungen sind nicht erforderlich (außer einem Bypass für Spiele, falls Ihr Ping ohne VPN niedriger ist). Wenn Sie Probleme beim Zugriff auf bestimmte Apps haben, wenden Sie sich mit Details an den Support."
+            "question": "Wie richte ich App-Routing ein, damit Banken, Behördendienste und lokale Dienste korrekt funktionieren?",
+            "answer": "Im Gegensatz zu vielen anderen hat unser Dienst das Routing nach Apps bereits vor langer Zeit direkt im Abo integriert (einige Apps, die einen direkten Zugang benötigen, werden direkt verbunden). Zusätzliche Einstellungen sind nicht erforderlich (außer einer separaten Route für bestimmte Spiele, falls Ihr Ping ohne VPN niedriger ist). Wenn Sie Probleme beim Zugriff auf bestimmte Apps oder Dienste haben, wenden Sie sich mit Details an den Support."
           },
           "10": {
             "question": "Warum öffnen sich nach dem Einschalten des VPN einige Websites nicht?",
-            "answer": "Das kann mit DNS-Einstellungen oder Traffic-Routing zusammenhängen. Stellen Sie sicher, dass Sie die richtigen DNS-Server verwenden und Ihr Client je nach Bedarf auf Full-Tunnel oder Split-Tunnel eingestellt ist (nicht auf den Modus \"Proxy\"). Wenn das Problem weiterhin besteht, wenden Sie sich mit einer Beschreibung an den Support."
+            "answer": "Das kann mit DNS-Einstellungen oder Traffic-Routing zusammenhängen. Stellen Sie sicher, dass Sie die richtigen DNS-Server verwenden und Ihr Client je nach Bedarf auf Full-Tunnel oder selektives Routing eingestellt ist (nicht auf den Modus \"Proxy\"). Wenn das Problem weiterhin besteht, wenden Sie sich mit einer Beschreibung an den Support."
           },
           "11": {
-            "question": "Wie aktiviere ich den Kill-Switch und prüfe, ob er Leaks wirklich blockiert?",
-            "answer": "Der Kill-Switch lässt sich in den Client-Einstellungen aktivieren. Um zu prüfen, ob er Leaks wirklich blockiert, können Sie das VPN ausschalten und versuchen, Ressourcen ohne es zu nutzen. Wird der Zugriff verweigert, funktioniert der Kill-Switch korrekt."
+            "question": "Wie aktiviere ich den Kill-Switch und prüfe, ob er Lecks wirklich blockiert?",
+            "answer": "Der Kill-Switch lässt sich in den Client-Einstellungen aktivieren. Um zu prüfen, ob er Lecks wirklich verhindert, können Sie das VPN ausschalten und versuchen, Ressourcen ohne es zu nutzen. Wird der Zugriff verweigert, funktioniert der Kill-Switch korrekt."
           },
           "12": {
-            "question": "Kann ich mehrere Profile halten: Arbeit, Streaming, Torrents, Gaming?",
-            "answer": "Natürlich! Unsere Konfigurationen sind vielseitig und eignen sich für Arbeit, Streaming, Torrents und Gaming. Sie können dieselbe Konfiguration für alle alltäglichen Aufgaben verwenden."
+            "question": "Kann ich mehrere Profile halten: Arbeit, Streaming, Gaming und andere Aufgaben?",
+            "answer": "Natürlich! Unsere Konfigurationen sind vielseitig und eignen sich für Arbeit, Streaming, Gaming und andere alltägliche Aufgaben. Sie können dieselbe Konfiguration für alle üblichen Szenarien verwenden."
           },
           "13": {
             "question": "Wie erkenne ich, ob das Problem beim Client, Betriebssystem, Provider oder Server liegt?",
@@ -877,11 +877,11 @@
         "content": {
           "14": {
             "question": "Was verwenden Sie als VPN-Stack?",
-            "answer": "Verwendet werden das Control-Panel 3X-UI 3.11.0, der XRay-Kern 26.11.9 und das VLESS-Protokoll mit ML-KEM-768-Verschlüsselung (random). Der XHTTP-Transport läuft in zwei Varianten: POST + REALITY (Port 8443) und PUT + TLS über CDN Video (Port 443). Zusätzlich konfiguriert sind xPadding, Session-ID, xMUX, Sniffing (http/tls/quic/fakedns), sockopt mit BBR und ein eigener DNS-Proxy. Die eingehende Server-IP unterscheidet sich von der ausgehenden, beide befinden sich auf demselben Server."
+            "answer": "Verwendet werden das Control-Panel 3X-UI 3.12.0, der XRay-Kern 26.11.9 und das VLESS-Protokoll mit ML-KEM-768-Verschlüsselung (random). Der XHTTP-Transport läuft in zwei Varianten: POST + REALITY (Port 8443) und GET + TLS über CDN (Port 443). Zusätzlich konfiguriert sind xPadding, Session-ID, xMUX, Sniffing (http/tls/quic/fakedns), sockopt mit BBR und ein eigener DNS-Proxy. Die eingehende Server-IP unterscheidet sich von der ausgehenden, beide befinden sich auf demselben Server: Die eingehende IP nimmt nur Traffic an, die ausgehende sendet nur Traffic."
           },
           "15": {
             "question": "Welche Verschlüsselung verwenden Sie?",
-            "answer": "Für VLESS wird die Post-Quanten-Verschlüsselung ML-KEM-768 (random) verwendet. Zusätzlich kommt TLS über CDN Video zum Einsatz. Das Shadowsocks-Protokoll wird nicht verwendet."
+            "answer": "Für VLESS wird die Post-Quanten-Verschlüsselung ML-KEM-768 (random) verwendet. Zusätzlich kommt TLS über CDN zum Einsatz. Das Shadowsocks-Protokoll wird nicht verwendet."
           },
           "16": {
             "question": "Wozu dient das REALITY-Plugin?",
@@ -918,7 +918,7 @@
           },
           "24": {
             "question": "Wo befinden sich Panel, Datenbank, Server und Exit-Nodes?",
-            "answer": "Hauptpanel, Datenbanken, Website und Bot befinden sich auf dem Hauptserver in der Schweiz. Nodes und deren Panels befinden sich in verschiedenen Ländern - Schweiz, Island, Finnland, Niederlande, Polen (genaue Länder siehe Tarife). Das Hauptpanel fungiert ebenfalls als Node. Das Routing arbeitet nach Apps, Websites und IP: Russische Ressourcen laufen direkt, ausländische über das VPN. Auf dem Server ist der Ausgang zu russischen Websites und IPs gesperrt. Werbung und Telemetrie werden ebenfalls blockiert, der Effekt ist jedoch gering."
+            "answer": "Hauptpanel, Datenbanken, Website und Bot befinden sich auf dem Hauptserver in der Schweiz. Nodes und deren Panels befinden sich in verschiedenen Ländern - Schweiz, Island, Finnland, Niederlande, Polen (genaue Länder siehe Tarife). Das Hauptpanel fungiert ebenfalls als Node. Das Routing arbeitet nach Apps, Websites und IP: Einige Ressourcen werden direkt geöffnet, der übrige Verkehr läuft über das VPN. Werbung und Telemetrie werden ebenfalls gefiltert, der Effekt ist jedoch gering."
           },
           "25": {
             "question": "Was passiert, wenn vom Dienst Nutzerdaten verlangt werden?",
@@ -975,8 +975,8 @@
             "answer": "Ja, der Dienst eignet sich für die Nutzung mit diesen Plattformen. Wir sorgen für eine stabile Verbindung und minimale Latenzen. Der Projekteigentümer schaut ebenfalls regelmäßig YouTube und Twitch."
           },
           "40": {
-            "question": "Sind Torrents erlaubt?",
-            "answer": "Ja, Torrents sind erlaubt. Der Eigentümer nutzt sie ebenfalls."
+            "question": "Eignet sich der Dienst für datenintensive Aufgaben und große Dateiübertragungen?",
+            "answer": "Ja, der Dienst eignet sich für datenintensive Aufgaben und die Übertragung großer Datenmengen. Der Eigentümer nutzt ihn ebenfalls für alltägliche Szenarien."
           },
           "41": {
             "question": "Kann man online ohne kritische Lags spielen und beeinträchtigt das VPN Anti-Cheats?",

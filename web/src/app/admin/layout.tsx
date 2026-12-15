@@ -1,12 +1,7 @@
 import type { Metadata } from "next";
 
-export const metadata: Metadata = {
-  robots: {
-    index: false,
-    follow: false,
-  },
-};
+import { NO_INDEX_METADATA } from "@/lib/page-metadata";
 
-export default function AdminLayout({ children }: { children: React.ReactNode }) {
-  return children;
-}
+export const metadata: Metadata = NO_INDEX_METADATA;
+
+export { default } from "@/components/NoIndexLayout";

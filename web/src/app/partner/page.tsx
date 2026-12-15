@@ -152,13 +152,10 @@ export default function PartnerPage() {
       });
       setMessage(t("texts.partner_apply_success"));
       setIsError(false);
-      // pending_partner_application вычисляется на бэкенде - обновляем профиль,
-      // чтобы форма подачи сразу скрылась после успешной заявки.
+
       try {
         await refreshUser();
-      } catch {
-        // Успех подачи уже зафиксирован, обновление профиля не критично.
-      }
+      } catch {}
     } catch (err) {
       setMessage(getErrorMessage(err));
       setIsError(true);

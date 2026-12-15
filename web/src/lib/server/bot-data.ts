@@ -2,14 +2,14 @@ import "server-only";
 
 import { cache } from "react";
 import { getBotApiBase, readCappedResponseText, UPSTREAM_TIMEOUT_MS } from "./bot-proxy";
+import { Constants } from "../constants";
 import type { FeaturesResponse, StatsOverviewResponse, TariffsResponse } from "../types";
 
 const SERVER_TIMEOUT_MS = UPSTREAM_TIMEOUT_MS;
-// Публичные данные меняются редко. Кэш снижает давление на бота и время ответа,
-// не мешая персонализированным страницам: те ходят в /api/bot с no-store.
-const TARIFFS_REVALIDATE_SEC = 60;
-const FEATURES_REVALIDATE_SEC = 300;
-const STATS_REVALIDATE_SEC = 30;
+
+const TARIFFS_REVALIDATE_SEC = Constants.TARIFFS_REVALIDATE_SEC;
+const FEATURES_REVALIDATE_SEC = Constants.FEATURES_REVALIDATE_SEC;
+const STATS_REVALIDATE_SEC = Constants.STATS_REVALIDATE_SEC;
 
 function describeError(err: unknown): string {
   if (err instanceof Error) {

@@ -1,32 +1,34 @@
-import { languages } from "./i18n-generated";
+import { Constants } from "./constants";
+import { formatTranslationText, resolveNestedString, type TranslationParams } from "./i18n-format";
+import { LANGUAGES } from "./i18n-generated";
 import type { TranslationData } from "./i18n-types";
 
 export { TranslationData };
 
-function getDefaultlanguage(): string {
+function getDefaultLanguage(): string {
   const configured = process.env.NEXT_PUBLIC_DEFAULT_LANGUAGE;
-  if (configured && languages[configured]) return configured;
+  if (configured && LANGUAGES[configured]) return configured;
 
-  if (languages.ru) return "ru";
+  if (LANGUAGES[Constants.DEFAULT_LANGUAGE]) return Constants.DEFAULT_LANGUAGE;
 
-  const firstlanguage = Object.keys(languages)[0];
-  if (!firstlanguage) throw new Error("No languages configured");
-  return firstlanguage;
+  const firstLanguage = Object.keys(LANGUAGES)[0];
+  if (!firstLanguage) throw new Error("No languages configured");
+  return firstLanguage;
 }
 
-const FALLBACK_LANG = getDefaultlanguage();
-const VPN_NAME = process.env.NEXT_PUBLIC_VPN_NAME || "vpn";
+const FALLBACK_LANG = getDefaultLanguage();
+const VPN_NAME = process.env.NEXT_PUBLIC_VPN_NAME || Constants.FALLBACK_VPN_NAME;
 let currentLang = FALLBACK_LANG;
 
-const LANG_key = "vpn_language";
+const LANGUAGE_STORAGE_KEY = Constants.LANGUAGE_COOKIE;
 
 function getCookieValue(key: string): string | null {
   if (typeof document === "undefined") return null;
   try {
     const value = `; ${document.cookie}`;
-    const pstarts = value.split(`; ${key}=`);
-    if (pstarts.length !== 2) return null;
-    const rawValue = pstarts[1]?.split(";")[0];
+    const parts = value.split(`; ${key}=`);
+    if (parts.length !== 2) return null;
+    const rawValue = parts[1]?.split(";")[0];
     if (rawValue === undefined) return null;
     return decodeURIComponent(rawValue);
   } catch {
@@ -36,14 +38,14 @@ function getCookieValue(key: string): string | null {
 
 function initCurrentLang(): void {
   if (typeof window !== "undefined") {
-    const cookieLang = getCookieValue(LANG_key);
-    if (cookieLang && languages[cookieLang]) {
+    const cookieLang = getCookieValue(LANGUAGE_STORAGE_KEY);
+    if (cookieLang && LANGUAGES[cookieLang]) {
       currentLang = cookieLang;
       return;
     }
     try {
-      const stored = localStorage.getItem(LANG_key);
-      if (stored && languages[stored]) {
+      const stored = localStorage.getItem(LANGUAGE_STORAGE_KEY);
+      if (stored && LANGUAGES[stored]) {
         currentLang = stored;
       }
     } catch {}
@@ -57,30 +59,28 @@ export function getCurrentLang(): string {
 }
 
 export function setCurrentLang(lang: string): boolean {
-  if (!languages[lang]) return false;
+  if (!LANGUAGES[lang]) return false;
 
   const changed = currentLang !== lang;
   currentLang = lang;
 
   if (typeof window !== "undefined") {
     try {
-      localStorage.setItem(LANG_key, lang);
+      localStorage.setItem(LANGUAGE_STORAGE_KEY, lang);
     } catch {}
     const secure = window.location.protocol === "https:" ? "; secure" : "";
-    document.cookie = `${LANG_key}=${encodeURIComponent(lang)}; path=/; max-age=31536000; samesite=lax${secure}`;
+    document.cookie = `${LANGUAGE_STORAGE_KEY}=${encodeURIComponent(lang)}; path=/; max-age=31536000; samesite=lax${secure}`;
 
     if (changed) {
-      window.dispatchEvent(new CustomEvent("vpn-languagechange", { detail: { lang } }));
+      window.dispatchEvent(new CustomEvent(Constants.LANGUAGE_CHANGE_EVENT, { detail: { lang } }));
     }
   }
 
   return true;
 }
 
-// Синхронизация языка SSR с глобальным языком клиента без записи cookie,
-// localStorage и без повторного события vpn-languagechange.
 export function setsLanguage(lang: string): boolean {
-  if (!languages[lang]) return false;
+  if (!LANGUAGES[lang]) return false;
   if (typeof window !== "undefined") currentLang = lang;
   return true;
 }
@@ -89,71 +89,44 @@ export function syncLangFromDb(lang: string): boolean {
   return setCurrentLang(lang);
 }
 
-function resolveNested(obj: Record<string, unknown>, path: string): string | undefined {
-  const pstarts = path.split(".");
-  let current: unknown = obj;
-  for (const part of pstarts) {
-    if (current === undefined || current === null) return undefined;
-    current = (current as Record<string, unknown>)[part];
-  }
-  return typeof current === "string" ? current : undefined;
-}
-
-function replacePlaceholders(text: string, params?: Record<string, string | number>): string {
-  let result = text.replace(/\{vpnName\}/g, VPN_NAME);
-  result = result.replace(/\{siteName\}/g, VPN_NAME);
-  if (params) {
-    Object.entries(params).forEach(([k, v]) => {
-      const escapedK = k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-      result = result.replace(new RegExp(`\\{${escapedK}\\}`, "g"), () => String(v));
-    });
-  }
-  return result;
-}
-
 function resolveTranslation(data: TranslationData | undefined, key: string): unknown {
   if (!data) return undefined;
 
   if (key.startsWith("buttons.")) {
-    return resolveNested(data.buttons, key.replace("buttons.", ""));
+    return resolveNestedString(data.buttons, key.replace("buttons.", ""));
   }
   if (key.startsWith("texts.")) {
-    return resolveNested(data.texts, key.replace("texts.", ""));
+    return resolveNestedString(data.texts, key.replace("texts.", ""));
   }
   if (key.startsWith("legal.")) {
-    return resolveNested(data.legal || {}, key.replace("legal.", ""));
+    return resolveNestedString(data.legal || {}, key.replace("legal.", ""));
   }
   if (key.startsWith("seo.")) {
-    return resolveNested(data.seo || {}, key.replace("seo.", ""));
+    return resolveNestedString(data.seo || {}, key.replace("seo.", ""));
   }
   if (key.startsWith("qa.")) {
     const qaData = data.qa;
     if (!qaData) return undefined;
-    const nestedkey = key.replace("qa.", "");
-    if (nestedkey === "category") {
+    const nestedKey = key.replace("qa.", "");
+    if (nestedKey === "category") {
       return qaData.category;
     }
-    return resolveNested(qaData, nestedkey);
+    return resolveNestedString(qaData, nestedKey);
   }
   return undefined;
 }
 
-export function t(
-  key: string,
-  params?: Record<string, string | number>,
-  langOverride?: string,
-): string {
-  const lang = langOverride && languages[langOverride] ? langOverride : getCurrentLang();
-  const current = resolveTranslation(languages[lang], key);
-  const fallback = resolveTranslation(languages[FALLBACK_LANG], key);
-  // Некоторые ключи в не-RU файлах имеют объект вместо строки:
-  // такой результат не должен блокировать fallback на ru.
+export function t(key: string, params?: TranslationParams, langOverride?: string): string {
+  const lang = langOverride && LANGUAGES[langOverride] ? langOverride : getCurrentLang();
+  const current = resolveTranslation(LANGUAGES[lang], key);
+  const fallback = resolveTranslation(LANGUAGES[FALLBACK_LANG], key);
+
   const result =
     (typeof current === "string" ? current : undefined) ??
     (typeof fallback === "string" ? fallback : undefined) ??
     fallbackText(key);
 
-  return replacePlaceholders(result, params);
+  return formatTranslationText(result, VPN_NAME, params);
 }
 
 function fallbackText(key: string): string {
@@ -163,24 +136,18 @@ function fallbackText(key: string): string {
 export { fallbackText };
 
 export function tObject(key: string, langOverride?: string): unknown {
-  const lang = langOverride && languages[langOverride] ? langOverride : getCurrentLang();
+  const lang = langOverride && LANGUAGES[langOverride] ? langOverride : getCurrentLang();
   const result =
-    resolveTranslation(languages[lang], key) || resolveTranslation(languages[FALLBACK_LANG], key);
+    resolveTranslation(LANGUAGES[lang], key) || resolveTranslation(LANGUAGES[FALLBACK_LANG], key);
   return result;
 }
 
-export function tHtml(
-  key: string,
-  params?: Record<string, string | number>,
-  langOverride?: string,
-): string {
+export function tHtml(key: string, params?: TranslationParams, langOverride?: string): string {
   const text = t(key, params, langOverride);
   return text.replace(/\r?\n/g, "<br>");
 }
 
-const DAYS_PER_MONTH = 30;
-const MONTHS_PER_YEAR = 12;
-const DAYS_PER_YEAR = DAYS_PER_MONTH * MONTHS_PER_YEAR;
+const DAYS_PER_YEAR = Constants.DAYS_PER_MONTH * Constants.MONTHS_PER_YEAR;
 
 function yearPluralKey(years: number, lang: string): string {
   if (lang === "ru" || lang === "be") {
@@ -201,7 +168,7 @@ function yearPluralKey(years: number, lang: string): string {
 }
 
 export function formatTariffDuration(days: number, langOverride?: string): string {
-  const lang = langOverride && languages[langOverride] ? langOverride : getCurrentLang();
+  const lang = langOverride && LANGUAGES[langOverride] ? langOverride : getCurrentLang();
   const totalDays = Math.max(0, Math.trunc(days) || 0);
   if (totalDays > 0 && totalDays % DAYS_PER_YEAR === 0) {
     const years = totalDays / DAYS_PER_YEAR;
@@ -230,12 +197,12 @@ export function formatLocalizedDate(value: string, langOverride?: string): strin
   if (!raw) return t("texts.not_specified", undefined, langOverride);
   const date = new Date(raw);
   if (Number.isNaN(date.getTime())) return raw;
-  const lang = langOverride && languages[langOverride] ? langOverride : getCurrentLang();
+  const lang = langOverride && LANGUAGES[langOverride] ? langOverride : getCurrentLang();
   return date.toLocaleDateString(lang);
 }
 
 export function formatPercent(value: number, langOverride?: string): string {
-  const lang = langOverride && languages[langOverride] ? langOverride : getCurrentLang();
+  const lang = langOverride && LANGUAGES[langOverride] ? langOverride : getCurrentLang();
   return new Intl.NumberFormat(lang, {
     style: "percent",
     maximumFractionDigits: 2,
@@ -243,10 +210,10 @@ export function formatPercent(value: number, langOverride?: string): string {
 }
 
 export function getLanguageDisplayName(code: string): string {
-  const data = languages[code];
+  const data = LANGUAGES[code];
   return data?.meta?.name || code;
 }
 
 export function getAvailableLanguages(): string[] {
-  return Object.keys(languages);
+  return Object.keys(LANGUAGES);
 }

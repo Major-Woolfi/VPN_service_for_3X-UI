@@ -1,6 +1,7 @@
 "use client";
 
 import React, { createElement, isValidElement, type CSSProperties, type ReactNode } from "react";
+import { Constants } from "@/lib/constants";
 import { t as translate } from "@/lib/i18n";
 
 interface SafeHTMLProps {
@@ -11,7 +12,7 @@ const ALLOWED_TAGS = new Set(["br", "strong", "b", "em", "i", "a", "p", "ul", "o
 
 const VOID_TAGS = new Set(["br"]);
 
-const SAFE_HREF = /^(https?:\/\/|mailto:|tel:|\/|#)/i;
+const SAFE_HREF = Constants.SAFE_HREF_PATTERN;
 const ALLOWED_ATTRIBUTES: Record<string, readonly string[]> = { a: ["href"] };
 
 const HIDDEN_NOTICE_STYLE: CSSProperties = {
@@ -36,7 +37,6 @@ function nodeText(node: ReactNode): string {
 }
 
 function isSafeHref(href: string): boolean {
-  // Браузер выбрасывает пробелы и управляющие символы из схемы, поэтому убираем их перед проверкой.
   const value = href.replace(/[\u0000-\u0020]/g, "").trim();
   return SAFE_HREF.test(value) && !value.startsWith("//") && !value.includes("\\");
 }
@@ -44,7 +44,7 @@ function isSafeHref(href: string): boolean {
 function parseAttributes(raw: string, tagName: string): Record<string, string> {
   const allowed = ALLOWED_ATTRIBUTES[tagName] ?? [];
   const attrs: Record<string, string> = {};
-  // Разбираем кавычки обоих видов и атрибуты без кавычек, чтобы on* нельзя было спрятать.
+
   const attrRegex = /([^\s=/>]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'`=<>]+)))?/g;
   const source = raw.replace(/^\S+/, "");
   let match: RegExpExecArray | null = null;

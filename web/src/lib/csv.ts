@@ -28,8 +28,6 @@ export function downloadCsv(csv: string, filename: string): void {
   URL.revokeObjectURL(url);
 }
 
-// Бот ждёт "голый" base64 (base64.b64decode(..., validate=True)),
-// поэтому префикс data:...;base64, отрезается.
 export function fileToBase64(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();

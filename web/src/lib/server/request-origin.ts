@@ -9,8 +9,7 @@ const ALLOWED_FETCH_SITES = new Set(["same-origin", "same-site", "none"]);
 function matchesSiteOrigin(value: string, request: NextRequest): boolean {
   try {
     const origin = new URL(value).origin;
-    // origins из конфигурации и из фактического запроса должны быть равноправны:
-    // при расхождении NEXT_PUBLIC_SITE_URL и Host иначе блокируются все мутации.
+
     return origin === getConfiguredSiteOrigin() || origin === request.nextUrl.origin;
   } catch {
     return false;

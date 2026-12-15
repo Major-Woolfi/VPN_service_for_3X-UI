@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { SESSION_COOKIE_NAME } from "@/lib/constants";
+import { ApiCodes, Constants, HttpHeaders, Routes, SESSION_COOKIE_NAME } from "@/lib/constants";
 import {
   consumeRateLimit,
   getApiRateLimit,
@@ -10,21 +10,20 @@ import { getSiteOrigin } from "@/lib/site-url";
 import { safeNextPath } from "@/lib/safe-next";
 
 const PROTECTED_ROOTS = [
-  "/profile",
-  "/settings",
-  "/subscribe",
-  "/subscription",
-  "/payment",
-  "/client",
-  "/referral",
-  "/co-owners",
-  "/admin",
+  Routes.PROFILE,
+  Routes.SETTINGS,
+  Routes.SUBSCRIBE,
+  Routes.SUBSCRIPTION,
+  Routes.PAYMENT,
+  Routes.CLIENT,
+  Routes.REFERRAL,
+  Routes.CO_OWNERS,
+  Routes.ADMIN,
 ];
 
-const GUEST_ONLY_PATHS = ["/login", "/register"];
+const GUEST_ONLY_PATHS = [Routes.LOGIN, Routes.REGISTER];
 const IS_DEV = process.env.NODE_ENV !== "production";
 
-// Nonce создаётся на каждый запрос: встроенные скрипты Next работают без 'unsafe-inline'.
 function createNonce(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(16));
   return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
@@ -53,10 +52,10 @@ function buildContentSecurityPolicy(nonce: string): string {
 }
 
 function applyRateLimitHeaders(response: NextResponse, result: RateLimitResult): void {
-  response.headers.set("X-RateLimit-Limit", String(result.limit));
-  response.headers.set("X-RateLimit-Remaining", String(result.remaining));
+  response.headers.set(HttpHeaders.X_RATE_LIMIT_LIMIT, String(result.limit));
+  response.headers.set(HttpHeaders.X_RATE_LIMIT_REMAINING, String(result.remaining));
   if (!result.allowed) {
-    response.headers.set("Retry-After", String(result.retryAfterSec));
+    response.headers.set(HttpHeaders.RETRY_AFTER, String(result.retryAfterSec));
   }
 }
 
@@ -72,16 +71,16 @@ function handleApiRequest(request: NextRequest): NextResponse {
 
   if (!result.allowed) {
     const response = NextResponse.json(
-      { code: "rate_limited", retry_after: result.retryAfterSec },
+      { code: ApiCodes.RATE_LIMITED, retry_after: result.retryAfterSec },
       { status: 429 },
     );
-    response.headers.set("Cache-Control", "no-store");
+    response.headers.set(HttpHeaders.CACHE_CONTROL, "no-store");
     applyRateLimitHeaders(response, result);
     return response;
   }
 
   const requestHeaders = new Headers(request.headers);
-  requestHeaders.set("x-client-ip", clientIp);
+  requestHeaders.set(HttpHeaders.X_CLIENT_IP, clientIp);
   const response = NextResponse.next({ request: { headers: requestHeaders } });
   applyRateLimitHeaders(response, result);
   return response;
@@ -100,20 +99,20 @@ function hasSessionCookie(request: NextRequest): boolean {
 function buildLoginUrl(request: NextRequest): URL | null {
   const origin = getSiteOrigin(request);
   if (!origin) return null;
-  const url = new URL("/login", origin);
+  const url = new URL(Routes.LOGIN, origin);
   const next = `${request.nextUrl.pathname}${request.nextUrl.search}`;
-  if (next && next !== "/") {
-    url.searchParams.set("next", next);
+  if (next && next !== Routes.HOME) {
+    url.searchParams.set(Constants.NEXT_QUERY, next);
   }
-  const reason = request.nextUrl.searchParams.get("reason");
+  const reason = request.nextUrl.searchParams.get(Constants.LOGIN_REASON_QUERY);
   if (reason) {
-    url.searchParams.set("reason", reason);
+    url.searchParams.set(Constants.LOGIN_REASON_QUERY, reason);
   }
   return url;
 }
 
 function getSafeNextTarget(request: NextRequest): string {
-  return safeNextPath(request.nextUrl.searchParams.get("next"), "/profile");
+  return safeNextPath(request.nextUrl.searchParams.get(Constants.NEXT_QUERY), Routes.PROFILE);
 }
 
 export function proxy(request: NextRequest): NextResponse {
@@ -127,9 +126,9 @@ export function proxy(request: NextRequest): NextResponse {
   const csp = buildContentSecurityPolicy(nonce);
 
   const requestHeaders = new Headers(request.headers);
-  requestHeaders.set("x-pathname", pathname);
-  requestHeaders.set("x-search", request.nextUrl.search);
-  requestHeaders.set("x-nonce", nonce);
+  requestHeaders.set(HttpHeaders.X_PATHNAME, pathname);
+  requestHeaders.set(HttpHeaders.X_SEARCH, request.nextUrl.search);
+  requestHeaders.set(HttpHeaders.X_NONCE, nonce);
   requestHeaders.set("Content-Security-Policy", csp);
 
   const isProtected = PROTECTED_ROOTS.some(
@@ -147,8 +146,8 @@ export function proxy(request: NextRequest): NextResponse {
   );
 
   if (isGuestOnly && authenticated) {
-    const reason = request.nextUrl.searchParams.get("reason");
-    if (reason === "session_expired" || reason === "banned") {
+    const reason = request.nextUrl.searchParams.get(Constants.LOGIN_REASON_QUERY);
+    if (reason === Constants.SESSION_EXPIRED_REASON || reason === Constants.BANNED_REASON) {
       return withCsp(NextResponse.next({ request: { headers: requestHeaders } }), csp);
     }
     const origin = getSiteOrigin(request);

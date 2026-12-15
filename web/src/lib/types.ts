@@ -483,7 +483,6 @@ export interface UserListResponse {
 export interface StatsOverviewResponse {
   total_users: number;
   active_subscriptions: number;
-  banned_users: number;
 }
 
 export interface PanelStatusResponse {

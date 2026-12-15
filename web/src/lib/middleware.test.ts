@@ -7,7 +7,6 @@ import { resetRateLimits } from "./rate-limit";
 import { getSiteOrigin } from "./site-url";
 import { proxy } from "../proxy";
 
-// Тесты эмулируют запросы за edge-прокси, который выставляет X-Real-IP.
 process.env.TRUST_PROXY_COUNT = "1";
 
 function redirectedTarget(next: string): string {
@@ -25,7 +24,6 @@ function redirectedTarget(next: string): string {
   return `${target.pathname}${target.search}${target.hash}`;
 }
 
-// getSafeNextTarget не экспортируется, поэтому открытый редирект проверяется через proxy.
 test("getSafeNextTarget keeps safe internal redirects", () => {
   assert.equal(redirectedTarget("/profile"), "/profile");
   assert.equal(redirectedTarget("/profile?tab=tariffs"), "/profile?tab=tariffs");

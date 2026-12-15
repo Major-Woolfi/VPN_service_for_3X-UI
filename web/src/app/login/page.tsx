@@ -17,6 +17,7 @@ import {
 import { getErrorMessage } from "@/lib/error";
 import { safeNextPath } from "@/lib/safe-next";
 import { useLanguage } from "@/contexts/LanguageContext";
+import { Constants, Routes } from "@/lib/constants";
 
 const POLL_INTERVAL = TELEGRAM_POLL_INTERVAL_MS;
 const POLL_TIMEOUT = TELEGRAM_POLL_TIMEOUT_MS;
@@ -34,13 +35,13 @@ export default function LoginPage() {
   const pollTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pollInFlightRef = useRef(false);
 
-  const reason = searchParams?.get("reason") || "";
-  const nextPath = safeNextPath(searchParams?.get("next") ?? null, "/profile");
+  const reason = searchParams?.get(Constants.LOGIN_REASON_QUERY) || "";
+  const nextPath = safeNextPath(searchParams?.get(Constants.NEXT_QUERY) ?? null, Routes.PROFILE);
 
   const reasonError =
-    reason === "session_expired"
+    reason === Constants.SESSION_EXPIRED_REASON
       ? t("texts.session_expired")
-      : reason === "banned"
+      : reason === Constants.BANNED_REASON
         ? t("texts.account_banned")
         : reason === "auth_expired" || reason === "auth_error"
           ? t("texts.auth_error")
@@ -51,9 +52,10 @@ export default function LoginPage() {
 
   useEffect(() => {
     if (typeof document === "undefined") return;
-    if (!/(^|;\s*)vpn_clear_cache=1(;|$)/.test(document.cookie)) return;
+    if (!new RegExp(`(^|;\\s*)${Constants.CLEAR_CACHE_COOKIE}=1(;|$)`).test(document.cookie))
+      return;
     clearStoredUser();
-    document.cookie = "vpn_clear_cache=; path=/; max-age=0; samesite=lax";
+    document.cookie = `${Constants.CLEAR_CACHE_COOKIE}=; path=/; max-age=0; samesite=lax`;
   }, []);
 
   const finish = useCallback(() => {
@@ -129,9 +131,9 @@ export default function LoginPage() {
         setError(t("texts.login_error"));
         return;
       }
-      if (nextPath !== "/profile") {
+      if (nextPath !== Routes.PROFILE) {
         try {
-          sessionStorage.setItem(`vpn_auth_next_${res.state}`, nextPath);
+          sessionStorage.setItem(`${Constants.AUTH_STATE_KEY_PREFIX}${res.state}`, nextPath);
         } catch {}
       }
       const authWindow = window.open(res.url, "_blank");
@@ -172,7 +174,7 @@ export default function LoginPage() {
 
   return (
     <>
-      <Header currentPage="/login" />
+      <Header currentPage={Routes.LOGIN} />
       <main>
         <div className="profile">
           <div className="profile-header no-avatar">
@@ -259,7 +261,7 @@ export default function LoginPage() {
 
                 <p className="text-center text-secondary text-sm">
                   {t("texts.no_account")}{" "}
-                  <Link href="/register" className="font-semibold">
+                  <Link href={Routes.REGISTER} className="font-semibold">
                     {t("buttons.register")}
                   </Link>
                 </p>

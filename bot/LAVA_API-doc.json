@@ -1,0 +1,857 @@
+{
+  "components": {
+    "securitySchemes": {
+      "signatureHeader": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "Signature",
+        "description": "HMAC-SHA256 подпись исходного тела запроса секретным ключом магазина. Альтернатива: передать подпись в поле `signature` тела запроса (HMAC-SHA256 от JSON со всеми полями, кроме `signature`, с ключами, отсортированными по возрастанию)."
+      }
+    },
+    "schemas": {
+      "ErrorResponse": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Описание ошибки."
+          },
+          "data": {
+            "type": "null",
+            "description": "Для ошибки всегда null."
+          },
+          "status": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "HTTP-код или null при ошибке валидации/обработки."
+          },
+          "status_check": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Для ошибки null/false."
+          }
+        }
+      },
+      "SuccessEnvelope": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "integer",
+            "description": "HTTP-код ответа."
+          },
+          "status_check": {
+            "type": "boolean",
+            "description": "Признак успешного выполнения запроса."
+          }
+        },
+        "required": [
+          "data",
+          "status",
+          "status_check"
+        ]
+      },
+      "FingerprintCollectRequest": {
+        "type": "object",
+        "required": [
+          "user_agent",
+          "screen_resolution",
+          "available_screen_resolution",
+          "timezone",
+          "platform",
+          "color_depth",
+          "plugins_support",
+          "hardware_concurrency",
+          "product_sub",
+          "video_card_vendor",
+          "video_card_render",
+          "cookie_enabled",
+          "do_not_track",
+          "product",
+          "vendor",
+          "java_enabled",
+          "device_memory",
+          "ip",
+          "shop_id"
+        ],
+        "properties": {
+          "user_agent": {
+            "type": "string",
+            "maxLength": 525,
+            "description": "User-Agent браузера."
+          },
+          "screen_resolution": {
+            "type": "string",
+            "maxLength": 12,
+            "description": "Разрешение экрана."
+          },
+          "available_screen_resolution": {
+            "type": "string",
+            "maxLength": 12,
+            "description": "Доступное разрешение экрана."
+          },
+          "timezone": {
+            "type": "string",
+            "maxLength": 32,
+            "description": "Часовой пояс."
+          },
+          "timezone_offset": {
+            "type": "integer",
+            "minimum": -840,
+            "maximum": 720,
+            "description": "Смещение часового пояса в минутах."
+          },
+          "platform": {
+            "type": "string",
+            "maxLength": 255,
+            "description": "Платформа."
+          },
+          "color_depth": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 48,
+            "description": "Глубина цвета."
+          },
+          "languages": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 2
+            },
+            "description": "Языки браузера."
+          },
+          "language": {
+            "type": "string",
+            "maxLength": 255,
+            "description": "Основной язык."
+          },
+          "touch_support": {
+            "type": "boolean",
+            "description": "Поддержка сенсорного ввода."
+          },
+          "plugins_support": {
+            "type": "boolean",
+            "description": "Поддержка плагинов."
+          },
+          "hardware_concurrency": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100,
+            "description": "Количество логических процессоров."
+          },
+          "product_sub": {
+            "type": "string",
+            "maxLength": 255,
+            "description": "Подверсия продукта."
+          },
+          "video_card_vendor": {
+            "type": "string",
+            "maxLength": 255,
+            "description": "Производитель видеокарты."
+          },
+          "video_card_render": {
+            "type": "string",
+            "maxLength": 255,
+            "description": "Рендерер видеокарты."
+          },
+          "cookie_enabled": {
+            "type": "boolean",
+            "description": "Включены ли cookie."
+          },
+          "do_not_track": {
+            "type": "boolean",
+            "description": "Режим «Не отслеживать»."
+          },
+          "product": {
+            "type": "string",
+            "maxLength": 255,
+            "description": "Продукт браузера."
+          },
+          "vendor": {
+            "type": "string",
+            "maxLength": 255,
+            "description": "Производитель браузера."
+          },
+          "java_enabled": {
+            "type": "boolean",
+            "description": "Поддержка Java."
+          },
+          "device_memory": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1024,
+            "description": "Оперативная память устройства в ГБ."
+          },
+          "battery": {
+            "type": "boolean",
+            "description": "Поддержка Battery API."
+          },
+          "canvas_hash": {
+            "type": "string",
+            "maxLength": 255,
+            "description": "Хеш canvas-отпечатка."
+          },
+          "ip": {
+            "type": "string",
+            "description": "IP-адрес пользователя."
+          },
+          "shop_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Идентификатор магазина."
+          }
+        }
+      },
+      "FingerprintCollectResponse": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/SuccessEnvelope"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "data": {
+                "type": "object",
+                "required": [
+                  "visitor_id"
+                ],
+                "properties": {
+                  "visitor_id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "Идентификатор посетителя. Передаётся в `visitor_id` при создании H2H-платежа (или в заголовке `x-visitor-id`)."
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      "H2HCardInvoiceRequest": {
+        "type": "object",
+        "required": [
+          "sum",
+          "orderId",
+          "shopId",
+          "visitor_id",
+          "merchantDomain",
+          "ip",
+          "card_number",
+          "cvv",
+          "month",
+          "year",
+          "redirectUrl"
+        ],
+        "properties": {
+          "sum": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 2000000,
+            "description": "Сумма платежа."
+          },
+          "orderId": {
+            "type": "string",
+            "description": "Идентификатор заказа на стороне мерчанта. Должен быть уникальным."
+          },
+          "shopId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Идентификатор магазина."
+          },
+          "visitor_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Идентификатор посетителя, полученный через /business/fingerprint/collect."
+          },
+          "merchantDomain": {
+            "type": "string",
+            "description": "Домен мерчанта, инициирующего платёж."
+          },
+          "ip": {
+            "type": "string",
+            "description": "IP-адрес плательщика."
+          },
+          "card_number": {
+            "type": "integer",
+            "description": "Номер банковской карты."
+          },
+          "cvv": {
+            "type": "string",
+            "description": "CVV/CVC-код карты."
+          },
+          "month": {
+            "type": "string",
+            "pattern": "^(0[1-9]|1[0-2])$",
+            "description": "Месяц окончания срока действия карты (01-12)."
+          },
+          "year": {
+            "type": "string",
+            "pattern": "^[0-9]{2}$",
+            "description": "Год окончания срока действия карты (две цифры)."
+          },
+          "hookUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uri",
+            "maxLength": 500,
+            "description": "URL для webhook-уведомлений о статусе платежа."
+          },
+          "redirectUrl": {
+            "type": "string",
+            "format": "uri",
+            "maxLength": 500,
+            "description": "URL возврата плательщика после оплаты."
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "email",
+            "description": "Электронная почта плательщика."
+          },
+          "comment": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Комментарий к платежу."
+          },
+          "customFields": {
+            "type": "string",
+            "description": "Произвольные данные мерчанта."
+          },
+          "expire": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Время жизни счёта в минутах."
+          },
+          "user_agent": {
+            "type": "string",
+            "description": "User-Agent плательщика."
+          },
+          "signature": {
+            "type": "string",
+            "description": "HMAC-SHA256 подпись (если не передана в заголовке Signature)."
+          }
+        }
+      },
+      "H2HSbpInvoiceRequest": {
+        "type": "object",
+        "required": [
+          "sum",
+          "orderId",
+          "shopId",
+          "visitor_id",
+          "merchantDomain",
+          "ip",
+          "redirectUrl"
+        ],
+        "properties": {
+          "sum": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 2000000,
+            "description": "Сумма платежа."
+          },
+          "orderId": {
+            "type": "string",
+            "description": "Идентификатор заказа на стороне мерчанта. Должен быть уникальным."
+          },
+          "shopId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Идентификатор магазина."
+          },
+          "visitor_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Идентификатор посетителя, полученный через /business/fingerprint/collect."
+          },
+          "merchantDomain": {
+            "type": "string",
+            "description": "Домен мерчанта, инициирующего платёж."
+          },
+          "ip": {
+            "type": "string",
+            "description": "IP-адрес плательщика."
+          },
+          "hookUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uri",
+            "maxLength": 500,
+            "description": "URL для webhook-уведомлений о статусе платежа."
+          },
+          "redirectUrl": {
+            "type": "string",
+            "format": "uri",
+            "maxLength": 500,
+            "description": "URL возврата плательщика после оплаты."
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "email",
+            "description": "Электронная почта плательщика."
+          },
+          "comment": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Комментарий к платежу."
+          },
+          "customFields": {
+            "type": "string",
+            "description": "Произвольные данные мерчанта."
+          },
+          "user_agent": {
+            "type": "string",
+            "description": "User-Agent плательщика."
+          },
+          "signature": {
+            "type": "string",
+            "description": "HMAC-SHA256 подпись (если не передана в заголовке Signature)."
+          }
+        }
+      },
+      "H2HInvoiceData": {
+        "type": "object",
+        "required": [
+          "invoice_id"
+        ],
+        "properties": {
+          "invoice_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Идентификатор счёта. Используется для сопоставления с webhook-уведомлениями."
+          },
+          "url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Ссылка для продолжения оплаты. Может быть null, если платёжные данные ещё не получены."
+          },
+          "type": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Тип следующего шага оплаты: `qr`, `url`, `get_info`, `need_additional_data` и др. Значение определяет действие, но не является статусом платежа."
+          }
+        }
+      },
+      "H2HInvoiceResponse": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/SuccessEnvelope"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "data": {
+                "$ref": "#/components/schemas/H2HInvoiceData"
+              }
+            }
+          }
+        ]
+      },
+      "WebhookPaymentData": {
+        "type": "object",
+        "required": [
+          "invoice_id",
+          "type"
+        ],
+        "properties": {
+          "invoice_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Идентификатор счёта."
+          },
+          "type": {
+            "type": "string",
+            "description": "Способ продолжения оплаты (например `qr`, `url`, `get_info`, `need_additional_data`)."
+          },
+          "url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Ссылка для продолжения оплаты; смысл зависит от `type`."
+          }
+        }
+      },
+      "WebhookStatusSuccess": {
+        "type": "object",
+        "required": [
+          "invoice_id",
+          "status",
+          "pay_time",
+          "amount",
+          "order_id",
+          "type"
+        ],
+        "properties": {
+          "invoice_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "success"
+            ]
+          },
+          "pay_time": {
+            "type": "string",
+            "description": "Время оплаты в формате `Y-m-d H:i:s`."
+          },
+          "amount": {
+            "type": "number"
+          },
+          "order_id": {
+            "type": "string"
+          },
+          "pay_service": {
+            "type": "string",
+            "description": "Способ оплаты, например `h2h_card` или `h2h_sbp`."
+          },
+          "payer_details": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Обезличенные реквизиты плательщика либо `null`."
+          },
+          "custom_fields": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "type": {
+            "type": "integer",
+            "description": "Тип платёжного уведомления (в примерах `1`)."
+          },
+          "credited": {
+            "type": "number",
+            "description": "Сумма, зачисленная мерчанту."
+          }
+        }
+      },
+      "WebhookStatusRejected": {
+        "type": "object",
+        "required": [
+          "invoice_id",
+          "status",
+          "reject_time",
+          "order_id",
+          "type"
+        ],
+        "properties": {
+          "invoice_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "rejected"
+            ]
+          },
+          "reject_time": {
+            "type": "string",
+            "description": "Время отклонения в формате `Y-m-d H:i:s`."
+          },
+          "order_id": {
+            "type": "string"
+          },
+          "payer_details": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "type": {
+            "type": "integer",
+            "description": "Тип платёжного уведомления (в примерах `1`)."
+          }
+        }
+      },
+      "WebhookStatusPayload": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/WebhookStatusSuccess"
+          },
+          {
+            "$ref": "#/components/schemas/WebhookStatusRejected"
+          }
+        ]
+      }
+    }
+  },
+  "info": {
+    "title": "Lava Business H2H API",
+    "version": "2.0",
+    "description": "Приём платежей Lava в режиме Host-to-Host (H2H). Документация покрывает создание H2H-платежей (карта, СБП), получение visitor_id и входящие webhook-уведомления. Аутентификация запроса: HMAC-SHA256 с секретным ключом магазина - подпись передаётся в заголовке `Signature` (от исходного тела) или в поле `signature` тела (от JSON без поля signature, ключи отсортированы по возрастанию). Общие заголовки: `Content-Type: application/json`, `Accept: application/json`. Подпись webhook (платёжные данные / итоговый статус) приходит в заголовке `Authorization` (HMAC-SHA256 от JSON тела, ключи отсортированы по возрастанию, секрет - дополнительный ключ уведомлений магазина). Источники: https://developer.lava.ru/ и H2H-спецификация, предоставленная менеджером Lava. Общий Business API (счета, выводы, рекуррентные платежи, профиль, курсы) описан на developer.lava.ru; базовый URL: https://api.lava.ru."
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/business/fingerprint/collect": {
+      "post": {
+        "tags": [
+          "Fingerprint"
+        ],
+        "summary": "Сформировать visitor_id",
+        "description": "Создаёт идентификатор посетителя (`visitor_id`), который нужно передать в поле `visitor_id` при создании H2H-платежа. Также идентификатор можно передать в заголовке `x-visitor-id`.",
+        "operationId": "fingerprintCollect",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FingerprintCollectRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Успешный ответ",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FingerprintCollectResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Ошибка авторизации",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Ошибка валидации параметров запроса",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/business/invoice/h2h/card": {
+      "post": {
+        "tags": [
+          "H2H Payments"
+        ],
+        "summary": "Создать H2H-платёж банковской картой",
+        "description": "Создаёт счёт и инициирует H2H-платёж картой. В ответе возвращается `invoice_id`; платёжные данные (`type`/`url`) могут прийти сразу в ответе или асинхронно webhook-уведомлением. Ответ с `type=get_info`/`need_additional_data` и `url=null` означает, что платёжных данных ещё нет - нужно ждать webhook. Редирект на `url` выполняется в браузере плательщика; итог оплаты подтверждается только webhook-статусом `success`.",
+        "operationId": "createH2HCardInvoice",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/H2HCardInvoiceRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Успешный ответ",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/H2HInvoiceResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Ошибка авторизации",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Ошибка валидации параметров запроса",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/business/invoice/h2h/sbp": {
+      "post": {
+        "tags": [
+          "H2H Payments"
+        ],
+        "summary": "Создать H2H-платёж через СБП",
+        "description": "Создаёт счёт и инициирует H2H-платёж через СБП. В ответе возвращается `invoice_id`; платёжные данные (обычно ссылка НСПК, `type=qr`) могут прийти сразу в ответе или асинхронно webhook-уведомлением. Для `type=qr` нужно сформировать QR-код из `url` (или дать ссылку на мобильном). Показ QR/переход по ссылке не подтверждает оплату - итог подтверждается только webhook-статусом `success`.",
+        "operationId": "createH2HSbpInvoice",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/H2HSbpInvoiceRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Успешный ответ",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/H2HInvoiceResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Ошибка авторизации",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Ошибка валидации параметров запроса",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "security": [
+    {
+      "signatureHeader": [ ]
+    }
+  ],
+  "servers": [
+    {
+      "url": "https://api.lava.ru",
+      "description": "Основной API Lava (Business API). Конкретный host H2H подтверждается в кабинете/договоре с Lava."
+    }
+  ],
+  "tags": [
+    {
+      "name": "Fingerprint",
+      "description": "Формирование visitor_id для H2H-платежа."
+    },
+    {
+      "name": "H2H Payments",
+      "description": "Создание H2H-счетов и инициация платежа (карта/СБП)."
+    },
+    {
+      "name": "Webhooks",
+      "description": "Входящие webhook-уведомления от Lava на сервер мерчанта (платёжные данные и итоговый статус)."
+    }
+  ],
+  "webhooks": {
+    "paymentData": {
+      "post": {
+        "tags": [
+          "Webhooks"
+        ],
+        "summary": "Webhook с платёжными данными (H2H)",
+        "description": "Lava отправляет на H2H-webhook магазина (или основной webhook магазина), когда платёжная система вернула данные для продолжения оплаты. Поле `hookUrl` из запроса создания платежа на этот webhook не влияет. Подпись: `Authorization` = HMAC-SHA256 от JSON тела (ключи отсортированы по возрастанию), секрет - дополнительный ключ уведомлений магазина.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WebhookPaymentData"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Webhook принят мерчантом"
+          }
+        }
+      }
+    },
+    "paymentStatus": {
+      "post": {
+        "tags": [
+          "Webhooks"
+        ],
+        "summary": "Webhook об итоговом статусе платежа",
+        "description": "Lava отправляет webhook при успешном (`success`) или отклонённом (`rejected`) платеже. Это итоговый результат - именно его нужно использовать для подтверждения заказа. Адрес: `hookUrl` из запроса создания платежа, иначе webhook-адрес магазина. Подпись: `Authorization` = HMAC-SHA256 от JSON тела (ключи отсортированы по возрастанию), секрет - дополнительный ключ уведомлений магазина. Доставка считается успешной при HTTP 200/201/202/204; иначе Lava повторяет попытки.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WebhookStatusPayload"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Webhook принят мерчантом"
+          },
+          "201": {
+            "description": "Webhook принят мерчантом"
+          },
+          "202": {
+            "description": "Webhook принят мерчантом"
+          },
+          "204": {
+            "description": "Webhook принят мерчантом"
+          }
+        }
+      }
+    }
+  }
+}

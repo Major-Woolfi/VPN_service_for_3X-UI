@@ -9,12 +9,12 @@ import {
   isTimeoutError,
   readCappedResponseText,
 } from "./bot-proxy";
-import { SESSION_COOKIE_NAME } from "../constants";
+import { ApiCodes, Constants, HttpHeaders, SESSION_COOKIE_NAME } from "../constants";
 import { getClientIp } from "../rate-limit";
 import { isCrossSiteRequest } from "./request-origin";
 
-const REQUEST_TIMEOUT_MS = 10_000;
-const MUTATING_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
+const REQUEST_TIMEOUT_MS = Constants.ADMIN_REQUEST_TIMEOUT_MS;
+const MUTATING_METHODS = new Set<string>(Constants.MUTATING_METHODS);
 
 function sanitizePath(path: string): string {
   const cleaned = path
@@ -36,10 +36,12 @@ function isMutating(method: string | undefined): boolean {
 async function readUpstreamResponse(
   response: Response,
 ): Promise<{ data: unknown; malformed: boolean }> {
-  const contentType = response.headers.get("content-type") || "";
+  const contentType = response.headers.get(HttpHeaders.CONTENT_TYPE) || "";
   const text = await readCappedResponseText(response);
-  if (text === null) return { data: { code: "bot_response_too_large" }, malformed: true };
-  if (contentType.includes("application/json")) {
+  if (text === null) {
+    return { data: { code: ApiCodes.BOT_RESPONSE_TOO_LARGE }, malformed: true };
+  }
+  if (contentType.includes(Constants.CONTENT_TYPE_JSON)) {
     try {
       const data: unknown = text ? JSON.parse(text) : null;
       return { data, malformed: data === null };
@@ -47,7 +49,7 @@ async function readUpstreamResponse(
       return { data: null, malformed: true };
     }
   }
-  return { data: { code: "bot_response_invalid" }, malformed: true };
+  return { data: { code: ApiCodes.BOT_RESPONSE_INVALID }, malformed: true };
 }
 
 interface VerifyAdminResult {
@@ -57,8 +59,6 @@ interface VerifyAdminResult {
 
 async function verifyAdmin(token: string): Promise<VerifyAdminResult> {
   try {
-    // Для админ-доступа кэш профиля не используем: после снятия прав пользователь
-    // не должен дорабатывать окно TTL. Проверка прав остаётся на боте и здесь.
     const result = await fetchServerProfileResult(token, true);
     const user = result.user;
     return {
@@ -76,12 +76,12 @@ async function verifyAdmin(token: string): Promise<VerifyAdminResult> {
 
 function adminDeniedResponse(status: number): NextResponse {
   if (status === 401) {
-    return NextResponse.json({ code: "unauthorized", auth_expired: true }, { status: 401 });
+    return NextResponse.json({ code: ApiCodes.UNAUTHORIZED, auth_expired: true }, { status: 401 });
   }
   if (status >= 500) {
-    return NextResponse.json({ code: "bot_api_unavailable" }, { status: 503 });
+    return NextResponse.json({ code: ApiCodes.BOT_API_UNAVAILABLE }, { status: 503 });
   }
-  return NextResponse.json({ code: "forbidden" }, { status: 403 });
+  return NextResponse.json({ code: ApiCodes.FORBIDDEN }, { status: 403 });
 }
 
 export async function proxyAdminRequest(
@@ -93,12 +93,11 @@ export async function proxyAdminRequest(
   const mutation = isMutating(init.method || request.method);
 
   if (!token) {
-    return NextResponse.json({ code: "unauthorized" }, { status: 401 });
+    return NextResponse.json({ code: ApiCodes.UNAUTHORIZED }, { status: 401 });
   }
 
-  // Кросс-сайтные мутации отклоняются до обращения к боту.
   if (mutation && isCrossSiteRequest(request)) {
-    return NextResponse.json({ code: "forbidden" }, { status: 403 });
+    return NextResponse.json({ code: ApiCodes.FORBIDDEN }, { status: 403 });
   }
 
   const authorization = `Bearer ${token}`;
@@ -112,11 +111,11 @@ export async function proxyAdminRequest(
 
     const sanitized = sanitizePath(path);
     const headers = new Headers(init.headers);
-    headers.set("Authorization", authorization);
+    headers.set(HttpHeaders.AUTHORIZATION, authorization);
     const clientIp = getClientIp(request.headers);
     if (clientIp !== "unknown") {
-      headers.set("X-Real-IP", clientIp);
-      headers.set("X-Forwarded-For", clientIp);
+      headers.set(HttpHeaders.X_REAL_IP, clientIp);
+      headers.set(HttpHeaders.X_FORWARDED_FOR, clientIp);
     }
 
     const response = await fetch(`${getBotApiBase()}${sanitized}`, {
@@ -135,7 +134,7 @@ export async function proxyAdminRequest(
 
     return NextResponse.json(
       {
-        code: isTimeout ? "bot_api_timeout" : "bot_api_unavailable",
+        code: isTimeout ? ApiCodes.BOT_API_TIMEOUT : ApiCodes.BOT_API_UNAVAILABLE,
       },
       { status: isTimeout ? 504 : 503 },
     );

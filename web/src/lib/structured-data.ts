@@ -1,20 +1,22 @@
-import { SERVER_languages } from "./i18n-generated";
+import { Constants } from "./constants";
+import { formatTranslationText } from "./i18n-format";
+import { SERVER_LANGUAGES } from "./i18n-generated";
 import {
   getServerLanguages,
   getServerPageSeo,
-  normalizeServerlanguage,
+  normalizeServerLanguage,
   getServerSiteCopy,
 } from "./i18n-server";
 import { getConfiguredSiteOrigin } from "./site-url";
 
-const SITE_NAME = process.env.NEXT_PUBLIC_VPN_NAME || "VPN";
+const SITE_NAME = process.env.NEXT_PUBLIC_VPN_NAME || Constants.SHORT_SITE_NAME;
 const SUPPORT_EMAIL = process.env.NEXT_PUBLIC_SUPPORT_EMAIL?.trim();
 const ORGANIZATION_FOUNDING_DATE = process.env.NEXT_PUBLIC_FOUNDING_DATE || "2026-01-10";
 const ORGANIZATION_SOCIAL_PROFILES = (process.env.NEXT_PUBLIC_SOCIAL_PROFILES || "")
   .split(",")
   .map((profile) => profile.trim())
   .filter(Boolean);
-// Список языков берётся из переводов, чтобы не расходиться с языками проекта.
+
 const STRUCTURED_DATA_LANGUAGES = getServerLanguages();
 
 interface PriceRange {
@@ -23,20 +25,8 @@ interface PriceRange {
   currency: string;
 }
 
-function replacePlaceholders(text: string, params?: Record<string, string | number>): string {
-  let result = text.replace(/\{vpnName\}/g, SITE_NAME);
-  result = result.replace(/\{siteName\}/g, SITE_NAME);
-  if (params) {
-    Object.entries(params).forEach(([k, v]) => {
-      const escapedK = k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-      result = result.replace(new RegExp(`\\{${escapedK}\\}`, "g"), () => String(v));
-    });
-  }
-  return result;
-}
-
 function getFAQFromTranslations(lang: string) {
-  const data = SERVER_languages[lang];
+  const data = SERVER_LANGUAGES[lang];
   if (!data?.qa?.category) return [];
 
   const sections = [];
@@ -52,8 +42,8 @@ function getFAQFromTranslations(lang: string) {
     for (const [, qData] of Object.entries(categoryData.content)) {
       if (qData.question && qData.answer) {
         questions.push({
-          question: replacePlaceholders(qData.question),
-          answer: replacePlaceholders(qData.answer),
+          question: formatTranslationText(qData.question, SITE_NAME),
+          answer: formatTranslationText(qData.answer, SITE_NAME),
         });
       }
     }
@@ -111,13 +101,13 @@ export function generateJsonLd(
     "admin",
   ]);
   const isPrivatePage = PRIVATE_PAGE_TYPES.has(pageType);
-  const normalizedlanguage = normalizeServerlanguage(language);
-  const copy = getServerSiteCopy(normalizedlanguage);
-  const faqsections = getFAQFromTranslations(normalizedlanguage);
+  const normalizedLanguage = normalizeServerLanguage(language);
+  const copy = getServerSiteCopy(normalizedLanguage);
+  const faqsections = getFAQFromTranslations(normalizedLanguage);
   const pageUrl = path ? `${SITE_URL}${path}` : SITE_URL;
   const seoKey =
     pageType === "co-owners" ? "coOwners" : pageType === "subscribe" ? "subscription" : pageType;
-  const pageSeo = getServerPageSeo(normalizedlanguage, seoKey);
+  const pageSeo = getServerPageSeo(normalizedLanguage, seoKey);
   const lowPrice = priceRange ? String(priceRange.low) : "200";
   const highPrice = priceRange ? String(priceRange.high) : "5000";
   const priceCurrency = priceRange?.currency || "RUB";
@@ -183,11 +173,10 @@ export function generateJsonLd(
             ...(pageType === "qa" ? { mainEntity: { "@id": `${SITE_URL}/qa#faqpage` } } : {}),
           }
         : {}),
-      inLanguage: normalizedlanguage,
+      inLanguage: normalizedLanguage,
     },
   ];
 
-  // Без канонического origin любые абсолютные URL в JSON-LD были бы относительными.
   if (!hasSiteUrl || isPrivatePage) {
     return { "@context": "https://schema.org", "@graph": baseGraph };
   }
@@ -199,13 +188,13 @@ export function generateJsonLd(
       pageSpecificGraph.push({
         "@type": "ItemList",
         "@id": `${SITE_URL}#features`,
-        itemListElement: Object.entries(SERVER_languages[normalizedlanguage]?.texts || {})
+        itemListElement: Object.entries(SERVER_LANGUAGES[normalizedLanguage]?.texts || {})
           .filter(([k]) => k.startsWith("feature_"))
           .slice(0, 10)
           .map(([, v], i) => ({
             "@type": "ListItem",
             position: i + 1,
-            name: replacePlaceholders(v as string),
+            name: formatTranslationText(v as string, SITE_NAME),
           })),
       });
       break;
@@ -224,11 +213,11 @@ export function generateJsonLd(
         "@id": `${SITE_URL}/partner#service`,
         name:
           pageSeo.title ||
-          SERVER_languages[normalizedlanguage]?.texts?.partner_program ||
+          SERVER_LANGUAGES[normalizedLanguage]?.texts?.partner_program ||
           SITE_NAME,
         description:
           pageSeo.description ||
-          SERVER_languages[normalizedlanguage]?.texts?.partner_program_text ||
+          SERVER_LANGUAGES[normalizedLanguage]?.texts?.partner_program_text ||
           copy.siteDescription,
         provider: { "@id": `${SITE_URL}/#organization` },
         serviceType: "Affiliate Program",
@@ -243,7 +232,6 @@ export function generateJsonLd(
       break;
   }
 
-  // Универсальные Product/Service нужны только публичным страницам.
   if (!isPrivatePage) {
     pageSpecificGraph.push({
       "@type": "Product",

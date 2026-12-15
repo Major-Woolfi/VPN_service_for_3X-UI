@@ -1,3 +1,5 @@
+import { Constants, HttpHeaders } from "./constants";
+
 export interface RateLimitRule {
   limit: number;
   windowMs: number;
@@ -15,11 +17,11 @@ interface RateLimitWindow {
   resetAt: number;
 }
 
-const MAX_TRACKED_KEYS = 20_000;
-// Без явно настроенного прокси заголовки клиента не доверяем: иначе лимит обходится.
-const DEFAULT_TRUST_PROXY_COUNT = 0;
-const IPV4_PATTERN = /^(\d{1,3}(?:\.\d{1,3}){3})$/;
-const IPV6_PATTERN = /^[0-9a-f:]+$/i;
+const MAX_TRACKED_KEYS = Constants.MAX_TRACKED_KEYS;
+
+const DEFAULT_TRUST_PROXY_COUNT = Constants.DEFAULT_TRUST_PROXY_COUNT;
+const IPV4_PATTERN = Constants.IPV4_PATTERN;
+const IPV6_PATTERN = Constants.IPV6_PATTERN;
 
 export interface ApiRateLimit {
   scope: string;
@@ -27,22 +29,30 @@ export interface ApiRateLimit {
 }
 
 const API_RULES: Array<{ prefix: string; scope: string; rule: RateLimitRule }> = [
-  { prefix: "/api/admin/", scope: "admin", rule: { limit: 120, windowMs: 60_000 } },
-  { prefix: "/api/bot/auth/", scope: "auth", rule: { limit: 20, windowMs: 60_000 } },
-  { prefix: "/api/bot/payments/", scope: "payments", rule: { limit: 30, windowMs: 60_000 } },
+  { prefix: Constants.API_ADMIN_PREFIX, scope: "admin", rule: { limit: 120, windowMs: 60_000 } },
   {
-    prefix: "/api/bot/subscription/",
+    prefix: `${Constants.API_BOT_PREFIX}/auth/`,
+    scope: "auth",
+    rule: { limit: 20, windowMs: 60_000 },
+  },
+  {
+    prefix: `${Constants.API_BOT_PREFIX}/payments/`,
+    scope: "payments",
+    rule: { limit: 30, windowMs: 60_000 },
+  },
+  {
+    prefix: `${Constants.API_BOT_PREFIX}/subscription/`,
     scope: "subscription",
     rule: { limit: 30, windowMs: 60_000 },
   },
-  { prefix: "/api/session/", scope: "session", rule: { limit: 30, windowMs: 60_000 } },
+  { prefix: Constants.API_SESSION_PREFIX, scope: "session", rule: { limit: 30, windowMs: 60_000 } },
 ];
 
 const DEFAULT_API_RULE: ApiRateLimit = {
   scope: "default",
   rule: { limit: 240, windowMs: 60_000 },
 };
-const BYPASS_PATHS = new Set(["/api/health"]);
+const BYPASS_PATHS = new Set<string>([Constants.API_HEALTH_PATH]);
 
 const windows = new Map<string, RateLimitWindow>();
 
@@ -82,12 +92,9 @@ function normalizeIp(value: string): string {
   const bracketed = /^\[([0-9a-f:.]+)\](?::\d+)?$/i.exec(trimmed);
   let candidate = bracketed ? bracketed[1] : trimmed;
 
-  // Порт снимаем только у IPv4 и bracketed IPv6. У полного IPv6 без "::"
-  // последняя группа тоже выглядит как ":123", и её нельзя отрезать.
   const ipv4WithPort = /^(\d{1,3}(?:\.\d{1,3}){3}):\d+$/.exec(candidate);
   if (ipv4WithPort) candidate = ipv4WithPort[1];
 
-  // Nginx может отдать IPv4-mapped IPv6: ::ffff:203.0.113.7.
   const mapped = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/i.exec(candidate);
   if (mapped) candidate = mapped[1];
 
@@ -119,10 +126,10 @@ export function getTrustProxyCount(): number {
 export function getClientIp(headers: Headers, trustProxyCount = getTrustProxyCount()): string {
   if (trustProxyCount <= 0) return "unknown";
 
-  const realIp = normalizeIp(headers.get("x-real-ip") || "");
+  const realIp = normalizeIp(headers.get(HttpHeaders.X_REAL_IP.toLowerCase()) || "");
   if (realIp) return realIp;
 
-  const forwarded = (headers.get("x-forwarded-for") || "")
+  const forwarded = (headers.get(HttpHeaders.X_FORWARDED_FOR.toLowerCase()) || "")
     .split(",")
     .map((part) => normalizeIp(part))
     .filter(Boolean);

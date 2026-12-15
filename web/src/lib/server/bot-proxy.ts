@@ -4,28 +4,26 @@ import { createHash } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 
 import type { SanitizedUser } from "../types";
-import { SESSION_COOKIE_NAME } from "../constants";
+import { ApiCodes, Constants, HttpHeaders, SESSION_COOKIE_NAME } from "../constants";
 import { getClientIp } from "../rate-limit";
 import { isCrossSiteRequest } from "./request-origin";
 
 export { SESSION_COOKIE_NAME };
-export const UPSTREAM_TIMEOUT_MS = 12_000;
-export const DEFAULT_SESSION_MAX_AGE = 30 * 24 * 60 * 60;
-export const MAX_REQUEST_BODY_BYTES = 2 * 1024 * 1024;
-const MAX_UPSTREAM_RESPONSE_BYTES = 5 * 1024 * 1024;
-const PROFILE_CACHE_TTL_MS = 3_000;
-const PROFILE_CACHE_MAX_ENTRIES = 1_000;
+export const UPSTREAM_TIMEOUT_MS = Constants.UPSTREAM_TIMEOUT_MS;
+export const DEFAULT_SESSION_MAX_AGE = Constants.DEFAULT_SESSION_MAX_AGE_SEC;
+export const MAX_REQUEST_BODY_BYTES = Constants.MAX_REQUEST_BODY_BYTES;
+const MAX_UPSTREAM_RESPONSE_BYTES = Constants.MAX_UPSTREAM_RESPONSE_BYTES;
+const PROFILE_CACHE_TTL_MS = Constants.PROFILE_CACHE_TTL_MS;
+const PROFILE_CACHE_MAX_ENTRIES = Constants.PROFILE_CACHE_MAX_ENTRIES;
+const LOCAL_BOT_HOSTS = new Set<string>(Constants.LOCAL_BOT_HOSTS);
 
 export function isTimeoutError(err: unknown): boolean {
   return err instanceof DOMException && (err.name === "TimeoutError" || err.name === "AbortError");
 }
 
-// В проде разрешаем http только для локального бота: loopback или имя сервиса
-// docker-сети без точки. Внешние адреса обязаны быть https, иначе токен сессии
-// уйдёт по открытому каналу.
 function isLocalBotHost(hostname: string): boolean {
   const host = hostname.toLowerCase();
-  if (["localhost", "127.0.0.1", "::1", "[::1]"].includes(host)) return true;
+  if (LOCAL_BOT_HOSTS.has(host)) return true;
   return !host.includes(".") && !host.includes(":");
 }
 
@@ -98,7 +96,7 @@ function readUpstreamSetCookies(response: Response): string[] {
   if (typeof response.headers.getSetCookie === "function") {
     return response.headers.getSetCookie() || [];
   }
-  const combined = response.headers.get("set-cookie");
+  const combined = response.headers.get(HttpHeaders.SET_COOKIE);
   return combined ? splitSetCookieHeader(combined) : [];
 }
 
@@ -128,7 +126,7 @@ function extractUpstreamSession(
 }
 
 export async function readCappedResponseText(response: Response): Promise<string | null> {
-  const declared = Number(response.headers.get("content-length"));
+  const declared = Number(response.headers.get(HttpHeaders.CONTENT_LENGTH));
   if (Number.isFinite(declared) && declared > MAX_UPSTREAM_RESPONSE_BYTES) {
     return null;
   }
@@ -156,12 +154,12 @@ async function readUpstreamBody(response: Response): Promise<{
   isJson: boolean;
   malformed: boolean;
 }> {
-  const contentType = response.headers.get("content-type") || "";
+  const contentType = response.headers.get(HttpHeaders.CONTENT_TYPE) || "";
   const text = await readCappedResponseText(response);
   if (text === null) {
-    return { data: { code: "bot_response_too_large" }, isJson: true, malformed: true };
+    return { data: { code: ApiCodes.BOT_RESPONSE_TOO_LARGE }, isJson: true, malformed: true };
   }
-  if (contentType.includes("application/json")) {
+  if (contentType.includes(Constants.CONTENT_TYPE_JSON)) {
     let data: unknown = null;
     let malformed = true;
     try {
@@ -173,7 +171,7 @@ async function readUpstreamBody(response: Response): Promise<{
     return { data, isJson: true, malformed };
   }
   return {
-    data: { code: "bot_response_invalid" },
+    data: { code: ApiCodes.BOT_RESPONSE_INVALID },
     isJson: false,
     malformed: true,
   };
@@ -199,7 +197,7 @@ export async function proxyBotRequest(
 ): Promise<ProxyResult> {
   if (isCrossSiteRequest(request)) {
     return {
-      response: NextResponse.json({ code: "forbidden" }, { status: 403 }),
+      response: NextResponse.json({ code: ApiCodes.FORBIDDEN }, { status: 403 }),
       sessionHost: false,
       sessionRefreshed: false,
     };
@@ -210,16 +208,14 @@ export async function proxyBotRequest(
   const token = readSessionToken(request);
   if (token && options.method !== "GET") invalidateProfileCache(token);
 
-  const headers: Record<string, string> = { Accept: "application/json" };
-  if (token) headers.Authorization = `Bearer ${token}`;
-  if (options.contentType) headers["Content-Type"] = options.contentType;
+  const headers: Record<string, string> = { [HttpHeaders.ACCEPT]: Constants.CONTENT_TYPE_JSON };
+  if (token) headers[HttpHeaders.AUTHORIZATION] = `Bearer ${token}`;
+  if (options.contentType) headers[HttpHeaders.CONTENT_TYPE] = options.contentType;
 
-  // Бот ограничивает запросы по IP. Без этих заголовков все клиенты веба
-  // приходили бы с адресом контейнера и делили один общий лимит.
   const clientIp = getClientIp(request.headers);
   if (clientIp !== "unknown") {
-    headers["X-Real-IP"] = clientIp;
-    headers["X-Forwarded-For"] = clientIp;
+    headers[HttpHeaders.X_REAL_IP] = clientIp;
+    headers[HttpHeaders.X_FORWARDED_FOR] = clientIp;
   }
 
   let upstream: Response;
@@ -239,7 +235,7 @@ export async function proxyBotRequest(
     return {
       response: NextResponse.json(
         {
-          code: timedOut ? "bot_api_timeout" : "bot_api_unavailable",
+          code: timedOut ? ApiCodes.BOT_API_TIMEOUT : ApiCodes.BOT_API_UNAVAILABLE,
           auth_expired: false,
         },
         { status: timedOut ? 504 : 503 },
@@ -257,7 +253,7 @@ export async function proxyBotRequest(
     return {
       response: NextResponse.json(
         {
-          code: timedOut ? "bot_api_timeout" : "bot_api_unavailable",
+          code: timedOut ? ApiCodes.BOT_API_TIMEOUT : ApiCodes.BOT_API_UNAVAILABLE,
           auth_expired: false,
         },
         { status: timedOut ? 504 : 503 },
@@ -343,7 +339,7 @@ export async function fetchServerProfileResult(
   try {
     const base = getBotApiBase();
     if (!base) throw new Error("BOT_API_URL is not configured");
-    const response = await fetch(`${base}/api/v1/profile`, {
+    const response = await fetch(`${base}${Constants.API_V1_PROFILE}`, {
       headers: { Authorization: `Bearer ${token}` },
       cache: "no-store",
       signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),

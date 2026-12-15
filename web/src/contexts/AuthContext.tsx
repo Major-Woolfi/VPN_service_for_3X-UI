@@ -13,6 +13,7 @@ import {
 import { useRouter } from "next/navigation";
 import type { SanitizedUser } from "@/lib/types";
 import { SESSION_HOST_EVENT, clearStoredUser, getMe, logoutUser, writeStoredUser } from "@/lib/api";
+import { Constants, Routes } from "@/lib/constants";
 import { syncLangFromDb } from "@/lib/i18n";
 
 interface AuthContextType {
@@ -51,7 +52,9 @@ export function AuthProvider({
       refreshAbortRef.current?.abort();
       clearStoredUser();
       setUser(null);
-      router.replace("/login?reason=session_expired");
+      router.replace(
+        `${Routes.LOGIN}?${Constants.LOGIN_REASON_QUERY}=${Constants.SESSION_EXPIRED_REASON}`,
+      );
     };
     window.addEventListener(SESSION_HOST_EVENT, handleSessionLost);
     return () => window.removeEventListener(SESSION_HOST_EVENT, handleSessionLost);
@@ -73,9 +76,7 @@ export function AuthProvider({
     try {
       await logoutUser();
     } catch (err) {
-      // При сетевом сбое cookie может остаться живой. Инвалидируем её через
-      // server-only роут, который чистит cookie независимо от ответа бота.
-      const invalidateUrl = new URL("/api/session/expired", window.location.origin);
+      const invalidateUrl = new URL(Routes.API_SESSION_EXPIRED, window.location.origin);
       invalidateUrl.searchParams.set(
         "next",
         `${window.location.pathname}${window.location.search}`,
@@ -86,24 +87,20 @@ export function AuthProvider({
           cache: "no-store",
         });
         if (!response.ok && !response.redirected) {
-          // Сессия не инвалидирована: выходим с исходной ошибкой logout.
           throw err;
         }
       } catch {
-        // Оставляем клиентское состояние нетронутым: сессия ещё может быть жива.
         throw err;
       }
     }
 
     clearStoredUser();
     setUser(null);
-    router.replace("/login");
+    router.replace(Routes.LOGIN);
   }, [router]);
 
   const refreshUser = useCallback(
     async (signal?: AbortSignal): Promise<SanitizedUser | null> => {
-      // Каждый новый запуск делает предыдущий устаревшим: в состояние попадает
-      // только последний ответ, даже если старый запрос вернулся позже.
       refreshAbortRef.current?.abort();
       const generation = ++generationRef.current;
       const controller = new AbortController();

@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { pollTelegramAuth, TELEGRAM_POLL_INTERVAL_MS, TELEGRAM_POLL_TIMEOUT_MS } from "@/lib/api";
 import { safeNextPath } from "@/lib/safe-next";
+import { Constants, Routes } from "@/lib/constants";
 
 type AuthCallbackStatus = "idle" | "processing" | "error";
 
@@ -17,25 +18,23 @@ export default function AuthCallback() {
   const processedRef = useRef(false);
 
   const resolveTarget = useCallback((authState: string | null) => {
-    if (typeof window === "undefined") return "/profile";
+    if (typeof window === "undefined") return Routes.PROFILE;
 
     const params = new URLSearchParams(window.location.search);
-    const next = safeNextPath(params.get("next"), "");
+    const next = safeNextPath(params.get(Constants.NEXT_QUERY), "");
     if (next) return next;
 
     if (authState) {
       try {
-        const key = `vpn_auth_next_${authState}`;
+        const key = `${Constants.AUTH_STATE_KEY_PREFIX}${authState}`;
         const saved = safeNextPath(sessionStorage.getItem(key), "");
         if (saved) {
           sessionStorage.removeItem(key);
           return saved;
         }
-      } catch {
-        // sessionStorage может быть недоступен - используем /profile.
-      }
+      } catch {}
     }
-    return "/profile";
+    return Routes.PROFILE;
   }, []);
 
   useEffect(() => {
@@ -43,8 +42,7 @@ export default function AuthCallback() {
     processedRef.current = true;
 
     let cancelled = false;
-    // Флаг локальный для запуска эффекта: StrictMode не даёт двум запускам
-    // перезаписывать чужой inFlight в cleanup и в finally.
+
     let inFlight = false;
     const controller = new AbortController();
     const timers: {
@@ -91,7 +89,7 @@ export default function AuthCallback() {
       cancelled = true;
       controller.abort();
       stopPolling();
-      // StrictMode вызывает effect дважды: второй запуск должен стартовать polling.
+
       processedRef.current = false;
     };
   }, [resolveTarget, state]);

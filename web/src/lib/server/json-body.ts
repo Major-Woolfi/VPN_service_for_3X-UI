@@ -2,6 +2,7 @@ import "server-only";
 
 import { NextResponse, type NextRequest } from "next/server";
 
+import { ApiCodes, HttpHeaders } from "../constants";
 import { MAX_REQUEST_BODY_BYTES } from "./bot-proxy";
 
 interface JsonBodyResult {
@@ -14,13 +15,13 @@ function badRequest(code: string, status: number): NextResponse {
 }
 
 export async function readJsonBody(request: NextRequest): Promise<JsonBodyResult> {
-  const declared = Number(request.headers.get("content-length"));
+  const declared = Number(request.headers.get(HttpHeaders.CONTENT_LENGTH));
   if (Number.isFinite(declared) && declared > MAX_REQUEST_BODY_BYTES) {
-    return { body: null, error: badRequest("request_body_too_large", 413) };
+    return { body: null, error: badRequest(ApiCodes.REQUEST_BODY_TOO_LARGE, 413) };
   }
 
   const stream = request.body;
-  if (!stream) return { body: null, error: badRequest("invalid_json", 400) };
+  if (!stream) return { body: null, error: badRequest(ApiCodes.INVALID_JSON, 400) };
 
   const reader = stream.getReader();
   const chunks: Uint8Array[] = [];
@@ -32,12 +33,12 @@ export async function readJsonBody(request: NextRequest): Promise<JsonBodyResult
       size += value.byteLength;
       if (size > MAX_REQUEST_BODY_BYTES) {
         await reader.cancel();
-        return { body: null, error: badRequest("request_body_too_large", 413) };
+        return { body: null, error: badRequest(ApiCodes.REQUEST_BODY_TOO_LARGE, 413) };
       }
       chunks.push(value);
     }
   } catch {
-    return { body: null, error: badRequest("invalid_json", 400) };
+    return { body: null, error: badRequest(ApiCodes.INVALID_JSON, 400) };
   }
 
   const merged = new Uint8Array(size);
@@ -51,6 +52,6 @@ export async function readJsonBody(request: NextRequest): Promise<JsonBodyResult
     const raw = new TextDecoder().decode(merged);
     return { body: JSON.parse(raw) as unknown, error: null };
   } catch {
-    return { body: null, error: badRequest("invalid_json", 400) };
+    return { body: null, error: badRequest(ApiCodes.INVALID_JSON, 400) };
   }
 }

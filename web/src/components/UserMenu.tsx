@@ -40,7 +40,6 @@ function LanguageSwitcher() {
       setUser((prev) => (prev ? { ...prev, language: code } : prev));
       router.refresh();
     } catch (err) {
-      // API не подтвердил смену - язык и интерфейс оставляем прежними.
       setError(getErrorMessage(err) || t("texts.unexpected_error"));
     } finally {
       setChangingLang(false);

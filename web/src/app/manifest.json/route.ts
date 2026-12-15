@@ -1,15 +1,16 @@
 import { NextResponse } from "next/server";
+import { Constants } from "@/lib/constants";
 import { cookies, headers } from "next/headers";
-import { getServerSiteCopy, resolvelanguage } from "@/lib/i18n-server";
+import { getServerSiteCopy, resolveLanguage } from "@/lib/i18n-server";
 
 export async function GET() {
   const cookieStore = await cookies();
   const headerStore = await headers();
-  const lang = resolvelanguage(
-    cookieStore.get("vpn_language")?.value,
-    headerStore.get("accept-language") || undefined,
+  const lang = resolveLanguage(
+    cookieStore.get(Constants.LANGUAGE_COOKIE)?.value,
+    headerStore.get(Constants.ACCEPT_LANGUAGE_HEADER) || undefined,
   );
-  const siteName = process.env.NEXT_PUBLIC_VPN_NAME || "VPN";
+  const siteName = process.env.NEXT_PUBLIC_VPN_NAME || Constants.SHORT_SITE_NAME;
   const copy = getServerSiteCopy(lang);
   const manifest = {
     name: siteName,

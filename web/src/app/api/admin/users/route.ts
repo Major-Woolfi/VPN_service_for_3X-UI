@@ -1,4 +1,6 @@
 import { NextRequest } from "next/server";
+
+import { Constants } from "@/lib/constants";
 import { proxyAdminRequest } from "@/lib/server/admin-proxy";
 
 function parsePageParam(value: string | null, fallback: number, max: number): number {
@@ -26,5 +28,5 @@ export async function GET(req: NextRequest) {
     params.set("co_owner", "true");
   }
 
-  return proxyAdminRequest(req, `/api/v1/users?${params.toString()}`);
+  return proxyAdminRequest(req, `${Constants.API_V1_USERS}?${params.toString()}`);
 }

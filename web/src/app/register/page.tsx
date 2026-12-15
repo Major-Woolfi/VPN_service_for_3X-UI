@@ -10,6 +10,7 @@ import { registerUser } from "@/lib/api";
 import { getErrorMessage } from "@/lib/error";
 import { safeNextPath } from "@/lib/safe-next";
 import { useLanguage } from "@/contexts/LanguageContext";
+import { Constants, Routes } from "@/lib/constants";
 
 export default function RegisterPage() {
   const { t } = useLanguage();
@@ -54,7 +55,9 @@ export default function RegisterPage() {
         password,
         ref_code: refCode || undefined,
       });
-      window.location.replace(safeNextPath(searchParams?.get("next") ?? null, "/settings"));
+      window.location.replace(
+        safeNextPath(searchParams?.get(Constants.NEXT_QUERY) ?? null, Routes.SETTINGS),
+      );
     } catch (err) {
       setError(getErrorMessage(err));
       setLoading(false);
@@ -63,7 +66,7 @@ export default function RegisterPage() {
 
   return (
     <>
-      <Header currentPage="/register" />
+      <Header currentPage={Routes.REGISTER} />
       <main>
         <div className="profile">
           <div className="profile-header no-avatar">
@@ -120,7 +123,7 @@ export default function RegisterPage() {
 
                 <p className="text-center text-secondary text-sm">
                   {t("texts.have_account")}{" "}
-                  <Link href="/login" className="font-semibold">
+                  <Link href={Routes.LOGIN} className="font-semibold">
                     {t("buttons.login")}
                   </Link>
                 </p>

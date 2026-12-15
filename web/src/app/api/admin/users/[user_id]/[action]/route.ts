@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 
+import { ApiCodes, Constants, HttpHeaders } from "@/lib/constants";
 import { proxyAdminRequest } from "@/lib/server/admin-proxy";
 import { readJsonBody } from "@/lib/server/json-body";
 
@@ -25,10 +26,13 @@ export async function GET(
 ) {
   const { user_id: userId, action } = await params;
   if (!GET_ACTIONS.has(action)) {
-    return NextResponse.json({ code: "method_not_allowed" }, { status: 405 });
+    return NextResponse.json({ code: ApiCodes.METHOD_NOT_ALLOWED }, { status: 405 });
   }
 
-  return proxyAdminRequest(request, `/api/v1/admin/users/${encodeURIComponent(userId)}/${action}`);
+  return proxyAdminRequest(
+    request,
+    `${Constants.API_V1_ADMIN_USERS}/${encodeURIComponent(userId)}/${action}`,
+  );
 }
 
 export async function POST(
@@ -38,7 +42,7 @@ export async function POST(
   const { user_id: userId, action } = await params;
   const resolved = resolveAction(action);
   if (!resolved || !POST_ACTIONS.has(resolved)) {
-    return NextResponse.json({ code: "method_not_allowed" }, { status: 405 });
+    return NextResponse.json({ code: ApiCodes.METHOD_NOT_ALLOWED }, { status: 405 });
   }
 
   const headers: Record<string, string> = {};
@@ -46,13 +50,13 @@ export async function POST(
   if (BODY_ACTIONS.has(resolved)) {
     const parsed = await readJsonBody(request);
     if (parsed.error) return parsed.error;
-    headers["Content-Type"] = "application/json";
+    headers[HttpHeaders.CONTENT_TYPE] = Constants.CONTENT_TYPE_JSON;
     body = JSON.stringify(parsed.body ?? {});
   }
 
   return proxyAdminRequest(
     request,
-    `/api/v1/admin/users/${encodeURIComponent(userId)}/${resolved}`,
+    `${Constants.API_V1_ADMIN_USERS}/${encodeURIComponent(userId)}/${resolved}`,
     {
       method: "POST",
       ...(body === undefined ? {} : { body }),

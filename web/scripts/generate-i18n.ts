@@ -48,10 +48,7 @@ async function main() {
     translationData.set(lang, data);
   }
 
-  let i18nContent = `// Автогенерированный файл - не редактировать вручную!
-// Генерируется скриптом: npx tsx scripts/generate-i18n.ts
-
-import type { TranslationData } from "./i18n-types";
+  let i18nContent = `import type { TranslationData } from "./i18n-types";
 
 `;
 
@@ -60,11 +57,8 @@ import type { TranslationData } from "./i18n-types";
       .map((lang) => `import ${lang} from "../../public/translations/${lang}.json";`)
       .join("\n") + "\n\n";
 
-  i18nContent += `// Все языки: ключ = имя файла без расширения
-export const LANGUAGES: Record<string, TranslationData> = { ${files.join(", ")} };
+  i18nContent += `export const LANGUAGES: Record<string, TranslationData> = { ${files.join(", ")} };
 export const SERVER_LANGUAGES: Record<string, TranslationData> = LANGUAGES;
-export const SERVER_languages: Record<string, TranslationData> = LANGUAGES;
-export const languages: Record<string, TranslationData> = LANGUAGES;
 `;
 
   writeFileSync(i18nOutputFile, i18nContent, "utf-8");

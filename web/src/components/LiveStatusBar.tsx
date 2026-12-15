@@ -6,7 +6,6 @@ import { ApiError, HEALTH_POLL_INTERVAL_MS, getHealth } from "@/lib/api";
 
 type Health = { status: string; version: string } | null;
 
-// Общий стиль и скелетон фиксируют размеры плашки до первого ответа, чтобы не было CLS.
 const BAR_STYLE: CSSProperties = {
   display: "inline-flex",
   alignItems: "center",
@@ -53,19 +52,27 @@ export default function LiveStatusBar() {
       }
     };
 
-    check();
-    const interval = setInterval(check, HEALTH_POLL_INTERVAL_MS);
+    const schedule = () =>
+      window.setTimeout(() => {
+        void check().finally(() => {
+          if (!cancelled) timer = schedule();
+        });
+      }, HEALTH_POLL_INTERVAL_MS);
+    let timer = 0;
+    void check().finally(() => {
+      if (!cancelled) timer = schedule();
+    });
 
     const onVisibilityChange = () => {
       if (!document.hidden) {
-        check();
+        void check();
       }
     };
     document.addEventListener("visibilitychange", onVisibilityChange);
 
     return () => {
       cancelled = true;
-      clearInterval(interval);
+      clearTimeout(timer);
       document.removeEventListener("visibilitychange", onVisibilityChange);
     };
   }, []);

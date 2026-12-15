@@ -10,6 +10,8 @@ import {
   type ReactNode,
 } from "react";
 
+import { Constants } from "@/lib/constants";
+
 type Theme = "dark" | "light";
 
 interface ThemeContextType {
@@ -20,7 +22,7 @@ interface ThemeContextType {
 
 const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
 
-const THEME_KEY = "vpn_theme";
+const THEME_KEY = Constants.THEME_COOKIE;
 
 function readThemeCookie(): Theme | null {
   try {
@@ -38,7 +40,6 @@ function readThemeCookie(): Theme | null {
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const [theme, setTheme] = useState<Theme>(() => {
     if (typeof window !== "undefined") {
-      // Стартовый скрипт и ThemeInit считают cookie приоритетным источником.
       const fromCookie = readThemeCookie();
       if (fromCookie) return fromCookie;
       try {

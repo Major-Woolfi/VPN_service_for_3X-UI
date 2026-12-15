@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 
+import { ApiCodes, HttpHeaders } from "@/lib/constants";
 import {
   MAX_REQUEST_BODY_BYTES,
   proxyBotRequest,
@@ -23,7 +24,7 @@ async function readBody(request: NextRequest): Promise<BodyResult> {
   if (request.method === "GET" || request.method === "HEAD") {
     return { body: undefined, tooLarge: false, failed: false };
   }
-  const declared = Number(request.headers.get("content-length"));
+  const declared = Number(request.headers.get(HttpHeaders.CONTENT_LENGTH));
   if (Number.isFinite(declared) && declared > MAX_REQUEST_BODY_BYTES) {
     return { body: undefined, tooLarge: true, failed: false };
   }
@@ -63,22 +64,20 @@ async function handle(
   const { path = [] } = await context.params;
 
   if (!ALLOWED_METHODS.has(request.method)) {
-    return Response.json({ code: "method_not_allowed" }, { status: 405 });
+    return Response.json({ code: ApiCodes.METHOD_NOT_ALLOWED }, { status: 405 });
   }
 
-  // Админ-роуты бота уже проверяют права, но веб-прокси не должен к ним обращаться.
-  // Проверяем уже санитизированный путь: %00/%2f превращаются в разделители позже.
   const sanitizedPath = sanitizeApiPath(path);
   if (sanitizedPath.split("/").some((segment) => FORBIDDEN_SEGMENTS.has(segment.toLowerCase()))) {
-    return Response.json({ code: "forbidden" }, { status: 403 });
+    return Response.json({ code: ApiCodes.FORBIDDEN }, { status: 403 });
   }
 
   const { body, tooLarge, failed } = await readBody(request);
   if (tooLarge) {
-    return Response.json({ code: "request_body_too_large" }, { status: 413 });
+    return Response.json({ code: ApiCodes.REQUEST_BODY_TOO_LARGE }, { status: 413 });
   }
   if (failed) {
-    return Response.json({ code: "request_body_read_failed" }, { status: 400 });
+    return Response.json({ code: ApiCodes.REQUEST_BODY_READ_FAILED }, { status: 400 });
   }
 
   const options: ProxyOptions = {
@@ -86,7 +85,7 @@ async function handle(
     method: request.method,
     search: request.nextUrl.search,
     body,
-    contentType: request.headers.get("content-type"),
+    contentType: request.headers.get(HttpHeaders.CONTENT_TYPE),
   };
 
   const { response } = await proxyBotRequest(request, options);

@@ -1,5 +1,6 @@
 import Header from "@/components/Header";
-import { tServer, resolvelanguage, getServerLegalDocument } from "@/lib/i18n-server";
+import { Constants } from "@/lib/constants";
+import { tServer, resolveLanguage, getServerLegalDocument } from "@/lib/i18n-server";
 import { getPublicLinksFromFeatures } from "@/lib/api";
 import {
   buildContactHrefs,
@@ -20,9 +21,9 @@ interface LegalDocumentPageProps {
 export default async function LegalDocumentPage({ docType, page }: LegalDocumentPageProps) {
   const cookieStore = await cookies();
   const headerStore = await headers();
-  const lang = resolvelanguage(
-    cookieStore.get("vpn_language")?.value,
-    headerStore.get("accept-language") || undefined,
+  const lang = resolveLanguage(
+    cookieStore.get(Constants.LANGUAGE_COOKIE)?.value,
+    headerStore.get(Constants.ACCEPT_LANGUAGE_HEADER) || undefined,
   );
   const t = (key: string, params?: Record<string, string | number>) => tServer(lang, key, params);
   const copy = getServerLegalDocument(lang, docType);

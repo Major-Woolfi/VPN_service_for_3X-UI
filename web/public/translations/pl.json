@@ -66,7 +66,7 @@
   "texts": {
     "3x_ui": "3X-UI",
     "about": "O {vpnName}",
-    "about_text": "{vpnName} to usługa VPN oparta na rdzeniu XRay 26.11.9 (panel 3X-UI 3.11.0) z transportem XHTTP. Protokół VLESS z szyfrowaniem postkwantowym ML-KEM-768 (random). Dwie opcje połączenia: POST + REALITY na porcie 8443 oraz PUT + TLS przez CDN Video na porcie 443. Maskowanie xPadding, identyfikator sesji oraz multipleksacja xMUX. Wejściowy adres IP serwera różni się od wyjściowego, oba znajdują się jednak na tym samym serwerze. Prędkość do 1 Gb/s. Ścisła polityka no-logs: logi nie są prowadzone, a dane użytkowników w ogóle nie są rejestrowane. Serwer centralny w Szwajcarii, węzły wyjściowe w Szwajcarii, Islandii, Finlandii, Holandii i Polsce.",
+    "about_text": "{vpnName} to usługa VPN oparta na rdzeniu XRay 26.11.9 (panel 3X-UI 3.12.0) z transportem XHTTP. Protokół VLESS z szyfrowaniem postkwantowym ML-KEM-768 (random). Dwie opcje połączenia: POST + REALITY na porcie 8443 oraz GET + TLS przez CDN na porcie 443. Maskowanie xPadding, identyfikator sesji oraz multipleksacja xMUX. Wejściowy adres IP serwera różni się od wyjściowego, oba znajdują się jednak na tym samym serwerze: wejściowy IP tylko przyjmuje ruch, a wyjściowy tylko go wysyła. Zwiększa to bezpieczeństwo bez dodatkowego narzutu. Prędkość do 1 Gb/s. Ścisła polityka no-logs: logi nie są prowadzone, a dane użytkowników w ogóle nie są rejestrowane. Serwer centralny w Szwajcarii, węzły wyjściowe w Szwajcarii, Islandii, Finlandii, Holandii i Polsce.",
     "about_text_2": "Projekt został założony i jest utrzymywany przez jednego entuzjastę. Jesteśmy otwarci na opinie i stale ulepszamy usługę.",
     "abuse": "ABUSE",
     "abuse_status_blocked": "Zablokowano",
@@ -347,20 +347,20 @@
     "feature_19": "Kod open source (licencja MIT)",
     "feature_20": "Wsparcie 24/7 przez Telegram",
     "feature_3": "Protokół VLESS z szyfrowaniem ML-KEM-768",
-    "feature_4": "Transport XHTTP: POST + REALITY oraz PUT + TLS przez CDN",
+    "feature_4": "Transport XHTTP: POST + REALITY oraz GET + TLS przez CDN",
     "feature_5": "Szyfrowanie postkwantowe ML-KEM-768 (random)",
     "feature_6": "Parametry xPadding oraz ID sesji w Cookie",
     "feature_7": "Multipleksacja xMUX",
     "feature_8": "Polityka no-logs - dane użytkowników w ogóle nie są rejestrowane",
     "feature_9": "Serwer centralny w Szwajcarii",
     "features": "Co oferuje {vpnName}?",
-    "guide": "Pobierz INCY lub Happ z oficjalnego źródła - linki dla Twojej platformy znajdziesz poniżej.\n\nOtwórz aplikację, wklej link subskrypcji i stuknij \"Zastosuj\" - VPN zacznie działać. Opcjonalnie możesz zaimportować konfigurację i w sekcji \"Ustawienia\" skonfigurować działanie proxy dla poszczególnych aplikacji.\n\nLinki zawierające latest zawsze wskazują na najnowszą stabilną wersję.\n\niOS - INCY w App Store: https://apps.apple.com/ru/app/incy/id6756943388\niOS - Happ w App Store (USA): https://apps.apple.com/us/app/happ-proxy-utility/id6504287215\niOS - Happ w App Store (Rosja): https://apps.apple.com/ru/app/happ-lite/id6799917773\n\nJeśli aplikacje nie są widoczne, zmień kraj lub region swojego konta Apple. Przed rozpoczęciem upewnij się, że znasz hasło do konta Apple.\n\n1. Ustawienia - Konto Apple - Multimedia i zakupy - Wyświetl konto.\n2. Kraj/region - Stany Zjednoczone - Kontynuuj - Zaakceptuj.\n3. Metoda płatności - Brak - stuknij niebieski haczyk w prawym górnym rogu.\n4. Jeśli system nie przepuści dalej, wybierz stan Alaska.\n\nAdres: 2242 Abbot Rd\nMiasto: Anchorage\nStan: Alaska\nKod pocztowy: 99507\nNumer telefonu: 907336-XXX\n\nNastępnie pojawi się prośba o potwierdzenie konta. Wpisz hasło do swojego konta Apple.\n\nAndroid - INCY w Google Play: https://play.google.com/store/apps/details?id=llc.itdev.incy\nINCY - APK: https://github.com/INCY-DEV/incy-platforms/releases/download/latest/Incy.apk\nHapp w Google Play: https://play.google.com/store/apps/details?id=com.happproxy\nHapp - uniwersalny APK (najnowsza wersja): https://github.com/Happ-proxy/happ-android/releases/download/latest/Happ.apk\n\nJeśli sklep jest niedostępny lub nie chce zainstalować aplikacji, zainstaluj plik APK z GitHuba.\n\nWindows - INCY, instalator: https://github.com/INCY-DEV/incy-platforms/releases/download/latest/incy-windows-setup.exe\nINCY, Portable ZIP: https://github.com/INCY-DEV/incy-platforms/releases/download/latest/incy-windows-portable.zip\nHapp, x64 (najnowsza wersja): https://github.com/Happ-proxy/happ-desktop/releases/download/latest/setup-Happ.x64.exe\nHapp, ARM64 (najnowsza wersja): https://github.com/Happ-proxy/happ-desktop/releases/download/latest/setup-Happ.arm64.exe\n\nLinux (x64) - INCY, DEB: https://github.com/INCY-DEV/incy-platforms/releases/download/latest/incy-linux-x64.deb\nINCY, RPM: https://github.com/INCY-DEV/incy-platforms/releases/download/latest/incy-linux-x64.rpm\nINCY, Portable ZIP: https://github.com/INCY-DEV/incy-platforms/releases/download/latest/incy-linux-x64-portable.zip\nHapp, DEB x64 (najnowsza wersja): https://github.com/Happ-proxy/happ-desktop/releases/download/latest/Happ.linux.x64.deb\nHapp, DEB ARM64 (najnowsza wersja): https://github.com/Happ-proxy/happ-desktop/releases/download/latest/Happ.linux.arm64.deb\nHapp, RPM x64 (najnowsza wersja): https://github.com/Happ-proxy/happ-desktop/releases/download/latest/Happ.linux.x64.rpm\nHapp, RPM ARM64 (najnowsza wersja): https://github.com/Happ-proxy/happ-desktop/releases/download/latest/Happ.linux.arm64.rpm\n\nJeśli potrzebujesz dodatkowej pomocy - skontaktuj się ze wsparciem.\n\nWażne: używamy XRay 26.11.9 (3X-UI 3.11.0) z transportem XHTTP oraz wtyczką REALITY.",
+    "guide": "Pobierz INCY lub Happ z oficjalnego źródła - linki dla Twojej platformy znajdziesz poniżej.\n\nOtwórz aplikację, wklej link subskrypcji i stuknij \"Zastosuj\" - VPN zacznie działać. Opcjonalnie możesz zaimportować konfigurację i w sekcji \"Ustawienia\" skonfigurować działanie proxy dla poszczególnych aplikacji.\n\nLinki zawierające latest zawsze wskazują na najnowszą stabilną wersję.\n\niOS - INCY w App Store: https://apps.apple.com/ru/app/incy/id6756943388\niOS - Happ w App Store (USA): https://apps.apple.com/us/app/happ-proxy-utility/id6504287215\niOS - Happ w App Store (Rosja): https://apps.apple.com/ru/app/happ-lite/id6799917773\n\nJeśli aplikacje nie są widoczne, zmień kraj lub region swojego konta Apple. Przed rozpoczęciem upewnij się, że znasz hasło do konta Apple.\n\n1. Ustawienia - Konto Apple - Multimedia i zakupy - Wyświetl konto.\n2. Kraj/region - Stany Zjednoczone - Kontynuuj - Zaakceptuj.\n3. Metoda płatności - Brak - stuknij niebieski haczyk w prawym górnym rogu.\n4. Jeśli system nie przepuści dalej, wybierz stan Alaska.\n\nAdres: 2242 Abbot Rd\nMiasto: Anchorage\nStan: Alaska\nKod pocztowy: 99507\nNumer telefonu: 907336-XXX\n\nNastępnie pojawi się prośba o potwierdzenie konta. Wpisz hasło do swojego konta Apple.\n\nAndroid - INCY w Google Play: https://play.google.com/store/apps/details?id=llc.itdev.incy\nINCY - APK: https://github.com/INCY-DEV/incy-platforms/releases/download/latest/Incy.apk\nHapp w Google Play: https://play.google.com/store/apps/details?id=com.happproxy\nHapp - uniwersalny APK (najnowsza wersja): https://github.com/Happ-proxy/happ-android/releases/download/latest/Happ.apk\n\nJeśli sklep jest niedostępny lub nie chce zainstalować aplikacji, zainstaluj plik APK z GitHuba.\n\nWindows - INCY, instalator: https://github.com/INCY-DEV/incy-platforms/releases/download/latest/incy-windows-setup.exe\nINCY, Portable ZIP: https://github.com/INCY-DEV/incy-platforms/releases/download/latest/incy-windows-portable.zip\nHapp, x64 (najnowsza wersja): https://github.com/Happ-proxy/happ-desktop/releases/download/latest/setup-Happ.x64.exe\nHapp, ARM64 (najnowsza wersja): https://github.com/Happ-proxy/happ-desktop/releases/download/latest/setup-Happ.arm64.exe\n\nLinux (x64) - INCY, DEB: https://github.com/INCY-DEV/incy-platforms/releases/download/latest/incy-linux-x64.deb\nINCY, RPM: https://github.com/INCY-DEV/incy-platforms/releases/download/latest/incy-linux-x64.rpm\nINCY, Portable ZIP: https://github.com/INCY-DEV/incy-platforms/releases/download/latest/incy-linux-x64-portable.zip\nHapp, DEB x64 (najnowsza wersja): https://github.com/Happ-proxy/happ-desktop/releases/download/latest/Happ.linux.x64.deb\nHapp, DEB ARM64 (najnowsza wersja): https://github.com/Happ-proxy/happ-desktop/releases/download/latest/Happ.linux.arm64.deb\nHapp, RPM x64 (najnowsza wersja): https://github.com/Happ-proxy/happ-desktop/releases/download/latest/Happ.linux.x64.rpm\nHapp, RPM ARM64 (najnowsza wersja): https://github.com/Happ-proxy/happ-desktop/releases/download/latest/Happ.linux.arm64.rpm\n\nJeśli potrzebujesz dodatkowej pomocy - skontaktuj się ze wsparciem.\n\nWażne: używamy XRay 26.11.9 (3X-UI 3.12.0) z transportem XHTTP: POST + REALITY na porcie 8443 i GET + TLS przez CDN na porcie 443.",
     "guide_title": "Co i jak pobrać",
     "have_account": "Masz już konto?",
     "how_it_works": "Jak to działa",
     "how_it_works_text": "Zaproś znajomych za pomocą swojego linku polecającego i odbierz +{days} dni subskrypcji za każde opłacone polecenie.",
     "important": "Ważne",
-    "important_text": "Używamy XRay 26.11.9 (3X-UI 3.11.0) z transportem XHTTP: POST + REALITY na porcie 8443 oraz PUT + TLS przez CDN Video na porcie 443. Wejściowy adres IP różni się od wyjściowego, oba znajdują się na tym samym serwerze. Stabilne działanie wymaga klienta z regularnymi aktualizacjami, w tym rdzenia XRay.",
+    "important_text": "Używamy XRay 26.11.9 (3X-UI 3.12.0) z transportem XHTTP: POST + REALITY na porcie 8443 oraz GET + TLS przez CDN na porcie 443. Wejściowy adres IP różni się od wyjściowego, oba znajdują się na tym samym serwerze: wejściowy IP tylko przyjmuje ruch, a wyjściowy tylko go wysyła. Stabilne działanie wymaga klienta z regularnymi aktualizacjami, w tym rdzenia XRay.",
     "ip_label": "IP",
     "ips": "Adresy IP",
     "language": "Język interfejsu",
@@ -851,8 +851,8 @@
             "answer": "Na wstępie wyraźne rozróżnienie: sing-box i clash to osobne rdzenie. Choć technicznie są wstecznie kompatybilne z XRay, nie obsługują wszystkich funkcji i wtyczek, których używamy. v2rayN i Shadowrocket to klienci korzystający z rdzenia XRay, ale nie są zalecani, ponieważ nie zapewniają takiej funkcjonalności i wygody jak INCY. Natomiast INCY w pełni obsługuje wszystkie nasze technologie i zapewnia najlepsze wrażenia z korzystania z usługi."
           },
           "9": {
-            "question": "Jak skonfigurować proxy dla aplikacji, aby poprawnie działały banki, usługi urzędowe i lokalne?",
-            "answer": "W przeciwieństwie do innych, nasza usługa już dawno zintegrowała omijanie dla aplikacji bezpośrednio w samej subskrypcji (omijane są 174 aplikacje objęte \"Anti-Fraud 2.0\"). Dodatkowa konfiguracja nie jest wymagana (poza wyłączeniem z VPN konkretnej gry, jeśli bez VPN masz niższy ping). Jeśli masz problemy z dostępem do konkretnych aplikacji, skontaktuj się ze wsparciem i podaj szczegóły."
+            "question": "Jak skonfigurować routing według aplikacji, aby poprawnie działały banki, usługi urzędowe i lokalne?",
+            "answer": "W przeciwieństwie do wielu innych, nasza usługa już dawno ma routing według aplikacji wbudowany bezpośrednio w subskrypcję (niektóre aplikacje, które potrzebują bezpośredniego dostępu, łączą się bezpośrednio). Dodatkowa konfiguracja nie jest wymagana (poza osobną trasą dla wybranych gier, jeśli bez VPN masz niższy ping). Jeśli masz problemy z dostępem do konkretnych aplikacji lub usług, skontaktuj się ze wsparciem i podaj szczegóły."
           },
           "10": {
             "question": "Dlaczego po włączeniu VPN nie otwierają się niektóre strony internetowe?",
@@ -863,8 +863,8 @@
             "answer": "Kill switch można włączyć w ustawieniach klienta. Aby sprawdzić, czy faktycznie blokuje wycieki, możesz wyłączyć VPN i spróbować połączyć się z zasobami bez niego. Jeśli dostęp zostanie zablokowany, kill switch działa prawidłowo."
           },
           "12": {
-            "question": "Czy mogę utrzymywać kilka profili: praca, streaming, torrenty, gry?",
-            "answer": "Oczywiście! Nasze konfiguracje są wszechstronne i nadają się do pracy, streamingu, torrentów oraz gier. Możesz używać tej samej konfiguracji do wszystkich codziennych zadań."
+            "question": "Czy mogę utrzymywać kilka profili: praca, streaming, gry i inne zadania?",
+            "answer": "Oczywiście! Nasze konfiguracje są wszechstronne i nadają się do pracy, streamingu, gier oraz innych codziennych zadań. Możesz używać tej samej konfiguracji do wszystkich typowych scenariuszy."
           },
           "13": {
             "question": "Jak rozpoznać, czy problem leży po stronie klienta, systemu operacyjnego, operatora czy serwera?",
@@ -877,11 +877,11 @@
         "content": {
           "14": {
             "question": "Jaki stos VPN wykorzystujecie?",
-            "answer": "Wykorzystywany jest panel sterowania 3X-UI 3.11.0, rdzeń XRay 26.11.9 oraz protokół VLESS z szyfrowaniem ML-KEM-768 (random). Transport XHTTP działa w dwóch wariantach: POST + REALITY (port 8443) oraz PUT + TLS przez CDN Video (port 443). Dodatkowo skonfigurowane są xPadding, identyfikator sesji, xMUX, sniffing (http/tls/quic/fakedns), sockopt z BBR oraz własne proxy DNS. Wejściowy adres IP serwera różni się od wyjściowego, oba znajdują się na tym samym serwerze."
+            "answer": "Wykorzystywany jest panel sterowania 3X-UI 3.12.0, rdzeń XRay 26.11.9 oraz protokół VLESS z szyfrowaniem ML-KEM-768 (random). Transport XHTTP działa w dwóch wariantach: POST + REALITY (port 8443) oraz GET + TLS przez CDN (port 443). Dodatkowo skonfigurowane są xPadding, identyfikator sesji, xMUX, sniffing (http/tls/quic/fakedns), sockopt z BBR oraz własne proxy DNS. Wejściowy adres IP serwera różni się od wyjściowego, oba znajdują się na tym samym serwerze: wejściowy IP tylko przyjmuje ruch, a wyjściowy tylko go wysyła."
           },
           "15": {
             "question": "Jakiego szyfrowania używacie?",
-            "answer": "Dla VLESS stosowane jest szyfrowanie postkwantowe ML-KEM-768 (random). Wykorzystywany jest również TLS przez CDN Video. Protokół Shadowsocks nie jest używany."
+            "answer": "Dla VLESS stosowane jest szyfrowanie postkwantowe ML-KEM-768 (random). Wykorzystywany jest również TLS przez CDN. Protokół Shadowsocks nie jest używany."
           },
           "16": {
             "question": "Do czego służy wtyczka REALITY?",
@@ -975,8 +975,8 @@
             "answer": "Tak, usługa nadaje się do korzystania z tych platform. Zapewniamy stabilne połączenie i minimalne opóźnienia. Właściciel projektu również regularnie ogląda YouTube'a i Twitcha."
           },
           "40": {
-            "question": "Czy torrenty są dozwolone?",
-            "answer": "Tak, torrenty są dozwolone. Właściciel również z nich korzysta."
+            "question": "Czy usługa nadaje się do zadań wymagających dużej ilości danych i przesyłania dużych plików?",
+            "answer": "Tak, usługa nadaje się do zadań wymagających dużej ilości danych i przesyłania dużych plików. Właściciel również korzysta z niej w codziennych scenariuszach."
           },
           "41": {
             "question": "Czy można grać online bez krytycznych lagów i czy VPN nie wpływa na systemy anti-cheat?",

@@ -66,7 +66,7 @@
   "texts": {
     "3x_ui": "3X-UI",
     "about": "{vpnName}について",
-    "about_text": "{vpnName}は、XHTTPトランスポートを備えたXRay 26.11.9コア（3X-UI 3.11.0パネル）ベースのVPNサービスです。ポスト量子暗号ML-KEM-768（random）を採用したVLESSプロトコルを使用。ポート8443のPOST + REALITYと、ポート443でCDN Videoを経由するPUT + TLSの2つの接続方式に対応しています。xPadding難読化、セッションID、xMUX多重化を搭載。サーバーのインバウンドIPはアウトバウンドIPと異なりますが、同一サーバー上にあります。最大1 Gbpsの高速通信に対応。厳格なノーログポリシーにより、ログは一切保存されず、ユーザーデータは完全に記録されません。中央サーバーはスイスにあり、出口ノードはスイス、アイスランド、フィンランド、オランダ、ポーランドに配置されています。",
+    "about_text": "{vpnName}は、XHTTPトランスポートを備えたXRay 26.11.9コア（3X-UI 3.12.0パネル）ベースのVPNサービスです。ポスト量子暗号ML-KEM-768（random）を採用したVLESSプロトコルを使用。ポート8443のPOST + REALITYと、ポート443でCDN経由のGET + TLSの2つの接続方式に対応しています。xPadding難読化、セッションID、xMUX多重化を搭載。サーバーの入口IPと出口IPは異なりますが同一サーバー上にあり、入口IPはトラフィックの受信のみ、出口IPは送信のみを担当します。これにより追加コストなしでセキュリティが向上します。最大1 Gbpsの高速通信に対応。厳格なノーログポリシーにより、ログは一切保存されず、ユーザーデータは完全に記録されません。中央サーバーはスイスにあり、出口ノードはスイス、アイスランド、フィンランド、オランダ、ポーランドに配置されています。",
     "about_text_2": "このプロジェクトは一人の愛好家によって設立・運営されています。フィードバックを歓迎しており、サービスの改善を続けています。",
     "abuse": "ABUSE",
     "abuse_status_blocked": "ブロック済み",
@@ -347,20 +347,20 @@
     "feature_19": "オープンソースコード（MITライセンス）",
     "feature_20": "Telegram での24時間365日サポート",
     "feature_3": "ML-KEM-768 暗号化を採用した VLESS プロトコル",
-    "feature_4": "XHTTP トランスポート: POST + REALITY および CDN 経由 PUT + TLS",
+    "feature_4": "XHTTP トランスポート: POST + REALITY および CDN 経由 GET + TLS",
     "feature_5": "ポスト量子暗号 ML-KEM-768（random）",
     "feature_6": "Cookie 内の xPadding およびセッションIDパラメータ",
     "feature_7": "xMUX 多重化",
     "feature_8": "ノーログポリシー - ユーザーデータは一切記録されません",
     "feature_9": "スイスの中央サーバー",
     "features": "{vpnName} の特徴",
-    "guide": "INCY または Happ を公式ソースからダウンロードしてください - お使いのプラットフォーム向けリンクは以下にあります。\n\nアプリを開き、サブスクリプションリンクを貼り付けて「適用」をタップすると、VPNが動作します。必要に応じて設定ファイルをインポートし、「設定」からアプリごとのプロキシ動作を指定できます。\n\nlatest を含むリンクは常に最新の安定版を指します。\n\niOS - App Store の INCY: https://apps.apple.com/ru/app/incy/id6756943388\niOS - App Store（米国）の Happ: https://apps.apple.com/us/app/happ-proxy-utility/id6504287215\niOS - App Store（ロシア）の Happ: https://apps.apple.com/ru/app/happ-lite/id6799917773\n\nアプリが表示されない場合は、Apple Account の国または地域を変更してください。開始する前に、Apple Account のパスワードを控えておいてください。\n\n1. 設定 - Apple Account - メディアと購入 - アカウントを表示。\n2. 国または地域 - アメリカ合衆国 - 続ける - 同意する。\n3. お支払い方法 - なし - 右上の青いチェックマークをタップ。\n4. 進めない場合は、州にアラスカを選択してください。\n\n住所: 2242 Abbot Rd\n市区町村: Anchorage\n都道府県・州: Alaska\n郵便番号: 99507\n電話番号: 907336-XXX\n\nその後、アカウント確認の案内が表示されるので、Apple Account のパスワードを入力してください。\n\nAndroid - Google Play の INCY: https://play.google.com/store/apps/details?id=llc.itdev.incy\nINCY - APK: https://github.com/INCY-DEV/incy-platforms/releases/download/latest/Incy.apk\nGoogle Play の Happ: https://play.google.com/store/apps/details?id=com.happproxy\nHapp - ユニバーサル APK（最新版）: https://github.com/Happ-proxy/happ-android/releases/download/latest/Happ.apk\n\nストアを利用できない場合やインストールできない場合は、GitHub から APK をインストールしてください。\n\nWindows - INCY インストーラー: https://github.com/INCY-DEV/incy-platforms/releases/download/latest/incy-windows-setup.exe\nINCY ポータブル ZIP: https://github.com/INCY-DEV/incy-platforms/releases/download/latest/incy-windows-portable.zip\nHapp x64（最新版）: https://github.com/Happ-proxy/happ-desktop/releases/download/latest/setup-Happ.x64.exe\nHapp ARM64（最新版）: https://github.com/Happ-proxy/happ-desktop/releases/download/latest/setup-Happ.arm64.exe\n\nLinux (x64) - INCY DEB: https://github.com/INCY-DEV/incy-platforms/releases/download/latest/incy-linux-x64.deb\nINCY RPM: https://github.com/INCY-DEV/incy-platforms/releases/download/latest/incy-linux-x64.rpm\nINCY ポータブル ZIP: https://github.com/INCY-DEV/incy-platforms/releases/download/latest/incy-linux-x64-portable.zip\nHapp DEB x64（最新版）: https://github.com/Happ-proxy/happ-desktop/releases/download/latest/Happ.linux.x64.deb\nHapp DEB ARM64（最新版）: https://github.com/Happ-proxy/happ-desktop/releases/download/latest/Happ.linux.arm64.deb\nHapp RPM x64（最新版）: https://github.com/Happ-proxy/happ-desktop/releases/download/latest/Happ.linux.x64.rpm\nHapp RPM ARM64（最新版）: https://github.com/Happ-proxy/happ-desktop/releases/download/latest/Happ.linux.arm64.rpm\n\nさらにサポートが必要な場合は、お問い合わせください。\n\n重要: 当サービスでは、XHTTPトランスポートとREALITYプラグインを備えた XRay 26.11.9（3X-UI 3.11.0）を使用しています。",
+    "guide": "INCY または Happ を公式ソースからダウンロードしてください - お使いのプラットフォーム向けリンクは以下にあります。\n\nアプリを開き、サブスクリプションリンクを貼り付けて「適用」をタップすると、VPNが動作します。必要に応じて設定ファイルをインポートし、「設定」からアプリごとのプロキシ動作を指定できます。\n\nlatest を含むリンクは常に最新の安定版を指します。\n\niOS - App Store の INCY: https://apps.apple.com/ru/app/incy/id6756943388\niOS - App Store（米国）の Happ: https://apps.apple.com/us/app/happ-proxy-utility/id6504287215\niOS - App Store（ロシア）の Happ: https://apps.apple.com/ru/app/happ-lite/id6799917773\n\nアプリが表示されない場合は、Apple Account の国または地域を変更してください。開始する前に、Apple Account のパスワードを控えておいてください。\n\n1. 設定 - Apple Account - メディアと購入 - アカウントを表示。\n2. 国または地域 - アメリカ合衆国 - 続ける - 同意する。\n3. お支払い方法 - なし - 右上の青いチェックマークをタップ。\n4. 進めない場合は、州にアラスカを選択してください。\n\n住所: 2242 Abbot Rd\n市区町村: Anchorage\n都道府県・州: Alaska\n郵便番号: 99507\n電話番号: 907336-XXX\n\nその後、アカウント確認の案内が表示されるので、Apple Account のパスワードを入力してください。\n\nAndroid - Google Play の INCY: https://play.google.com/store/apps/details?id=llc.itdev.incy\nINCY - APK: https://github.com/INCY-DEV/incy-platforms/releases/download/latest/Incy.apk\nGoogle Play の Happ: https://play.google.com/store/apps/details?id=com.happproxy\nHapp - ユニバーサル APK（最新版）: https://github.com/Happ-proxy/happ-android/releases/download/latest/Happ.apk\n\nストアを利用できない場合やインストールできない場合は、GitHub から APK をインストールしてください。\n\nWindows - INCY インストーラー: https://github.com/INCY-DEV/incy-platforms/releases/download/latest/incy-windows-setup.exe\nINCY ポータブル ZIP: https://github.com/INCY-DEV/incy-platforms/releases/download/latest/incy-windows-portable.zip\nHapp x64（最新版）: https://github.com/Happ-proxy/happ-desktop/releases/download/latest/setup-Happ.x64.exe\nHapp ARM64（最新版）: https://github.com/Happ-proxy/happ-desktop/releases/download/latest/setup-Happ.arm64.exe\n\nLinux (x64) - INCY DEB: https://github.com/INCY-DEV/incy-platforms/releases/download/latest/incy-linux-x64.deb\nINCY RPM: https://github.com/INCY-DEV/incy-platforms/releases/download/latest/incy-linux-x64.rpm\nINCY ポータブル ZIP: https://github.com/INCY-DEV/incy-platforms/releases/download/latest/incy-linux-x64-portable.zip\nHapp DEB x64（最新版）: https://github.com/Happ-proxy/happ-desktop/releases/download/latest/Happ.linux.x64.deb\nHapp DEB ARM64（最新版）: https://github.com/Happ-proxy/happ-desktop/releases/download/latest/Happ.linux.arm64.deb\nHapp RPM x64（最新版）: https://github.com/Happ-proxy/happ-desktop/releases/download/latest/Happ.linux.x64.rpm\nHapp RPM ARM64（最新版）: https://github.com/Happ-proxy/happ-desktop/releases/download/latest/Happ.linux.arm64.rpm\n\nさらにサポートが必要な場合は、お問い合わせください。\n\n重要: XRay 26.11.9（3X-UI 3.12.0）を使用し、XHTTP トランスポートは POST + REALITY（8443）と CDN 経由 GET + TLS（443）です。",
     "guide_title": "ダウンロード方法とアプリ",
     "have_account": "すでにアカウントをお持ちですか？",
     "how_it_works": "仕組み",
     "how_it_works_text": "紹介リンクから友人を招待すると、有料紹介1件につき +{days} 日のサブスクリプション日数が付与されます。",
     "important": "重要",
-    "important_text": "XHTTPトランスポート（ポート8443のPOST + REALITY、ポート443でCDN Video経由のPUT + TLS）を備えた XRay 26.11.9（3X-UI 3.11.0）を使用しています。インバウンドIPはアウトバウンドIPと異なりますが、同一サーバー上にあります。安定動作には、XRayコアを含む定期的なアップデートに対応したクライアントが必要です。",
+    "important_text": "XHTTPトランスポート（ポート8443のPOST + REALITY、ポート443でCDN経由のGET + TLS）を備えた XRay 26.11.9（3X-UI 3.12.0）を使用しています。入口IPと出口IPは異なりますが同一サーバー上にあり、入口IPはトラフィックの受信のみ、出口IPは送信のみを担当します。安定動作には、XRayコアを含む定期的なアップデートに対応したクライアントが必要です。",
     "ip_label": "IP",
     "ips": "IPアドレス",
     "language": "表示言語",
@@ -851,8 +851,8 @@
             "answer": "まず明確な違いとして、sing-box と clash は別のコアです。技術的には XRay との後方互換性がありますが、私たちが使用しているすべての機能やプラグインをサポートしているわけではありません。v2rayN と Shadowrocket は XRay コアを使用するクライアントですが、INCY ほどの機能性と快適性を備えていないため推奨していません。一方、INCY は私たちの技術を完全にサポートし、最良の利用体験を提供します。"
           },
           "9": {
-            "question": "銀行、行政サービス、ローカルサービスが正しく動作するようアプリ別プロキシを設定するにはどうすればよいですか？",
-            "answer": "他のサービスとは異なり、当サービスではかなり以前からサブスクリプション自体にアプリ別バイパスを組み込んでいます（「Anti-Fraud 2.0」に該当する174個のアプリがバイパスされます）。追加設定は不要です（VPNなしの方が Ping が低い場合のゲーム別バイパスを除く）。特定アプリへのアクセスに問題がある場合は、詳細を添えてサポートへご連絡ください。"
+            "question": "銀行、行政サービス、ローカルサービスが正しく動作するよう、アプリ別ルーティングを設定するにはどうすればよいですか？",
+            "answer": "他の多くのサービスとは異なり、当サービスでは以前からサブスクリプション自体にアプリ別ルーティングを組み込んでいます（直接接続が必要な一部のアプリは直接通信します）。追加設定は不要です（VPNなしの方が Ping が低い場合の特定ゲーム向けの個別ルートを除く）。特定のアプリやサービスへのアクセスに問題がある場合は、詳細を添えてサポートへご連絡ください。"
           },
           "10": {
             "question": "VPNをオンにした後、一部のWebサイトが開かないのはなぜですか？",
@@ -863,8 +863,8 @@
             "answer": "キルスイッチはクライアントの設定から有効にできます。実際にリークをブロックするか確認するには、VPNをオフにした状態で通信を試みてください。アクセスが遮断されれば、キルスイッチは正常に機能しています。"
           },
           "12": {
-            "question": "仕事用、動画配信、Torrent、ゲーム用など複数のプロファイルを使い分けられますか？",
-            "answer": "もちろんです！私たちの設定は汎用性が高く、仕事、動画配信、Torrent、ゲームに適しています。日常のあらゆる用途に同じ設定をお使いいただけます。"
+            "question": "仕事用、動画配信、ゲーム用など複数のプロファイルを使い分けられますか？",
+            "answer": "もちろんです！当サービスの設定は汎用性が高く、仕事、動画配信、ゲーム、その他の日常的な用途に適しています。普段の用途には同じ設定をそのまま使えます。"
           },
           "13": {
             "question": "問題がクライアント、OS、プロバイダ、サーバーのどこにあるか見分けるにはどうすればよいですか？",
@@ -877,11 +877,11 @@
         "content": {
           "14": {
             "question": "VPNスタックとして何を使用していますか？",
-            "answer": "3X-UI 3.11.0 コントロールパネル、XRay 26.11.9 コア、および ML-KEM-768（random）暗号化を採用した VLESS プロトコルを使用しています。XHTTP トランスポートは 2 つのモードで動作します: POST + REALITY（ポート 8443）と、CDN Video 経由の PUT + TLS（ポート 443）です。さらに、xPadding、セッションID、xMUX、スニッフィング（http/tls/quic/fakedns）、BBR 付き sockopt、独自 DNS プロキシを設定しています。サーバーのインバウンドIPはアウトバウンドIPと異なりますが、同一サーバー上にあります。"
+            "answer": "3X-UI 3.12.0 コントロールパネル、XRay 26.11.9 コア、および ML-KEM-768（random）暗号化を採用した VLESS プロトコルを使用しています。XHTTP トランスポートは 2 つのモードで動作します: POST + REALITY（ポート 8443）と、CDN 経由の GET + TLS（ポート 443）です。さらに、xPadding、セッションID、xMUX、スニッフィング（http/tls/quic/fakedns）、BBR 付き sockopt、独自 DNS プロキシを設定しています。サーバーの入口IPと出口IPは異なりますが同一サーバー上にあり、入口IPはトラフィックの受信のみ、出口IPは送信のみを担当します。"
           },
           "15": {
             "question": "どのような暗号化を使用していますか？",
-            "answer": "VLESS にはポスト量子暗号 ML-KEM-768（random）を使用しています。また、CDN Video 経由の TLS も適用しています。Shadowsocks プロトコルは使用していません。"
+            "answer": "VLESS にはポスト量子暗号 ML-KEM-768（random）を使用しています。また、CDN 経由の TLS も適用しています。Shadowsocks プロトコルは使用していません。"
           },
           "16": {
             "question": "REALITY プラグインは何のために使われますか？",
@@ -975,8 +975,8 @@
             "answer": "はい、これらのプラットフォームでの利用に適しています。安定した接続と最小限のレイテンシを提供しています。プロジェクトオーナー自身も日常的に YouTube や Twitch を視聴しています。"
           },
           "40": {
-            "question": "Torrent は許可されていますか？",
-            "answer": "はい、Torrent は許可されています。オーナー自身も利用しています。"
+            "question": "大容量データの転送や負荷の高い用途にも向いていますか？",
+            "answer": "はい、大容量データの転送や負荷の高い用途にも適しています。運営者自身も日常的な用途で利用しています。"
           },
           "41": {
             "question": "深刻なラグなしでオンラインゲームができますか？また、VPN はアンチチートに影響しませんか？",

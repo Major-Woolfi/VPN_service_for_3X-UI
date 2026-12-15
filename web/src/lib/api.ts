@@ -43,20 +43,19 @@ import type {
   CoOwnerLinkResponse,
   CoOwnerCsvImportResponse,
 } from "./types";
+import { ApiCodes, Constants, HttpHeaders, Routes } from "./constants";
 import { t } from "./i18n";
 
-export const API_BASE_URL = "/api/bot";
-export const REQUEST_TIMEOUT_MS = 15_000;
-export const HEALTH_POLL_INTERVAL_MS = 10_000;
-export const PANEL_STATUS_POLL_INTERVAL_MS = 5_000;
-export const TELEGRAM_POLL_INTERVAL_MS = 1_500;
-export const TELEGRAM_POLL_TIMEOUT_MS = 120_000;
+export const API_BASE_URL = Constants.API_BASE_URL;
+export const REQUEST_TIMEOUT_MS = Constants.REQUEST_TIMEOUT_MS;
+export const HEALTH_POLL_INTERVAL_MS = Constants.HEALTH_POLL_INTERVAL_MS;
+export const PANEL_STATUS_POLL_INTERVAL_MS = Constants.PANEL_STATUS_POLL_INTERVAL_MS;
+export const TELEGRAM_POLL_INTERVAL_MS = Constants.TELEGRAM_POLL_INTERVAL_MS;
+export const TELEGRAM_POLL_TIMEOUT_MS = Constants.TELEGRAM_POLL_TIMEOUT_MS;
 
-export const SESSION_HOST_EVENT = "vpn:session-host";
+export const SESSION_HOST_EVENT = Constants.SESSION_HOST_EVENT;
 
-// Кулдауны эндпоинтов в localStorage - только для UX (показ задержки в UI),
-// реальная защита от превышения лимитов реализована на сервере.
-const COOLDOWN_STORAGE_PREFIX = "vpn_cooldown:";
+const COOLDOWN_STORAGE_PREFIX = Constants.COOLDOWN_STORAGE_PREFIX;
 
 function setEndpointCooldown(path: string, ms: number): void {
   if (typeof localStorage === "undefined") return;
@@ -190,7 +189,7 @@ export class ApiError extends Error {
   constructor(
     message: string,
     status: number,
-    code = "unexpected_error",
+    code: string = ApiCodes.UNEXPECTED_ERROR,
     authExpired = false,
     payload: Record<string, unknown> = {},
   ) {
@@ -216,15 +215,13 @@ export async function fetchJson<T>(path: string, options: FetchJsonOptions = {})
       : `${API_BASE_URL}${path}`
     : `${API_BASE_URL}/${path}`;
 
-  // Кулдаун выставляется после 429, 5xx и сетевых ошибок. Пока он активен,
-  // запрос не отправляется: это реальный backoff, а не только запись в storage.
   if (getEndpointCooldownMs(target) > 0) {
-    throw new ApiError(t("texts.api_rate_limited"), 429, "rate_limited", false);
+    throw new ApiError(t("texts.api_rate_limited"), 429, ApiCodes.RATE_LIMITED, false);
   }
 
   const headers: Record<string, string> = {
-    Accept: "application/json",
-    ...(options.body ? { "Content-Type": "application/json" } : {}),
+    Accept: Constants.CONTENT_TYPE_JSON,
+    ...(options.body ? { [HttpHeaders.CONTENT_TYPE]: Constants.CONTENT_TYPE_JSON } : {}),
     ...(options.headers as Record<string, string> | undefined),
   };
 
@@ -248,9 +245,7 @@ export async function fetchJson<T>(path: string, options: FetchJsonOptions = {})
       throw new ApiError(t("texts.api_unavailable"), 499, "aborted", false);
     }
     const timedOut = timeoutSignal.aborted;
-    // AbortSignal вызывающего означает отмену операции, а не сбой upstream.
-    // Остальные сетевые ошибки должны давать backoff даже при внешнем signal
-    // (polling иначе будет долбить api каждый тик).
+
     setEndpointCooldown(target, timedOut ? 5_000 : 1_500);
     throw new ApiError(
       timedOut ? t("texts.api_timeout") : t("texts.api_unavailable"),
@@ -272,8 +267,10 @@ export async function fetchJson<T>(path: string, options: FetchJsonOptions = {})
     const authExpired = payload.auth_expired === true && !ignoreAuthExpiry;
     const message = extractErrorMessage(payload, res.status);
     const code =
-      normalizeApiCode(payload.code) ?? normalizeApiCode(payload.Error) ?? "unexpected_error";
-    const retryAfter = retryAfterMs(res.headers.get("retry-after"));
+      normalizeApiCode(payload.code) ??
+      normalizeApiCode(payload.Error) ??
+      ApiCodes.UNEXPECTED_ERROR;
+    const retryAfter = retryAfterMs(res.headers.get(HttpHeaders.RETRY_AFTER));
 
     if (authExpired) {
       clearStoredUser();
@@ -290,7 +287,12 @@ export async function fetchJson<T>(path: string, options: FetchJsonOptions = {})
   }
 
   if (parsed !== payload) {
-    throw new ApiError(t("texts.api_bot_response_invalid"), 502, "invalid_response", false);
+    throw new ApiError(
+      t("texts.api_bot_response_invalid"),
+      502,
+      ApiCodes.BOT_RESPONSE_INVALID,
+      false,
+    );
   }
 
   clearEndpointCooldown(target);
@@ -382,8 +384,6 @@ export async function getPartnerPendingStatus(): Promise<{
 }
 
 export async function logoutUser(): Promise<void> {
-  // Ошибка не подавляется: вызывающий решает, инвалидировать сессию принудительно
-  // или оставить пользователя авторизованным.
   await fetchJson(`${API_BASE_URL}/auth/logout`, { method: "POST" });
 }
 
@@ -528,11 +528,11 @@ export async function partnerAutopost(req: AutopostRequest) {
 }
 
 export async function getAdminHealth(): Promise<AdminHealthResponse> {
-  return fetchJson<AdminHealthResponse>(`/api/admin/health`);
+  return fetchJson<AdminHealthResponse>(Routes.ADMIN_HEALTH);
 }
 
 export async function getAdminPanelStatus(): Promise<PanelStatusResponse> {
-  return fetchJson<PanelStatusResponse>(`/api/admin/panel-status`);
+  return fetchJson<PanelStatusResponse>(`${Routes.ADMIN}/panel-status`);
 }
 
 export async function getUsers(
@@ -541,7 +541,7 @@ export async function getUsers(
   search = "",
   coOwner = false,
 ): Promise<UserListResponse> {
-  let url = `/api/admin/users?page=${page}&limit=${limit}`;
+  let url = `${Routes.ADMIN_USERS}?page=${page}&limit=${limit}`;
   if (search) {
     url += `&search=${encodeURIComponent(search)}`;
   }
@@ -591,11 +591,11 @@ export function getPublicLinksFromFeatures(features: FeaturesResponse | null): P
 }
 
 export async function getAbuseUsers(): Promise<AbuseUsersResponse> {
-  return fetchJson<AbuseUsersResponse>(`/api/admin/abuse-users`);
+  return fetchJson<AbuseUsersResponse>(`${Routes.ADMIN}/abuse-users`);
 }
 
 export async function clearAbuse(userId: number) {
-  return fetchJson(`/api/admin/users/${userId}/clear-abuse`, {
+  return fetchJson(`${Routes.ADMIN_USERS}/${userId}/clear-abuse`, {
     method: "POST",
   });
 }
@@ -604,7 +604,9 @@ export type ManagedUserScope = "admin" | "co-owner";
 
 function managedUserUrl(scope: ManagedUserScope, userId: number, action: string): string {
   const base =
-    scope === "admin" ? `/api/admin/users/${userId}` : `${API_BASE_URL}/co-owners/users/${userId}`;
+    scope === "admin"
+      ? `${Routes.ADMIN_USERS}/${userId}`
+      : `${API_BASE_URL}/co-owners/users/${userId}`;
   return `${base}/${action}`;
 }
 
@@ -722,9 +724,9 @@ export async function importCoOwnerCsv(
   });
 }
 
-const USER_KEY = "vpn_user";
-// Ключи, которые нельзя класть в localStorage: конфиг подключения и токены.
-const STORAGE_OMIT_KEYS = new Set(["token", "vpn_url", "json_url", "subscription_url"]);
+const USER_KEY = Constants.USER_STORAGE_KEY;
+
+const STORAGE_OMIT_KEYS = new Set<string>(Constants.STORAGE_OMIT_KEYS);
 
 function sanitizeStoredUser(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(sanitizeStoredUser);

@@ -1,18 +1,20 @@
-import { SERVER_languages } from "./i18n-generated";
+import { Constants } from "./constants";
+import { formatTranslationText, resolveNestedString, type TranslationParams } from "./i18n-format";
+import { SERVER_LANGUAGES } from "./i18n-generated";
 import { fallbackText } from "./i18n";
 import type { LegalDocument, TranslationData } from "./i18n-types";
 
 export type { LegalDocument, Legalsection } from "./i18n-types";
 
-export const LEGAL_DOCUMENT_keyS = ["tos", "privacy", "offer"] as const;
+export const LEGAL_DOCUMENT_KEYS = Constants.LEGAL_DOCUMENT_KEYS;
 
-export type LegalDocumentkey = (typeof LEGAL_DOCUMENT_keyS)[number];
+export type LegalDocumentKey = (typeof LEGAL_DOCUMENT_KEYS)[number];
 
 export interface SiteCopy {
   siteDescription: string;
   siteTitle: string;
   twitterDescription: string;
-  legal: Record<LegalDocumentkey, LegalDocument>;
+  legal: Record<LegalDocumentKey, LegalDocument>;
 }
 
 export interface PageSeo {
@@ -20,91 +22,63 @@ export interface PageSeo {
   description: string;
 }
 
-function getDefaultlanguage(): string {
+function getDefaultLanguage(): string {
   const configured = process.env.NEXT_PUBLIC_DEFAULT_LANGUAGE;
-  if (configured && SERVER_languages[configured]) return configured;
+  if (configured && SERVER_LANGUAGES[configured]) return configured;
 
-  if (SERVER_languages.ru) return "ru";
+  if (SERVER_LANGUAGES[Constants.DEFAULT_LANGUAGE]) return Constants.DEFAULT_LANGUAGE;
 
-  const firstlanguage = Object.keys(SERVER_languages)[0];
-  if (firstlanguage) return firstlanguage;
+  const firstLanguage = Object.keys(SERVER_LANGUAGES)[0];
+  if (firstLanguage) return firstLanguage;
 
-  return "ru";
+  return Constants.DEFAULT_LANGUAGE;
 }
 
-const FALLBACK_LANG = getDefaultlanguage();
-const VPN_NAME = process.env.NEXT_PUBLIC_VPN_NAME || "vpn";
-
-function resolveNested(obj: Record<string, unknown>, path: string): string | undefined {
-  const pstarts = path.split(".");
-  let current: unknown = obj;
-  for (const part of pstarts) {
-    if (current === undefined || current === null) return undefined;
-    current = (current as Record<string, unknown>)[part];
-  }
-  return typeof current === "string" ? current : undefined;
-}
-
-function replacePlaceholders(text: string, params?: Record<string, string | number>): string {
-  let result = text.replace(/\{vpnName\}/g, VPN_NAME);
-  result = result.replace(/\{siteName\}/g, VPN_NAME);
-
-  if (params) {
-    Object.entries(params).forEach(([k, v]) => {
-      const escapedK = k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-      result = result.replace(new RegExp(`\\{${escapedK}\\}`, "g"), () => String(v));
-    });
-  }
-
-  return result;
-}
+const FALLBACK_LANG = getDefaultLanguage();
+const VPN_NAME = process.env.NEXT_PUBLIC_VPN_NAME || Constants.FALLBACK_VPN_NAME;
 
 function resolveTranslation(data: TranslationData | undefined, key: string): string | undefined {
   if (!data) return undefined;
 
   if (key.startsWith("buttons.")) {
-    return resolveNested(data.buttons, key.replace("buttons.", ""));
+    return resolveNestedString(data.buttons, key.replace("buttons.", ""));
   }
   if (key.startsWith("texts.")) {
-    return resolveNested(data.texts, key.replace("texts.", ""));
+    return resolveNestedString(data.texts, key.replace("texts.", ""));
   }
   if (key.startsWith("legal.")) {
-    return resolveNested(data.legal || {}, key.replace("legal.", ""));
+    return resolveNestedString(data.legal || {}, key.replace("legal.", ""));
   }
   if (key.startsWith("seo.")) {
-    return resolveNested(data.seo || {}, key.replace("seo.", ""));
+    return resolveNestedString(data.seo || {}, key.replace("seo.", ""));
   }
   if (key.startsWith("qa.")) {
-    return resolveNested(data.qa || {}, key.replace("qa.", ""));
+    return resolveNestedString(data.qa || {}, key.replace("qa.", ""));
   }
   return undefined;
 }
 
-export function tServer(
-  lang: string,
-  key: string,
-  params?: Record<string, string | number>,
-): string {
+export function tServer(lang: string, key: string, params?: TranslationParams): string {
   const result =
-    resolveTranslation(SERVER_languages[lang], key) ||
-    resolveTranslation(SERVER_languages[FALLBACK_LANG], key) ||
+    resolveTranslation(SERVER_LANGUAGES[lang], key) ||
+    resolveTranslation(SERVER_LANGUAGES[FALLBACK_LANG], key) ||
     fallbackText(key);
 
   if (typeof result === "string") {
-    return replacePlaceholders(result, params);
+    return formatTranslationText(result, VPN_NAME, params);
   }
   return key;
 }
 
-export function getServerlanguageName(code: string): string {
-  return SERVER_languages[code]?.meta?.name || code;
+export function getServerLanguageName(code: string): string {
+  return SERVER_LANGUAGES[code]?.meta?.name || code;
 }
 
 export function getServerLanguages(): string[] {
-  return Object.keys(SERVER_languages);
+  return Object.keys(SERVER_LANGUAGES);
 }
 
-function getlanguageQuality(params: string[]): number | undefined {
+function getLanguageQuality(params: string[]): number | undefined {
   const qualityParam = params.find((param) => /^\s*q\s*=/i.test(param));
   if (!qualityParam) return 1;
 
@@ -113,53 +87,53 @@ function getlanguageQuality(params: string[]): number | undefined {
   return quality;
 }
 
-export function detectlanguage(acceptlanguage?: string): string {
-  if (!acceptlanguage?.trim()) return FALLBACK_LANG;
+export function detectLanguage(acceptLanguage?: string): string {
+  if (!acceptLanguage?.trim()) return FALLBACK_LANG;
 
-  let bestlanguage = FALLBACK_LANG;
+  let bestLanguage = FALLBACK_LANG;
   let bestQuality = 0;
 
-  for (const entry of acceptlanguage.split(",")) {
-    const pstarts = entry.split(";");
-    const language = pstarts[0]?.trim().split(/[-_]/)[0]?.toLowerCase();
-    if (!language || !SERVER_languages[language]) continue;
+  for (const entry of acceptLanguage.split(",")) {
+    const parts = entry.split(";");
+    const language = parts[0]?.trim().split(/[-_]/)[0]?.toLowerCase();
+    if (!language || !SERVER_LANGUAGES[language]) continue;
 
-    const quality = getlanguageQuality(pstarts.slice(1));
+    const quality = getLanguageQuality(parts.slice(1));
     if (quality === undefined || quality <= bestQuality) continue;
 
-    bestlanguage = language;
+    bestLanguage = language;
     bestQuality = quality;
   }
 
-  return bestlanguage;
+  return bestLanguage;
 }
 
-export function resolvelanguage(cookieLang?: string, acceptlanguage?: string): string {
-  if (cookieLang && SERVER_languages[cookieLang]) return cookieLang;
-  return detectlanguage(acceptlanguage);
+export function resolveLanguage(cookieLang?: string, acceptLanguage?: string): string {
+  if (cookieLang && SERVER_LANGUAGES[cookieLang]) return cookieLang;
+  return detectLanguage(acceptLanguage);
 }
 
-export function normalizeServerlanguage(value?: string): string {
+export function normalizeServerLanguage(value?: string): string {
   const code = value?.toLowerCase().split(/[-_]/)[0];
-  return code && SERVER_languages[code] ? code : FALLBACK_LANG;
+  return code && SERVER_LANGUAGES[code] ? code : FALLBACK_LANG;
 }
 
 function formatLegalDocument(doc: Partial<LegalDocument>): LegalDocument {
   return {
-    title: replacePlaceholders(doc.title || ""),
-    subtitle: replacePlaceholders(doc.subtitle || ""),
+    title: formatTranslationText(doc.title || "", VPN_NAME),
+    subtitle: formatTranslationText(doc.subtitle || "", VPN_NAME),
     effectiveDate: doc.effectiveDate || "",
     sections: Array.isArray(doc.sections)
       ? doc.sections.map((section) => ({
-          title: replacePlaceholders(section.title || ""),
-          content: replacePlaceholders(section.content || "").replace(/\r?\n/g, "<br>"),
+          title: formatTranslationText(section.title || "", VPN_NAME),
+          content: formatTranslationText(section.content || "", VPN_NAME).replace(/\r?\n/g, "<br>"),
         }))
       : [],
   };
 }
 
-function buildFallbackLegal(): Record<LegalDocumentkey, LegalDocument> {
-  const data = SERVER_languages[FALLBACK_LANG] || {};
+function buildFallbackLegal(): Record<LegalDocumentKey, LegalDocument> {
+  const data = SERVER_LANGUAGES[FALLBACK_LANG] || {};
   return {
     tos: formatLegalDocument(data.legal?.tos || {}),
     privacy: formatLegalDocument(data.legal?.privacy || {}),
@@ -169,9 +143,9 @@ function buildFallbackLegal(): Record<LegalDocumentkey, LegalDocument> {
 
 const FALLBACK_LEGAL = buildFallbackLegal();
 
-export function getServerLegalDocument(lang: string, key: LegalDocumentkey): LegalDocument {
+export function getServerLegalDocument(lang: string, key: LegalDocumentKey): LegalDocument {
   const fallback = FALLBACK_LEGAL[key];
-  const doc = SERVER_languages[lang]?.legal?.[key];
+  const doc = SERVER_LANGUAGES[lang]?.legal?.[key];
   if (!doc?.title) return fallback;
 
   const formatted = formatLegalDocument(doc);
@@ -184,15 +158,15 @@ export function getServerLegalDocument(lang: string, key: LegalDocumentkey): Leg
 }
 
 export function getServerSiteCopy(language?: string): SiteCopy {
-  const lang = normalizeServerlanguage(language);
-  const data = SERVER_languages[lang] || SERVER_languages[FALLBACK_LANG];
-  const fallbackData = SERVER_languages[FALLBACK_LANG];
+  const lang = normalizeServerLanguage(language);
+  const data = SERVER_LANGUAGES[lang] || SERVER_LANGUAGES[FALLBACK_LANG];
+  const fallbackData = SERVER_LANGUAGES[FALLBACK_LANG];
 
   const pick = (key: string): string => {
     const value = resolveTranslation(data, key);
-    if (value !== undefined) return replacePlaceholders(value);
+    if (value !== undefined) return formatTranslationText(value, VPN_NAME);
     const fallbackValue = resolveTranslation(fallbackData, key);
-    return fallbackValue !== undefined ? replacePlaceholders(fallbackValue) : "";
+    return fallbackValue !== undefined ? formatTranslationText(fallbackValue, VPN_NAME) : "";
   };
 
   return {
@@ -208,16 +182,16 @@ export function getServerSiteCopy(language?: string): SiteCopy {
 }
 
 export function getServerPageSeo(language: string, page: string): PageSeo {
-  const lang = normalizeServerlanguage(language);
-  const data = SERVER_languages[lang];
-  const fallbackData = SERVER_languages[FALLBACK_LANG];
+  const lang = normalizeServerLanguage(language);
+  const data = SERVER_LANGUAGES[lang];
+  const fallbackData = SERVER_LANGUAGES[FALLBACK_LANG];
 
   const pick = (suffix: string): string => {
     const key = `seo.${page}.${suffix}`;
     const value = resolveTranslation(data, key);
-    if (value !== undefined) return replacePlaceholders(value);
+    if (value !== undefined) return formatTranslationText(value, VPN_NAME);
     const fallbackValue = resolveTranslation(fallbackData, key);
-    return fallbackValue !== undefined ? replacePlaceholders(fallbackValue) : "";
+    return fallbackValue !== undefined ? formatTranslationText(fallbackValue, VPN_NAME) : "";
   };
 
   return {

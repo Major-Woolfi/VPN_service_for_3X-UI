@@ -66,7 +66,7 @@
   "texts": {
     "3x_ui": "3X-UI",
     "about": "关于 {vpnName}",
-    "about_text": "{vpnName} 是一款基于 XRay 26.11.9 内核（3X-UI 3.11.0 面板）并采用 XHTTP 传输的 VPN 服务。使用采用 ML-KEM-768（random）后量子加密的 VLESS 协议。支持两种连接方式：8443 端口的 POST + REALITY，以及 443 端口通过 CDN Video 的 PUT + TLS。配备 xPadding 混淆、会话 ID 和 xMUX 多路复用。服务器的入站 IP 与出站 IP 不同，但两者位于同一台服务器上。速率最高可达 1 Gbps。严格执行无日志政策：不保留任何日志，绝对不记录用户数据。中心服务器位于瑞士，出口节点分布在瑞士、冰岛、芬兰、荷兰和波兰。",
+    "about_text": "{vpnName} 是一款基于 XRay 26.11.9 内核（3X-UI 3.12.0 面板）并采用 XHTTP 传输的 VPN 服务。使用采用 ML-KEM-768（random）后量子加密的 VLESS 协议。支持两种连接方式：8443 端口的 POST + REALITY，以及 443 端口通过 CDN 的 GET + TLS。配备 xPadding 混淆、会话 ID 和 xMUX 多路复用。服务器的入口 IP 与出口 IP 不同，但两者位于同一台服务器上：入口 IP 仅接收流量，出口 IP 仅发送流量，在零额外开销下提升安全性。速率最高可达 1 Gbps。严格执行无日志政策：不保留任何日志，绝对不记录用户数据。中心服务器位于瑞士，出口节点分布在瑞士、冰岛、芬兰、荷兰和波兰。",
     "about_text_2": "本项目由一位爱好者创立并维护。我们欢迎反馈意见，并持续改进服务。",
     "abuse": "滥用（ABUSE）",
     "abuse_status_blocked": "已封禁",
@@ -347,20 +347,20 @@
     "feature_19": "开源代码（MIT 许可）",
     "feature_20": "Telegram 24/7 全天候支持",
     "feature_3": "采用 ML-KEM-768 加密的 VLESS 协议",
-    "feature_4": "XHTTP 传输：POST + REALITY 及通过 CDN 的 PUT + TLS",
+    "feature_4": "XHTTP 传输：POST + REALITY 及通过 CDN 的 GET + TLS",
     "feature_5": "后量子加密 ML-KEM-768（random）",
     "feature_6": "Cookie 中的 xPadding 与会话 ID 参数",
     "feature_7": "xMUX 多路复用",
     "feature_8": "无日志政策 — 绝对不记录用户数据",
     "feature_9": "瑞士中心服务器",
     "features": "{vpnName} 能为您提供什么？",
-    "guide": "请从官方渠道下载 INCY 或 Happ — 对应平台的链接见下方。\n\n打开应用，粘贴您的订阅链接并点击\"应用\"，VPN 即可开始工作。您也可以选择导入配置，并在\"设置\"中配置按应用代理规则。\n\n包含 latest 的链接始终指向最新稳定版。\n\niOS — App Store 中的 INCY：https://apps.apple.com/ru/app/incy/id6756943388\niOS — App Store（美区）中的 Happ：https://apps.apple.com/us/app/happ-proxy-utility/id6504287215\niOS — App Store（俄区）中的 Happ：https://apps.apple.com/ru/app/happ-lite/id6799917773\n\n如果找不到应用，请更改您 Apple 账户的国家或地区。开始前请确保您知道自己的 Apple 账户密码。\n\n1. 设置 — Apple 账户 — 媒体与购买项目 — 显示账户。\n2. 国家/地区 — 美国 — 继续 — 同意。\n3. 付款方式 — 无 — 点击右上角的蓝色对勾。\n4. 如果系统未能通过，请选择阿拉斯加州。\n\n地址：2242 Abbot Rd\n城市：Anchorage\n州：Alaska\n邮编：99507\n电话号码：907336-XXX\n\n随后会出现账户验证提示，输入您的 Apple 账户密码即可。\n\nAndroid — Google Play 中的 INCY：https://play.google.com/store/apps/details?id=llc.itdev.incy\nINCY — APK：https://github.com/INCY-DEV/incy-platforms/releases/download/latest/Incy.apk\nGoogle Play 中的 Happ：https://play.google.com/store/apps/details?id=com.happproxy\nHapp — 通用 APK（最新版）：https://github.com/Happ-proxy/happ-android/releases/download/latest/Happ.apk\n\n如果无法访问应用商店或无法安装应用，请从 GitHub 安装 APK。\n\nWindows — INCY 安装程序：https://github.com/INCY-DEV/incy-platforms/releases/download/latest/incy-windows-setup.exe\nINCY 便携版 ZIP：https://github.com/INCY-DEV/incy-platforms/releases/download/latest/incy-windows-portable.zip\nHapp x64（最新版）：https://github.com/Happ-proxy/happ-desktop/releases/download/latest/setup-Happ.x64.exe\nHapp ARM64（最新版）：https://github.com/Happ-proxy/happ-desktop/releases/download/latest/setup-Happ.arm64.exe\n\nLinux (x64) — INCY DEB：https://github.com/INCY-DEV/incy-platforms/releases/download/latest/incy-linux-x64.deb\nINCY RPM：https://github.com/INCY-DEV/incy-platforms/releases/download/latest/incy-linux-x64.rpm\nINCY 便携版 ZIP：https://github.com/INCY-DEV/incy-platforms/releases/download/latest/incy-linux-x64-portable.zip\nHapp DEB x64（最新版）：https://github.com/Happ-proxy/happ-desktop/releases/download/latest/Happ.linux.x64.deb\nHapp DEB ARM64（最新版）：https://github.com/Happ-proxy/happ-desktop/releases/download/latest/Happ.linux.arm64.deb\nHapp RPM x64（最新版）：https://github.com/Happ-proxy/happ-desktop/releases/download/latest/Happ.linux.x64.rpm\nHapp RPM ARM64（最新版）：https://github.com/Happ-proxy/happ-desktop/releases/download/latest/Happ.linux.arm64.rpm\n\n如需更多帮助，请联系客服支持。\n\n重要提示：我们使用的是配备 XHTTP 传输和 REALITY 插件的 XRay 26.11.9（3X-UI 3.11.0）。",
+    "guide": "请从官方渠道下载 INCY 或 Happ — 对应平台的链接见下方。\n\n打开应用，粘贴您的订阅链接并点击\"应用\"，VPN 即可开始工作。您也可以选择导入配置，并在\"设置\"中配置按应用代理规则。\n\n包含 latest 的链接始终指向最新稳定版。\n\niOS — App Store 中的 INCY：https://apps.apple.com/ru/app/incy/id6756943388\niOS — App Store（美区）中的 Happ：https://apps.apple.com/us/app/happ-proxy-utility/id6504287215\niOS — App Store（俄区）中的 Happ：https://apps.apple.com/ru/app/happ-lite/id6799917773\n\n如果找不到应用，请更改您 Apple 账户的国家或地区。开始前请确保您知道自己的 Apple 账户密码。\n\n1. 设置 — Apple 账户 — 媒体与购买项目 — 显示账户。\n2. 国家/地区 — 美国 — 继续 — 同意。\n3. 付款方式 — 无 — 点击右上角的蓝色对勾。\n4. 如果系统未能通过，请选择阿拉斯加州。\n\n地址：2242 Abbot Rd\n城市：Anchorage\n州：Alaska\n邮编：99507\n电话号码：907336-XXX\n\n随后会出现账户验证提示，输入您的 Apple 账户密码即可。\n\nAndroid — Google Play 中的 INCY：https://play.google.com/store/apps/details?id=llc.itdev.incy\nINCY — APK：https://github.com/INCY-DEV/incy-platforms/releases/download/latest/Incy.apk\nGoogle Play 中的 Happ：https://play.google.com/store/apps/details?id=com.happproxy\nHapp — 通用 APK（最新版）：https://github.com/Happ-proxy/happ-android/releases/download/latest/Happ.apk\n\n如果无法访问应用商店或无法安装应用，请从 GitHub 安装 APK。\n\nWindows — INCY 安装程序：https://github.com/INCY-DEV/incy-platforms/releases/download/latest/incy-windows-setup.exe\nINCY 便携版 ZIP：https://github.com/INCY-DEV/incy-platforms/releases/download/latest/incy-windows-portable.zip\nHapp x64（最新版）：https://github.com/Happ-proxy/happ-desktop/releases/download/latest/setup-Happ.x64.exe\nHapp ARM64（最新版）：https://github.com/Happ-proxy/happ-desktop/releases/download/latest/setup-Happ.arm64.exe\n\nLinux (x64) — INCY DEB：https://github.com/INCY-DEV/incy-platforms/releases/download/latest/incy-linux-x64.deb\nINCY RPM：https://github.com/INCY-DEV/incy-platforms/releases/download/latest/incy-linux-x64.rpm\nINCY 便携版 ZIP：https://github.com/INCY-DEV/incy-platforms/releases/download/latest/incy-linux-x64-portable.zip\nHapp DEB x64（最新版）：https://github.com/Happ-proxy/happ-desktop/releases/download/latest/Happ.linux.x64.deb\nHapp DEB ARM64（最新版）：https://github.com/Happ-proxy/happ-desktop/releases/download/latest/Happ.linux.arm64.deb\nHapp RPM x64（最新版）：https://github.com/Happ-proxy/happ-desktop/releases/download/latest/Happ.linux.x64.rpm\nHapp RPM ARM64（最新版）：https://github.com/Happ-proxy/happ-desktop/releases/download/latest/Happ.linux.arm64.rpm\n\n如需更多帮助，请联系客服支持。\n\n重要：我们使用 XRay 26.11.9（3X-UI 3.12.0）与 XHTTP 传输：8443 端口 POST + REALITY，443 端口通过 CDN 的 GET + TLS。",
     "guide_title": "下载方式与客户端",
     "have_account": "已有账户？",
     "how_it_works": "运作方式",
     "how_it_works_text": "使用您的推荐链接邀请好友，每有一位好友完成付费，您即可获得 +{days} 天订阅时长。",
     "important": "重要提示",
-    "important_text": "我们使用的是配备 XHTTP 传输的 XRay 26.11.9（3X-UI 3.11.0）：8443 端口的 POST + REALITY，以及 443 端口通过 CDN Video 的 PUT + TLS。入站 IP 与出站 IP 不同，但位于同一台服务器上。稳定运行需要使用支持定期更新（包括 XRay 内核更新）的客户端。",
+    "important_text": "我们使用的是配备 XHTTP 传输的 XRay 26.11.9（3X-UI 3.12.0）：8443 端口的 POST + REALITY，以及 443 端口通过 CDN 的 GET + TLS。入口 IP 与出口 IP 不同，但位于同一台服务器上：入口 IP 仅接收流量，出口 IP 仅发送流量。稳定运行需要使用支持定期更新（包括 XRay 内核更新）的客户端。",
     "ip_label": "IP",
     "ips": "IP 地址",
     "language": "界面语言",
@@ -851,8 +851,8 @@
             "answer": "首先要明确区分：sing-box 和 clash 是独立内核，虽然在技术上向后兼容 XRay，但并不支持我们使用的全部功能和插件。v2rayN 和 Shadowrocket 是使用 XRay 内核的客户端，但由于在功能和便利性上不如 INCY，因此不推荐。而 INCY 完整支持我们的各项技术，能带来最佳使用体验。"
           },
           "9": {
-            "question": "如何设置按应用代理，使银行、政务及本地服务正常运行？",
-            "answer": "与其他服务不同，我们的服务很早就将按应用绕过直接集成在订阅中（涵盖\"Anti-Fraud 2.0\"的 174 款应用会自动绕过）。无需额外设置（除非不使用 VPN 时游戏延迟更低，需要单独设置游戏绕过）。若访问特定应用遇到问题，请联系客服说明详情。"
+            "question": "如何设置按应用路由，让银行、政务及本地服务正常工作？",
+            "answer": "与许多其他服务不同，我们的服务早已将按应用路由直接集成在订阅中（少数需要直连的应用会直接连接）。无需额外设置（除非在不使用 VPN 时某些游戏延迟更低，可单独设置路由）。如果访问特定应用或服务遇到问题，请联系客服并说明详情。"
           },
           "10": {
             "question": "为什么开启 VPN 后部分网站打不开？",
@@ -877,11 +877,11 @@
         "content": {
           "14": {
             "question": "你们使用的 VPN 技术栈是什么？",
-            "answer": "采用 3X-UI 3.11.0 控制面板、XRay 26.11.9 内核以及采用 ML-KEM-768（random）加密的 VLESS 协议。XHTTP 传输运行在两种模式下：8443 端口的 POST + REALITY，以及 443 端口通过 CDN Video 的 PUT + TLS。此外还配置了 xPadding、会话 ID、xMUX、嗅探（http/tls/quic/fakedns）、带 BBR 的 sockopt 以及自建 DNS 代理。服务器入站 IP 与出站 IP 不同，两者位于同一台服务器上。"
+            "answer": "采用 3X-UI 3.12.0 控制面板、XRay 26.11.9 内核以及采用 ML-KEM-768（random）加密的 VLESS 协议。XHTTP 传输运行在两种模式下：8443 端口的 POST + REALITY，以及 443 端口通过 CDN 的 GET + TLS。此外还配置了 xPadding、会话 ID、xMUX、嗅探（http/tls/quic/fakedns）、带 BBR 的 sockopt 以及自建 DNS 代理。服务器入口 IP 与出口 IP 不同，但位于同一台服务器上：入口 IP 仅接收流量，出口 IP 仅发送流量。"
           },
           "15": {
             "question": "你们使用什么加密方式？",
-            "answer": "VLESS 采用 ML-KEM-768（random）后量子加密，同时还使用了通过 CDN Video 的 TLS。不使用 Shadowsocks 协议。"
+            "answer": "VLESS 采用 ML-KEM-768（random）后量子加密，同时还使用了通过 CDN 的 TLS。不使用 Shadowsocks 协议。"
           },
           "16": {
             "question": "REALITY 插件有什么作用？",
@@ -975,8 +975,8 @@
             "answer": "适合，本服务可用于这些平台。我们提供稳定的连接和尽可能低的延迟，项目所有者本人也经常看 YouTube 和 Twitch。"
           },
           "40": {
-            "question": "允许使用 BT（Torrents）吗？",
-            "answer": "允许，可以使用 BT，所有者本人也会使用。"
+            "question": "该服务适合大文件传输和高负载数据任务吗？",
+            "answer": "适合。该服务可用于大文件传输和高负载数据任务。所有者本人也会在日常场景中使用。"
           },
           "41": {
             "question": "可以畅玩联机游戏而没有严重卡顿吗？VPN 会影响反作弊系统吗？",

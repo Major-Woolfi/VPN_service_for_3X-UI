@@ -1,4 +1,6 @@
 import { NextRequest } from "next/server";
+
+import { Constants, HttpHeaders } from "@/lib/constants";
 import { proxyAdminRequest } from "@/lib/server/admin-proxy";
 import { readJsonBody } from "@/lib/server/json-body";
 
@@ -13,10 +15,10 @@ export async function POST(
 
   return proxyAdminRequest(
     request,
-    `/api/v1/admin/users/${encodeURIComponent(userId)}/clear-abuse`,
+    `${Constants.API_V1_ADMIN_USERS}/${encodeURIComponent(userId)}/clear-abuse`,
     {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { [HttpHeaders.CONTENT_TYPE]: Constants.CONTENT_TYPE_JSON },
       body: JSON.stringify(body ?? null),
     },
   );

@@ -2,14 +2,14 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
-  detectlanguage,
+  detectLanguage,
   getServerLegalDocument,
   getServerPageSeo,
   getServerSiteCopy,
-  normalizeServerlanguage,
-  resolvelanguage,
+  normalizeServerLanguage,
+  resolveLanguage,
   tServer,
-  LEGAL_DOCUMENT_keyS,
+  LEGAL_DOCUMENT_KEYS,
 } from "./i18n-server";
 import { getServerLanguages } from "./i18n-server";
 
@@ -21,32 +21,32 @@ const testCases: Array<[string, string]> = [
   ["en;q=0,ru;q=0.5", "ru"],
   ["fr;q=bogus,de;q=0.5", "de"],
   ["en;q=1.1,ru;q=0.8", "ru"],
-  ["en;q=0,de;q=0", detectlanguage()],
+  ["en;q=0,de;q=0", detectLanguage()],
 ];
 
-test("detectlanguage selects the supported language with the highest quality", () => {
+test("detectLanguage selects the supported language with the highest quality", () => {
   for (const [header, expected] of testCases) {
-    assert.equal(detectlanguage(header), expected);
+    assert.equal(detectLanguage(header), expected);
   }
 });
 
-test("detectlanguage uses the fallback for empty or unsupported languages", () => {
-  assert.equal(detectlanguage(), detectlanguage("fr"));
-  assert.equal(detectlanguage("   "), detectlanguage("fr"));
+test("detectLanguage uses the fallback for empty or unsupported languages", () => {
+  assert.equal(detectLanguage(), detectLanguage("fr"));
+  assert.equal(detectLanguage("   "), detectLanguage("fr"));
 });
 
-test("normalizeServerlanguage keeps supported codes and falls back otherwise", () => {
+test("normalizeServerLanguage keeps supported codes and falls back otherwise", () => {
   const languages = getServerLanguages();
-  const fallback = detectlanguage();
+  const fallback = detectLanguage();
 
   for (const language of languages) {
-    assert.equal(normalizeServerlanguage(language), language);
-    assert.equal(normalizeServerlanguage(language.toUpperCase()), language);
+    assert.equal(normalizeServerLanguage(language), language);
+    assert.equal(normalizeServerLanguage(language.toUpperCase()), language);
   }
-  assert.equal(normalizeServerlanguage("en-US"), "en");
-  assert.equal(normalizeServerlanguage("pt_BR"), fallback);
-  assert.equal(normalizeServerlanguage(undefined), fallback);
-  assert.equal(normalizeServerlanguage(""), fallback);
+  assert.equal(normalizeServerLanguage("en-US"), "en");
+  assert.equal(normalizeServerLanguage("pt_BR"), fallback);
+  assert.equal(normalizeServerLanguage(undefined), fallback);
+  assert.equal(normalizeServerLanguage(""), fallback);
 });
 
 test("getServerSiteCopy resolves SEO texts for every language", () => {
@@ -62,7 +62,7 @@ test("getServerSiteCopy resolves SEO texts for every language", () => {
 
 test("getServerSiteCopy falls back for unsupported languages", () => {
   const copy = getServerSiteCopy("fr");
-  assert.deepEqual(copy, getServerSiteCopy(detectlanguage()));
+  assert.deepEqual(copy, getServerSiteCopy(detectLanguage()));
 });
 
 const seoPages = [
@@ -94,14 +94,14 @@ test("getServerPageSeo resolves localized metadata for every page", () => {
 });
 
 test("getServerPageSeo falls back for unsupported languages", () => {
-  const fallback = detectlanguage();
+  const fallback = detectLanguage();
   assert.deepEqual(getServerPageSeo("fr", "profile"), getServerPageSeo(fallback, "profile"));
   assert.deepEqual(getServerPageSeo("en", "unknown"), getServerPageSeo(fallback, "unknown"));
 });
 
 test("getServerLegalDocument returns complete documents with formatted sections", () => {
   for (const language of getServerLanguages()) {
-    for (const key of LEGAL_DOCUMENT_keyS) {
+    for (const key of LEGAL_DOCUMENT_KEYS) {
       const doc = getServerLegalDocument(language, key);
       assert.ok(doc.title.length > 0, `${language}/${key} title`);
       assert.ok(doc.subtitle.length > 0, `${language}/${key} subtitle`);
@@ -119,7 +119,7 @@ test("getServerLegalDocument returns complete documents with formatted sections"
 });
 
 test("getServerLegalDocument uses the fallback language when a document is missing", () => {
-  const fallback = detectlanguage();
+  const fallback = detectLanguage();
   const unsupported = getServerLegalDocument("fr", "tos");
   assert.deepEqual(unsupported, getServerLegalDocument(fallback, "tos"));
 });
@@ -132,9 +132,9 @@ test("getServerLanguages keeps all seven project languages", () => {
   assert.deepEqual(getServerLanguages().sort(), ["be", "de", "en", "ja", "pl", "ru", "zh"]);
 });
 
-test("resolvelanguage prefers a supported cookie over Accept-Language", () => {
-  assert.equal(resolvelanguage("de", "en;q=0.9,ru"), "de");
-  assert.equal(resolvelanguage("fr", "en;q=0.9,ru"), "ru");
-  assert.equal(resolvelanguage(undefined, "de;q=0.4,en;q=0.8"), "en");
-  assert.equal(resolvelanguage(), detectlanguage());
+test("resolveLanguage prefers a supported cookie over Accept-Language", () => {
+  assert.equal(resolveLanguage("de", "en;q=0.9,ru"), "de");
+  assert.equal(resolveLanguage("fr", "en;q=0.9,ru"), "ru");
+  assert.equal(resolveLanguage(undefined, "de;q=0.4,en;q=0.8"), "en");
+  assert.equal(resolveLanguage(), detectLanguage());
 });

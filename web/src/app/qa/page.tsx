@@ -1,20 +1,21 @@
 import { cookies, headers } from "next/headers";
 import Header from "@/components/Header";
 import FaqList from "@/components/FaqList";
-import { tServer, resolvelanguage } from "@/lib/i18n-server";
+import { Constants } from "@/lib/constants";
+import { tServer, resolveLanguage } from "@/lib/i18n-server";
 import { getOpenGraphLocale } from "@/lib/locale";
 import { buildSiteUrl, getServerSiteOrigin } from "@/lib/site-url";
 
 export async function generateMetadata() {
   const cookieStore = await cookies();
   const headerStore = await headers();
-  const lang = resolvelanguage(
-    cookieStore.get("vpn_language")?.value,
-    headerStore.get("accept-language") || undefined,
+  const lang = resolveLanguage(
+    cookieStore.get(Constants.LANGUAGE_COOKIE)?.value,
+    headerStore.get(Constants.ACCEPT_LANGUAGE_HEADER) || undefined,
   );
   const t = (key: string, params?: Record<string, string | number>) => tServer(lang, key, params);
 
-  const siteName = process.env.NEXT_PUBLIC_VPN_NAME || "VPN";
+  const siteName = process.env.NEXT_PUBLIC_VPN_NAME || Constants.SHORT_SITE_NAME;
   const siteUrl = await getServerSiteOrigin();
 
   return {
@@ -56,9 +57,9 @@ export async function generateMetadata() {
 export default async function QaPage() {
   const cookieStore = await cookies();
   const headerStore = await headers();
-  const lang = resolvelanguage(
-    cookieStore.get("vpn_language")?.value,
-    headerStore.get("accept-language") || undefined,
+  const lang = resolveLanguage(
+    cookieStore.get(Constants.LANGUAGE_COOKIE)?.value,
+    headerStore.get(Constants.ACCEPT_LANGUAGE_HEADER) || undefined,
   );
   const t = (key: string, params?: Record<string, string | number>) => tServer(lang, key, params);
 

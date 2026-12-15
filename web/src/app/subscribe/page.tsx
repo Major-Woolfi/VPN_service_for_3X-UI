@@ -3,6 +3,7 @@
 export const dynamic = "force-dynamic";
 
 import Header from "@/components/Header";
+import Image from "next/image";
 import { useEffect, useState, useMemo, useRef } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { safeHref, safePaymentUrl } from "@/lib/safe-next";
@@ -23,7 +24,7 @@ import {
   getPaymentStatus,
 } from "@/lib/api";
 import { getErrorMessage } from "@/lib/error";
-import { MAX_PAYMENT_AMOUNT_RUB } from "@/lib/constants";
+import { Constants, MAX_PAYMENT_AMOUNT_RUB } from "@/lib/constants";
 import type {
   Tariff,
   Location,
@@ -46,7 +47,7 @@ const PLATEGA_FINAL_STATUSES = new Set([
   "partially_refunded",
   "chargebacked",
 ]);
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const EMAIL_PATTERN = Constants.EMAIL_PATTERN;
 
 function isValidEmail(value: string): boolean {
   return EMAIL_PATTERN.test(value);
@@ -130,7 +131,6 @@ export default function SubscribePage() {
   const isAdmin = Boolean(user?.is_admin);
   const telegramLinked = Boolean(user?.telegram_id && user.telegram_id > 0);
 
-  // Тарифы приходят с сервера через TariffsProvider; запрашиваем только локации.
   useEffect(() => {
     let cancelled = false;
 
@@ -173,7 +173,6 @@ export default function SubscribePage() {
     };
   }, [customTariffEnabled, hasUser]);
 
-  // Любое изменение параметров делает предыдущий расчёт неактуальным.
   useEffect(() => {
     customRequestRef.current += 1;
   }, [customTraffic, customIp, customDays, selectedLocations]);
@@ -207,7 +206,6 @@ export default function SubscribePage() {
             setPollingPaymentId("");
           }
         } catch {
-          // Ошибка опроса не меняет экран: следующий тик повторит запрос.
         } finally {
           if (!cancelled) plategaPollInFlightRef.current = false;
         }
@@ -1497,10 +1495,12 @@ export default function SubscribePage() {
                                 marginTop: "16px",
                               }}
                             >
-                              {/* eslint-disable-next-line @next/next/no-img-element -- QR приходит как data URL, оптимизация не нужна */}
-                              <img
+                              <Image
+                                unoptimized
                                 src={checkoutResult.qr_data_url}
                                 alt={t("texts.platega_qr_caption")}
+                                width={200}
+                                height={200}
                                 style={{
                                   width: "200px",
                                   height: "200px",

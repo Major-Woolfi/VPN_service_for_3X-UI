@@ -1112,7 +1112,7 @@
         "x-websocket": true,
         "security": [
           {
-            "bearerAuth": [ ]
+            "bearerAuth": []
           }
         ],
         "parameters": [
@@ -1152,7 +1152,7 @@
         "x-websocket": true,
         "security": [
           {
-            "adminApiKey": [ ]
+            "adminApiKey": []
           }
         ],
         "responses": {
@@ -1173,14 +1173,32 @@
         "summary": "Проверка состояния",
         "description": "Публичный эндпоинт проверки доступности API. Аутентификация не требуется.",
         "operationId": "get_health",
-        "security": [ ],
+        "security": [],
         "responses": {
           "200": {
-            "description": "Ответ",
+            "description": "Ответ проверки состояния",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiSuccess"
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "example": "ok"
+                    },
+                    "version": {
+                      "type": "string",
+                      "description": "Версия API"
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "version"
+                  ]
+                },
+                "example": {
+                  "status": "ok",
+                  "version": "1.1.0"
                 }
               }
             }
@@ -1211,7 +1229,7 @@
         "summary": "Обзор системной статистики",
         "description": "Системная статистика: всего пользователей, подписчиков, партнёров.",
         "operationId": "get_stats_overview",
-        "security": [ ],
+        "security": [],
         "responses": {
           "200": {
             "description": "Успешный ответ",
@@ -1252,7 +1270,7 @@
         "summary": "Состояние панели (публичная статистика)",
         "description": "Публичные данные о состоянии панели, включая состояние сервера и узлы. Возвращает только поля, необходимые для публичного отображения.",
         "operationId": "get_stats_panel_status",
-        "security": [ ],
+        "security": [],
         "responses": {
           "200": {
             "description": "Успешный ответ",
@@ -1293,7 +1311,7 @@
         "summary": "Получить все активные тарифы",
         "description": "Публичный эндпоинт. Возвращает все активные тарифы из каталога, выбранного через TARIFF_MODE (tarifs.json для old, tarifs_new.json для new), а также tariff_mode, общий список локаций серверов и явный флаг is_trial в каждом тарифе. Клиенты должны скрывать пробные тарифы пользователям без привязанного аккаунта Telegram либо с активным или уже использованным пробным тарифом.",
         "operationId": "get_tariffs",
-        "security": [ ],
+        "security": [],
         "responses": {
           "200": {
             "description": "Успешный ответ",
@@ -1334,7 +1352,7 @@
         "summary": "Регистрация по логину и паролю",
         "description": "Создание веб-аккаунта по логину и паролю.",
         "operationId": "register",
-        "security": [ ],
+        "security": [],
         "requestBody": {
           "content": {
             "application/json": {
@@ -1391,7 +1409,7 @@
         "summary": "Вход по логину и паролю",
         "description": "Аутентификация по логину и паролю. Возвращает токен сессии.",
         "operationId": "login",
-        "security": [ ],
+        "security": [],
         "requestBody": {
           "content": {
             "application/json": {
@@ -1447,7 +1465,7 @@
         "operationId": "get_me",
         "security": [
           {
-            "bearerAuth": [ ]
+            "bearerAuth": []
           }
         ],
         "responses": {
@@ -1498,7 +1516,7 @@
         "operationId": "logout",
         "security": [
           {
-            "bearerAuth": [ ]
+            "bearerAuth": []
           }
         ],
         "responses": {
@@ -1543,7 +1561,7 @@
         "operationId": "change_password",
         "security": [
           {
-            "bearerAuth": [ ]
+            "bearerAuth": []
           }
         ],
         "requestBody": {
@@ -1604,7 +1622,7 @@
         "operationId": "link_telegram",
         "security": [
           {
-            "bearerAuth": [ ]
+            "bearerAuth": []
           }
         ],
         "requestBody": {
@@ -1663,7 +1681,7 @@
         "summary": "Создать state для входа через Telegram",
         "description": "Создать одноразовый state-токен для входа через бота. State действует 5 минут (TTL=300). Возвращает URL с глубокой ссылкой Telegram для открытия в боте.",
         "operationId": "create_telegram_login_state",
-        "security": [ ],
+        "security": [],
         "responses": {
           "200": {
             "description": "Успешный ответ",
@@ -1706,7 +1724,7 @@
         "operationId": "create_telegram_link_state",
         "security": [
           {
-            "bearerAuth": [ ]
+            "bearerAuth": []
           }
         ],
         "responses": {
@@ -1753,9 +1771,9 @@
         "description": "Опросить состояние аутентификации Telegram, созданное через /api/v1/auth/telegram/start или /api/v1/auth/telegram/link-start. Для состояний привязки необходимо передать тот же токен сессии, который начал привязку, в заголовке Authorization: Bearer; опрос web_login анонимный.",
         "operationId": "telegram_auth_status",
         "security": [
-          { },
+          {},
           {
-            "bearerAuth": [ ]
+            "bearerAuth": []
           }
         ],
         "parameters": [
@@ -1812,7 +1830,7 @@
         "summary": "Получить флаги функций и публичную конфигурацию",
         "description": "Возвращает публичные флаги функций (включая tariff_mode: old|new), доступные способы оплаты и публичные ссылки. P2P появляется в payment_methods и выставляет card_payment при непустом PAYMENT_CARD_NUMBER, ЮMoney появляется и выставляет yoomoney_payment при непустом YOOMONEY_WALLET. Platega (СБП) появляется и выставляет platega_sbp_payment только при полной конфигурации: корректные merchant/secret, URL-ы и пути QR. При пустой конфигурации способ скрывается, а бот продолжает работать.",
         "operationId": "get_config_features",
-        "security": [ ],
+        "security": [],
         "responses": {
           "200": {
             "description": "Успешный ответ",
@@ -1855,7 +1873,7 @@
         "operationId": "get_abuse_users",
         "security": [
           {
-            "bearerAuth": [ ]
+            "bearerAuth": []
           }
         ],
         "responses": {
@@ -1903,7 +1921,7 @@
         "operationId": "clear_abuse",
         "security": [
           {
-            "bearerAuth": [ ]
+            "bearerAuth": []
           }
         ],
         "parameters": [
@@ -1965,7 +1983,7 @@
         "operationId": "create_checkout",
         "security": [
           {
-            "bearerAuth": [ ]
+            "bearerAuth": []
           }
         ],
         "requestBody": {
@@ -2032,7 +2050,7 @@
         "operationId": "get_payment_status",
         "security": [
           {
-            "bearerAuth": [ ]
+            "bearerAuth": []
           }
         ],
         "parameters": [
@@ -2086,7 +2104,7 @@
         "summary": "Колбэк Platega",
         "description": "Принимает колбэк Platega. Эндпоинт вызывается провайдером без BOT_API_KEY, но требует заголовки X-MerchantId и X-Secret (те же, что Merchant API), сравнение выполняется через hmac.compare_digest. Поле id - идентификатор транзакции Platega; он же используется для поиска платежа. Тело: id, amount, currency, status, paymentMethod, payload, refundId/refundAmount/refundedAmount/refundableAmount/refundStatus. Статусы: CONFIRMED, CANCELED, DISPUTED, PARTIALLY_REFUNDED, CHARGEBACKED. Повторная доставка одного и того же статуса игнорируется по ключу id + status + refundId, а смена статуса и несколько возвратов обрабатываются раздельно. Всегда отвечает 200 {\"status\":\"ok\"} после принятия решения; 401 при плохих заголовках, 400 при невалидном JSON. Выдача только по CONFIRMED или сверке GET /transaction/{id}, фоново. Статусы платежа в записи: awaiting_provider, provider_canceled, disputed, partially_refunded, chargebacked, accepted.",
         "operationId": "platega_callback",
-        "security": [ ],
+        "security": [],
         "parameters": [
           {
             "name": "X-MerchantId",
@@ -2115,9 +2133,16 @@
                 "type": "object",
                 "additionalProperties": true,
                 "properties": {
-                  "id": { "type": "string", "description": "Идентификатор транзакции Platega." },
-                  "amount": { "type": "number" },
-                  "currency": { "type": "string" },
+                  "id": {
+                    "type": "string",
+                    "description": "Идентификатор транзакции Platega."
+                  },
+                  "amount": {
+                    "type": "number"
+                  },
+                  "currency": {
+                    "type": "string"
+                  },
                   "status": {
                     "type": "string",
                     "enum": [
@@ -2128,14 +2153,30 @@
                       "CHARGEBACKED"
                     ]
                   },
-                  "paymentMethod": { "type": "integer" },
-                  "payload": { "type": "string" },
-                  "transactionId": { "type": "string" },
-                  "refundId": { "type": "string" },
-                  "refundAmount": { "type": "number" },
-                  "refundedAmount": { "type": "number" },
-                  "refundableAmount": { "type": "number" },
-                  "refundStatus": { "type": "string" }
+                  "paymentMethod": {
+                    "type": "integer"
+                  },
+                  "payload": {
+                    "type": "string"
+                  },
+                  "transactionId": {
+                    "type": "string"
+                  },
+                  "refundId": {
+                    "type": "string"
+                  },
+                  "refundAmount": {
+                    "type": "number"
+                  },
+                  "refundedAmount": {
+                    "type": "number"
+                  },
+                  "refundableAmount": {
+                    "type": "number"
+                  },
+                  "refundStatus": {
+                    "type": "string"
+                  }
                 }
               }
             }
@@ -2149,9 +2190,14 @@
                 "schema": {
                   "type": "object",
                   "properties": {
-                    "status": { "type": "string", "const": "ok" }
+                    "status": {
+                      "type": "string",
+                      "const": "ok"
+                    }
                   },
-                  "required": [ "status" ]
+                  "required": [
+                    "status"
+                  ]
                 }
               }
             }
@@ -2175,7 +2221,7 @@
         "operationId": "get_profile",
         "security": [
           {
-            "bearerAuth": [ ]
+            "bearerAuth": []
           }
         ],
         "responses": {
@@ -2226,7 +2272,7 @@
         "operationId": "change_language",
         "security": [
           {
-            "bearerAuth": [ ]
+            "bearerAuth": []
           }
         ],
         "requestBody": {
@@ -2296,7 +2342,7 @@
         "operationId": "create_subscription",
         "security": [
           {
-            "bearerAuth": [ ]
+            "bearerAuth": []
           }
         ],
         "requestBody": {
@@ -2341,7 +2387,7 @@
         "operationId": "renew_subscription",
         "security": [
           {
-            "bearerAuth": [ ]
+            "bearerAuth": []
           }
         ],
         "requestBody": {
@@ -2386,7 +2432,7 @@
         "operationId": "trial_subscription",
         "security": [
           {
-            "bearerAuth": [ ]
+            "bearerAuth": []
           }
         ],
         "responses": {
@@ -2440,7 +2486,7 @@
         "operationId": "test_subscription",
         "security": [
           {
-            "bearerAuth": [ ]
+            "bearerAuth": []
           }
         ],
         "requestBody": {
@@ -2533,7 +2579,7 @@
         "operationId": "get_subscription_link",
         "security": [
           {
-            "bearerAuth": [ ]
+            "bearerAuth": []
           }
         ],
         "responses": {
@@ -2581,7 +2627,7 @@
         "operationId": "add_extra_traffic",
         "security": [
           {
-            "bearerAuth": [ ]
+            "bearerAuth": []
           }
         ],
         "requestBody": {
@@ -2661,7 +2707,7 @@
         "summary": "Проверить подписку по sub_id",
         "description": "Публичный эндпоинт проверки действительности подписки по её идентификатору.",
         "operationId": "verify_subscription",
-        "security": [ ],
+        "security": [],
         "parameters": [
           {
             "name": "sub_id",
@@ -2713,7 +2759,7 @@
         "summary": "Получить доступные локации серверов",
         "description": "Публичный эндпоинт. Возвращает список доступных локаций серверов с флагами и названиями из общего каталога servers.json.",
         "operationId": "get_locations",
-        "security": [ ],
+        "security": [],
         "responses": {
           "200": {
             "description": "Успешный ответ",
@@ -2754,7 +2800,7 @@
         "summary": "Публичная информация о партнёрской программе",
         "description": "Возвращает публичную конфигурацию партнёрской программы: процент комиссии, требования, URL условий, ограничения срока, бонусные дни и очки доверия.",
         "operationId": "get_partner_public_info",
-        "security": [ ],
+        "security": [],
         "responses": {
           "200": {
             "description": "Успешный ответ",
@@ -2797,7 +2843,7 @@
         "operationId": "get_partner_profile",
         "security": [
           {
-            "bearerAuth": [ ]
+            "bearerAuth": []
           }
         ],
         "responses": {
@@ -2848,7 +2894,7 @@
         "operationId": "apply_partner",
         "security": [
           {
-            "bearerAuth": [ ]
+            "bearerAuth": []
           }
         ],
         "requestBody": {
@@ -2915,7 +2961,7 @@
         "operationId": "get_partner_pending_status",
         "security": [
           {
-            "bearerAuth": [ ]
+            "bearerAuth": []
           }
         ],
         "responses": {
@@ -2963,7 +3009,7 @@
         "operationId": "partner_renew",
         "security": [
           {
-            "bearerAuth": [ ]
+            "bearerAuth": []
           }
         ],
         "requestBody": {
@@ -3030,7 +3076,7 @@
         "operationId": "partner_withdraw",
         "security": [
           {
-            "bearerAuth": [ ]
+            "bearerAuth": []
           }
         ],
         "requestBody": {
@@ -3122,7 +3168,7 @@
         "operationId": "generate_custom_tariff",
         "security": [
           {
-            "bearerAuth": [ ]
+            "bearerAuth": []
           }
         ],
         "requestBody": {
@@ -3186,7 +3232,7 @@
         "operationId": "get_custom_tariff_params",
         "security": [
           {
-            "bearerAuth": [ ]
+            "bearerAuth": []
           }
         ],
         "responses": {
@@ -3234,7 +3280,7 @@
         "operationId": "get_admin_users",
         "security": [
           {
-            "bearerAuth": [ ]
+            "bearerAuth": []
           }
         ],
         "parameters": [
@@ -3328,7 +3374,7 @@
         "operationId": "get_partner_stats",
         "security": [
           {
-            "bearerAuth": [ ]
+            "bearerAuth": []
           }
         ],
         "responses": {
@@ -3379,7 +3425,7 @@
         "operationId": "get_referrals_stats",
         "security": [
           {
-            "bearerAuth": [ ]
+            "bearerAuth": []
           }
         ],
         "responses": {
@@ -3427,7 +3473,7 @@
         "operationId": "debug_cleanup",
         "security": [
           {
-            "bearerAuth": [ ]
+            "bearerAuth": []
           }
         ],
         "requestBody": {
@@ -3488,7 +3534,7 @@
         "operationId": "admin_debug_search",
         "security": [
           {
-            "bearerAuth": [ ]
+            "bearerAuth": []
           }
         ],
         "parameters": [
@@ -3552,7 +3598,7 @@
         "operationId": "get_admin_health",
         "security": [
           {
-            "bearerAuth": [ ]
+            "bearerAuth": []
           }
         ],
         "responses": {
@@ -3603,7 +3649,7 @@
         "operationId": "get_admin_panel_status",
         "security": [
           {
-            "bearerAuth": [ ]
+            "bearerAuth": []
           }
         ],
         "responses": {
@@ -3654,7 +3700,7 @@
         "operationId": "send_admin_message",
         "security": [
           {
-            "bearerAuth": [ ]
+            "bearerAuth": []
           }
         ],
         "parameters": [
@@ -3738,7 +3784,7 @@
         "operationId": "change_ip_limit",
         "security": [
           {
-            "bearerAuth": [ ]
+            "bearerAuth": []
           }
         ],
         "parameters": [
@@ -3824,7 +3870,7 @@
         "operationId": "list_partner_channels",
         "security": [
           {
-            "bearerAuth": [ ]
+            "bearerAuth": []
           }
         ],
         "responses": {
@@ -3873,7 +3919,7 @@
         "operationId": "add_partner_channel",
         "security": [
           {
-            "bearerAuth": [ ]
+            "bearerAuth": []
           }
         ],
         "requestBody": {
@@ -3937,7 +3983,7 @@
         "operationId": "remove_partner_channel",
         "security": [
           {
-            "bearerAuth": [ ]
+            "bearerAuth": []
           }
         ],
         "parameters": [
@@ -3999,7 +4045,7 @@
         "operationId": "verify_partner_channels",
         "security": [
           {
-            "bearerAuth": [ ]
+            "bearerAuth": []
           }
         ],
         "responses": {
@@ -4051,7 +4097,7 @@
         "operationId": "partner_autopost",
         "security": [
           {
-            "bearerAuth": [ ]
+            "bearerAuth": []
           }
         ],
         "requestBody": {
@@ -4115,7 +4161,7 @@
         "operationId": "get_co_owner_profile",
         "security": [
           {
-            "bearerAuth": [ ]
+            "bearerAuth": []
           }
         ],
         "responses": {
@@ -4166,7 +4212,7 @@
         "operationId": "get_co_owner_stats",
         "security": [
           {
-            "bearerAuth": [ ]
+            "bearerAuth": []
           }
         ],
         "responses": {
@@ -4217,7 +4263,7 @@
         "operationId": "get_co_owner_users",
         "security": [
           {
-            "bearerAuth": [ ]
+            "bearerAuth": []
           }
         ],
         "parameters": [
@@ -4280,7 +4326,7 @@
         "operationId": "get_co_owner_payments",
         "security": [
           {
-            "bearerAuth": [ ]
+            "bearerAuth": []
           }
         ],
         "responses": {
@@ -4331,7 +4377,7 @@
         "operationId": "rotate_co_owner_link",
         "security": [
           {
-            "bearerAuth": [ ]
+            "bearerAuth": []
           }
         ],
         "responses": {
@@ -4382,7 +4428,7 @@
         "operationId": "import_co_owner_csv",
         "security": [
           {
-            "bearerAuth": [ ]
+            "bearerAuth": []
           }
         ],
         "requestBody": {
@@ -4447,7 +4493,7 @@
         "operationId": "admin_reload_co_owners",
         "security": [
           {
-            "bearerAuth": [ ]
+            "bearerAuth": []
           }
         ],
         "responses": {
@@ -5851,10 +5897,10 @@
   },
   "security": [
     {
-      "bearerAuth": [ ]
+      "bearerAuth": []
     },
     {
-      "adminApiKey": [ ]
+      "adminApiKey": []
     }
   ],
   "servers": [
@@ -5928,80 +5974,5 @@
       "name": "WebSocket",
       "description": "WebSocket-соединения в реальном времени"
     }
-  ],
-  "webhooks": {
-    "platega_payment_callback": {
-      "post": {
-        "operationId": "receive_platega_payment_callback",
-        "summary": "Колбэк статуса платежа Platega",
-        "description": "Platega отправляет POST на публичный HTTPS-адрес мерчанта, настроенный в кабинете. Заголовки X-MerchantId и X-Secret содержат те же значения, что и Merchant API; проверка выполняется через hmac.compare_digest. Статусы: CONFIRMED, CANCELED, DISPUTED, PARTIALLY_REFUNDED, CHARGEBACKED. Эндпоинт должен вернуть 200 {\"status\":\"ok\"} после принятия решения; 401 при плохих заголовках, 400 при невалидном JSON. Выдача только по CONFIRMED или сверке GET /transaction/{id}, фоново.",
-        "parameters": [
-          {
-            "name": "X-MerchantId",
-            "in": "header",
-            "required": true,
-            "schema": { "type": "string" }
-          },
-          {
-            "name": "X-Secret",
-            "in": "header",
-            "required": true,
-            "schema": { "type": "string" }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "additionalProperties": true,
-                "properties": {
-                  "id": { "type": "string", "description": "Идентификатор транзакции Platega." },
-                  "amount": { "type": "number" },
-                  "currency": { "type": "string" },
-                  "status": {
-                    "type": "string",
-                    "enum": [
-                      "CONFIRMED",
-                      "CANCELED",
-                      "DISPUTED",
-                      "PARTIALLY_REFUNDED",
-                      "CHARGEBACKED"
-                    ]
-                  },
-                  "paymentMethod": { "type": "integer" },
-                  "payload": { "type": "string" },
-                  "transactionId": { "type": "string" },
-                  "refundId": { "type": "string" },
-                  "refundAmount": { "type": "number" },
-                  "refundedAmount": { "type": "number" },
-                  "refundableAmount": { "type": "number" },
-                  "refundStatus": { "type": "string" }
-                }
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Колбэк принят",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "status": { "type": "string", "const": "ok" }
-                  },
-                  "required": [ "status" ]
-                }
-              }
-            }
-          },
-          "401": { "description": "Неверные заголовки X-MerchantId или X-Secret" },
-          "400": { "description": "Невалидный JSON" }
-        }
-      }
-    }
-  }
+  ]
 }

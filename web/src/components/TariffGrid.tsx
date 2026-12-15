@@ -25,66 +25,32 @@ export default function TariffGrid({
   return (
     <>
       <div className="tariff-grid">
-        {tariffs.map((tariff) => (
-          <button
-            key={tariff.id}
-            type="button"
-            className="card tariff-card"
-            style={{
-              display: "flex",
-              flexDirection: "column",
-              justifyContent: "space-between",
-              padding: "20px",
-              width: "100%",
-              border: "none",
-              font: "inherit",
-              textAlign: "left",
-              cursor: onSelect ? "pointer" : "default",
-            }}
-            disabled={!onSelect || disabled}
-            onClick={() => onSelect?.(tariff)}
-          >
-            {isNewMode ? (
-              <div style={{ textAlign: "center" }}>
-                <div style={{ fontWeight: 600, fontSize: "16px" }}>
-                  {tariff.name} - {tariff.price_rub} ₽
-                </div>
-                <div className="text-secondary" style={{ fontSize: "13px", marginTop: "4px" }}>
+        {tariffs.map((tariff) => {
+          const locations = (tariff.locations ?? []).join(", ");
+          return (
+            <button
+              key={tariff.id}
+              type="button"
+              className="card tariff-card"
+              disabled={!onSelect || disabled}
+              aria-label={`${tariff.name}, ${formatTariffDuration(tariff.duration_days, lang)}, ${formatTariffTraffic(tariff.traffic_gb, true, lang)}, ${tariff.ip_limit} ${t("texts.ip_label")}, ${tariff.price_rub} ₽`}
+              onClick={() => onSelect?.(tariff)}
+            >
+              <div className="tariff-card__body">
+                <div className="tariff-card__name">{tariff.name}</div>
+                <div className="tariff-card__meta">
                   {formatTariffDuration(tariff.duration_days, lang)}
                 </div>
-                <div className="text-secondary" style={{ fontSize: "13px", marginTop: "4px" }}>
+                <div className="tariff-card__meta">
                   {formatTariffTraffic(tariff.traffic_gb, true, lang)} · {tariff.ip_limit}{" "}
                   {t("texts.ip_label")}
                 </div>
+                {!isNewMode && locations && <div className="tariff-card__meta">{locations}</div>}
               </div>
-            ) : (
-              <>
-                <div style={{ textAlign: "center" }}>
-                  <div style={{ fontWeight: 600, fontSize: "16px" }}>{tariff.name}</div>
-                  <div className="text-secondary" style={{ fontSize: "13px", marginTop: "4px" }}>
-                    {formatTariffTraffic(tariff.traffic_gb, false, lang)} · {tariff.ip_limit}{" "}
-                    {t("texts.ip_label")} · {formatTariffDuration(tariff.duration_days, lang)}
-                  </div>
-                  {(tariff.locations ?? []).length > 0 && (
-                    <div className="text-secondary" style={{ fontSize: "13px", marginTop: "4px" }}>
-                      {(tariff.locations ?? []).join(", ")}
-                    </div>
-                  )}
-                </div>
-                <div
-                  style={{
-                    fontWeight: 700,
-                    color: "var(--accent)",
-                    fontSize: "18px",
-                    marginTop: "12px",
-                  }}
-                >
-                  {tariff.price_rub} ₽
-                </div>
-              </>
-            )}
-          </button>
-        ))}
+              <div className="tariff-card__price">{tariff.price_rub} ₽</div>
+            </button>
+          );
+        })}
       </div>
       {isNewMode && locationLabels.length > 0 && (
         <div className="info-block" role="note">

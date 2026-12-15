@@ -4,6 +4,7 @@ import { useFeatures } from "@/contexts/FeaturesContext";
 import { useAuth } from "@/contexts/AuthContext";
 import { getPublicLinksFromFeatures } from "@/lib/api";
 import { safeHref } from "@/lib/safe-next";
+import { Routes } from "@/lib/constants";
 
 interface Navlink {
   href: string;
@@ -14,27 +15,27 @@ interface Navlink {
 }
 
 const publicNavlinks: Navlink[] = [
-  { href: "/", labelkey: "main" },
-  { href: "/qa", labelkey: "qa" },
-  { href: "/tos", labelkey: "tos" },
-  { href: "/offer", labelkey: "offer" },
-  { href: "/privacy", labelkey: "privacy" },
-  { href: "/partner", labelkey: "partner" },
+  { href: Routes.HOME, labelkey: "main" },
+  { href: Routes.QA, labelkey: "qa" },
+  { href: Routes.TOS, labelkey: "tos" },
+  { href: Routes.OFFER, labelkey: "offer" },
+  { href: Routes.PRIVACY, labelkey: "privacy" },
+  { href: Routes.PARTNER, labelkey: "partner" },
 ];
 
 const authorizedNavlinks: Navlink[] = [
-  { href: "/subscribe", labelkey: "buy" },
-  { href: "/profile", labelkey: "account" },
-  { href: "/client", labelkey: "client" },
-  { href: "/referral", labelkey: "referral" },
-  { href: "/co-owners", labelkey: "co_owners" },
-  { href: "/co-owners/stats", labelkey: "stats" },
-  { href: "/settings", labelkey: "settings" },
+  { href: Routes.SUBSCRIBE, labelkey: "buy" },
+  { href: Routes.PROFILE, labelkey: "account" },
+  { href: Routes.CLIENT, labelkey: "client" },
+  { href: Routes.REFERRAL, labelkey: "referral" },
+  { href: Routes.CO_OWNERS, labelkey: "co_owners" },
+  { href: Routes.CO_OWNERS_STATS, labelkey: "stats" },
+  { href: Routes.SETTINGS, labelkey: "settings" },
 ];
 
 const adminNavlinks: Navlink[] = [
-  { href: "/admin/health", labelkey: "admin_panel" },
-  { href: "/admin/users", labelkey: "all_users" },
+  { href: Routes.ADMIN_HEALTH, labelkey: "admin_panel" },
+  { href: Routes.ADMIN_USERS, labelkey: "all_users" },
 ];
 
 export function useNavigation() {
@@ -49,7 +50,7 @@ export function useNavigation() {
 
   const publiclinks = publicNavlinks
     .filter((link) => {
-      if (link.href === "/partner") {
+      if (link.href === Routes.PARTNER) {
         return features?.features?.partner === true;
       }
       return true;
@@ -62,16 +63,16 @@ export function useNavigation() {
   const authorizedlinks = authorizedNavlinks
     .filter((link) => {
       if (!user) return false;
-      if (link.href === "/subscribe") {
+      if (link.href === Routes.SUBSCRIBE) {
         return user?.subscription?.status !== "active" || user.is_admin;
       }
-      if (link.href === "/client") {
+      if (link.href === Routes.CLIENT) {
         return user?.subscription?.status === "active" || user?.admin_subscription?.url;
       }
-      if (link.href === "/referral") {
+      if (link.href === Routes.REFERRAL) {
         return !user?.is_admin && Boolean(user?.referral?.ref_code || user?.is_partner);
       }
-      if (link.href === "/co-owners" || link.href === "/co-owners/stats") {
+      if (link.href === Routes.CO_OWNERS || link.href === Routes.CO_OWNERS_STATS) {
         return Boolean(user?.is_coowner);
       }
       if (link.condition) {

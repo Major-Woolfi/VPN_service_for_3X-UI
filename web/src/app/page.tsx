@@ -1,13 +1,20 @@
 import { cookies, headers } from "next/headers";
+import nextDynamic from "next/dynamic";
 import Image from "next/image";
 import Header from "@/components/Header";
 import { getPublicLinksFromFeatures } from "@/lib/api";
+import { Constants } from "@/lib/constants";
 import { getFeaturesServer, getStatsOverviewServer, getTariffsServer } from "@/lib/server/bot-data";
-import { tServer, resolvelanguage } from "@/lib/i18n-server";
-import LiveStatusBar from "@/components/LiveStatusBar";
-import NodeStatus from "@/components/NodeStatus";
-import TariffGridClient from "@/components/TariffGridClient";
-import TrialAvailableNotice from "@/components/TrialAvailableNotice";
+import { tServer, resolveLanguage } from "@/lib/i18n-server";
+
+const LiveStatusBar = nextDynamic(() => import("@/components/LiveStatusBar"), {
+  loading: () => <div style={{ minHeight: "30px", minWidth: "220px" }} aria-hidden="true" />,
+});
+const NodeStatus = nextDynamic(() => import("@/components/NodeStatus"), {
+  loading: () => <p style={{ color: "var(--text-secondary)", fontSize: "14px" }}>...</p>,
+});
+const TariffGridClient = nextDynamic(() => import("@/components/TariffGridClient"));
+const TrialAvailableNotice = nextDynamic(() => import("@/components/TrialAvailableNotice"));
 
 const telegramIcon = (
   <svg width="20" height="20" fill="currentColor" viewBox="0 0 30 30">
@@ -27,9 +34,9 @@ export default async function Home() {
 
   const cookieStore = await cookies();
   const headerStore = await headers();
-  const lang = resolvelanguage(
-    cookieStore.get("vpn_language")?.value,
-    headerStore.get("accept-language") || undefined,
+  const lang = resolveLanguage(
+    cookieStore.get(Constants.LANGUAGE_COOKIE)?.value,
+    headerStore.get(Constants.ACCEPT_LANGUAGE_HEADER) || undefined,
   );
   const t = (key: string, params?: Record<string, string | number>) => tServer(lang, key, params);
 
@@ -38,14 +45,14 @@ export default async function Home() {
   const tgChannelUsername = publiclinks.telegram_channel_username;
   const tgBot = tgBotUsername ? `https://t.me/${tgBotUsername}` : null;
   const tgChannel = tgChannelUsername ? `https://t.me/${tgChannelUsername}` : null;
-  const vpnName = process.env.NEXT_PUBLIC_VPN_NAME || "vpn";
+  const vpnName = process.env.NEXT_PUBLIC_VPN_NAME || Constants.FALLBACK_VPN_NAME;
 
-  const features_list: string[] = [];
+  const featureList: string[] = [];
   for (let i = 1; i <= 20; i++) {
     if (i === 2) continue;
     const text = t(`texts.feature_${i}`);
     if (text === `texts.feature_${i}`) continue;
-    features_list.push(text);
+    featureList.push(text);
   }
 
   return (
@@ -116,12 +123,6 @@ export default async function Home() {
                     <div className="stat-value">{stats.active_subscriptions ?? 0}</div>
                     <div className="stat-label">{t("texts.active_subs")}</div>
                   </div>
-                  {stats.banned_users !== undefined && stats.banned_users > 0 && (
-                    <div className="stat-card">
-                      <div className="stat-value">{stats.banned_users ?? 0}</div>
-                      <div className="stat-label">{t("texts.banned")}</div>
-                    </div>
-                  )}
                 </div>
               </div>
             </div>
@@ -147,7 +148,7 @@ export default async function Home() {
             <h2>{t("texts.features")}</h2>
             <div className="contributions-content">
               <ul>
-                {features_list.map((feature) => (
+                {featureList.map((feature) => (
                   <li key={feature}>{feature}</li>
                 ))}
               </ul>

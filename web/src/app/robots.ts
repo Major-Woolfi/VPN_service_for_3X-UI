@@ -1,5 +1,6 @@
 import { MetadataRoute } from "next";
 
+import { Routes } from "@/lib/constants";
 import { buildSiteUrl, getServerSiteOrigin } from "@/lib/site-url";
 
 export default async function robots(): Promise<MetadataRoute.Robots> {
@@ -12,24 +13,24 @@ export default async function robots(): Promise<MetadataRoute.Robots> {
         allow: ["/"],
         disallow: [
           "/api/",
-          "/admin/",
-          "/login",
-          "/register",
-          "/subscription",
-          "/subscribe",
-          "/client",
-          "/referral",
-          "/settings",
-          "/profile",
-          "/payment",
-          "/banned",
+          `${Routes.ADMIN}/`,
+          Routes.LOGIN,
+          Routes.REGISTER,
+          Routes.SUBSCRIPTION,
+          Routes.SUBSCRIBE,
+          Routes.CLIENT,
+          Routes.REFERRAL,
+          Routes.SETTINGS,
+          Routes.PROFILE,
+          Routes.PAYMENT,
+          Routes.BANNED,
         ],
         crawlDelay: 1,
       },
     ],
     ...(siteOrigin
       ? {
-          sitemap: buildSiteUrl(siteOrigin, "/sitemap.xml"),
+          sitemap: buildSiteUrl(siteOrigin, Routes.SITEMAP),
           host: new URL(siteOrigin).host,
         }
       : {}),

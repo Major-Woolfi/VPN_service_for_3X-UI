@@ -1,7 +1,9 @@
-const SAFE_NEXT_BASE = "https://next.invalid";
-const SBP_PAYMENT_HOST = "qr.nspk.ru";
-const SBP_PAYMENT_QUERY_KEYS = new Set(["type", "bank", "sum", "cur", "crc"]);
-const SBP_PAYMENT_QUERY_VALUE = /^[A-Za-z0-9_-]+$/;
+import { Constants } from "./constants";
+
+const SAFE_NEXT_BASE = Constants.SAFE_NEXT_BASE;
+const SBP_PAYMENT_HOST = Constants.SBP_PAYMENT_HOST;
+const SBP_PAYMENT_QUERY_KEYS = new Set<string>(Constants.SBP_PAYMENT_QUERY_KEYS);
+const SBP_PAYMENT_QUERY_VALUE = Constants.SBP_PAYMENT_QUERY_VALUE;
 
 export function safeHref(value: string | null | undefined, fallback = "#"): string {
   if (!value || value.length > 2048) return fallback;

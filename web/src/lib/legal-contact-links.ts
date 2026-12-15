@@ -1,4 +1,5 @@
 import type { PublicLinks } from "./api";
+import { Constants } from "./constants";
 import { safeHref } from "./safe-next";
 
 export interface ContactLink {
@@ -14,8 +15,8 @@ export interface ContactLinkLabels {
   youtube: string;
 }
 
-const CONTACT_PLACEHOLDER = /\{contact_links\}/g;
-const MARKDOWN_LINK = /\[([^\]]+)\]\(\{([a-z_]+)\}\)/g;
+const CONTACT_PLACEHOLDER = Constants.CONTACT_PLACEHOLDER;
+const MARKDOWN_LINK = Constants.MARKDOWN_LINK;
 
 function resolveBotUrl(links: PublicLinks): string | undefined {
   return links.telegram_bot_username
