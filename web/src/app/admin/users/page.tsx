@@ -8,6 +8,7 @@ import { getErrorMessage } from "@/lib/error";
 import { fallbackText, formatLocalizedDate } from "@/lib/i18n";
 import type { UserListResponse } from "@/lib/types";
 import { useLanguage } from "@/contexts/LanguageContext";
+import { useFeatures } from "@/contexts/FeaturesContext";
 import { useAdminAuth } from "@/app/hooks/useAdminAuth";
 
 function abuseStatusText(status: string, t: (key: string) => string): string {
@@ -28,6 +29,7 @@ export default function AdminUsersPage() {
   const { authLoading, authUser, isAuthed } = useAdminAuth("users");
   const router = useRouter();
   const { t, lang } = useLanguage();
+  const { features } = useFeatures();
 
   const limit = 50;
   const requestRef = useRef(0);
@@ -125,7 +127,7 @@ export default function AdminUsersPage() {
                       <th>{t("texts.telegram_username_label")}</th>
                       <th>{t("texts.telegram_id_label")}</th>
                       <th>{t("texts.subscription_status")}</th>
-                      <th>{t("texts.partners")}</th>
+                      {Boolean(features?.features?.partner) && <th>{t("texts.partners")}</th>}
                       <th>{t("texts.trust_score")}</th>
                       <th>{t("texts.abuse")}</th>
                     </tr>
@@ -155,19 +157,23 @@ export default function AdminUsersPage() {
                             {u.has_subscription ? t("texts.status_active") : t("texts.no")}
                           </span>
                         </td>
-                        <td data-label={t("texts.partners")}>
-                          <span
-                            style={{
-                              padding: "4px 8px",
-                              background: u.is_mate ? "var(--accent-solid)" : "var(--bg-tertiary)",
-                              borderRadius: "var(--radius-sm)",
-                              color: u.is_mate ? "#fff" : "var(--text-secondary)",
-                              fontSize: "12px",
-                            }}
-                          >
-                            {u.is_mate ? t("texts.yes") : t("texts.no")}
-                          </span>
-                        </td>
+                        {Boolean(features?.features?.partner) && (
+                          <td data-label={t("texts.partners")}>
+                            <span
+                              style={{
+                                padding: "4px 8px",
+                                background: u.is_mate
+                                  ? "var(--accent-solid)"
+                                  : "var(--bg-tertiary)",
+                                borderRadius: "var(--radius-sm)",
+                                color: u.is_mate ? "#fff" : "var(--text-secondary)",
+                                fontSize: "12px",
+                              }}
+                            >
+                              {u.is_mate ? t("texts.yes") : t("texts.no")}
+                            </span>
+                          </td>
+                        )}
                         <td className="data-num" data-label={t("texts.trust_score")}>
                           {u.trust_score}
                         </td>

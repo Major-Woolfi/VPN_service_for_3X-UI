@@ -7,6 +7,7 @@ import type { SanitizedUser } from "../types";
 import { ApiCodes, Constants, HttpHeaders, SESSION_COOKIE_NAME } from "../constants";
 import { getClientIp } from "../rate-limit";
 import { isCrossSiteRequest } from "./request-origin";
+import { getPurchaseRestrictionCode } from "../purchase-access";
 
 export { SESSION_COOKIE_NAME };
 export const UPSTREAM_TIMEOUT_MS = Constants.UPSTREAM_TIMEOUT_MS;
@@ -16,6 +17,12 @@ const MAX_UPSTREAM_RESPONSE_BYTES = Constants.MAX_UPSTREAM_RESPONSE_BYTES;
 const PROFILE_CACHE_TTL_MS = Constants.PROFILE_CACHE_TTL_MS;
 const PROFILE_CACHE_MAX_ENTRIES = Constants.PROFILE_CACHE_MAX_ENTRIES;
 const LOCAL_BOT_HOSTS = new Set<string>(Constants.LOCAL_BOT_HOSTS);
+const RESTRICTED_PURCHASE_PATHS = new Set([
+  "/payments/create-checkout",
+  "/subscription/trial",
+  "/payments/lava/fingerprint",
+  "/payments/lava/checkout",
+]);
 
 export function isTimeoutError(err: unknown): boolean {
   return err instanceof DOMException && (err.name === "TimeoutError" || err.name === "AbortError");
@@ -204,9 +211,33 @@ export async function proxyBotRequest(
   }
 
   const path = sanitizeApiPath(options.segments);
-  const timeoutMs = UPSTREAM_TIMEOUT_MS;
+  const method = options.method.toUpperCase();
   const token = readSessionToken(request);
-  if (token && options.method !== "GET") invalidateProfileCache(token);
+  if (method === "POST" && RESTRICTED_PURCHASE_PATHS.has(path) && token) {
+    const profile = await fetchServerProfileResult(token, true);
+    if (profile.status >= 500 || (profile.status === 200 && !profile.user)) {
+      return {
+        response: NextResponse.json({ code: ApiCodes.BOT_API_UNAVAILABLE }, { status: 503 }),
+        sessionHost: false,
+        sessionRefreshed: false,
+      };
+    }
+
+    if (profile.status === 200 && profile.user) {
+      const code = getPurchaseRestrictionCode(profile.user);
+
+      if (code) {
+        return {
+          response: NextResponse.json({ code }, { status: 403 }),
+          sessionHost: false,
+          sessionRefreshed: false,
+        };
+      }
+    }
+  }
+
+  const timeoutMs = UPSTREAM_TIMEOUT_MS;
+  if (token && method !== "GET") invalidateProfileCache(token);
 
   const headers: Record<string, string> = { [HttpHeaders.ACCEPT]: Constants.CONTENT_TYPE_JSON };
   if (token) headers[HttpHeaders.AUTHORIZATION] = `Bearer ${token}`;

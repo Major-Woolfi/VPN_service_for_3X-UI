@@ -404,7 +404,9 @@ export default function CoOwnersPage() {
           <section className="co-owners-card">
             <div className="co-owners-card-header">
               <h2>{t("texts.csv_import_title")}</h2>
-              <span className="co-owners-count">{`${users.length} ${t("texts.csv_import_rows")}`}</span>
+              <span className="co-owners-count">
+                {`${users.length} ${t("texts.csv_import_rows")}`}
+              </span>
             </div>
             <div className="co-owners-tools">
               <div className="csv-panel">
@@ -429,12 +431,13 @@ export default function CoOwnersPage() {
                 </div>
                 <div className="csv-field-grid">
                   {EXPORT_COLUMNS.map((column) => (
-                    <label key={column} className="csv-field">
+                    <label key={column} className="checkbox-wrapper">
                       <input
                         type="checkbox"
                         checked={selected[column]}
                         onChange={() => handleToggleColumn(column)}
                       />
+                      <span className="checkbox-custom" />
                       <span>{t(COLUMN_LABEL_KEYS[column])}</span>
                     </label>
                   ))}
@@ -487,7 +490,9 @@ export default function CoOwnersPage() {
                   </span>
                   <p className="csv-hint">{t("texts.csv_import_hint")}</p>
                   {pickedFile && (
-                    <p className="csv-hint">{`${t("texts.csv_import_selected")} ${pickedFile.name}`}</p>
+                    <p className="csv-hint">
+                      {`${t("texts.csv_import_selected")} ${pickedFile.name}`}
+                    </p>
                   )}
                   <button
                     type="button"
@@ -515,7 +520,9 @@ export default function CoOwnersPage() {
           <section className="co-owners-card">
             <div className="co-owners-card-header">
               <h2>{t("texts.co_owner_users")}</h2>
-              <span className="co-owners-count">{`${users.length} ${t("texts.csv_import_rows")}`}</span>
+              <span className="co-owners-count">
+                {`${users.length} ${t("texts.csv_import_rows")}`}
+              </span>
             </div>
             <p className="co-owners-search">
               <input

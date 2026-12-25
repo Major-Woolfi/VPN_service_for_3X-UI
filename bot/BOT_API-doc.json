@@ -227,29 +227,6 @@
         ],
         "type": "object"
       },
-      "TestSubscriptionRequest": {
-        "description": "TestSubscriptionRequest описывает тело запроса тестовой подписки администратора. Способ оплаты не передаётся, поле email не обязательно.",
-        "properties": {
-          "plan_id": {
-            "description": "Идентификатор тарифа для тестовой подписки",
-            "type": "string"
-          },
-          "email": {
-            "description": "Не обязателен и не используется",
-            "type": "string",
-            "format": "email"
-          },
-          "custom_plan": {
-            "description": "Данные пользовательского тарифа для тестовой подписки",
-            "type": "object",
-            "additionalProperties": true
-          }
-        },
-        "required": [
-          "plan_id"
-        ],
-        "type": "object"
-      },
       "PartnerApplication": {
         "description": "PartnerApplication описывает заявку на участие в партнёрской программе. Согласие с условиями партнёрства даётся один раз на экране требований до начала заполнения формы, поэтому в этом запросе флаг согласия не передаётся.",
         "properties": {
@@ -442,8 +419,9 @@
                   "26.11.9"
                 ]
               },
-              "panel_base": {
-                "type": "string"
+              "url": {
+                "type": "string",
+                "description": "HTTPS URL основной панели. Возвращается только в административном ответе."
               }
             }
           },
@@ -476,35 +454,31 @@
                     "26.11.9"
                   ]
                 },
-                "address": {
-                  "type": [
-                    "string",
-                    "null"
-                  ]
-                },
-                "port": {
-                  "type": [
-                    "integer",
-                    "null"
-                  ]
-                },
-                "scheme": {
-                  "type": [
-                    "string",
-                    "null"
-                  ]
-                },
-                "base_path": {
-                  "type": [
-                    "string",
-                    "null"
-                  ]
+                "url": {
+                  "type": "string",
+                  "description": "Проверенный HTTPS URL панели узла. Возвращается только администраторам; пустая строка означает, что ссылка не прошла проверку."
                 }
-              }
+              },
+              "description": "Сведения об узле. Поле url содержит проверенную HTTPS-ссылку на панель и возвращается только административным endpoint."
             }
+          },
+          "code": {
+            "type": "string",
+            "const": "ok"
+          },
+          "status": {
+            "type": "string",
+            "example": "ok",
+            "description": "Состояние API, как в публичном health endpoint."
+          },
+          "version": {
+            "type": "string",
+            "description": "Версия API, как в публичном health endpoint."
           }
         },
         "required": [
+          "status",
+          "version",
           "panel",
           "server_status",
           "nodes"
@@ -1038,6 +1012,258 @@
         "required": [
           "code"
         ]
+      },
+      "AdminCreatePaymentLinkRequest": {
+        "description": "Параметры ручного создания платёжной ссылки для пользователя",
+        "type": "object",
+        "properties": {
+          "target_id": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "UID или TID целевого пользователя"
+          },
+          "plan_id": {
+            "type": "string",
+            "description": "Идентификатор активного каталожного тарифа"
+          },
+          "method": {
+            "type": "string",
+            "enum": [
+              "platega_sbp",
+              "lava"
+            ],
+            "description": "Способ оплаты; если доступен только один способ, выбирается автоматически, при нескольких способах поле обязательно"
+          },
+          "email": {
+            "type": "string",
+            "format": "email",
+            "description": "Обязателен только для platega_sbp, не сохраняется в профиле"
+          },
+          "notify_target": {
+            "type": "boolean",
+            "default": true,
+            "description": "Отправить чек или ссылку целевому пользователю"
+          }
+        },
+        "required": [
+          "target_id",
+          "plan_id"
+        ]
+      },
+      "LavaFingerprintCollectRequest": {
+        "description": "Данные браузерного отпечатка для одноразового токена оплаты",
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string",
+            "description": "Токен одноразовой ссылки оплаты"
+          },
+          "fingerprint": {
+            "type": "object",
+            "description": "Данные отпечатка браузера"
+          }
+        },
+        "required": [
+          "token",
+          "fingerprint"
+        ]
+      },
+      "LavaCheckoutSubmitRequest": {
+        "description": "Данные для создания платежа по одноразовой ссылке",
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string",
+            "description": "Токен одноразовой ссылки оплаты"
+          },
+          "email": {
+            "type": "string",
+            "format": "email",
+            "description": "Email для оплаты"
+          },
+          "visitor_id": {
+            "type": "string",
+            "description": "Одноразовый идентификатор посетителя"
+          }
+        },
+        "required": [
+          "token",
+          "email",
+          "visitor_id"
+        ]
+      },
+      "TrialSubscriptionResponse": {
+        "type": "object",
+        "description": "Успешно созданная пробная подписка.",
+        "properties": {
+          "code": {
+            "type": "string",
+            "const": "trial_subscription_created"
+          },
+          "params": {
+            "type": "object",
+            "description": "Параметры созданного пробного тарифа.",
+            "properties": {
+              "plan_id": {
+                "type": "string",
+                "description": "Идентификатор пробного тарифа."
+              },
+              "plan_name": {
+                "type": "string",
+                "description": "Название пробного тарифа."
+              },
+              "ip_limit": {
+                "type": "integer",
+                "description": "Лимит одновременных IP."
+              },
+              "traffic": {
+                "type": "string",
+                "description": "Отформатированный лимит трафика."
+              },
+              "servers": {
+                "type": "string",
+                "description": "Список доступных локаций."
+              },
+              "duration": {
+                "type": "string",
+                "description": "Отформатированный срок действия."
+              }
+            },
+            "required": [
+              "plan_id",
+              "plan_name",
+              "ip_limit",
+              "traffic",
+              "servers",
+              "duration"
+            ]
+          },
+          "vpn_url": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Ссылка на созданную подписку."
+          },
+          "plan_id": {
+            "type": "string",
+            "description": "Идентификатор пробного тарифа."
+          }
+        },
+        "required": [
+          "code",
+          "params",
+          "vpn_url",
+          "plan_id"
+        ]
+      },
+      "PublicPanelStatusResponse": {
+        "type": "object",
+        "description": "Обезличенное состояние панели для публичной страницы статуса.",
+        "properties": {
+          "panel": {
+            "type": "object",
+            "properties": {
+              "panel_version": {
+                "type": "string"
+              },
+              "xray_version": {
+                "type": "string"
+              }
+            }
+          },
+          "server_status": {
+            "type": "object",
+            "properties": {
+              "xray": {
+                "type": "object",
+                "properties": {
+                  "state": {
+                    "type": "string"
+                  }
+                }
+              },
+              "uptime": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          },
+          "nodes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "online",
+                    "offline"
+                  ]
+                },
+                "uptime": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "panel_version": {
+                  "type": "string"
+                },
+                "xray_version": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "code": {
+            "type": "string",
+            "const": "ok"
+          }
+        },
+        "required": [
+          "panel",
+          "server_status",
+          "nodes",
+          "code"
+        ]
+      },
+      "LoginResponse": {
+        "type": "object",
+        "description": "Успешная авторизация. Токен возвращается в JSON и также устанавливается в cookie vpn_token.",
+        "properties": {
+          "user_id": {
+            "type": "integer"
+          },
+          "web_id": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "session_token": {
+            "type": "string",
+            "description": "Токен сессии для Authorization: Bearer."
+          },
+          "token": {
+            "type": "string",
+            "description": "Совместимый краткий алиас session_token."
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Время истечения токена в ISO 8601."
+          }
+        },
+        "required": [
+          "user_id",
+          "web_id",
+          "session_token",
+          "token",
+          "expires_at"
+        ],
+        "additionalProperties": false
       }
     },
     "responses": {
@@ -1097,7 +1323,7 @@
     "title": "PhantomVPN API",
     "version": "1.1.0",
     "summary": "Спецификация HTTP API PhantomVPN",
-    "description": "API PhantomVPN. Эндпоинты аутентификации, подписок, платежей, партнёрской программы (классический режим и автоматический режим TG-каналов) и административных операций."
+    "description": "API PhantomVPN. Эндпоинты аутентификации, подписок, платежей, партнёрской программы (классический режим и автоматический режим TG-каналов) и административных операций.\n\nTelegram bot internal workflow: the admin-only `payment_check_test` callback creates a payment for the acting admin account itself. This is separate from the HTTP payment-link API; the API does not expose a restricted-role bypass."
   },
   "openapi": "3.1.0",
   "paths": {
@@ -1268,7 +1494,7 @@
           "Stats"
         ],
         "summary": "Состояние панели (публичная статистика)",
-        "description": "Публичные данные о состоянии панели, включая состояние сервера и узлы. Возвращает только поля, необходимые для публичного отображения.",
+        "description": "Публичные данные о состоянии основной панели, включая состояние сервера и узлы. Не возвращает адреса, порты, пути или URL административных панелей.",
         "operationId": "get_stats_panel_status",
         "security": [],
         "responses": {
@@ -1277,7 +1503,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiSuccess"
+                  "$ref": "#/components/schemas/PublicPanelStatusResponse"
                 }
               }
             }
@@ -1407,7 +1633,7 @@
           "Auth"
         ],
         "summary": "Вход по логину и паролю",
-        "description": "Аутентификация по логину и паролю. Возвращает токен сессии.",
+        "description": "Аутентификация по логину и паролю. Возвращает session_token (и алиас token) в JSON, а также устанавливает cookie vpn_token.",
         "operationId": "login",
         "security": [],
         "requestBody": {
@@ -1426,7 +1652,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiSuccess"
+                  "$ref": "#/components/schemas/LoginResponse"
                 }
               }
             }
@@ -1979,7 +2205,7 @@
           "Payments"
         ],
         "summary": "Создать оформление оплаты",
-        "description": "Создать платёжную сессию одним из доступных способов: p2p, yoomoney или platega_sbp. Генерирует payment_id и возвращает суммы, payment_method и payment_details. Для platega_sbp поле email обязательно, валидируется на сервере, передаётся в Platega как metadata.user_email и не сохраняется на сервере; ответ дополнительно содержит checkout_url, payment_url, qr_data_url (data:image/png;base64,...), provider_transaction_id, provider_status и expires_at. Для p2p и yoomoney создаётся платёж со статусом pending, provider=manual и реквизитами в payment_details; для yoomoney checkout_url содержит ссылку быстрой оплаты ЮMoney; QR и провайдерские поля отсутствуют. Стоимость пересчитывается на сервере (применяется скидка за очки доверия, стоимость пользовательского тарифа рассчитывается по параметрам). Если доступных способов нет, запрос возвращает 404 с кодом no_payment_methods; недоступный запрошенный способ - 404 payment_method_unavailable. Повторный запрос при активном платеже возвращает 409 с кодом payment_pending_block и данными уже созданного платежа вместо создания второй транзакции. Требуется токен сессии пользователя; админский токен не принимается.",
+        "description": "Создать платёжную сессию одним из доступных способов: p2p, yoomoney или platega_sbp. Генерирует payment_id и возвращает суммы, payment_method и payment_details. Для platega_sbp поле email обязательно, валидируется на сервере, передаётся в Platega как metadata.user_email и не сохраняется на сервере; ответ дополнительно содержит checkout_url, payment_url, qr_data_url (data:image/png;base64,...), provider_transaction_id, provider_status и expires_at. Для platega_sbp checkout_url указывает на одноразовую страницу оплаты на сайте с токеном сессии, а payment_url остаётся универсальной ссылкой СБП. Для p2p и yoomoney создаётся платёж со статусом pending, provider=manual и реквизитами в payment_details; для yoomoney checkout_url содержит ссылку быстрой оплаты ЮMoney; QR и провайдерские поля отсутствуют. Стоимость пересчитывается на сервере (применяется скидка за очки доверия, стоимость пользовательского тарифа рассчитывается по параметрам). Если доступных способов нет, запрос возвращает 404 с кодом no_payment_methods; недоступный запрошенный способ - 404 payment_method_unavailable. Повторный запрос при активном платеже возвращает 409 с кодом payment_pending_block и данными уже созданного платежа вместо создания второй транзакции. Требуется токен сессии пользователя; админский токен не принимается. Пользователи с ролью администратора, совладельца или партнёра могут просматривать тарифы, но создание платёжной сессии запрещено (403 purchase_restricted_role).",
         "operationId": "create_checkout",
         "security": [
           {
@@ -2036,6 +2262,9 @@
           },
           "503": {
             "$ref": "#/components/responses/ServiceUnavailable"
+          },
+          "403": {
+            "description": "Доступ запрещён. Код purchase_restricted_role: оформление подписки недоступно администраторам, совладельцам и партнёрам."
           }
         }
       }
@@ -2211,6 +2440,42 @@
         }
       }
     },
+    "/api/v1/payments/platega/session/{token}": {
+      "get": {
+        "tags": [
+          "Payments"
+        ],
+        "summary": "Получить состояние платежной сессии по токену",
+        "description": "Публичный опрос одноразовой страницы оплаты Platega без авторизации. Токен выдается в checkout_url ответа /api/v1/payments/create-checkout и привязан к платежу и пользователю. Ответ содержит plan_name, amount_rub, original_amount_rub, discount_percent, payment_id, payment_url, qr_data_url, payment_status, provider_status, status, expires_at и server_time для синхронизации таймера. По истечении TTL сервер удаляет токен, снимает платёж с ожидающих операций и возвращает 410. Неизвестный токен или токен без пользователя возвращает 404 payment_not_found.",
+        "operationId": "platega_get_session",
+        "security": [],
+        "parameters": [
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Одноразовый токен платёжной сессии"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Успешный ответ"
+          },
+          "404": {
+            "description": "Сессия не найдена. Код: payment_not_found."
+          },
+          "410": {
+            "description": "TTL истёк, токен удалён. Код: lava_session_expired."
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        }
+      }
+    },
     "/api/v1/profile": {
       "get": {
         "tags": [
@@ -2338,7 +2603,7 @@
           "Subscriptions"
         ],
         "summary": "Запросить покупку подписки",
-        "description": "Устаревший endpoint. Возвращает 410: создание подписки и продление выполняются только через /api/v1/payments/create-checkout после оплаты через Platega (СБП).",
+        "description": "Устаревший endpoint. Возвращает 410: создание подписки и продление выполняются только через /api/v1/payments/create-checkout после оплаты через Platega (СБП). Для администраторов, совладельцев и партнёров возвращается 403 purchase_restricted_role.",
         "operationId": "create_subscription",
         "security": [
           {
@@ -2373,6 +2638,9 @@
           },
           "503": {
             "$ref": "#/components/responses/ServiceUnavailable"
+          },
+          "403": {
+            "description": "Доступ запрещён. Код purchase_restricted_role: оформление подписки недоступно администраторам, совладельцам и партнёрам."
           }
         }
       }
@@ -2383,7 +2651,7 @@
           "Subscriptions"
         ],
         "summary": "Запросить продление подписки",
-        "description": "Устаревший endpoint. Возвращает 410: создание подписки и продление выполняются только через /api/v1/payments/create-checkout после оплаты через Platega (СБП).",
+        "description": "Устаревший endpoint. Возвращает 410: создание подписки и продление выполняются только через /api/v1/payments/create-checkout после оплаты через Platega (СБП). Для администраторов, совладельцев и партнёров возвращается 403 purchase_restricted_role.",
         "operationId": "renew_subscription",
         "security": [
           {
@@ -2418,6 +2686,9 @@
           },
           "503": {
             "$ref": "#/components/responses/ServiceUnavailable"
+          },
+          "403": {
+            "description": "Доступ запрещён. Код purchase_restricted_role: оформление подписки недоступно администраторам, совладельцам и партнёрам."
           }
         }
       }
@@ -2428,7 +2699,7 @@
           "Subscriptions"
         ],
         "summary": "Пробная подписка",
-        "description": "Активировать пробную (бесплатную) подписку. Доступно только пользователям без активной подписки.",
+        "description": "Активировать пробную (бесплатную) подписку. Доступно только пользователям без ранее использованного пробного периода, подписки или активного платежа, с привязанным Telegram-аккаунтом и без ограниченных ролей администратора, совладельца или партнёра. Подписка создаётся в 3X-UI; если панель недоступна или не удалось создать клиент, захват пробного периода откатывается, если состояние БД позволяет безопасный откат. Для ограниченных ролей возвращается 403 purchase_restricted_role.",
         "operationId": "trial_subscription",
         "security": [
           {
@@ -2441,7 +2712,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiSuccess"
+                  "$ref": "#/components/schemas/TrialSubscriptionResponse"
                 }
               }
             }
@@ -2450,109 +2721,16 @@
             "description": "Не авторизован. Коды: unauthorized или invalid_session."
           },
           "403": {
-            "description": "Доступ запрещён. Коды: link_telegram_for_trial или trial_for_admins_via_telegram_bot."
+            "description": "Доступ запрещён. Коды: purchase_restricted_role - оформление недоступно администраторам, совладельцам и партнёрам; link_telegram_for_trial - требуется привязать Telegram-аккаунт."
           },
           "404": {
             "description": "Не найдено. Код: trial_plan_not_found."
           },
           "500": {
-            "description": "Внутренняя ошибка сервера. Коды: failed_to_create_trial_subscription или internal_server_error."
+            "description": "Не удалось создать подписку в панели или произошла внутренняя ошибка. Коды: failed_to_create_trial_subscription или internal_server_error. При безопасном откате пользователь может повторить попытку после восстановления панели."
           },
           "409": {
             "description": "Конфликт. Коды: trial_already_used_or_has_subscription, active_subscription_exists или payment_pending_block."
-          },
-          "405": {
-            "$ref": "#/components/responses/MethodNotAllowed"
-          },
-          "422": {
-            "$ref": "#/components/responses/ValidationError"
-          },
-          "429": {
-            "$ref": "#/components/responses/TooManyRequests"
-          },
-          "503": {
-            "$ref": "#/components/responses/ServiceUnavailable"
-          }
-        }
-      }
-    },
-    "/api/v1/subscription/test": {
-      "post": {
-        "tags": [
-          "Subscriptions"
-        ],
-        "summary": "Тестовая подписка (только для администратора)",
-        "description": "Немедленно выдает тестовую подписку для учётной записи аутентифицированного администратора. Работает с тарифами из каталога и с пользовательским тарифом (plan_id = \"custom\" вместе с custom_plan). Тестовая подписка хранится отдельно от основной подписки Admin и никогда не перезаписывает её sub_id. Возвращает 200 с URL подписки и payment_id, равным sub_id.",
-        "operationId": "test_subscription",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/TestSubscriptionRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "Тестовая подписка выдана",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "code": {
-                      "type": "string"
-                    },
-                    "params": {
-                      "type": "object",
-                      "additionalProperties": {
-                        "type": [
-                          "string",
-                          "integer",
-                          "number",
-                          "boolean",
-                          "null"
-                        ]
-                      }
-                    },
-                    "plan_id": {
-                      "type": "string"
-                    },
-                    "payment_id": {
-                      "type": "string"
-                    },
-                    "url": {
-                      "type": "string"
-                    },
-                    "json_url": {
-                      "type": "string"
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Некорректный запрос"
-          },
-          "401": {
-            "description": "Не авторизован"
-          },
-          "403": {
-            "description": "Доступ запрещён"
-          },
-          "404": {
-            "description": "Не найдено"
-          },
-          "500": {
-            "description": "Внутренняя ошибка сервера"
           },
           "405": {
             "$ref": "#/components/responses/MethodNotAllowed"
@@ -3645,7 +3823,7 @@
           "Admin"
         ],
         "summary": "Состояние административной панели",
-        "description": "Подробное состояние панели, включая данные сервера и список узлов. Требуются права администратора.",
+        "description": "Административная версия состояния API и узлов. Сохраняет status/version обычного health и обычные поля panel/server_status/nodes; дополнительно возвращает panel.url и nodes[].url с проверенными HTTPS-ссылками на панели. Доступна только администраторам. Ответ: Cache-Control: no-store, private, max-age=0; Pragma: no-cache; Vary: Cookie, Authorization.",
         "operationId": "get_admin_panel_status",
         "security": [
           {
@@ -3659,6 +3837,15 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/PanelStatusResponse"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "description": "Запрещает хранение административного ответа в общих и браузерных кэшах.",
+                "schema": {
+                  "type": "string",
+                  "example": "no-store, private"
                 }
               }
             }
@@ -4363,6 +4550,151 @@
           },
           "503": {
             "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
+    "/api/v1/co-owners/payments/create-link": {
+      "post": {
+        "tags": [
+          "Co-Owners"
+        ],
+        "summary": "Создать платёжную ссылку для клиента со-владельца",
+        "description": "Создаёт платёж или одноразовую ссылку оплаты только для пользователя из дерева со-владельца. Доступны автоматические способы: platega_sbp и lava. Если доступен только один способ, он выбирается автоматически; при нескольких способах поле method обязательно. Email обязателен только для platega_sbp. Целевой пользователь получает уведомление, если notify_target=true. Платёжная ссылка не создаётся для пользователей с ролью администратора, совладельца или партнёра (403 purchase_restricted_role).",
+        "operationId": "co_owner_create_payment_link",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminCreatePaymentLinkRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Успешный ответ"
+          },
+          "400": {
+            "description": "Некорректный запрос"
+          },
+          "401": {
+            "description": "Не авторизован"
+          },
+          "403": {
+            "description": "Доступ запрещён. Нельзя создавать платёжную ссылку для администратора, совладельца или партнёра; код purchase_restricted_role."
+          },
+          "404": {
+            "description": "Не найдено"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "description": "Внутренняя ошибка сервера"
+          },
+          "502": {
+            "description": "Платёжный сервис недоступен"
+          }
+        }
+      }
+    },
+    "/api/v1/co-owners/abuse-users": {
+      "get": {
+        "tags": [
+          "Co-Owners"
+        ],
+        "summary": "Список клиентов со-владельца со статусом ABUSE",
+        "description": "Возвращает пользователей с непустым полем abuse_status только из дерева текущего со-владельца.",
+        "operationId": "co_owner_abuse_users",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Успешный ответ"
+          },
+          "401": {
+            "description": "Не авторизован"
+          },
+          "403": {
+            "description": "Доступ запрещён"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "description": "Внутренняя ошибка сервера"
+          }
+        }
+      }
+    },
+    "/api/v1/co-owners/users/{user_id}/clear-abuse": {
+      "post": {
+        "tags": [
+          "Co-Owners"
+        ],
+        "summary": "Сбросить статус ABUSE у клиента со-владельца",
+        "description": "Сбрасывает abuse_status только у пользователя из дерева со-владельца, отправляет уведомление и при необходимости воссоздаёт подписку.",
+        "operationId": "co_owner_clear_abuse",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "User Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Успешный ответ",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiSuccess"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Не авторизован"
+          },
+          "403": {
+            "description": "Пользователь не входит в дерево со-владельца"
+          },
+          "404": {
+            "description": "Не найдено"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "description": "Внутренняя ошибка сервера"
           }
         }
       }
@@ -5890,6 +6222,266 @@
           },
           "409": {
             "description": "Специальная ошибка сценария"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/payments/create-link": {
+      "post": {
+        "tags": [
+          "Admin"
+        ],
+        "summary": "Создать платёжную ссылку для пользователя",
+        "description": "Создаёт платёж или одноразовую ссылку оплаты для указанного UID или TID. Доступны автоматические способы: platega_sbp и lava. Если доступен только один способ, он выбирается автоматически; при нескольких способах поле method обязательно. Email обязателен только для platega_sbp. Чек или ссылка отправляется администратору и целевому пользователю; notify_target=false отключает отправку пользователю. Платёжная ссылка не создаётся для пользователей с ролью администратора, совладельца или партнёра (403 purchase_restricted_role).",
+        "operationId": "admin_create_payment_link",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminCreatePaymentLinkRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Успешный ответ"
+          },
+          "400": {
+            "description": "Некорректный запрос"
+          },
+          "401": {
+            "description": "Не авторизован"
+          },
+          "403": {
+            "description": "Доступ запрещён. Нельзя создавать платёжную ссылку для администратора, совладельца или партнёра; код purchase_restricted_role."
+          },
+          "404": {
+            "description": "Не найдено"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "description": "Внутренняя ошибка сервера"
+          },
+          "502": {
+            "description": "Платёжный сервис недоступен"
+          }
+        }
+      }
+    },
+    "/api/v1/payments/lava/session": {
+      "post": {
+        "tags": [
+          "Payments"
+        ],
+        "summary": "Создать одноразовую ссылку оплаты",
+        "description": "Создаёт одноразовую сессию с токеном и возвращает полную ссылку на страницу оплаты. Токен привязан к пользователю, тарифу и сумме; срок действия ограничен. Администраторы, совладельцы и партнёры не могут создавать сессии оплаты (403 purchase_restricted_role).",
+        "operationId": "lava_create_session",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateCheckoutRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Успешный ответ"
+          },
+          "400": {
+            "description": "Некорректный запрос"
+          },
+          "401": {
+            "description": "Не авторизован"
+          },
+          "404": {
+            "description": "Не найдено"
+          },
+          "409": {
+            "description": "Конфликт"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "description": "Внутренняя ошибка сервера"
+          },
+          "403": {
+            "description": "Доступ запрещён. Код purchase_restricted_role: оформление подписки недоступно администраторам, совладельцам и партнёрам."
+          }
+        }
+      }
+    },
+    "/api/v1/payments/lava/session/{token}": {
+      "get": {
+        "tags": [
+          "Payments"
+        ],
+        "summary": "Получить состояние сессии оплаты по токену",
+        "description": "Публичный опрос одноразовой сессии без авторизации. Ответ содержит expires_at и server_time для синхронизации таймера. По истечении TTL сервер удаляет сессию и токен, снимает платёж с ожидающих операций и возвращает 410 lava_session_expired.",
+        "operationId": "lava_get_session",
+        "security": [],
+        "parameters": [
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Успешный ответ"
+          },
+          "404": {
+            "description": "Не найдено"
+          },
+          "410": {
+            "description": "Ссылка устарела"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        }
+      }
+    },
+    "/api/v1/payments/lava/fingerprint": {
+      "post": {
+        "tags": [
+          "Payments"
+        ],
+        "summary": "Передать отпечаток браузера",
+        "description": "Публичный подготовительный шаг перед созданием платежа по токену.",
+        "operationId": "lava_collect_fingerprint",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LavaFingerprintCollectRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Успешный ответ"
+          },
+          "404": {
+            "description": "Не найдено"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        }
+      }
+    },
+    "/api/v1/payments/lava/checkout": {
+      "post": {
+        "tags": [
+          "Payments"
+        ],
+        "summary": "Создать платёж по токену",
+        "description": "Публичный завершающий шаг: создаёт платёж и возвращает ссылку для оплаты, QR-код и состояние провайдера. Если владелец сессии получил ограниченную роль после её создания, запрос отклоняется с 403 purchase_restricted_role, а сессия отменяется.",
+        "operationId": "lava_submit_checkout",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LavaCheckoutSubmitRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Успешный ответ"
+          },
+          "404": {
+            "description": "Не найдено"
+          },
+          "409": {
+            "description": "Конфликт"
+          },
+          "410": {
+            "description": "Ссылка устарела"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "description": "Внутренняя ошибка сервера"
+          },
+          "502": {
+            "description": "Платёжный сервис недоступен"
+          },
+          "403": {
+            "description": "Доступ запрещён. Код purchase_restricted_role: оформление подписки недоступно администраторам, совладельцам и партнёрам."
+          }
+        }
+      }
+    },
+    "/api/v1/payments/lava/callback": {
+      "post": {
+        "tags": [
+          "Payments"
+        ],
+        "summary": "Webhook платёжного сервиса",
+        "description": "Публичный webhook для уведомлений о статусе платежа и платёжных данных.",
+        "operationId": "lava_callback",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Успешный ответ"
+          },
+          "400": {
+            "description": "Некорректный запрос"
+          },
+          "500": {
+            "description": "Внутренняя ошибка сервера"
           }
         }
       }

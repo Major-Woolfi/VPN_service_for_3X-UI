@@ -4,14 +4,15 @@
   "private": true,
   "scripts": {
     "dev": "npx tsx scripts/generate-i18n.ts && next dev -p 2010",
-    "test": "tsx --test src/lib/i18n-server.test.ts src/components/SafeHTML.test.tsx src/lib/middleware.test.ts src/lib/rate-limit.test.ts src/lib/api.test.ts src/lib/safe-next.test.ts src/app/client/link-state.test.ts && node --conditions=react-server --import tsx --test src/lib/server/bot-proxy.test.ts src/lib/server/admin-proxy.test.ts",
+    "test": "tsx --test src/lib/i18n-server.test.ts src/components/SafeHTML.test.tsx src/lib/middleware.test.ts src/lib/rate-limit.test.ts src/lib/api.test.ts src/lib/payment.test.ts src/lib/safe-next.test.ts src/lib/sbp-banks.test.ts src/lib/purchase-access.test.ts src/lib/useGridColumns.test.ts src/lib/node-panel-url.test.ts src/app/client/link-state.test.ts && node --conditions=react-server --import tsx --test src/lib/server/bot-proxy.test.ts src/lib/server/admin-proxy.test.ts",
     "test:all": "npm test",
     "build": "npx tsx scripts/generate-i18n.ts && next build",
     "start": "next start -p 2010",
-    "lint": "eslint",
+    "lint": "eslint --max-warnings=0",
     "generate-i18n": "npx tsx scripts/generate-i18n.ts",
-    "format": "prettier --write \"src/**/*.{ts,tsx}\" \"scripts/**/*.ts\" \"next.config.ts\" \"eslint.config.mjs\" \"postcss.config.mjs\" \"package.json\" \"public/translations/ru.json\"",
-    "format:check": "prettier --check \"src/**/*.{ts,tsx}\" \"scripts/**/*.ts\" \"next.config.ts\" \"eslint.config.mjs\" \"postcss.config.mjs\" \"package.json\" \"public/translations/ru.json\""
+    "format": "prettier --write \"src/**/*.{ts,tsx,css}\" \"scripts/**/*.ts\" \"next.config.ts\" \"eslint.config.mjs\" \"postcss.config.mjs\" \"package.json\" \"public/translations/*.json\"",
+    "format:check": "prettier --check \"src/**/*.{ts,tsx,css}\" \"scripts/**/*.ts\" \"next.config.ts\" \"eslint.config.mjs\" \"postcss.config.mjs\" \"package.json\" \"public/translations/*.json\"",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "next": "16.5.1",
@@ -28,7 +29,7 @@
     "eslint-config-next": "16.5.1",
     "prettier": "3.10.3",
     "tsx": "4.23.16",
-    "typescript": "6.0.3"
+    "typescript": "^6.0.3"
   },
   "overrides": {
     "postcss": "8.5.35"

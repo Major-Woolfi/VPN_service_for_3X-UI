@@ -9,13 +9,11 @@ import { ApiError, getPublicLinksFromFeatures, getSubscriptionLink } from "@/lib
 import { useFeatures } from "@/contexts/FeaturesContext";
 import type { SubscriptionlinkResponse } from "@/lib/types";
 import { useLanguage } from "@/contexts/LanguageContext";
-import { useRouter } from "next/navigation";
 import { safeHref } from "@/lib/safe-next";
 import { shouldFetchClientLink } from "./link-state";
 
 export default function ClientPage() {
   const { loading: authLoading, user } = useAuth();
-  const router = useRouter();
   const { t } = useLanguage();
   const { features } = useFeatures();
   const [fetchedlink, setFetchedlink] = useState<{
@@ -26,7 +24,7 @@ export default function ClientPage() {
   const { copy, copied, copyError } = useCopyToClipboard();
 
   const ownSub =
-    [user?.partner_subscription, user?.admin_subscription, user?.admin_test_subscription].find(
+    [user?.partner_subscription, user?.admin_subscription].find(
       (item) => item?.url || item?.json_url,
     ) ?? null;
   const ownUrl = ownSub?.url || ownSub?.json_url || "";
@@ -54,16 +52,7 @@ export default function ClientPage() {
   const loading = authLoading || (needsFetch && fetchedlink?.key !== sublinkkey && !linkFailed);
 
   useEffect(() => {
-    if (authLoading) return;
-    if (!user) {
-      router.replace("/login?next=/client");
-      return;
-    }
-    if (user.subscription?.status !== "active" && !ownUrl) {
-      router.replace("/profile");
-      return;
-    }
-
+    if (authLoading || !user) return;
     if (
       !shouldFetchClientLink({
         authLoading,
@@ -91,7 +80,7 @@ export default function ClientPage() {
     return () => {
       cancelled = true;
     };
-  }, [authLoading, fetchedlink, linkFailed, ownUrl, router, sublinkkey, user]);
+  }, [authLoading, fetchedlink, linkFailed, sublinkkey, user]);
 
   if (authLoading || loading || !user) {
     return (
@@ -173,12 +162,15 @@ export default function ClientPage() {
             <h2>{t("texts.recommended_apps")}</h2>
             <div className="pinned-content">
               <div style={{ marginTop: "16px" }}>
-                <h3>{t("texts.main_client")}</h3>
-                <p>
-                  <strong>{t("texts.main_client_text")}</strong>
-                </p>
-                <h3>{t("texts.alt_client")}</h3>
+                <p>{t("texts.compatibility_note")}</p>
+                <h3 style={{ marginTop: "16px" }}>{t("texts.main_client")}</h3>
+                <p>{t("texts.main_client_text")}</p>
+                <h3 style={{ marginTop: "16px" }}>{t("texts.alt_client")}</h3>
                 <p>{t("texts.alt_client_text")}</p>
+                <h3 style={{ marginTop: "16px" }}>{t("texts.client_v2raytun")}</h3>
+                <p>{t("texts.client_v2raytun_text")}</p>
+                <h3 style={{ marginTop: "16px" }}>{t("texts.client_v2rayng")}</h3>
+                <p>{t("texts.client_v2rayng_text")}</p>
 
                 <h3 style={{ marginTop: "24px" }}>{t("texts.important")}</h3>
                 <blockquote>{t("texts.important_text")}</blockquote>

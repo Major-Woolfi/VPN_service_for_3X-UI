@@ -69,7 +69,9 @@ export function setCurrentLang(lang: string): boolean {
       localStorage.setItem(LANGUAGE_STORAGE_KEY, lang);
     } catch {}
     const secure = window.location.protocol === "https:" ? "; secure" : "";
-    document.cookie = `${LANGUAGE_STORAGE_KEY}=${encodeURIComponent(lang)}; path=/; max-age=31536000; samesite=lax${secure}`;
+    document.cookie = `${LANGUAGE_STORAGE_KEY}=${encodeURIComponent(
+      lang,
+    )}; path=/; max-age=31536000; samesite=lax${secure}`;
 
     if (changed) {
       window.dispatchEvent(new CustomEvent(Constants.LANGUAGE_CHANGE_EVENT, { detail: { lang } }));

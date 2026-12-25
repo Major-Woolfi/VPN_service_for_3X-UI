@@ -1,183 +1,93 @@
+import { Constants } from "./constants";
+import { t } from "./i18n";
+import { clearStoredUser, getStoredToken } from "./storage";
 import type {
-  UserSession,
-  WebRegisterRequest,
-  WebLoginRequest,
-  WebPasswordChangeRequest,
-  SanitizedUser,
-  SubscriptionlinkResponse,
-  TrialSubscriptionResponse,
-  TariffsResponse,
-  FeaturesResponse,
-  ReferralStatsResponse,
-  PartnerStatsResponse,
-  PartnerProfileResponse,
-  PartnerPublicInfoResponse,
-  PartnerApplyRequest,
-  PartnerApplyResponse,
-  PartnerRenewRequest,
-  PartnerRenewResponse,
-  PartnerChannelList,
-  PartnerChannelAddRequest,
-  PartnerChannelVerifyResult,
-  AutopostRequest,
-  AutopostResult,
-  Location,
-  LocationsResponse,
   AdminHealthResponse,
-  UserListResponse,
-  AbuseUsersResponse,
-  ManagedUserDetail,
-  ManagedUserActionResponse,
-  PanelStatusResponse,
-  CreateCheckoutRequest,
+  AdminPanelStatusResponse,
+  ChangePasswordRequest,
+  CheckoutRequest,
   CheckoutResponse,
-  TestSubscriptionRequest,
-  PaymentStatusResponse,
-  TestSubscriptionResponse,
-  CustomTariffParams,
-  CustomTariffGenerateResponse,
+  CoOwnerLinkResponse,
+  CoOwnerPaymentsResponse,
   CoOwnerProfileResponse,
   CoOwnerStatsResponse,
   CoOwnerUsersResponse,
-  CoOwnerPaymentsResponse,
-  CoOwnerLinkResponse,
-  CoOwnerCsvImportResponse,
+  CsvImportResponse,
+  CustomTariffParams,
+  CustomTariffResponse,
+  FeaturesResponse,
+  HealthResponse,
+  LavaFingerprintCollectRequest,
+  LavaFingerprintCollectResponse,
+  LavaSessionInfo,
+  LavaSubmitRequest,
+  LavaSubmitResponse,
+  Location,
+  LoginResponse,
+  MessageResponse,
+  PartnerProfileResponse,
+  PartnerPublicInfoResponse,
+  PartnerStatsResponse,
+  PaymentStatusResponse,
+  PlategaSessionInfo,
+  PublicLinks,
+  ReferralStatsResponse,
+  RegisterRequest,
+  RegisterResponse,
+  SanitizedUser,
+  SubscriptionlinkResponse,
+  TelegramLoginStartResponse,
+  TelegramLoginStatusResponse,
+  TelegramLinkStartResponse,
+  TelegramLinkStatusResponse,
+  TrialSubscriptionResponse,
+  TariffsResponse,
+  UserListResponse,
 } from "./types";
-import { ApiCodes, Constants, HttpHeaders, Routes } from "./constants";
-import { t } from "./i18n";
+
+export { type PublicLinks } from "./types";
 
 export const API_BASE_URL = Constants.API_BASE_URL;
-export const REQUEST_TIMEOUT_MS = Constants.REQUEST_TIMEOUT_MS;
 export const HEALTH_POLL_INTERVAL_MS = Constants.HEALTH_POLL_INTERVAL_MS;
 export const PANEL_STATUS_POLL_INTERVAL_MS = Constants.PANEL_STATUS_POLL_INTERVAL_MS;
+export const SESSION_HOST_EVENT = Constants.SESSION_HOST_EVENT;
 export const TELEGRAM_POLL_INTERVAL_MS = Constants.TELEGRAM_POLL_INTERVAL_MS;
 export const TELEGRAM_POLL_TIMEOUT_MS = Constants.TELEGRAM_POLL_TIMEOUT_MS;
 
-export const SESSION_HOST_EVENT = Constants.SESSION_HOST_EVENT;
+export { clearStoredUser, getStoredUser, getStoredToken, writeStoredUser } from "./storage";
 
-const COOLDOWN_STORAGE_PREFIX = Constants.COOLDOWN_STORAGE_PREFIX;
+const BOT = Constants.API_BASE_URL;
+const ADMIN = Constants.API_ADMIN_PREFIX;
+const HEALTH = Constants.API_BOT_HEALTH_PATH;
 
-function setEndpointCooldown(path: string, ms: number): void {
-  if (typeof localStorage === "undefined") return;
-  try {
-    localStorage.setItem(COOLDOWN_STORAGE_PREFIX + path, String(Date.now() + ms));
-  } catch {}
+type TranslationParams = Record<string, string | number>;
+
+interface FetchOptions extends RequestInit {
+  timeoutMs?: number;
 }
 
-function clearEndpointCooldown(path: string): void {
-  if (typeof localStorage === "undefined") return;
-  try {
-    localStorage.removeItem(COOLDOWN_STORAGE_PREFIX + path);
-  } catch {}
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function getEndpointCooldownMs(path: string): number {
-  if (typeof localStorage === "undefined") return 0;
-  try {
-    const raw = localStorage.getItem(COOLDOWN_STORAGE_PREFIX + path);
-    if (!raw) return 0;
-    return Math.max(0, Number(raw) - Date.now());
-  } catch {
-    return 0;
-  }
-}
-
-function notifySessionHost(): void {
-  if (typeof window === "undefined") return;
-  try {
-    window.dispatchEvent(new CustomEvent(SESSION_HOST_EVENT));
-  } catch {}
-}
-
-function normalizeApiCode(value: unknown): string | undefined {
-  if (typeof value !== "string") return undefined;
-  const code = value.replace(/^texts\./, "").toLowerCase();
-  return /^[a-z0-9_]+$/.test(code) ? code : undefined;
-}
-
-const TOP_LEVEL_PARAM_ALIASES: Record<string, string> = {
-  error_count: "count",
-  plan_id: "plan_id",
-  plan_name: "plan_name",
-  url: "url",
-  row: "row",
-  email: "email",
-  columns: "columns",
-  limit: "limit",
-  value: "value",
-  status: "status",
-};
-
-function apiParams(payload: Record<string, unknown>): Record<string, string | number> {
-  const result: Record<string, string | number> = {};
-  for (const [payloadKey, paramKey] of Object.entries(TOP_LEVEL_PARAM_ALIASES)) {
-    const value = payload[payloadKey];
-    if (typeof value === "string" || typeof value === "number") result[paramKey] = value;
-  }
-  const raw = payload.params;
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return result;
-  for (const [key, value] of Object.entries(raw)) {
-    if (typeof value === "string" || typeof value === "number") result[key] = value;
+function readParams(value: unknown): TranslationParams {
+  if (!isRecord(value)) return {};
+  const result: TranslationParams = {};
+  for (const [key, item] of Object.entries(value)) {
+    if (typeof item === "string" || typeof item === "number") {
+      result[key] = item;
+    }
   }
   return result;
 }
 
-function extractErrorMessage(payload: Record<string, unknown>, status: number): string {
-  const code =
-    normalizeApiCode(payload.code) ??
-    normalizeApiCode(payload.Error) ??
-    normalizeApiCode(payload.error);
-  if (code) {
-    const key = `texts.api_${code}`;
-    const message = t(key, apiParams(payload));
-    if (message !== key) return message;
-  }
-  if (Array.isArray(payload.detail)) {
-    return t("texts.api_validation_error", { count: payload.detail.length });
-  }
-  return t("texts.api_unexpected_error", { status });
-}
-
-interface CombinedSignal {
-  signal: AbortSignal;
-  dispose: () => void;
-}
-
-function combineSignals(signals: AbortSignal[]): CombinedSignal {
-  if (typeof AbortSignal.any === "function") {
-    return { signal: AbortSignal.any(signals), dispose: () => {} };
-  }
-
-  const controller = new AbortController();
-  const cleanups: Array<() => void> = [];
-  const abort = (reason?: unknown): void => {
-    controller.abort(reason);
-    for (const cleanup of cleanups) cleanup();
-  };
-  for (const signal of signals) {
-    if (signal.aborted) {
-      abort(signal.reason);
-      break;
-    }
-    const listener = (): void => abort(signal.reason);
-    signal.addEventListener("abort", listener, { once: true });
-    cleanups.push(() => signal.removeEventListener("abort", listener));
-  }
-  return {
-    signal: controller.signal,
-    dispose: () => {
-      for (const cleanup of cleanups) cleanup();
-    },
-  };
-}
-
-function retryAfterMs(value: string | null): number | null {
-  if (!value) return null;
-  const seconds = Number(value.trim());
-  if (Number.isFinite(seconds) && seconds >= 0) return seconds * 1000;
-  const date = Date.parse(value);
-  if (!Number.isNaN(date)) return Math.max(0, date - Date.now());
-  return null;
+function defaultCode(status: number): string {
+  if (status === 401) return "unauthorized";
+  if (status === 403) return "forbidden";
+  if (status === 404) return "not_found";
+  if (status === 429) return "too_many_attempts";
+  if (status >= 500) return "internal_server_error";
+  return "request_failed";
 }
 
 export class ApiError extends Error {
@@ -187,572 +97,364 @@ export class ApiError extends Error {
   readonly payload: Record<string, unknown>;
 
   constructor(
-    message: string,
+    payload: Record<string, unknown>,
     status: number,
-    code: string = ApiCodes.UNEXPECTED_ERROR,
+    code?: string,
+    message?: string,
     authExpired = false,
-    payload: Record<string, unknown> = {},
   ) {
-    super(message);
+    super(message ?? t(`texts.api_${code ?? defaultCode(status)}`, readParams(payload.params)));
     this.name = "ApiError";
     this.status = status;
-    this.code = code;
-    this.authExpired = authExpired;
+    this.code = code ?? (typeof payload.code === "string" ? payload.code : defaultCode(status));
+    this.authExpired = authExpired || payload.auth_expired === true;
     this.payload = payload;
   }
 }
 
-interface FetchJsonOptions extends RequestInit {
-  timeoutMs?: number;
-  ignoreAuthExpiry?: boolean;
+function errorFromPayload(payload: Record<string, unknown>, status: number): ApiError {
+  const authExpired = payload.auth_expired === true;
+  const detail = payload.detail;
+  if (Array.isArray(detail)) {
+    return new ApiError(
+      payload,
+      status,
+      "validation_error",
+      t("texts.api_validation_error", { count: detail.length }),
+      authExpired,
+    );
+  }
+  const code = typeof payload.code === "string" ? payload.code : defaultCode(status);
+  return new ApiError(payload, status, code, undefined, authExpired);
 }
 
-export async function fetchJson<T>(path: string, options: FetchJsonOptions = {}): Promise<T> {
-  const { timeoutMs = REQUEST_TIMEOUT_MS, ignoreAuthExpiry = false, ...requestOptions } = options;
-  const target = path.startsWith("/")
-    ? path.startsWith("/api/")
-      ? path
-      : `${API_BASE_URL}${path}`
-    : `${API_BASE_URL}/${path}`;
+function notifySessionExpired(): void {
+  clearStoredUser();
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new Event(SESSION_HOST_EVENT));
+  }
+}
 
-  if (getEndpointCooldownMs(target) > 0) {
-    throw new ApiError(t("texts.api_rate_limited"), 429, ApiCodes.RATE_LIMITED, false);
+export async function fetchJson<T>(
+  url: string,
+  options: FetchOptions = {},
+  auth = false,
+): Promise<T> {
+  const controller = new AbortController();
+  const externalSignal = options.signal;
+  const onAbort = (): void => controller.abort(externalSignal?.reason);
+  let timedOut = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+
+  if (externalSignal) {
+    if (externalSignal.aborted) onAbort();
+    else externalSignal.addEventListener("abort", onAbort, { once: true });
+  }
+  if (options.timeoutMs && options.timeoutMs > 0) {
+    timer = setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, options.timeoutMs);
   }
 
-  const headers: Record<string, string> = {
-    Accept: Constants.CONTENT_TYPE_JSON,
-    ...(options.body ? { [HttpHeaders.CONTENT_TYPE]: Constants.CONTENT_TYPE_JSON } : {}),
-    ...(options.headers as Record<string, string> | undefined),
-  };
+  const { timeoutMs, ...init } = options;
+  void timeoutMs;
+  const headers = new Headers(init.headers);
+  if (!headers.has("Content-Type") && init.body !== undefined) {
+    headers.set("Content-Type", Constants.CONTENT_TYPE_JSON);
+  }
+  if (auth) {
+    const token = getStoredToken();
+    if (token) headers.set("Authorization", `Bearer ${token}`);
+  }
 
-  const timeoutSignal = AbortSignal.timeout(timeoutMs);
-  const combined = requestOptions.signal
-    ? combineSignals([requestOptions.signal, timeoutSignal])
-    : null;
-  const signal = combined?.signal ?? timeoutSignal;
-
-  let res: Response;
   try {
-    res = await fetch(target, {
-      ...requestOptions,
-      cache: "no-store",
-      credentials: "same-origin",
-      headers,
-      signal,
-    });
-  } catch {
-    if (requestOptions.signal?.aborted) {
-      throw new ApiError(t("texts.api_unavailable"), 499, "aborted", false);
+    const response = await fetch(url, { ...init, headers, signal: controller.signal });
+    const data: unknown = await response.json().catch(() => ({}));
+    const payload: Record<string, unknown> = isRecord(data) ? data : {};
+    if (!response.ok) {
+      const error = errorFromPayload(payload, response.status);
+      if (error.authExpired) notifySessionExpired();
+      throw error;
     }
-    const timedOut = timeoutSignal.aborted;
-
-    setEndpointCooldown(target, timedOut ? 5_000 : 1_500);
-    throw new ApiError(
-      timedOut ? t("texts.api_timeout") : t("texts.api_unavailable"),
-      timedOut ? 504 : 503,
-      timedOut ? "timeout" : "network",
-      false,
-    );
+    if (isRecord(data)) delete data.auth_expired;
+    return data as T;
+  } catch (err) {
+    if (err instanceof ApiError) throw err;
+    if (externalSignal?.aborted) throw err;
+    if (timedOut || (err instanceof DOMException && err.name === "TimeoutError")) {
+      throw new ApiError({}, 504, "timeout", t("texts.api_timeout"));
+    }
+    throw new ApiError({}, 503, "network", t("texts.api_unavailable"));
   } finally {
-    combined?.dispose();
+    if (timer !== undefined) clearTimeout(timer);
+    externalSignal?.removeEventListener("abort", onAbort);
   }
-
-  const parsed: unknown = await res.json().catch(() => null);
-  const payload =
-    parsed && typeof parsed === "object" && !Array.isArray(parsed)
-      ? (parsed as Record<string, unknown>)
-      : {};
-
-  if (!res.ok) {
-    const authExpired = payload.auth_expired === true && !ignoreAuthExpiry;
-    const message = extractErrorMessage(payload, res.status);
-    const code =
-      normalizeApiCode(payload.code) ??
-      normalizeApiCode(payload.Error) ??
-      ApiCodes.UNEXPECTED_ERROR;
-    const retryAfter = retryAfterMs(res.headers.get(HttpHeaders.RETRY_AFTER));
-
-    if (authExpired) {
-      clearStoredUser();
-      notifySessionHost();
-    }
-    if (res.status === 429) {
-      setEndpointCooldown(target, retryAfter ?? 15_000);
-    }
-    if (res.status >= 500) {
-      setEndpointCooldown(target, retryAfter ?? 3_000);
-    }
-
-    throw new ApiError(message, res.status, code, authExpired, payload);
-  }
-
-  if (parsed !== payload) {
-    throw new ApiError(
-      t("texts.api_bot_response_invalid"),
-      502,
-      ApiCodes.BOT_RESPONSE_INVALID,
-      false,
-    );
-  }
-
-  clearEndpointCooldown(target);
-
-  const result = { ...payload };
-  delete result.auth_expired;
-  return result as T;
 }
 
-export async function getPartnerPublicInfo(): Promise<PartnerPublicInfoResponse> {
-  return fetchJson<PartnerPublicInfoResponse>(`${API_BASE_URL}/partner/public-info`);
+async function getJson<T>(path: string, options: FetchOptions = {}, auth = true): Promise<T> {
+  return fetchJson<T>(path, options, auth);
 }
 
-export async function getHealth() {
-  return fetchJson<{ status: string; version: string }>(`${API_BASE_URL}/health`);
+async function sendJson<T>(
+  path: string,
+  body: unknown,
+  options: FetchOptions = {},
+  auth = true,
+): Promise<T> {
+  return fetchJson<T>(path, { ...options, method: "POST", body: JSON.stringify(body) }, auth);
 }
 
-export async function getFeatures(): Promise<FeaturesResponse> {
-  return fetchJson<FeaturesResponse>(`${API_BASE_URL}/config/features`);
+export async function getMe(signal?: AbortSignal): Promise<SanitizedUser> {
+  return getJson<SanitizedUser>(`${BOT}/profile`, { signal });
 }
 
-export async function startTelegramAuth(): Promise<{
-  url: string;
-  state: string;
-}> {
-  return fetchJson(`${API_BASE_URL}/auth/telegram/start`, {
-    method: "POST",
-    ignoreAuthExpiry: true,
-  });
+export async function loginUser(data: {
+  web_login: string;
+  password: string;
+}): Promise<LoginResponse> {
+  return sendJson<LoginResponse>(`${BOT}/auth/login`, data, {}, false);
+}
+
+export async function registerUser(data: RegisterRequest): Promise<RegisterResponse> {
+  return sendJson<RegisterResponse>(`${BOT}/auth/register`, data, {}, false);
+}
+
+export async function logoutUser(): Promise<MessageResponse> {
+  return sendJson<MessageResponse>(`${BOT}/auth/logout`, {});
+}
+
+export async function changePassword(data: ChangePasswordRequest): Promise<MessageResponse> {
+  return sendJson<MessageResponse>(`${BOT}/auth/change-password`, data);
+}
+
+export async function changeLanguage(language: string): Promise<MessageResponse> {
+  return fetchJson<MessageResponse>(
+    `${BOT}/profile/language`,
+    { method: "PATCH", body: JSON.stringify({ language }) },
+    true,
+  );
+}
+
+export async function startTelegramAuth(): Promise<TelegramLoginStartResponse> {
+  return sendJson<TelegramLoginStartResponse>(`${BOT}/auth/telegram/start`, {}, {}, false);
+}
+
+export async function startTelegramLink(): Promise<TelegramLinkStartResponse> {
+  return sendJson<TelegramLinkStartResponse>(`${BOT}/auth/telegram/link-start`, {});
 }
 
 export async function pollTelegramAuth(
   state: string,
   signal?: AbortSignal,
-): Promise<{ status: string }> {
-  return fetchJson<{ status: string }>(
-    `${API_BASE_URL}/auth/telegram/status/${encodeURIComponent(state)}`,
-    { ignoreAuthExpiry: true, signal },
+): Promise<TelegramLoginStatusResponse | TelegramLinkStatusResponse> {
+  return getJson<TelegramLoginStatusResponse | TelegramLinkStatusResponse>(
+    `${BOT}/auth/telegram/status/${encodeURIComponent(state)}`,
+    { signal },
+    false,
   );
 }
 
-export async function startTelegramLink(): Promise<{
-  url: string;
-  state: string;
-}> {
-  return fetchJson(`${API_BASE_URL}/auth/telegram/link-start`, {
-    method: "POST",
-  });
+export async function getHealth(
+  signal?: AbortSignal,
+): Promise<{ status: string; version: string }> {
+  const data = await getJson<HealthResponse>(HEALTH, { signal }, false);
+  return { status: data.status, version: data.version ?? "" };
 }
 
-export async function getTariffs(): Promise<TariffsResponse> {
-  const data = await fetchJson<TariffsResponse>(`${API_BASE_URL}/tariffs`);
-  return { tariffs: data.tariffs || [], tariff_mode: data.tariff_mode };
+export async function getAdminHealth(signal?: AbortSignal): Promise<AdminHealthResponse> {
+  return getJson<AdminHealthResponse>(`${ADMIN}health`, { signal });
 }
 
-export async function getLocations(): Promise<Location[]> {
-  const data = await fetchJson<LocationsResponse>(`${API_BASE_URL}/locations`);
-  return data.locations || [];
+export async function getAdminPanelStatus(signal?: AbortSignal): Promise<AdminPanelStatusResponse> {
+  return getJson<AdminPanelStatusResponse>(`${ADMIN}panel-status`, { signal });
 }
 
-export async function getPanelStatus(): Promise<PanelStatusResponse> {
-  return fetchJson<PanelStatusResponse>(`${API_BASE_URL}/stats/panel-status`);
+export async function getFeatures(signal?: AbortSignal): Promise<FeaturesResponse> {
+  return getJson<FeaturesResponse>(`${BOT}/config/features`, { signal }, false);
 }
 
-export async function registerUser(req: WebRegisterRequest): Promise<UserSession> {
-  return fetchJson<UserSession>(`${API_BASE_URL}/auth/register`, {
-    method: "POST",
-    body: JSON.stringify(req),
-    ignoreAuthExpiry: true,
-  });
+export function getPublicLinksFromFeatures(features: FeaturesResponse | null): PublicLinks {
+  const links = features?.public_links ?? {};
+  return {
+    ...links,
+    telegram_bot_username:
+      process.env.NEXT_PUBLIC_TELEGRAM_BOT_USERNAME || links.telegram_bot_username || "",
+    telegram_channel_username:
+      process.env.NEXT_PUBLIC_TELEGRAM_CHANNEL_USERNAME || links.telegram_channel_username || "",
+    telegram_chat_url: links.telegram_chat_url || process.env.NEXT_PUBLIC_TELEGRAM_CHAT || "",
+  };
 }
 
-export async function loginUser(req: WebLoginRequest): Promise<UserSession> {
-  return fetchJson<UserSession>(`${API_BASE_URL}/auth/login`, {
-    method: "POST",
-    body: JSON.stringify(req),
-    ignoreAuthExpiry: true,
-  });
+export async function getTariffs(signal?: AbortSignal): Promise<TariffsResponse> {
+  return getJson<TariffsResponse>(`${BOT}/tariffs`, { signal }, false);
 }
 
-export async function getMe(signal?: AbortSignal): Promise<SanitizedUser> {
-  return fetchJson<SanitizedUser>(`${API_BASE_URL}/profile`, { signal });
+export async function getLocations(signal?: AbortSignal): Promise<Location[]> {
+  const response = await getJson<{ locations: Location[] }>(`${BOT}/locations`, { signal }, false);
+  return response.locations ?? [];
 }
 
-export async function getPartnerPendingStatus(): Promise<{
-  has_pending_application: boolean;
-}> {
-  return fetchJson(`${API_BASE_URL}/partner/pending-status`);
+export async function getCustomTariffParams(signal?: AbortSignal): Promise<CustomTariffParams> {
+  return getJson<CustomTariffParams>(`${BOT}/tariffs/custom/params`, { signal }, false);
 }
 
-export async function logoutUser(): Promise<void> {
-  await fetchJson(`${API_BASE_URL}/auth/logout`, { method: "POST" });
-}
-
-export async function changePassword(req: WebPasswordChangeRequest) {
-  return fetchJson(`${API_BASE_URL}/auth/change-password`, {
-    method: "POST",
-    body: JSON.stringify(req),
-  });
-}
-
-export async function changeLanguage(language: string) {
-  return fetchJson(`${API_BASE_URL}/profile/language`, {
-    method: "PATCH",
-    body: JSON.stringify({ language }),
-  });
-}
-
-export async function trialSubscription(signal?: AbortSignal): Promise<TrialSubscriptionResponse> {
-  return fetchJson<TrialSubscriptionResponse>(`${API_BASE_URL}/subscription/trial`, {
-    method: "POST",
-    signal,
-  });
+export async function generateCustomTariff(
+  params: {
+    traffic_gb: number;
+    ip_limit: number;
+    duration_days: number;
+    servers: string[];
+  },
+  signal?: AbortSignal,
+): Promise<CustomTariffResponse> {
+  return sendJson<CustomTariffResponse>(
+    `${BOT}/tariffs/custom/generate`,
+    params,
+    { signal },
+    false,
+  );
 }
 
 export async function getSubscriptionLink(signal?: AbortSignal): Promise<SubscriptionlinkResponse> {
-  return fetchJson<SubscriptionlinkResponse>(`${API_BASE_URL}/subscription/link`, {
-    signal,
-  });
+  return getJson<SubscriptionlinkResponse>(`${BOT}/subscription/link`, { signal });
+}
+
+export async function trialSubscription(signal?: AbortSignal): Promise<TrialSubscriptionResponse> {
+  return sendJson<TrialSubscriptionResponse>(`${BOT}/subscription/trial`, {}, { signal });
 }
 
 export async function createCheckout(
-  req: CreateCheckoutRequest,
+  data: CheckoutRequest,
   signal?: AbortSignal,
 ): Promise<CheckoutResponse> {
-  const body = { ...req, email: req.email?.trim() || "" };
-  return fetchJson<CheckoutResponse>(`${API_BASE_URL}/payments/create-checkout`, {
-    method: "POST",
-    body: JSON.stringify(body),
+  return sendJson<CheckoutResponse>(`${BOT}/payments/create-checkout`, data, { signal });
+}
+
+export async function getPaymentStatus(
+  paymentId: string,
+  signal?: AbortSignal,
+): Promise<PaymentStatusResponse> {
+  return getJson<PaymentStatusResponse>(`${BOT}/payments/${encodeURIComponent(paymentId)}/status`, {
     signal,
   });
 }
 
-export async function getPaymentStatus(paymentId: string): Promise<PaymentStatusResponse> {
-  return fetchJson<PaymentStatusResponse>(
-    `${API_BASE_URL}/payments/${encodeURIComponent(paymentId)}/status`,
+export async function getPlategaCheckoutSession(token: string): Promise<PlategaSessionInfo> {
+  return getJson<PlategaSessionInfo>(
+    `${BOT}/payments/platega/session/${encodeURIComponent(token)}`,
+    {},
+    false,
   );
 }
 
-export async function createTestSubscription(
-  req: TestSubscriptionRequest,
+export async function getLavaCheckoutSession(token: string): Promise<LavaSessionInfo> {
+  return getJson<LavaSessionInfo>(
+    `${BOT}/payments/lava/session/${encodeURIComponent(token)}`,
+    {},
+    false,
+  );
+}
+
+export async function collectLavaFingerprint(
+  data: LavaFingerprintCollectRequest,
+): Promise<LavaFingerprintCollectResponse> {
+  return sendJson<LavaFingerprintCollectResponse>(
+    `${BOT}/payments/lava/fingerprint`,
+    data,
+    {},
+    false,
+  );
+}
+
+export async function submitLavaCheckout(req: LavaSubmitRequest): Promise<LavaSubmitResponse> {
+  return sendJson<LavaSubmitResponse>(`${BOT}/payments/lava/checkout`, req, {}, false);
+}
+
+export async function getUsers(
+  page: number,
+  limit: number,
+  search: string,
+  coOwner = false,
+): Promise<UserListResponse> {
+  const params = new URLSearchParams({ page: String(page), limit: String(limit) });
+  if (search) params.set("search", search);
+  if (coOwner) params.set("co_owner", "1");
+  return getJson<UserListResponse>(`${ADMIN}users?${params.toString()}`);
+}
+
+export async function getReferralStats(signal?: AbortSignal): Promise<ReferralStatsResponse> {
+  return getJson<ReferralStatsResponse>(`${BOT}/referrals/stats`, { signal });
+}
+
+export async function getPartnerPublicInfo(
   signal?: AbortSignal,
-): Promise<TestSubscriptionResponse> {
-  return fetchJson<TestSubscriptionResponse>(`${API_BASE_URL}/subscription/test`, {
-    method: "POST",
-    body: JSON.stringify(req),
-    signal,
-  });
+): Promise<PartnerPublicInfoResponse> {
+  return getJson<PartnerPublicInfoResponse>(`${BOT}/partner/public-info`, { signal });
 }
 
-export async function getReferralStats(): Promise<ReferralStatsResponse> {
-  return fetchJson<ReferralStatsResponse>(`${API_BASE_URL}/referrals/stats`);
+export async function getPartnerProfile(signal?: AbortSignal): Promise<PartnerProfileResponse> {
+  return getJson<PartnerProfileResponse>(`${BOT}/partner/profile`, { signal });
 }
 
-export async function getPartnerProfile(): Promise<PartnerProfileResponse> {
-  return fetchJson<PartnerProfileResponse>(`${API_BASE_URL}/partner/profile`);
+export async function getPartnerStats(signal?: AbortSignal): Promise<PartnerStatsResponse> {
+  return getJson<PartnerStatsResponse>(`${BOT}/partner/stats`, { signal });
 }
 
-export async function getPartnerStats(): Promise<PartnerStatsResponse> {
-  return fetchJson<PartnerStatsResponse>(`${API_BASE_URL}/partner/stats`);
+export async function partnerApply(data: {
+  followers: number;
+  social_links: string;
+  nickname: string;
+  period_months: number;
+  bonus_type: string;
+  bonus_value: number;
+}): Promise<MessageResponse> {
+  return sendJson<MessageResponse>(`${BOT}/partner/apply`, data);
 }
 
-export async function partnerApply(req: PartnerApplyRequest): Promise<PartnerApplyResponse> {
-  return fetchJson<PartnerApplyResponse>(`${API_BASE_URL}/partner/apply`, {
-    method: "POST",
-    body: JSON.stringify(req),
-  });
+export async function partnerRenew(data: { months: number }): Promise<MessageResponse> {
+  return sendJson<MessageResponse>(`${BOT}/partner/renew`, data);
 }
 
-export async function partnerRenew(req: PartnerRenewRequest): Promise<PartnerRenewResponse> {
-  return fetchJson<PartnerRenewResponse>(`${API_BASE_URL}/partner/renew`, {
-    method: "POST",
-    body: JSON.stringify(req),
-  });
-}
-
-export async function generateCustomTariff(req: {
-  traffic_gb: number;
-  ip_limit: number;
-  duration_days: number;
-  servers?: string[];
-}): Promise<CustomTariffGenerateResponse> {
-  return fetchJson<CustomTariffGenerateResponse>(`${API_BASE_URL}/tariffs/custom/generate`, {
-    method: "POST",
-    body: JSON.stringify(req),
-  });
-}
-
-export async function getCustomTariffParams(): Promise<CustomTariffParams> {
-  return fetchJson<CustomTariffParams>(`${API_BASE_URL}/tariffs/custom/params`);
-}
-
-export async function partnerWithdraw(req: {
+export async function partnerWithdraw(data: {
   amount: number;
   fio: string;
   phone: string;
   bank: string;
-}) {
-  return fetchJson(`${API_BASE_URL}/partner/withdraw`, {
-    method: "POST",
-    body: JSON.stringify(req),
-  });
+}): Promise<MessageResponse> {
+  return sendJson<MessageResponse>(`${BOT}/partner/withdraw`, data);
 }
 
-export async function getPartnerChannels(): Promise<PartnerChannelList> {
-  return fetchJson<PartnerChannelList>(`${API_BASE_URL}/partner/channels`);
+export async function getCoOwnerProfile(signal?: AbortSignal): Promise<CoOwnerProfileResponse> {
+  return getJson<CoOwnerProfileResponse>(`${BOT}/co-owners/profile`, { signal });
 }
 
-export async function addPartnerChannel(req: PartnerChannelAddRequest) {
-  return fetchJson<PartnerChannelList>(`${API_BASE_URL}/partner/channels`, {
-    method: "POST",
-    body: JSON.stringify(req),
-  });
+export async function getCoOwnerUsers(
+  search?: string,
+  signal?: AbortSignal,
+): Promise<CoOwnerUsersResponse> {
+  const query = search ? `?search=${encodeURIComponent(search)}` : "";
+  return getJson<CoOwnerUsersResponse>(`${BOT}/co-owners/users${query}`, { signal });
 }
 
-export async function removePartnerChannel(channel_id: number) {
-  return fetchJson(`${API_BASE_URL}/partner/channels/${encodeURIComponent(String(channel_id))}`, {
-    method: "DELETE",
-  });
+export async function getCoOwnerPayments(signal?: AbortSignal): Promise<CoOwnerPaymentsResponse> {
+  return getJson<CoOwnerPaymentsResponse>(`${BOT}/co-owners/payments`, { signal });
 }
 
-export async function verifyPartnerChannels(): Promise<PartnerChannelVerifyResult> {
-  return fetchJson<PartnerChannelVerifyResult>(`${API_BASE_URL}/partner/channels/verify`, {
-    method: "POST",
-  });
-}
-
-export async function partnerAutopost(req: AutopostRequest) {
-  return fetchJson<AutopostResult>(`${API_BASE_URL}/partner/autopost`, {
-    method: "POST",
-    body: JSON.stringify(req),
-  });
-}
-
-export async function getAdminHealth(): Promise<AdminHealthResponse> {
-  return fetchJson<AdminHealthResponse>(Routes.ADMIN_HEALTH);
-}
-
-export async function getAdminPanelStatus(): Promise<PanelStatusResponse> {
-  return fetchJson<PanelStatusResponse>(`${Routes.ADMIN}/panel-status`);
-}
-
-export async function getUsers(
-  page = 1,
-  limit = 50,
-  search = "",
-  coOwner = false,
-): Promise<UserListResponse> {
-  let url = `${Routes.ADMIN_USERS}?page=${page}&limit=${limit}`;
-  if (search) {
-    url += `&search=${encodeURIComponent(search)}`;
-  }
-  if (coOwner) {
-    url += "&co_owner=1";
-  }
-  return fetchJson<UserListResponse>(url);
-}
-
-export interface PublicLinks {
-  site_url?: string;
-  support_url?: string;
-  qna_url?: string;
-  privacy_policy_url?: string;
-  public_offer_url?: string;
-  tiktok_url?: string;
-  youtube_url?: string;
-  telegram_url?: string;
-  terms_of_service_url?: string;
-  telegram_bot_username?: string;
-  telegram_channel_username?: string;
-  telegram_chat_url?: string;
-  email_url?: string;
-}
-
-export function getPublicLinksFromFeatures(features: FeaturesResponse | null): PublicLinks {
-  const links: Record<string, string> = features?.public_links ?? {};
-  const get = (key: string): string | undefined => {
-    const v = links[key];
-    return typeof v === "string" && v.trim() ? v : undefined;
-  };
-  return {
-    site_url: get("site_url") || process.env.NEXT_PUBLIC_SITE_URL,
-    support_url: get("support_url"),
-    qna_url: get("qna_url") || "/qa",
-    privacy_policy_url: get("privacy_policy_url") || "/privacy",
-    public_offer_url: get("public_offer_url") || "/offer",
-    tiktok_url: get("tiktok_url"),
-    youtube_url: get("youtube_url"),
-    telegram_url: get("telegram_url"),
-    terms_of_service_url: get("terms_of_service_url") || "/tos",
-    telegram_bot_username: process.env.NEXT_PUBLIC_TELEGRAM_BOT_USERNAME || undefined,
-    telegram_channel_username: process.env.NEXT_PUBLIC_TELEGRAM_CHANNEL_USERNAME || undefined,
-    telegram_chat_url: process.env.NEXT_PUBLIC_TELEGRAM_CHAT || undefined,
-    email_url: process.env.NEXT_PUBLIC_EMAIL_URL || undefined,
-  };
-}
-
-export async function getAbuseUsers(): Promise<AbuseUsersResponse> {
-  return fetchJson<AbuseUsersResponse>(`${Routes.ADMIN}/abuse-users`);
-}
-
-export async function clearAbuse(userId: number) {
-  return fetchJson(`${Routes.ADMIN_USERS}/${userId}/clear-abuse`, {
-    method: "POST",
-  });
-}
-
-export type ManagedUserScope = "admin" | "co-owner";
-
-function managedUserUrl(scope: ManagedUserScope, userId: number, action: string): string {
-  const base =
-    scope === "admin"
-      ? `${Routes.ADMIN_USERS}/${userId}`
-      : `${API_BASE_URL}/co-owners/users/${userId}`;
-  return `${base}/${action}`;
-}
-
-async function managedUserAction(
-  scope: ManagedUserScope,
-  userId: number,
-  action: string,
-  body?: Record<string, unknown>,
-): Promise<ManagedUserActionResponse> {
-  return fetchJson<ManagedUserActionResponse>(managedUserUrl(scope, userId, action), {
-    method: "POST",
-    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-  });
-}
-
-export async function getManagedUserDetail(
-  userId: number,
-  scope: ManagedUserScope = "admin",
-): Promise<ManagedUserDetail> {
-  return fetchJson<ManagedUserDetail>(managedUserUrl(scope, userId, "detail"));
-}
-
-export async function deleteManagedUser(userId: number, scope: ManagedUserScope = "admin") {
-  return managedUserAction(scope, userId, "delete");
-}
-
-export async function messageManagedUser(
-  userId: number,
-  text: string,
-  scope: ManagedUserScope = "admin",
-) {
-  return managedUserAction(scope, userId, "message", { text });
-}
-
-export async function changeManagedUserIpLimit(
-  userId: number,
-  ipLimit: number,
-  scope: ManagedUserScope = "admin",
-) {
-  return managedUserAction(scope, userId, "ip-limit", { ip_limit: ipLimit });
-}
-
-export async function banManagedUser(
-  userId: number,
-  reason: string,
-  scope: ManagedUserScope = "admin",
-) {
-  return managedUserAction(scope, userId, "ban", { reason });
-}
-
-export async function unbanManagedUser(
-  userId: number,
-  reason: string,
-  scope: ManagedUserScope = "admin",
-) {
-  return managedUserAction(scope, userId, "unban", { reason });
-}
-
-export async function resetManagedUserTrial(userId: number, scope: ManagedUserScope = "admin") {
-  return managedUserAction(scope, userId, "reset-trial");
-}
-
-export async function resetManagedUserReferral(userId: number, scope: ManagedUserScope = "admin") {
-  return managedUserAction(scope, userId, "reset-referral");
-}
-
-export async function addManagedUserTraffic(
-  userId: number,
-  gb: number,
-  scope: ManagedUserScope = "admin",
-) {
-  return managedUserAction(scope, userId, "add-traffic", { gb });
-}
-
-export async function deleteManagedUserSubscription(
-  userId: number,
-  scope: ManagedUserScope = "admin",
-) {
-  return managedUserAction(scope, userId, "delete-subscription");
-}
-
-export async function getCoOwnerProfile(): Promise<CoOwnerProfileResponse> {
-  return fetchJson<CoOwnerProfileResponse>(`${API_BASE_URL}/co-owners/profile`);
-}
-
-export async function getCoOwnerStats(): Promise<CoOwnerStatsResponse> {
-  return fetchJson<CoOwnerStatsResponse>(`${API_BASE_URL}/co-owners/stats`);
-}
-
-export async function getCoOwnerUsers(search?: string): Promise<CoOwnerUsersResponse> {
-  let url = `${API_BASE_URL}/co-owners/users`;
-  if (search && search.trim()) {
-    url += `?search=${encodeURIComponent(search.trim())}`;
-  }
-  return fetchJson<CoOwnerUsersResponse>(url);
-}
-
-export async function getCoOwnerPayments(): Promise<CoOwnerPaymentsResponse> {
-  return fetchJson<CoOwnerPaymentsResponse>(`${API_BASE_URL}/co-owners/payments`);
+export async function getCoOwnerStats(signal?: AbortSignal): Promise<CoOwnerStatsResponse> {
+  return getJson<CoOwnerStatsResponse>(`${BOT}/co-owners/stats`, { signal });
 }
 
 export async function rotateCoOwnerLink(): Promise<CoOwnerLinkResponse> {
-  return fetchJson<CoOwnerLinkResponse>(`${API_BASE_URL}/co-owners/link/rotate`, {
-    method: "POST",
-  });
+  return sendJson<CoOwnerLinkResponse>(`${BOT}/co-owners/link/rotate`, {});
 }
 
 export async function importCoOwnerCsv(
   filename: string,
   contentBase64: string,
-): Promise<CoOwnerCsvImportResponse> {
-  return fetchJson<CoOwnerCsvImportResponse>(`${API_BASE_URL}/co-owners/csv/import`, {
-    method: "POST",
-    body: JSON.stringify({ filename, content_base64: contentBase64 }),
+): Promise<CsvImportResponse> {
+  return sendJson<CsvImportResponse>(`${BOT}/co-owners/csv/import`, {
+    filename,
+    content_base64: contentBase64,
   });
-}
-
-const USER_KEY = Constants.USER_STORAGE_KEY;
-
-const STORAGE_OMIT_KEYS = new Set<string>(Constants.STORAGE_OMIT_KEYS);
-
-function sanitizeStoredUser(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(sanitizeStoredUser);
-  if (!value || typeof value !== "object") return value;
-  const result: Record<string, unknown> = {};
-  for (const [key, item] of Object.entries(value as Record<string, unknown>)) {
-    if (STORAGE_OMIT_KEYS.has(key)) continue;
-    result[key] = sanitizeStoredUser(item);
-  }
-  return result;
-}
-
-export function writeStoredUser(value: unknown): void {
-  if (typeof localStorage === "undefined") return;
-  try {
-    localStorage.setItem(USER_KEY, JSON.stringify(sanitizeStoredUser(value)));
-  } catch {}
-}
-
-export function clearStoredUser(): void {
-  if (typeof localStorage === "undefined") return;
-  try {
-    localStorage.removeItem(USER_KEY);
-    for (let index = localStorage.length - 1; index >= 0; index -= 1) {
-      const key = localStorage.key(index);
-      if (key?.startsWith(COOLDOWN_STORAGE_PREFIX)) localStorage.removeItem(key);
-    }
-  } catch {}
 }

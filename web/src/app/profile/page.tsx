@@ -8,6 +8,7 @@ import { useCopyToClipboard } from "@/app/hooks/useCopyToClipboard";
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { useAuth } from "@/contexts/AuthContext";
 import { useLanguage } from "@/contexts/LanguageContext";
+import { useFeatures } from "@/contexts/FeaturesContext";
 import { getSubscriptionLink, getTariffs } from "@/lib/api";
 import type { SubscriptionlinkResponse, Tariff } from "@/lib/types";
 import { ProfileHeader, ProfileRenewForm, ProfileActions } from "@/app/profile/components";
@@ -16,6 +17,7 @@ const WEB_RENEW_EXCLUDED_PLAN_IDS = new Set(["partner", "co_owner", "custom"]);
 
 export default function ProfilePage() {
   const { user, loading: authLoading } = useAuth();
+  const { features } = useFeatures();
   const { t, lang } = useLanguage();
   const router = useRouter();
   const [fetchedSublink, setFetchedSublink] = useState<{
@@ -123,8 +125,6 @@ export default function ProfilePage() {
     : (activeSublink?.json_vpn_url ?? "");
 
   const hasSublink = Boolean(vpnUrl || jsonVpnUrl);
-  const adminTestVpnUrl = user?.admin_test_subscription?.url ?? "";
-  const adminTestJsonUrl = user?.admin_test_subscription?.json_url ?? "";
   const partnerVpnUrl = user?.partner_subscription?.url ?? "";
   const partnerJsonUrl = user?.partner_subscription?.json_url ?? "";
 
@@ -323,39 +323,8 @@ export default function ProfilePage() {
                   </div>
                 )}
 
-              {user?.is_admin &&
-                (user.admin_test_subscription?.url || user.admin_test_subscription?.json_url) && (
-                  <div className="pinned-section fade-in delay-2">
-                    <h2>{t("texts.test_subscription")}</h2>
-                    <div className="pinned-content">
-                      <div
-                        style={{
-                          marginTop: "16px",
-                          display: "flex",
-                          flexDirection: "column",
-                          gap: "12px",
-                        }}
-                      >
-                        {adminTestVpnUrl ? (
-                          <CopyableUrl
-                            url={adminTestVpnUrl}
-                            copied={copied === adminTestVpnUrl}
-                            onCopy={() => copy(adminTestVpnUrl)}
-                          />
-                        ) : null}
-                        {adminTestJsonUrl ? (
-                          <CopyableUrl
-                            url={adminTestJsonUrl}
-                            copied={copied === adminTestJsonUrl}
-                            onCopy={() => copy(adminTestJsonUrl)}
-                          />
-                        ) : null}
-                      </div>
-                    </div>
-                  </div>
-                )}
-
               {user?.is_partner &&
+                Boolean(features?.features?.partner) &&
                 (user.partner_subscription?.url || user.partner_subscription?.json_url) && (
                   <div className="pinned-section fade-in delay-2">
                     <h2>{t("texts.partner_subscription")}</h2>

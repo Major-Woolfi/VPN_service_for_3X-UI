@@ -3,10 +3,9 @@
 export const dynamic = "force-dynamic";
 
 import Header from "@/components/Header";
-import Image from "next/image";
 import { useEffect, useState, useMemo, useRef } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { safeHref, safePaymentUrl } from "@/lib/safe-next";
+import { safeHref, safePaymentLink } from "@/lib/safe-next";
 import Link from "next/link";
 import { useAuth } from "@/contexts/AuthContext";
 import { useLanguage } from "@/contexts/LanguageContext";
@@ -16,7 +15,6 @@ import { formatTariffDuration, formatTariffTraffic } from "@/lib/i18n";
 import {
   ApiError,
   createCheckout,
-  createTestSubscription,
   generateCustomTariff,
   getLocations,
   trialSubscription,
@@ -24,34 +22,33 @@ import {
   getPaymentStatus,
 } from "@/lib/api";
 import { getErrorMessage } from "@/lib/error";
-import { Constants, MAX_PAYMENT_AMOUNT_RUB } from "@/lib/constants";
+import { MAX_PAYMENT_AMOUNT_RUB } from "@/lib/constants";
+import {
+  checkoutRedirectPath,
+  isAutoConfirmedPayment,
+  isFinalPaymentStatus,
+  isSuccessfulPaymentStatus,
+  isValidPaymentEmail,
+  paymentMethodLabelKey,
+  singlePaymentMethod,
+  requiresPaymentEmail,
+  shouldPollPayment,
+} from "@/lib/payment";
 import type {
   Tariff,
   Location,
   CustomTariffParams,
   CheckoutResponse,
-  TestSubscriptionResponse,
   TrialSubscriptionResponse,
   CheckoutMethod,
 } from "@/lib/types";
 import TariffGrid from "@/components/TariffGrid";
 import { SafeHTML } from "@/components/SafeHTML";
-import { CopyableUrl } from "@/components/CopyableUrl";
-import { useCopyToClipboard } from "@/app/hooks/useCopyToClipboard";
+import PaymentDetails from "@/components/PaymentDetails";
+import PaymentEmailField from "@/components/PaymentEmailField";
+import { getPurchaseRestrictionCode } from "@/lib/purchase-access";
 
 type Step = "select" | "offer" | "method" | "payment" | "custom" | "success";
-
-const PLATEGA_FINAL_STATUSES = new Set([
-  "provider_canceled",
-  "disputed",
-  "partially_refunded",
-  "chargebacked",
-]);
-const EMAIL_PATTERN = Constants.EMAIL_PATTERN;
-
-function isValidEmail(value: string): boolean {
-  return EMAIL_PATTERN.test(value);
-}
 
 function roundHalfToEven(value: number): number {
   const rounded = Math.round(value);
@@ -71,6 +68,32 @@ function isPaymentAmountOverLimit(priceRub: number, discountPercent: number): bo
   return getFinalPaymentAmount(priceRub, discountPercent) > MAX_PAYMENT_AMOUNT_RUB;
 }
 
+function checkoutFromPayload(
+  payload: Record<string, unknown>,
+  fallbackPrice: number,
+  fallbackMethod: CheckoutMethod,
+): CheckoutResponse {
+  const text = (key: string): string | undefined =>
+    typeof payload[key] === "string" ? (payload[key] as string) : undefined;
+  const number = (key: string, fallback: number): number =>
+    typeof payload[key] === "number" ? (payload[key] as number) : fallback;
+  return {
+    checkout_url: text("checkout_url") || "",
+    payment_id: text("payment_id") || "",
+    payment_method: (text("payment_method") as CheckoutMethod | undefined) || fallbackMethod,
+    session_token: text("session_token"),
+    amount_rub: number("amount_rub", fallbackPrice),
+    original_amount_rub: number("original_amount_rub", fallbackPrice),
+    discount_percent: number("discount_percent", 0),
+    payment_details: text("payment_details") ?? null,
+    payment_url: text("payment_url"),
+    qr_data_url: text("qr_data_url"),
+    provider_transaction_id: text("provider_transaction_id"),
+    provider_status: text("provider_status"),
+    expires_at: text("expires_at") ?? null,
+  };
+}
+
 export default function SubscribePage() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -84,11 +107,10 @@ export default function SubscribePage() {
   const [error, setError] = useState("");
   const [processing, setProcessing] = useState(false);
   const [checkoutResult, setCheckoutResult] = useState<CheckoutResponse | null>(null);
-  const [plategaEmail, setPlategaEmail] = useState("");
-  const [plategaStatus, setPlategaStatus] = useState("");
+  const [paymentEmail, setPaymentEmail] = useState("");
+  const [paymentStatus, setPaymentStatus] = useState("");
   const [pollingPaymentId, setPollingPaymentId] = useState("");
-  const [testResult, setTestResult] = useState<TestSubscriptionResponse | null>(null);
-  const { copy, copied } = useCopyToClipboard();
+
   const [trialDone, setTrialDone] = useState(false);
   const [trialResult, setTrialResult] = useState<TrialSubscriptionResponse | null>(null);
   const [customTraffic, setCustomTraffic] = useState(10);
@@ -106,11 +128,9 @@ export default function SubscribePage() {
   const customRequestRef = useRef(0);
   const trialRequestRef = useRef(false);
   const trialAbortRef = useRef<AbortController | null>(null);
-  const plategaPollInFlightRef = useRef(false);
+  const paymentPollInFlightRef = useRef(false);
   const checkoutRequestRef = useRef(false);
   const checkoutAbortRef = useRef<AbortController | null>(null);
-  const adminTestRequestRef = useRef(false);
-  const adminTestAbortRef = useRef<AbortController | null>(null);
 
   const customParamsKey = [customTraffic, customIp, customDays, selectedLocations].join("|");
   const customPriceMatches = customPriceState.key === customParamsKey;
@@ -126,9 +146,11 @@ export default function SubscribePage() {
   const hasUser = Boolean(user);
   const customTariffEnabled = Boolean(features?.features?.custom_tariff);
   const isPartner = Boolean(user?.is_partner);
-  const hasPendingPartnerApplication = Boolean(user?.pending_partner_application);
+  const hasPendingPartnerApplication =
+    Boolean(user?.pending_partner_application) && Boolean(features?.features?.partner);
   const hasPendingPayment = Boolean(user?.has_pending_payment);
   const isAdmin = Boolean(user?.is_admin);
+
   const telegramLinked = Boolean(user?.telegram_id && user.telegram_id > 0);
 
   useEffect(() => {
@@ -181,7 +203,6 @@ export default function SubscribePage() {
     () => () => {
       trialAbortRef.current?.abort();
       checkoutAbortRef.current?.abort();
-      adminTestAbortRef.current?.abort();
     },
     [],
   );
@@ -190,31 +211,32 @@ export default function SubscribePage() {
     if (!pollingPaymentId) return;
     let cancelled = false;
     const timer = window.setInterval(() => {
-      if (plategaPollInFlightRef.current) return;
-      plategaPollInFlightRef.current = true;
+      if (paymentPollInFlightRef.current) return;
+      paymentPollInFlightRef.current = true;
       void (async () => {
         try {
           const status = await getPaymentStatus(pollingPaymentId);
           if (cancelled) return;
-          setPlategaStatus(status.status || "awaiting_provider");
-          if (status.status === "accepted") {
+          const nextStatus = status.status || "awaiting_provider";
+          setPaymentStatus(nextStatus);
+          if (isSuccessfulPaymentStatus(nextStatus)) {
             await refreshUser().catch(() => null);
             if (cancelled) return;
             setStep("success");
             setPollingPaymentId("");
-          } else if (PLATEGA_FINAL_STATUSES.has(status.status)) {
+          } else if (isFinalPaymentStatus(nextStatus)) {
             setPollingPaymentId("");
           }
         } catch {
         } finally {
-          if (!cancelled) plategaPollInFlightRef.current = false;
+          if (!cancelled) paymentPollInFlightRef.current = false;
         }
       })();
     }, 3000);
 
     return () => {
       cancelled = true;
-      plategaPollInFlightRef.current = false;
+      paymentPollInFlightRef.current = false;
       window.clearInterval(timer);
     };
   }, [pollingPaymentId, refreshUser]);
@@ -240,19 +262,25 @@ export default function SubscribePage() {
   });
 
   const isSubscribed = userSubscriptionStatus === "active";
+  const restrictionCode = getPurchaseRestrictionCode(user);
+  const restrictedPurchaser = restrictionCode !== null;
   const eligibleForTrial =
     !trialUsed &&
     !isSubscribed &&
     !hasSubscription &&
     !hasPendingPayment &&
-    !isAdmin &&
+    !restrictedPurchaser &&
     telegramLinked;
   const canBuy = !isSubscribed && !hasSubscription && !hasPendingPayment;
-
-  const canSelect = isAdmin || canBuy;
+  const canPurchase = canBuy && !restrictedPurchaser;
+  const canSelect = canPurchase;
+  const purchaseRestrictionKey = restrictionCode ? `texts.api_${restrictionCode}` : "";
   const visibleTariffs = useMemo(
-    () => tariffs.filter((t) => t.active && (!t.is_trial || eligibleForTrial)),
-    [tariffs, eligibleForTrial],
+    () =>
+      tariffs.filter(
+        (tariff) => tariff.active && (restrictedPurchaser || !tariff.is_trial || eligibleForTrial),
+      ),
+    [tariffs, eligibleForTrial, restrictedPurchaser],
   );
 
   const preselectedTariff = useMemo(
@@ -262,24 +290,26 @@ export default function SubscribePage() {
   );
   const activeTariff: Tariff | null = selectedTariff ?? preselectedTariff;
   const activeAmountOverLimit = Boolean(
-    !isAdmin &&
+    !restrictedPurchaser &&
     activeTariff &&
     !activeTariff.is_trial &&
     !checkoutResult &&
     isPaymentAmountOverLimit(activeTariff.price_rub, userDiscountPercent),
   );
   const customAmountOverLimit =
-    !isAdmin && customPrice !== null && isPaymentAmountOverLimit(customPrice, userDiscountPercent);
+    !restrictedPurchaser &&
+    customPrice !== null &&
+    isPaymentAmountOverLimit(customPrice, userDiscountPercent);
   const trialNeedsTelegram = Boolean(activeTariff?.is_trial) && !telegramLinked;
   const blockedKey = hasPendingPartnerApplication
     ? "texts.partner_application_pending_block"
     : !canSelect
-      ? "texts.purchase_blocked_wait_admin"
+      ? purchaseRestrictionKey || "texts.purchase_blocked_wait_admin"
       : trialNeedsTelegram
         ? "texts.trial_requires_telegram"
         : "";
   const urlPreselectActive =
-    preselectedTariff !== null && !urlSelectionDismissed && !blockedKey && !isAdmin;
+    preselectedTariff !== null && !urlSelectionDismissed && !blockedKey && !restrictedPurchaser;
 
   const activeStep: Step = step !== "select" ? step : urlPreselectActive ? "offer" : "select";
   const limitError =
@@ -290,26 +320,30 @@ export default function SubscribePage() {
         : "";
   const activeError = limitError || error || (step === "select" && blockedKey ? t(blockedKey) : "");
   const trialHref = safeHref(trialResult?.vpn_url ?? "", "");
-  const paymentMethodLabel = (method: CheckoutMethod | string | undefined): string => {
-    if (method === "p2p") return t("texts.p2p");
-    if (method === "yoomoney") return t("texts.yoomoney");
-    return t("buttons.platega_sbp");
-  };
-  const isPlategaCheckout = checkoutResult?.payment_method === "platega_sbp";
-  const plategaPaymentHref = isPlategaCheckout
-    ? safePaymentUrl(checkoutResult?.payment_url ?? "")
-    : "#";
-  const manualPaymentHref = !isPlategaCheckout
-    ? safeHref(checkoutResult?.checkout_url ?? "", "")
-    : "";
+  const paymentMethodLabel = (method: CheckoutMethod | string | undefined): string =>
+    t(paymentMethodLabelKey(method));
+  const isAutoPayment = isAutoConfirmedPayment(checkoutResult?.payment_method);
+  const singleMethod = singlePaymentMethod(availableMethods);
+  const needsEmailField = availableMethods.some((method) => requiresPaymentEmail(method));
+  const manualPaymentHref = isAutoPayment ? "" : safePaymentLink(checkoutResult?.checkout_url);
+  const paymentHref = safePaymentLink(checkoutResult?.payment_url) || manualPaymentHref;
+  const paymentDataReady = Boolean(checkoutResult?.qr_data_url || paymentHref);
+  const statusKind = isSuccessfulPaymentStatus(paymentStatus)
+    ? "success"
+    : isFinalPaymentStatus(paymentStatus)
+      ? "failed"
+      : "pending";
+  const waitingForPaymentData = isAutoPayment && statusKind === "pending" && !paymentDataReady;
   const paymentStatusText =
-    plategaStatus === "accepted"
-      ? t("texts.platega_payment_confirmed")
-      : PLATEGA_FINAL_STATUSES.has(plategaStatus)
-        ? t("texts.platega_payment_canceled")
-        : isPlategaCheckout
-          ? t("texts.platega_waiting_provider")
-          : t("texts.payment_request_received");
+    statusKind === "success"
+      ? t("texts.payment_confirmed")
+      : statusKind === "failed"
+        ? t("texts.payment_canceled")
+        : waitingForPaymentData
+          ? t("texts.payment_waiting_data")
+          : isAutoPayment
+            ? t("texts.payment_auto_confirm_note")
+            : t("texts.payment_request_received");
 
   const renderTariffsError = () =>
     tariffsError ? (
@@ -323,11 +357,15 @@ export default function SubscribePage() {
 
   const handleSelectTariff = (tariff: Tariff) => {
     if (processing) return;
+    if (restrictedPurchaser) {
+      setError(t(purchaseRestrictionKey));
+      return;
+    }
     if (hasPendingPartnerApplication) {
       setError(t("texts.partner_application_pending_block"));
       return;
     }
-    if (tariff.is_trial && !isAdmin && !eligibleForTrial) {
+    if (tariff.is_trial && !eligibleForTrial) {
       setError(
         t(
           !telegramLinked
@@ -338,7 +376,7 @@ export default function SubscribePage() {
       return;
     }
     if (!canSelect) {
-      setError(t("texts.purchase_blocked_wait_admin"));
+      setError(t(purchaseRestrictionKey || "texts.purchase_blocked_wait_admin"));
       return;
     }
     if (
@@ -351,10 +389,6 @@ export default function SubscribePage() {
     }
     if (!isAdmin && !tariff.is_trial && availableMethods.length === 0) {
       setError(t("texts.no_payment_methods"));
-      return;
-    }
-    if (isAdmin) {
-      void handleAdminTestPlan(tariff);
       return;
     }
     setUrlSelectionDismissed(true);
@@ -372,8 +406,8 @@ export default function SubscribePage() {
 
   const handleAcceptOffer = async () => {
     if (processing || !activeTariff) return;
-    if (isAdmin) {
-      await handleAdminTestPlan(activeTariff);
+    if (restrictedPurchaser) {
+      setError(t(purchaseRestrictionKey));
       return;
     }
     if (
@@ -399,50 +433,31 @@ export default function SubscribePage() {
     }
     setSelectedTariff(activeTariff);
     setUrlSelectionDismissed(true);
+    if (singleMethod) {
+      if (requiresPaymentEmail(singleMethod) && !isValidPaymentEmail(paymentEmail.trim())) {
+        setStep("method");
+        setError(
+          paymentEmail.trim()
+            ? t("texts.payment_email_invalid")
+            : t("texts.payment_email_required"),
+        );
+        return;
+      }
+      setStep("offer");
+      setError("");
+      await createPaymentFor(singleMethod);
+      return;
+    }
     setStep("method");
     setError("");
   };
 
-  const handleAdminTestPlan = async (tariff: Tariff) => {
-    if (adminTestRequestRef.current) return;
-    const controller = new AbortController();
-    adminTestAbortRef.current = controller;
-    adminTestRequestRef.current = true;
-    setProcessing(true);
-    setError("");
-    setUrlSelectionDismissed(true);
-    try {
-      const result = await createTestSubscription(
-        {
-          plan_id: tariff.id,
-          ...(tariff.id === "custom"
-            ? {
-                custom_plan: {
-                  name: tariff.name,
-                  price_rub: tariff.price_rub,
-                  traffic_gb: tariff.traffic_gb,
-                  ip_limit: tariff.ip_limit,
-                  duration_days: tariff.duration_days,
-                  servers: tariff.servers,
-                },
-              }
-            : {}),
-        },
-        controller.signal,
-      );
-      if (controller.signal.aborted) return;
-      setTestResult(result);
-    } catch (err) {
-      if (!controller.signal.aborted) setError(getErrorMessage(err));
-    } finally {
-      adminTestAbortRef.current = null;
-      adminTestRequestRef.current = false;
-      if (!controller.signal.aborted) setProcessing(false);
-    }
-  };
-
   const handleTrial = async () => {
     if (trialRequestRef.current) return;
+    if (restrictedPurchaser) {
+      setError(t(purchaseRestrictionKey));
+      return;
+    }
     const controller = new AbortController();
     trialAbortRef.current = controller;
     trialRequestRef.current = true;
@@ -451,14 +466,23 @@ export default function SubscribePage() {
     try {
       const fresh = await refreshUser(controller.signal);
       if (controller.signal.aborted) return;
+      if (!fresh) {
+        setError(t("texts.api_unexpected_error"));
+        return;
+      }
+
+      const freshRestrictionCode = getPurchaseRestrictionCode(fresh);
+      if (freshRestrictionCode) {
+        setError(t(`texts.api_${freshRestrictionCode}`));
+        return;
+      }
+
       if (
-        !fresh ||
         fresh.trial_used ||
         fresh.has_subscription ||
         fresh.has_pending_payment ||
         fresh.subscription?.status === "active" ||
-        fresh.telegram_id <= 0 ||
-        fresh.is_admin
+        fresh.telegram_id <= 0
       ) {
         setError(t("texts.api_trial_already_used_or_has_subscription"));
         return;
@@ -483,8 +507,29 @@ export default function SubscribePage() {
     }
   };
 
+  const applyCheckoutResult = (result: CheckoutResponse, method: CheckoutMethod): void => {
+    setCheckoutResult(result);
+    if (shouldPollPayment(method) && result.payment_id) {
+      setPollingPaymentId(result.payment_id);
+      setPaymentStatus("awaiting_provider");
+      setPaymentEmail("");
+    } else {
+      setPaymentStatus(result.provider_status || "pending");
+    }
+    const checkoutPath = checkoutRedirectPath(result.checkout_url);
+    if (checkoutPath) {
+      window.location.assign(checkoutPath);
+      return;
+    }
+    setStep("payment");
+  };
+
   const createPaymentFor = async (method: CheckoutMethod) => {
     if (checkoutRequestRef.current || !user || !activeTariff) return;
+    if (restrictedPurchaser) {
+      setError(t(purchaseRestrictionKey));
+      return;
+    }
     if (
       !activeTariff.is_trial &&
       isPaymentAmountOverLimit(activeTariff.price_rub, userDiscountPercent)
@@ -496,14 +541,15 @@ export default function SubscribePage() {
       setError(t("texts.no_payment_methods"));
       return;
     }
-    const email = method === "platega_sbp" ? plategaEmail.trim() : "";
-    if (method === "platega_sbp") {
+    const needsEmail = requiresPaymentEmail(method);
+    const email = needsEmail ? paymentEmail.trim() : "";
+    if (needsEmail) {
       if (!email) {
-        setError(t("texts.platega_email_required"));
+        setError(t("texts.payment_email_required"));
         return;
       }
-      if (!isValidEmail(email)) {
-        setError(t("texts.platega_email_invalid"));
+      if (!isValidPaymentEmail(email)) {
+        setError(t("texts.payment_email_invalid"));
         return;
       }
     }
@@ -516,7 +562,7 @@ export default function SubscribePage() {
     checkoutAbortRef.current = controller;
     checkoutRequestRef.current = true;
     setPollingPaymentId("");
-    setPlategaStatus("");
+    setPaymentStatus("");
     setProcessing(true);
     setError("");
 
@@ -525,7 +571,7 @@ export default function SubscribePage() {
         {
           plan_id: activeTariff.id,
           method,
-          ...(method === "platega_sbp" ? { email } : {}),
+          ...(needsEmail ? { email } : {}),
           ...(activeTariff.id === "custom"
             ? {
                 custom_plan: {
@@ -542,13 +588,7 @@ export default function SubscribePage() {
         controller.signal,
       );
       if (controller.signal.aborted) return;
-      setCheckoutResult(result);
-      if (method === "platega_sbp") {
-        if (result.payment_id) setPollingPaymentId(result.payment_id);
-        setPlategaStatus("awaiting_provider");
-        setPlategaEmail("");
-      }
-      setStep("payment");
+      applyCheckoutResult(result, method);
     } catch (err) {
       if (controller.signal.aborted) return;
       if (
@@ -558,47 +598,10 @@ export default function SubscribePage() {
         typeof err.payload.payment_id === "string" &&
         err.payload.payment_id
       ) {
-        const existingId = err.payload.payment_id;
         const existingMethod: CheckoutMethod =
           (err.payload.payment_method as CheckoutMethod | undefined) ?? method;
-        setCheckoutResult({
-          checkout_url:
-            typeof err.payload.checkout_url === "string" ? err.payload.checkout_url : "",
-          payment_id: existingId,
-          payment_method: existingMethod,
-          amount_rub:
-            typeof err.payload.amount_rub === "number"
-              ? err.payload.amount_rub
-              : activeTariff.price_rub,
-          original_amount_rub:
-            typeof err.payload.original_amount_rub === "number"
-              ? err.payload.original_amount_rub
-              : activeTariff.price_rub,
-          discount_percent:
-            typeof err.payload.discount_percent === "number" ? err.payload.discount_percent : 0,
-          payment_details:
-            typeof err.payload.payment_details === "string" ? err.payload.payment_details : null,
-          payment_url:
-            typeof err.payload.payment_url === "string" ? err.payload.payment_url : undefined,
-          qr_data_url:
-            typeof err.payload.qr_data_url === "string" ? err.payload.qr_data_url : undefined,
-          provider_transaction_id:
-            typeof err.payload.provider_transaction_id === "string"
-              ? err.payload.provider_transaction_id
-              : undefined,
-          provider_status:
-            typeof err.payload.provider_status === "string"
-              ? err.payload.provider_status
-              : undefined,
-          expires_at: typeof err.payload.expires_at === "string" ? err.payload.expires_at : null,
-        });
-        if (existingMethod === "platega_sbp") {
-          setPollingPaymentId(existingId);
-          setPlategaStatus("awaiting_provider");
-        } else {
-          setPlategaStatus("pending");
-        }
-        setStep("payment");
+        const existing = checkoutFromPayload(err.payload, activeTariff.price_rub, existingMethod);
+        applyCheckoutResult(existing, existingMethod);
         return;
       }
       setError(getErrorMessage(err));
@@ -647,6 +650,10 @@ export default function SubscribePage() {
   };
 
   const handleSelectCustomTariff = () => {
+    if (restrictedPurchaser) {
+      setError(t(purchaseRestrictionKey));
+      return;
+    }
     if (hasPendingPartnerApplication) {
       setError(t("texts.partner_application_pending_block"));
       return;
@@ -669,7 +676,14 @@ export default function SubscribePage() {
     }
     const customTariff: Tariff = {
       id: "custom",
-      name: `${t("texts.custom_tariff")} ${formatTariffTraffic(customTraffic, false, lang)} / ${customIp} ${t("texts.ip_label", {}, lang)} / ${formatTariffDuration(customDays, lang)}`,
+      name: `${t("texts.custom_tariff")} ${formatTariffTraffic(
+        customTraffic,
+        false,
+        lang,
+      )} / ${customIp} ${t("texts.ip_label", {}, lang)} / ${formatTariffDuration(
+        customDays,
+        lang,
+      )}`,
       price_rub: customPrice,
       traffic_gb: customTraffic,
       ip_limit: customIp,
@@ -679,10 +693,6 @@ export default function SubscribePage() {
       locations: selectedLocations,
     };
     setUrlSelectionDismissed(true);
-    if (isAdmin) {
-      void handleAdminTestPlan(customTariff);
-      return;
-    }
     setSelectedTariff(customTariff);
     setStep("offer");
     setError("");
@@ -804,8 +814,10 @@ export default function SubscribePage() {
               <h1 className="profile-name">{t("texts.buy_title")}</h1>
               <p className="profile-username">
                 {activeStep === "select" && t("texts.tariffs")}
-                {activeStep === "offer" && t("texts.offer_title")}
+                {activeStep === "offer" && t("texts.tariff_confirmation")}
+                {activeStep === "method" && t("texts.payment_methods")}
                 {activeStep === "payment" && t("texts.payment_title")}
+                {activeStep === "success" && t("texts.payment_confirmed")}
               </p>
             </div>
           </div>
@@ -821,21 +833,6 @@ export default function SubscribePage() {
             <div className="pinned-section fade-in">
               <h2>{t("texts.tariffs")}</h2>
               <div className="pinned-content">
-                {isAdmin && (
-                  <div
-                    className="card"
-                    style={{
-                      marginBottom: "16px",
-                      background: "var(--accent-glow)",
-                      border: "1px solid var(--accent)",
-                      color: "var(--text-primary)",
-                      fontSize: "14px",
-                      lineHeight: "1.5",
-                    }}
-                  >
-                    {t("texts.admin_test_mode_hint")}
-                  </div>
-                )}
                 {visibleTariffs.length === 0 ? (
                   <p style={{ color: "var(--text-secondary)" }}>
                     {t("texts.no_tariffs_available")}
@@ -1242,7 +1239,7 @@ export default function SubscribePage() {
 
           {activeStep === "offer" && activeTariff && (
             <div className="pinned-section fade-in">
-              <h2>{t("texts.offer_title")}</h2>
+              <h2>{t("texts.tariff_confirmation")}</h2>
               <div className="pinned-content">
                 <div className="mt-4">
                   <div className="card" style={{ marginBottom: "16px" }}>
@@ -1281,38 +1278,35 @@ export default function SubscribePage() {
 
           {activeStep === "method" && activeTariff && (
             <div className="pinned-section fade-in">
-              <h2>{t("texts.payment_methods")}</h2>
+              <h2>
+                {singleMethod ? paymentMethodLabel(singleMethod) : t("texts.payment_methods")}
+              </h2>
               <div className="pinned-content">
-                <p className="text-secondary" style={{ fontSize: "14px", marginTop: "16px" }}>
-                  {t("texts.payment_subtitle")}
-                </p>
+                {!singleMethod && (
+                  <p className="text-secondary" style={{ fontSize: "14px", marginTop: "16px" }}>
+                    {t("texts.payment_subtitle")}
+                  </p>
+                )}
                 {availableMethods.length === 0 && (
                   <p style={{ color: "var(--danger)", marginTop: "16px" }}>
                     {t("texts.no_payment_methods")}
                   </p>
                 )}
-                {availableMethods.includes("platega_sbp") && (
-                  <div style={{ marginTop: "16px" }}>
-                    <label
-                      htmlFor="platega-email"
-                      className="field-label"
-                      style={{ display: "block" }}
-                    >
-                      {t("texts.platega_email_label")}
-                    </label>
-                    <input
-                      id="platega-email"
-                      type="email"
-                      className="form-input"
-                      value={plategaEmail}
-                      onChange={(event) => setPlategaEmail(event.target.value)}
-                      placeholder={t("texts.platega_email_placeholder")}
-                      aria-label={t("texts.platega_email_label")}
-                      autoComplete="email"
-                      maxLength={254}
-                      disabled={processing}
-                    />
-                  </div>
+                {needsEmailField && (
+                  <PaymentEmailField
+                    value={paymentEmail}
+                    onChange={setPaymentEmail}
+                    disabled={processing}
+                  />
+                )}
+
+                {availableMethods.length > 0 && (
+                  <p
+                    className="text-secondary text-center mt-4"
+                    style={{ fontSize: "12px", lineHeight: 1.5 }}
+                  >
+                    {t("texts.payment_data_notice")}
+                  </p>
                 )}
                 <div
                   style={{
@@ -1352,195 +1346,21 @@ export default function SubscribePage() {
           {activeStep === "payment" && activeTariff && checkoutResult && (
             <div className="pinned-section fade-in">
               <h2>{t("texts.payment_title")}</h2>
-              <div className="pinned-content">
-                <div className="mt-4">
-                  <div className="card" style={{ marginBottom: "24px" }}>
-                    <div className="mb-4">
-                      <span className="text-secondary">{t("texts.plan")}: </span>
-                      <span style={{ fontWeight: "600" }}>{activeTariff.name}</span>
-                    </div>
-                    <div className="mb-4">
-                      <span className="text-secondary">{t("texts.payment_methods")}: </span>
-                      <span style={{ fontWeight: "600" }}>
-                        {paymentMethodLabel(checkoutResult.payment_method)}
-                      </span>
-                    </div>
-                    {userTrustScore > 0 && (
-                      <div className="mb-4">
-                        <span className="text-secondary">{t("texts.trust_score")}: </span>
-                        <span style={{ fontWeight: "600" }}>{userTrustScore}</span>
-                      </div>
-                    )}
-                    {amountInfo && amountInfo.percent > 0 && (
-                      <div className="mb-4">
-                        <span className="text-secondary">{t("texts.discount")}: </span>
-                        <span style={{ fontWeight: "600" }}>{amountInfo.percent}%</span>
-                      </div>
-                    )}
-                    <div className="mb-4">
-                      <span className="text-secondary">{t("texts.amount")}: </span>
-                      {amountInfo && amountInfo.percent > 0 ? (
-                        <span
-                          style={{
-                            fontWeight: "700",
-                            fontSize: "18px",
-                            color: "var(--accent)",
-                          }}
-                        >
-                          <s style={{ opacity: 0.5 }}>{amountInfo.original} ₽</s> →{" "}
-                          {amountInfo.discounted} ₽
-                        </span>
-                      ) : (
-                        <span
-                          style={{
-                            fontWeight: "700",
-                            fontSize: "18px",
-                            color: "var(--accent)",
-                          }}
-                        >
-                          {amountInfo?.discounted ?? activeTariff.price_rub} ₽
-                        </span>
-                      )}
-                    </div>
-                  </div>
-
-                  {(checkoutResult || trialDone) && (
-                    <div className="success-message" style={{ marginBottom: "24px" }}>
-                      {trialDone ? (
-                        <p style={{ fontWeight: "600", marginBottom: "8px" }}>
-                          {t("texts.trial_activated")}
-                        </p>
-                      ) : (
-                        <p style={{ fontWeight: "600", marginBottom: "8px" }}>
-                          {paymentStatusText}
-                        </p>
-                      )}
-                      {!trialDone && (
-                        <>
-                          <p className="text-secondary" style={{ fontSize: "14px" }}>
-                            {t("texts.payment_id_label")}: <code>{checkoutResult?.payment_id}</code>
-                          </p>
-                          {!isPlategaCheckout &&
-                            checkoutResult?.payment_method === "p2p" &&
-                            checkoutResult.payment_details && (
-                              <div
-                                className="text-secondary"
-                                style={{
-                                  fontSize: "14px",
-                                  marginTop: "8px",
-                                  display: "flex",
-                                  alignItems: "center",
-                                  gap: "8px",
-                                  flexWrap: "wrap",
-                                }}
-                              >
-                                <span>{t("texts.p2p")}:</span>
-                                <code>{checkoutResult.payment_details}</code>
-                                <button
-                                  type="button"
-                                  className="link-button"
-                                  onClick={() => copy(checkoutResult.payment_details || "")}
-                                >
-                                  {copied === checkoutResult.payment_details
-                                    ? t("buttons.copied")
-                                    : t("buttons.copy")}
-                                </button>
-                              </div>
-                            )}
-                        </>
-                      )}
-                      {!trialDone && !isPlategaCheckout && (
-                        <p
-                          className="text-secondary"
-                          style={{ fontSize: "14px", marginTop: "8px" }}
-                        >
-                          {t("texts.redirecting_to_profile")}
-                        </p>
-                      )}
-                      {!trialDone && !isPlategaCheckout && manualPaymentHref && (
-                        <a
-                          href={manualPaymentHref}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="button"
-                          style={{
-                            width: "100%",
-                            display: "block",
-                            textAlign: "center",
-                            textDecoration: "none",
-                            marginTop: "12px",
-                          }}
-                        >
-                          {t("texts.pay_now")}
-                        </a>
-                      )}
-                      {isPlategaCheckout && (
-                        <>
-                          <Link href="/profile" className="link-button">
-                            {t("buttons.account")}
-                          </Link>
-                          <p
-                            className="text-secondary"
-                            style={{ fontSize: "14px", marginTop: "8px" }}
-                          >
-                            {t("texts.platega_auto_confirm_note")}
-                          </p>
-                          {checkoutResult.qr_data_url && (
-                            <div
-                              style={{
-                                display: "flex",
-                                flexDirection: "column",
-                                alignItems: "center",
-                                gap: "8px",
-                                marginTop: "16px",
-                              }}
-                            >
-                              <Image
-                                unoptimized
-                                src={checkoutResult.qr_data_url}
-                                alt={t("texts.platega_qr_caption")}
-                                width={200}
-                                height={200}
-                                style={{
-                                  width: "200px",
-                                  height: "200px",
-                                  objectFit: "contain",
-                                  background: "#fff",
-                                  padding: "8px",
-                                  borderRadius: "var(--radius-md)",
-                                }}
-                              />
-                              <p
-                                className="text-secondary"
-                                style={{ fontSize: "14px", textAlign: "center" }}
-                              >
-                                {t("texts.platega_qr_caption")}
-                              </p>
-                            </div>
-                          )}
-                          {plategaPaymentHref !== "#" && (
-                            <a
-                              href={plategaPaymentHref}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              aria-label={`${t("buttons.platega_pay")} ↗`}
-                              className="button"
-                              style={{
-                                width: "100%",
-                                display: "block",
-                                textAlign: "center",
-                                textDecoration: "none",
-                                marginTop: "12px",
-                              }}
-                            >
-                              {t("buttons.platega_pay")}
-                            </a>
-                          )}
-                        </>
-                      )}
-                    </div>
-                  )}
-                </div>
+              <div className="pinned-content mt-4">
+                <PaymentDetails
+                  planName={activeTariff.name}
+                  methodLabel={paymentMethodLabel(checkoutResult.payment_method)}
+                  amountRub={amountInfo?.discounted ?? activeTariff.price_rub}
+                  originalAmountRub={amountInfo?.original}
+                  discountPercent={amountInfo?.percent}
+                  paymentId={checkoutResult.payment_id}
+                  details={checkoutResult.payment_details}
+                  trustScore={userTrustScore}
+                  statusText={paymentStatusText}
+                  statusKind={statusKind}
+                  qrDataUrl={checkoutResult.qr_data_url}
+                  paymentUrl={paymentHref}
+                />
               </div>
             </div>
           )}
@@ -1575,12 +1395,12 @@ export default function SubscribePage() {
             </div>
           )}
 
-          {activeStep === "success" && !trialDone && isPlategaCheckout && (
+          {activeStep === "success" && !trialDone && isAutoPayment && (
             <div className="pinned-section fade-in">
               <div className="pinned-content">
                 <div className="success-message">
                   <p style={{ fontWeight: "600", marginBottom: "8px" }}>
-                    {t("texts.platega_payment_confirmed")}
+                    {t("texts.payment_confirmed")}
                   </p>
                   <p className="text-secondary" style={{ fontSize: "14px" }}>
                     <Link href="/profile" className="link-button">
@@ -1588,55 +1408,6 @@ export default function SubscribePage() {
                     </Link>
                   </p>
                 </div>
-              </div>
-            </div>
-          )}
-
-          {testResult && (
-            <div className="pinned-section fade-in">
-              <h2>{t("texts.subscription_link")}</h2>
-              <div className="pinned-content">
-                <div className="success-message" style={{ marginBottom: "16px" }}>
-                  <p style={{ fontWeight: "600", marginBottom: "8px" }}>
-                    {t("texts.api_test_subscription_created_short", {
-                      plan_name: testResult.plan_id,
-                    })}
-                  </p>
-                  {testResult.url && (
-                    <>
-                      <p
-                        className="text-secondary"
-                        style={{ fontSize: "14px", marginBottom: "8px" }}
-                      >
-                        {t("texts.subscription_link")}:
-                      </p>
-                      <CopyableUrl
-                        url={testResult.url!}
-                        copied={copied === testResult.url}
-                        onCopy={() => copy(testResult.url!)}
-                      />
-                      {testResult.json_url && (
-                        <CopyableUrl
-                          url={testResult.json_url!}
-                          copied={copied === testResult.json_url}
-                          onCopy={() => copy(testResult.json_url!)}
-                        />
-                      )}
-                    </>
-                  )}
-                </div>
-                <Link
-                  href="/profile"
-                  className="button"
-                  style={{
-                    display: "block",
-                    textAlign: "center",
-                    textDecoration: "none",
-                    marginTop: "16px",
-                  }}
-                >
-                  {t("buttons.account")}
-                </Link>
               </div>
             </div>
           )}

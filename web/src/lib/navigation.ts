@@ -10,8 +10,6 @@ interface Navlink {
   href: string;
   labelkey: string;
   labelsection?: "buttons" | "texts";
-  condition?: () => boolean;
-  external?: boolean;
 }
 
 const publicNavlinks: Navlink[] = [
@@ -38,6 +36,8 @@ const adminNavlinks: Navlink[] = [
   { href: Routes.ADMIN_USERS, labelkey: "all_users" },
 ];
 
+const coOwnerRoutes = new Set<string>([Routes.CO_OWNERS, Routes.CO_OWNERS_STATS]);
+
 export function useNavigation() {
   const { t } = useLanguage();
   const { features } = useFeatures();
@@ -61,25 +61,7 @@ export function useNavigation() {
     }));
 
   const authorizedlinks = authorizedNavlinks
-    .filter((link) => {
-      if (!user) return false;
-      if (link.href === Routes.SUBSCRIBE) {
-        return user?.subscription?.status !== "active" || user.is_admin;
-      }
-      if (link.href === Routes.CLIENT) {
-        return user?.subscription?.status === "active" || user?.admin_subscription?.url;
-      }
-      if (link.href === Routes.REFERRAL) {
-        return !user?.is_admin && Boolean(user?.referral?.ref_code || user?.is_partner);
-      }
-      if (link.href === Routes.CO_OWNERS || link.href === Routes.CO_OWNERS_STATS) {
-        return Boolean(user?.is_coowner);
-      }
-      if (link.condition) {
-        return link.condition();
-      }
-      return true;
-    })
+    .filter((link) => !coOwnerRoutes.has(link.href) || Boolean(user?.is_coowner))
     .map((link) => ({
       href: link.href,
       label: getLabel(link),

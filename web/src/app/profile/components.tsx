@@ -16,12 +16,9 @@ export function ProfileHeader({ user, t }: ProfileHeaderProps) {
     <div className="profile-header no-avatar">
       <div className="profile-avatar profile-avatar-placeholder">{initials}</div>
       <div className="profile-info">
-        <h1 className="profile-name">
-          {user?.login || user?.username || `${t("texts.user_id")}:${user?.user_id}`}
-        </h1>
+        <h1 className="profile-name">{user?.login || user?.username || t("texts.account")}</h1>
         <p className="profile-username">
-          {t("texts.account")}
-          <span style={{ marginLeft: "12px", color: "var(--text-secondary)" }}>
+          <span style={{ color: "var(--text-secondary)" }}>
             {t("texts.user_id")}: {user?.user_id}
           </span>
           {hasTid && (

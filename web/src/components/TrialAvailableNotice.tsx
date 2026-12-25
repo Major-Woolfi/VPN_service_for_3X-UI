@@ -2,6 +2,7 @@
 
 import { useAuth } from "@/contexts/AuthContext";
 import { useLanguage } from "@/contexts/LanguageContext";
+import { isPurchaseRestricted } from "@/lib/purchase-access";
 
 export default function TrialAvailableNotice() {
   const { user } = useAuth();
@@ -12,7 +13,7 @@ export default function TrialAvailableNotice() {
     !user.has_subscription &&
     user.subscription?.status !== "active" &&
     !user.has_pending_payment &&
-    !user.is_admin &&
+    !isPurchaseRestricted(user) &&
     user.telegram_id > 0,
   );
   if (!eligibleForTrial) return null;

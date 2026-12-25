@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { safeHref, safeNextPath, safePaymentUrl } from "./safe-next";
+import {
+  safeExternalUrl,
+  safeHref,
+  safeNextPath,
+  safePaymentLink,
+  safePaymentUrl,
+} from "./safe-next";
 
 test("safeNextPath keeps local paths with query and hash", () => {
   assert.equal(safeNextPath("/profile?tab=keys#top", "/"), "/profile?tab=keys#top");
@@ -39,8 +45,33 @@ test("safeNextPath rejects empty and oversized values", () => {
   assert.equal(safeNextPath(`/${"a".repeat(2200)}`, "/profile"), "/profile");
 });
 
+test("safePaymentUrl accepts decimal SBP amounts", () => {
+  const valid = "https://qr.nspk.ru/AB?type=1&sum=100.50&cur=RUB&crc=F3D0";
+  assert.equal(safePaymentUrl(valid), valid);
+});
+
 test("safePaymentUrl rejects explicit default port on the payment host", () => {
   const valid = "https://qr.nspk.ru/AB?type=1";
   assert.equal(safePaymentUrl(valid), valid);
   assert.equal(safePaymentUrl("https://qr.nspk.ru:443/AB?type=1"), "#");
+});
+
+test("safeExternalUrl allows generic HTTPS payment links", () => {
+  const valid = "https://checkout.example.com/pay/123?token=abc";
+  assert.equal(safeExternalUrl(valid), valid);
+  assert.equal(safeExternalUrl("http://checkout.example.com/pay"), "");
+  assert.equal(safeExternalUrl("javascript:alert(1)"), "");
+  assert.equal(safeExternalUrl("https://user:pass@checkout.example.com/pay"), "");
+  assert.equal(safeExternalUrl("https://checkout.example.com\\@evil.example"), "");
+  assert.equal(safeExternalUrl(null), "");
+});
+
+test("safePaymentLink accepts provider links but rejects internal self links", () => {
+  const sbp = "https://qr.nspk.ru/AB?type=1";
+  const provider = "https://checkout.example.com/pay/123";
+  assert.equal(safePaymentLink(sbp), sbp);
+  assert.equal(safePaymentLink(provider), provider);
+  assert.equal(safePaymentLink("/payment?token=123"), "");
+  assert.equal(safePaymentLink("/lava?token=123"), "");
+  assert.equal(safePaymentLink(""), "");
 });

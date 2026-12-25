@@ -128,7 +128,10 @@ export async function proxyAdminRequest(
     if (mutation && response.ok) invalidateProfileCache(token);
 
     const responseStatus = malformed ? 502 : response.status;
-    return NextResponse.json(data, { status: responseStatus });
+    return NextResponse.json(data, {
+      status: responseStatus,
+      headers: { "Cache-Control": "no-store, private" },
+    });
   } catch (err) {
     const isTimeout = isTimeoutError(err);
 

@@ -4,6 +4,8 @@ import Header from "@/components/Header";
 import Link from "next/link";
 import { useFeatures } from "@/contexts/FeaturesContext";
 import { useLanguage } from "@/contexts/LanguageContext";
+import { isAutoConfirmedPayment, paymentMethodLabelKey } from "@/lib/payment";
+import DynamicGrid from "@/components/DynamicGrid";
 
 export default function PaymentPage() {
   const { features, loading, error, reload } = useFeatures();
@@ -75,44 +77,18 @@ export default function PaymentPage() {
             <div className="pinned-section fade-in">
               <h2>{t("texts.payment_methods")}</h2>
               <div className="pinned-content">
-                <div className="grid-auto-fit grid-auto-fit--pay mt-4">
-                  {paymentMethods.map((method) => {
-                    const label =
-                      method === "p2p"
-                        ? t("texts.p2p")
-                        : method === "yoomoney"
-                          ? t("texts.yoomoney")
-                          : t("buttons.platega_sbp");
-                    const note =
-                      method === "platega_sbp"
-                        ? t("texts.platega_auto_confirm_note")
-                        : t("texts.payment_request_received");
-                    return (
-                      <div
-                        key={method}
-                        style={{
-                          padding: "20px",
-                          background: "var(--bg-tertiary)",
-                          borderRadius: "var(--radius-md)",
-                          border: "1px solid var(--border-color)",
-                        }}
-                      >
-                        <h3 style={{ margin: "0 0 12px" }}>
-                          <span aria-hidden="true">{method === "platega_sbp" ? "⚡ " : "💳 "}</span>
-                          {label}
-                        </h3>
-                        <p
-                          style={{
-                            color: "var(--text-secondary)",
-                            fontSize: "14px",
-                          }}
-                        >
-                          {note}
-                        </p>
-                      </div>
-                    );
-                  })}
-                </div>
+                <DynamicGrid className="dynamic-grid mt-4">
+                  {paymentMethods.map((method: string) => (
+                    <div key={method} className="card" style={{ padding: 20 }}>
+                      <h3 style={{ margin: "0 0 12px" }}>{t(paymentMethodLabelKey(method))}</h3>
+                      <p className="text-secondary" style={{ fontSize: 14 }}>
+                        {isAutoConfirmedPayment(method)
+                          ? t("texts.payment_auto_confirm_note")
+                          : t("texts.payment_request_received")}
+                      </p>
+                    </div>
+                  ))}
+                </DynamicGrid>
               </div>
               <Link
                 href="/subscribe"

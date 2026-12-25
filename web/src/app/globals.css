@@ -114,7 +114,7 @@ a:hover {
   color: var(--accent-hover);
 }
 
-main a:not(.nav-link):not(.button):not(.social-link):not(.sub-link-btn) {
+main a:not(.nav-link):not(.button):not(.social-link):not(.sub-link-btn):not(.sbp-bank) {
   text-decoration: underline;
   text-decoration-color: rgba(88, 166, 255, 0.3);
   text-decoration-thickness: 1px;
@@ -1362,6 +1362,26 @@ select:focus-visible,
     padding: 12px;
     font-size: 13px;
   }
+
+  .payment-qr__frame,
+  .payment-qr__link,
+  .payment-qr__hint,
+  .payment-qr__timer {
+    width: 100%;
+    max-width: 320px;
+  }
+
+  .payment-qr__banks {
+    width: 100%;
+  }
+
+  .payment-qr__hint {
+    font-size: 12px;
+  }
+
+  .button-pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .data-table-wrap {
@@ -1681,6 +1701,10 @@ select:focus-visible,
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--grid-gap);
   width: 100%;
+}
+
+.button-pair > * {
+  min-width: 0;
 }
 
 .form-grid {
@@ -2021,18 +2045,6 @@ select:focus-visible,
   width: 100%;
 }
 
-.node-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--grid-gap);
-  width: 100%;
-}
-
-.node-list > * {
-  flex: 1 1 var(--grid-node-min);
-  min-width: 0;
-}
-
 .node-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--grid-node-min)), 1fr));
@@ -2068,11 +2080,19 @@ button.node-card--link {
 
 .node-card--link {
   text-decoration: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-user-drag: none;
   cursor: pointer;
   transition:
     border-color 0.2s ease,
     transform 0.2s ease,
     box-shadow 0.2s ease;
+}
+
+.node-card--link * {
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 .node-card--link:hover {
@@ -2134,13 +2154,31 @@ button.node-card--link {
   box-shadow: inset 0 0 0 1px var(--accent-glow);
 }
 
-.tariff-grid {
+.dynamic-grid,
+.tariff-grid,
+.node-list {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--grid-card-min)), 1fr));
+  grid-template-columns: repeat(var(--grid-columns, 1), minmax(0, 1fr));
   gap: var(--grid-gap);
+  align-items: stretch;
 }
 
-.tariff-grid > .tariff-card {
+.dynamic-grid__row {
+  display: grid;
+  grid-template-columns: repeat(var(--row-columns, 1), minmax(0, 1fr));
+  gap: var(--grid-gap);
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+
+.dynamic-grid > *,
+.tariff-grid > *,
+.node-list > * {
+  min-width: 0;
+}
+
+.tariff-grid .tariff-card {
+  width: 100%;
   height: 100%;
 }
 
@@ -2156,7 +2194,6 @@ button.node-card--link {
   flex-direction: column;
   justify-content: space-between;
   gap: 16px;
-  width: 100%;
   min-height: 168px;
   text-align: left;
   cursor: pointer;
@@ -2228,6 +2265,148 @@ button.node-card--link {
   font-size: 14px;
   margin-top: 16px;
   margin-bottom: 16px;
+}
+
+.info-message {
+  padding: 12px;
+  background: var(--accent-glow);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-sm);
+  color: var(--text-primary);
+  font-size: 14px;
+  margin-top: 16px;
+  margin-bottom: 16px;
+  text-align: center;
+}
+
+.payment-qr {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  margin-bottom: 24px;
+}
+
+.payment-qr__frame {
+  width: min(100%, 320px);
+  aspect-ratio: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 10px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-lg);
+  background: var(--bg-surface-strong);
+  overflow: hidden;
+}
+
+.payment-qr__image {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  border-radius: calc(var(--radius-lg) - 6px);
+}
+
+.payment-qr__link {
+  width: min(100%, 320px);
+  margin-top: 12px;
+  min-height: 52px;
+  text-align: center;
+  text-decoration: none;
+}
+
+.payment-qr__hint {
+  width: min(100%, 320px);
+  margin: 10px 0 0;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1.45;
+  text-align: center;
+}
+
+.payment-qr__timer {
+  width: min(100%, 320px);
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface-strong);
+  color: var(--text-secondary);
+  font-size: 14px;
+  text-align: center;
+}
+
+.payment-qr__timer strong {
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.payment-qr__banks {
+  width: min(100%, 520px);
+  margin-top: 16px;
+  text-align: left;
+}
+
+.checkout-expired {
+  padding: 16px;
+  line-height: 1.5;
+}
+
+.sbp-banks__search {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.sbp-banks__search input {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface-strong);
+  color: var(--text-primary);
+  font-size: 15px;
+}
+
+.sbp-banks {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+  gap: 8px;
+  max-height: 60vh;
+  overflow-y: auto;
+}
+
+main a.sbp-bank,
+main a.sbp-bank:hover,
+main a.sbp-bank:focus-visible {
+  text-decoration: none;
+  color: inherit;
+}
+
+main a.sbp-bank * {
+  text-decoration: none;
+  color: inherit;
+}
+
+.sbp-bank__body {
+  align-items: center;
+  text-align: center;
+}
+
+.sbp-bank__logo {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  object-fit: contain;
+  flex: 0 0 auto;
+}
+
+.sbp-bank__name {
+  font-size: 13px;
+  line-height: 1.35;
+  text-decoration: none;
 }
 
 .text-secondary {

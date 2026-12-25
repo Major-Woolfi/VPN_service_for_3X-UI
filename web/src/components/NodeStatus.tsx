@@ -9,12 +9,14 @@ import {
   getAdminPanelStatus,
 } from "@/lib/api";
 import { NodeGrid, type NodeData } from "@/components/NodeGrid";
+import { safeExternalUrl } from "@/lib/safe-next";
+import { getNodePanelUrl } from "@/lib/node-panel-url";
 
 interface NodeStatusData {
   panel: {
     panel_version: string;
     xray_version: string;
-    panel_base?: string;
+    url?: string;
   };
   server_status: Record<string, unknown>;
   nodes: Record<string, unknown>[];
@@ -59,7 +61,10 @@ export default function NodeStatus({ admin }: { admin?: boolean } = {}) {
         }
       } catch {
         if (mounted && requestId === requestIdRef.current) {
-          setError(true);
+          setData((prev) => {
+            if (!prev) setError(true);
+            return prev;
+          });
           setLoading(false);
         }
       } finally {
@@ -67,7 +72,6 @@ export default function NodeStatus({ admin }: { admin?: boolean } = {}) {
       }
     };
 
-    fetchData();
     const schedule = () =>
       window.setTimeout(() => {
         void fetchData().finally(() => {
@@ -81,7 +85,7 @@ export default function NodeStatus({ admin }: { admin?: boolean } = {}) {
 
     const onVisibilityChange = () => {
       if (!document.hidden) {
-        fetchData();
+        void fetchData();
       }
     };
     document.addEventListener("visibilitychange", onVisibilityChange);
@@ -90,10 +94,34 @@ export default function NodeStatus({ admin }: { admin?: boolean } = {}) {
       mounted = false;
       requestIdRef.current += 1;
       abortController.abort();
-      clearTimeout(timer);
+      window.clearTimeout(timer);
       document.removeEventListener("visibilitychange", onVisibilityChange);
     };
   }, [admin]);
+
+  const hasData = data !== null;
+  useEffect(() => {
+    if (!hasData) return;
+    const id = window.setInterval(() => {
+      setData((prev) => {
+        if (!prev) return prev;
+        const ss = (prev.server_status || {}) as Record<string, unknown>;
+        const nextSs = { ...ss };
+        if (typeof nextSs.uptime === "number" && isOnlineFromState(nextSs)) {
+          nextSs.uptime = (nextSs.uptime as number) + 1;
+        }
+        const nextNodes = (Array.isArray(prev.nodes) ? prev.nodes : []).map((node) => {
+          const n = { ...(node as Record<string, unknown>) };
+          if (typeof n.uptime === "number" && String(n.status || "") === "online") {
+            n.uptime = (n.uptime as number) + 1;
+          }
+          return n;
+        });
+        return { ...prev, server_status: nextSs, nodes: nextNodes };
+      });
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [hasData]);
 
   if (loading) {
     return (
@@ -107,7 +135,7 @@ export default function NodeStatus({ admin }: { admin?: boolean } = {}) {
     );
   }
 
-  if (!data?.nodes?.length) {
+  if (!data) {
     return (
       <p style={{ color: "var(--text-secondary)", fontSize: "14px" }}>{t("texts.nodes_empty")}</p>
     );
@@ -125,7 +153,7 @@ export default function NodeStatus({ admin }: { admin?: boolean } = {}) {
     panel_version: data.panel?.panel_version || "-",
     xray_version: data.panel?.xray_version || "-",
     uptime: typeof ss?.uptime === "number" ? ss.uptime : undefined,
-    panel_base: admin ? data.panel?.panel_base : undefined,
+    panel_url: admin ? safeExternalUrl(data.panel?.url) : undefined,
   };
 
   const otherNodes: NodeData[] = nodes.map((node, idx) => {
@@ -145,21 +173,7 @@ export default function NodeStatus({ admin }: { admin?: boolean } = {}) {
       panel_version: String(node.panel_version || node.version || data.panel?.panel_version || "-"),
       xray_version: String(node.xray_version || "-"),
       uptime: Number.isFinite(uptime) ? uptime : undefined,
-      address: typeof node.address === "string" ? node.address : undefined,
-      port:
-        typeof node.port === "number"
-          ? node.port
-          : typeof node.port === "string"
-            ? parseInt(node.port, 10)
-            : undefined,
-      scheme: typeof node.scheme === "string" ? node.scheme : undefined,
-      base_path:
-        typeof node.basePath === "string"
-          ? node.basePath
-          : typeof node.base_path === "string"
-            ? node.base_path
-            : undefined,
-      panel_base: typeof node.panel_base === "string" ? node.panel_base : undefined,
+      panel_url: admin ? getNodePanelUrl(node) : undefined,
     };
   });
 

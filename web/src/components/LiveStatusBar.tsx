@@ -30,6 +30,7 @@ export default function LiveStatusBar() {
   const [health, setHealth] = useState<Health>(null);
   const [lastUpdate, setLastUpdate] = useState<Date | null>(null);
   const [online, setOnline] = useState<boolean | null>(null);
+  const [now, setNow] = useState<Date>(() => new Date());
   const { t, lang } = useLanguage();
 
   useEffect(() => {
@@ -48,7 +49,7 @@ export default function LiveStatusBar() {
       } catch (err) {
         if (cancelled) return;
         if (err instanceof ApiError && err.status === 429) return;
-        setOnline(false);
+        setOnline((prev) => (prev === true ? prev : false));
       }
     };
 
@@ -75,6 +76,11 @@ export default function LiveStatusBar() {
       clearTimeout(timer);
       document.removeEventListener("visibilitychange", onVisibilityChange);
     };
+  }, []);
+
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(new Date()), 1000);
+    return () => window.clearInterval(id);
   }, []);
 
   if (online === null) {
@@ -105,10 +111,10 @@ export default function LiveStatusBar() {
       />
       <span>{online ? t("texts.api_online") : t("texts.api_offline")}</span>
       {health?.version && <span style={{ color: "var(--text-muted)" }}>v{health.version}</span>}
-      {lastUpdate && (
+      {(lastUpdate || online !== null) && (
         <span style={{ color: "var(--text-muted)" }}>
           ·{" "}
-          {lastUpdate.toLocaleTimeString(lang, {
+          {(now || lastUpdate || new Date()).toLocaleTimeString(lang, {
             hour: "2-digit",
             minute: "2-digit",
             second: "2-digit",

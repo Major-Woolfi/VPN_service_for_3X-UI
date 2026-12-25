@@ -4,6 +4,7 @@ import type { Tariff } from "@/lib/types";
 import { formatTariffDuration, formatTariffTraffic } from "@/lib/i18n";
 import { useFeatures } from "@/contexts/FeaturesContext";
 import { useLanguage } from "@/contexts/LanguageContext";
+import DynamicGrid from "./DynamicGrid";
 
 export default function TariffGrid({
   tariffs,
@@ -24,7 +25,7 @@ export default function TariffGrid({
 
   return (
     <>
-      <div className="tariff-grid">
+      <DynamicGrid className="tariff-grid">
         {tariffs.map((tariff) => {
           const locations = (tariff.locations ?? []).join(", ");
           return (
@@ -33,7 +34,12 @@ export default function TariffGrid({
               type="button"
               className="card tariff-card"
               disabled={!onSelect || disabled}
-              aria-label={`${tariff.name}, ${formatTariffDuration(tariff.duration_days, lang)}, ${formatTariffTraffic(tariff.traffic_gb, true, lang)}, ${tariff.ip_limit} ${t("texts.ip_label")}, ${tariff.price_rub} ₽`}
+              aria-label={`${tariff.name}, ${formatTariffDuration(
+                tariff.duration_days,
+                lang,
+              )}, ${formatTariffTraffic(tariff.traffic_gb, true, lang)}, ${tariff.ip_limit} ${t(
+                "texts.ip_label",
+              )}, ${tariff.price_rub} ₽`}
               onClick={() => onSelect?.(tariff)}
             >
               <div className="tariff-card__body">
@@ -51,7 +57,7 @@ export default function TariffGrid({
             </button>
           );
         })}
-      </div>
+      </DynamicGrid>
       {isNewMode && locationLabels.length > 0 && (
         <div className="info-block" role="note">
           {t("texts.available_locations", { locations: locationLabels.join(", ") })}

@@ -47,6 +47,25 @@ export function safePaymentUrl(value: string | null | undefined): string {
   return value;
 }
 
+export function safeExternalUrl(value: string | null | undefined): string {
+  if (!value || value.length > 2048) return "";
+  if (value.includes("\\") || /%5c/i.test(value) || /[\u0000-\u001f\u007f]/.test(value)) {
+    return "";
+  }
+  try {
+    const url = new URL(value);
+    if (url.protocol !== "https:" || url.username || url.password) return "";
+    return value;
+  } catch {
+    return "";
+  }
+}
+
+export function safePaymentLink(value: string | null | undefined): string {
+  const strict = safePaymentUrl(value);
+  return strict === "#" ? safeExternalUrl(value) : strict;
+}
+
 export function safeNextPath(value: string | null, fallback: string): string {
   if (!value || value.length > 2048) return fallback;
   if (value.includes("\\") || /%5c/i.test(value) || /[\u0000-\u001f\u007f]/.test(value)) {

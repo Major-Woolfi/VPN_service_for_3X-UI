@@ -93,7 +93,7 @@ R = TypeVar("R")
 
 
 class Constants:
-    PLATEGA_PAYMENT_HOST: str = "qr.nspk.ru"
+    PAYMENT_QR_HOST: str = "qr.nspk.ru"
     ADMIN_USER_ID_SET: ClassVar[set[int]] = set()
     _DUMMY_PASSWORD_HASH: str = ""
     _COOKIE_SAMESITE_CONFIGURED: str = "lax"
@@ -124,6 +124,7 @@ class Constants:
     FLOAT_TOLERANCE = 0.1
     IMAGE_GRAY_THRESHOLD = 128
     MIN_TEXT_LENGTH = 5
+    CHECKOUT_TOKEN_MAX_LENGTH = 128
     YEAR_DEC_ENDPOINT_11 = 11
     YEAR_FEW_START = 2
     YEAR_FEW_END = 4
@@ -133,6 +134,12 @@ class Constants:
     MIN_PARTS_MORE = 4
     MIN_PARTS_BASE = 2
     MAX_RETRY_ATTEMPTS = 2
+    DB_ROW_MIN_LENGTH = 5
+    HTTP_NOT_FOUND_STATUS = 404
+    MAX_URL_LENGTH = 2048
+    MAX_CONTROL_CHAR_CODEPOINT = 31
+    DEL_CODEPOINT = 127
+    MAX_PORT = 65535
     CLIENT_UPDATE_FIELDS = (
         "id",
         "email",
@@ -158,7 +165,7 @@ class Constants:
     CLIENT_SECRET_FIELDS = ("uuid", "password", "auth")
     CLIENT_OPTIONAL_FIELDS = ("method", "alterId")
     XRAY_VERSION = "26.11.9"
-    API_VERSION = "1.1.0"
+    API_VERSION: str = "1.0.0"
     BASE_DIR: Path = Path(__file__).parent
     ENV_FILE: Path = BASE_DIR / ".env"
     LOGS_DIR: Path = BASE_DIR / "logs"
@@ -169,7 +176,11 @@ class Constants:
         "SESSION_SECRET",
         "JWT_SECRET_KEY",
     )
-    _SECRET_PLACEHOLDERS: ClassVar[set[str]] = {"", "...", "change-this-to-a-random-secret-string"}
+    _SECRET_PLACEHOLDERS: ClassVar[set[str]] = {
+        "",
+        "...",
+        "change-this-to-a-random-secret-string",
+    }
     HTTP_STATUS_OK = 200
     HTTP_STATUS_REDIRECT = 300
     MAX_LOG_TEXT_LENGTH = 500
@@ -203,10 +214,16 @@ class Constants:
     COUNTRY_CODE_LENGTH = 2
     REGIONAL_INDICATOR_BASE = 0x1F1E6
     _SENSITIVE_PATTERNS: ClassVar[list[tuple[str, re.Pattern[str]]]] = [
-        ("BOT_TOKEN", re.compile(r"(\d+:[A-Za-z0-9_-]{3})[A-Za-z0-9_-]+", re.IGNORECASE)),
+        (
+            "BOT_TOKEN",
+            re.compile(r"(\d+:[A-Za-z0-9_-]{3})[A-Za-z0-9_-]+", re.IGNORECASE),
+        ),
         ("PANEL_TOKEN", re.compile(r"(Bearer\s+)[A-Za-z0-9_-]{20,}", re.IGNORECASE)),
         ("API_KEY", re.compile(r"(api_key=)[A-Za-z0-9_-]{8,}", re.IGNORECASE)),
-        ("SESSION_TOKEN", re.compile(r"(session_token=)[A-Za-z0-9_-]{8,}", re.IGNORECASE)),
+        (
+            "SESSION_TOKEN",
+            re.compile(r"(session_token=)[A-Za-z0-9_-]{8,}", re.IGNORECASE),
+        ),
         ("SECRET", re.compile(r"(secret=)[A-Za-z0-9_-]{8,}", re.IGNORECASE)),
         (
             "PASSWORD",
@@ -235,7 +252,17 @@ class Constants:
         "BOT_ADMIN_KEY",
         "SESSION_SECRET",
         "PLATEGA_SECRET",
+        "LAVA_SECRET_KEY",
+        "LAVA_WEBHOOK_SECRET",
         "user_email",
+        "card_number",
+        "cvv",
+        "month",
+        "year",
+        "visitor_id",
+        "ip",
+        "user_agent",
+        "fingerprint",
     }
     _HTML_TAG_RE: re.Pattern[str] = re.compile(r"<[^>]+>")
     _TG_HTML_TAG_RE: re.Pattern[str] = re.compile(r"(</?[a-zA-Z][^>]*>)")
@@ -360,16 +387,9 @@ class Constants:
         "p2p": "buttons.payment_method_p2p",
         "yoomoney": "buttons.payment_method_yoomoney",
         "platega_sbp": "buttons.platega_sbp",
+        "lava": "buttons.lava",
     }
     MAX_TG_LENGTH = 4096
-    LEGACY_CSV_COLUMNS: frozenset[str] = frozenset(
-        {
-            "panel_client_uuid",
-            "panel_client_password",
-            "panel_client_tg_id",
-            "panel_client_comment",
-        }
-    )
     CSV_SENSITIVE_COLUMNS: frozenset[str] = frozenset(
         {
             "password_hash",
@@ -467,8 +487,6 @@ class Constants:
             "session_created_at",
             "password_hash",
             "discount_percent",
-            "admin_test_sub_id",
-            "admin_test_expiry",
         }
     )
     _DEBUG_RETURN_KEY = "debug_return_to"
@@ -481,6 +499,7 @@ class Constants:
     _PAYMENT_CHECK_PLAN_NAME_KEY = "payment_check_plan_name"
     _PAYMENT_CHECK_AMOUNT_KEY = "payment_check_amount"
     _PAYMENT_CHECK_ORIGINAL_KEY = "payment_check_original_amount"
+    _PAYMENT_CHECK_METHOD_KEY = "payment_check_method"
     _PAYMENT_CHECK_SPLIT_RE = re.compile(r"[|,\s\-]+")
     _PAYMENT_CHECK_MAX_IDS = 2
     SSH_OPERATION_TIMEOUT_SEC = 15
@@ -490,10 +509,10 @@ class Constants:
         "session_expires_at",
         "session_created_at",
     }
-    CheckoutMethod = Literal["platega_sbp", "p2p", "yoomoney"]
+    CheckoutMethod = Literal["platega_sbp", "lava", "p2p", "yoomoney"]
+    ADMIN_PAYMENT_LINK_METHODS: ClassVar[frozenset[str]] = frozenset({"platega_sbp", "lava"})
     _STALE_ADMIN_CONFIRMS = frozenset(
         {
-            "broadcast_confirm_send",
             "confirm_compensate",
             "confirm_remove_partner",
             "debug_full_reset_confirm",
@@ -511,6 +530,7 @@ class Constants:
     _RATE_LIMIT_MAX_KEYS: int = 10000
     _SENSITIVE_PATHS = (
         "/api/v1/payments/create-checkout",
+        "/api/v1/payments/lava/checkout",
         "/api/v1/subscription/create",
         "/api/v1/subscription/renew",
         "/api/v1/subscription/trial",
@@ -553,7 +573,7 @@ class Constants:
     }
 
 
-_AutoAddSSHHostKeyPolicy = cast(Any, paramiko.AutoAddPolicy)
+_AutoAddSSHHostKeyPolicy = paramiko.RejectPolicy
 
 
 class CodegenUtils:
@@ -597,10 +617,10 @@ class ValidationUtils:
     def validate_positive_number(value: object, field_name: str = "value") -> float:
         try:
             num = float(cast(str | int | float, value))
-            if num < 0:
+            if num <= 0:
                 raise ValidationError(f"{field_name} должен быть положительным", field_name)
             return num
-        except (ValueError, TypeError) as e:
+        except VALIDATION_EXCEPTIONS as e:
             raise ValidationError(f"Некорректное значение {field_name}: {value}", field_name) from e
 
     @staticmethod
@@ -719,6 +739,10 @@ class PanelUtils:
 
 load_dotenv(Constants.ENV_FILE)
 
+api_version = os.getenv("API_VERSION")
+if api_version:
+    Constants.API_VERSION = api_version.strip()
+
 Constants.LOGS_DIR.mkdir(exist_ok=True)
 
 logger = logging.getLogger("bot")
@@ -801,7 +825,9 @@ class RuntimeUtils:
         lang = await db.get_user_language_by_user_id(user_id) or Config.DEFAULT_LANGUAGE
         with suppress(Exception):
             await MessagingUtils.safe_send_message(
-                cast(Any, bot), tg_id, LanguageUtils.translate(lang, text_template, **kwargs)
+                cast(Any, bot),
+                tg_id,
+                LanguageUtils.translate(lang, text_template, **kwargs),
             )
 
     @staticmethod
@@ -834,46 +860,13 @@ class RuntimeUtils:
                         logger.info(f"Подписка отключена для {ident}: {reason}")
                     else:
                         result["failed"] += 1
-                except (
-                    ValueError,
-                    TypeError,
-                    KeyError,
-                    IndexError,
-                    AttributeError,
-                    OSError,
-                    TimeoutError,
-                    aiohttp.ClientError,
-                    aiosqlite.Error,
-                    csv.Error,
-                    BotError,
-                    RuntimeError,
-                    HTTPException,
-                    WebSocketDisconnect,
-                    JWTError,
-                    TelegramAPIError,
-                ) as e:
+                except PANEL_EXCEPTIONS as e:
                     result["failed"] += 1
                     logger.error(
-                        f"Ошибка отключения для {IdentityUtils.format_identity(IdentityUtils.resolve_identity(uid))}: {e}"
+                        "Ошибка отключения для "
+                        f"{IdentityUtils.format_identity(IdentityUtils.resolve_identity(uid))}: {e}"
                     )
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"Ошибка при отключении всех подписок: {e}")
 
         return result
@@ -938,10 +931,15 @@ class RuntimeUtils:
                     clean_ids = [
                         ScalarUtils.to_int(x, 0)
                         for x in current_inbounds
-                        if ScalarUtils.to_int(x, 0) > 0 and x != backup_inbound_id
+                        if ScalarUtils.to_int(x, 0) > 0
+                        and ScalarUtils.to_int(x, 0) != backup_inbound_id
                     ]
                     new_inbounds = [backup_inbound_id, *clean_ids]
-                    updated_client = {**client, "inboundIds": new_inbounds, "enable": True}
+                    updated_client = {
+                        **client,
+                        "inboundIds": new_inbounds,
+                        "enable": True,
+                    }
                     if await panel.update_client(email, updated_client):
                         result["switched"] += 1
                         logger.info(
@@ -950,13 +948,7 @@ class RuntimeUtils:
                     else:
                         result["failed"] += 1
                         logger.error(f"Ошибка переключения {email}")
-                except (
-                    TimeoutError,
-                    aiohttp.ClientError,
-                    KeyError,
-                    ValueError,
-                    OSError,
-                ) as e:
+                except PANEL_INBOUND_EXCEPTIONS as e:
                     result["failed"] += 1
                     logger.error(f"Исключение при переключении {email}: {e}")
 
@@ -997,7 +989,7 @@ class RuntimeUtils:
                 else:
                     result["failed"] += 1
                     logger.error(f"Ошибка восстановления {email}")
-            except (TimeoutError, aiohttp.ClientError, KeyError, ValueError, OSError) as e:
+            except PANEL_INBOUND_EXCEPTIONS as e:
                 result["failed"] += 1
                 logger.error(f"Исключение при восстановлении {email}: {e}")
 
@@ -1020,7 +1012,10 @@ class RuntimeUtils:
 
             for user_id in user_ids:
                 user = users_by_tgid.get(user_id)
-                if user and IdentityUtils.normalize_sub_id(user.get("vpn_url")):
+                if user and (
+                    IdentityUtils.normalize_sub_id(user.get("vpn_url"))
+                    or ScalarUtils.to_int(user.get("has_subscription"), 0) == 1
+                ):
                     text = message
                     if lang_key:
                         user_lang = str(user.get("language", "")).strip().lower()
@@ -1033,46 +1028,12 @@ class RuntimeUtils:
                         else:
                             result["failed"] += 1
                         logger.info(f"Уведомление отправлено user {user_id}")
-                    except (
-                        ValueError,
-                        TypeError,
-                        KeyError,
-                        IndexError,
-                        AttributeError,
-                        OSError,
-                        TimeoutError,
-                        aiohttp.ClientError,
-                        aiosqlite.Error,
-                        csv.Error,
-                        BotError,
-                        RuntimeError,
-                        HTTPException,
-                        WebSocketDisconnect,
-                        JWTError,
-                        TelegramAPIError,
-                    ) as e:
+                    except PANEL_EXCEPTIONS as e:
                         result["failed"] += 1
                         logger.error(f"Ошибка отправки уведомления user {user_id}: {e}")
                 else:
                     result["no_subscription"] += 1
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"Ошибка при отправке уведомлений: {e}")
 
         return result
@@ -1106,25 +1067,12 @@ class RuntimeUtils:
                             uid,
                         )
                         return False
-                    except (
-                        ValueError,
-                        TypeError,
-                        KeyError,
-                        IndexError,
-                        AttributeError,
-                        OSError,
-                        TimeoutError,
-                        aiohttp.ClientError,
-                        aiosqlite.Error,
-                        csv.Error,
-                        BotError,
-                        RuntimeError,
-                        HTTPException,
-                        WebSocketDisconnect,
-                        JWTError,
-                        TelegramAPIError,
-                    ) as e:
-                        logger.error("✗ Ошибка компенсации для user %s: %s", uid, type(e).__name__)
+                    except PANEL_EXCEPTIONS as e:
+                        logger.error(
+                            "✗ Ошибка компенсации для user %s: %s",
+                            uid,
+                            type(e).__name__,
+                        )
                         return False
 
             results = await asyncio.gather(
@@ -1132,24 +1080,7 @@ class RuntimeUtils:
             )
             result["processed"] = sum(1 for r in results if r)
             result["errors"] = len(results) - result["processed"]
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ):
+        except PANEL_EXCEPTIONS:
             logger.exception("Ошибка при компенсации")
 
         logger.info(f"Компенсация завершена: {result}")
@@ -1190,24 +1121,7 @@ class SecretUtils:
             with suppress(PermissionError, OSError):
                 os.chmod(Constants.ENV_FILE, 0o600)
             logger.info(f"Сгенерированы отсутствующие секреты: {', '.join(missing)}")
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             raise RuntimeError(
                 f"Не удалось сохранить секреты в {Constants.ENV_FILE}: {e}. "
                 "Задайте секреты вручную и перезапустите сервис."
@@ -1222,7 +1136,7 @@ class SecretUtils:
 
 SecretUtils._generate_missing_secrets()
 
-Constants.PLATEGA_PAYMENT_HOST = "qr.nspk.ru"
+Constants.PAYMENT_QR_HOST = "qr.nspk.ru"
 
 
 class BotError(Exception):
@@ -1230,6 +1144,36 @@ class BotError(Exception):
         self.message = message
         self.code = code
         super().__init__(self.message)
+
+
+PANEL_EXCEPTIONS = (
+    ValueError,
+    TypeError,
+    KeyError,
+    IndexError,
+    AttributeError,
+    OSError,
+    TimeoutError,
+    aiohttp.ClientError,
+    aiosqlite.Error,
+    csv.Error,
+    BotError,
+    RuntimeError,
+    HTTPException,
+    WebSocketDisconnect,
+    JWTError,
+    TelegramAPIError,
+)
+
+VALIDATION_EXCEPTIONS = (ValueError, TypeError)
+PANEL_INBOUND_EXCEPTIONS = (
+    TimeoutError,
+    aiohttp.ClientError,
+    KeyError,
+    ValueError,
+    OSError,
+)
+TELEGRAM_TARGET_NOT_FOUND_EXCEPTIONS = (TelegramForbiddenError, TelegramNotFound)
 
 
 class ConfigError(BotError):
@@ -1257,6 +1201,12 @@ class ValidationError(BotError):
 
 class PlategaError(BotError):
     def __init__(self, message: str, code: str = "platega_error") -> None:
+        self.error_code = code
+        super().__init__(message, code=502)
+
+
+class LavaError(BotError):
+    def __init__(self, message: str, code: str = "lava_error") -> None:
         self.error_code = code
         super().__init__(message, code=502)
 
@@ -1321,24 +1271,7 @@ class LoggingUtils:
         async def wrapper(*args: P.args, **kwargs: P.kwargs) -> R:
             try:
                 return await func(*args, **kwargs)
-            except (
-                ValueError,
-                TypeError,
-                KeyError,
-                IndexError,
-                AttributeError,
-                OSError,
-                TimeoutError,
-                aiohttp.ClientError,
-                aiosqlite.Error,
-                csv.Error,
-                BotError,
-                RuntimeError,
-                HTTPException,
-                WebSocketDisconnect,
-                JWTError,
-                TelegramAPIError,
-            ):
+            except PANEL_EXCEPTIONS:
                 source = next((arg for arg in args if hasattr(arg, "update")), None)
                 context = (
                     BotServiceHelpers._describe_error_event(source)
@@ -1354,7 +1287,9 @@ class LoggingUtils:
     def admin_confirm_guard(
         back_to: str | None = None, *, debug_menu: bool = True
     ) -> Callable[[Callable[..., Awaitable[R]]], Callable[..., Awaitable[R | None]]]:
-        def decorator(func: Callable[..., Awaitable[R]]) -> Callable[..., Awaitable[R | None]]:
+        def decorator(
+            func: Callable[..., Awaitable[R]],
+        ) -> Callable[..., Awaitable[R | None]]:
             @functools.wraps(func)
             async def wrapper(
                 event: Message | CallbackQuery, state: FSMContext, **kwargs: object
@@ -1366,24 +1301,7 @@ class LoggingUtils:
                     fallback = back_to or str(data.get(Constants._DEBUG_RETURN_KEY) or "debug_menu")
                     lang = await BotServiceHelpers.get_lang(event)
                     return await func(event, state, **kwargs)
-                except (
-                    ValueError,
-                    TypeError,
-                    KeyError,
-                    IndexError,
-                    AttributeError,
-                    OSError,
-                    TimeoutError,
-                    aiohttp.ClientError,
-                    aiosqlite.Error,
-                    csv.Error,
-                    BotError,
-                    RuntimeError,
-                    HTTPException,
-                    WebSocketDisconnect,
-                    JWTError,
-                    TelegramAPIError,
-                ):
+                except PANEL_EXCEPTIONS:
                     logger.exception(f"Ошибка подтверждения: {func.__name__}")
                     with suppress(Exception):
                         await state.clear()
@@ -1486,7 +1404,7 @@ class TextUtils:
                     continue
                 if self.current:
                     self.flush()
-                    self.current += word.lstrip()
+                    self.current += word
                 else:
                     self.current = word
 
@@ -1611,7 +1529,7 @@ class MessagingUtils:
                     parse_mode=ParseMode.HTML,
                     reply_markup=markup,
                 )
-            except (TelegramForbiddenError, TelegramNotFound):
+            except TELEGRAM_TARGET_NOT_FOUND_EXCEPTIONS:
                 MessagingUtils._mark_blocked(blocked_flag)
                 return False
             except TelegramBadRequest as chunk_error:
@@ -1671,7 +1589,7 @@ class MessagingUtils:
         for plain_chunk in TextUtils.split_long_text(TextUtils.strip_html(text or "")):
             try:
                 await bot.send_message(user_id, plain_chunk)
-            except (TelegramForbiddenError, TelegramNotFound):
+            except TELEGRAM_TARGET_NOT_FOUND_EXCEPTIONS:
                 MessagingUtils._mark_blocked(blocked_flag)
                 return False
             except TelegramBadRequest as plain_err:
@@ -1709,7 +1627,7 @@ class MessagingUtils:
                     f"safe_send_content: неподдерживаемый тип контента {content_type} "
                     f"для user {user_id}"
                 )
-        except (TelegramForbiddenError, TelegramNotFound):
+        except TELEGRAM_TARGET_NOT_FOUND_EXCEPTIONS:
             MessagingUtils._mark_blocked(blocked_flag)
         except TelegramBadRequest as e:
             if MessagingUtils._is_telegram_block_error(e):
@@ -1777,24 +1695,7 @@ class MessagingUtils:
                     with suppress(Exception):
                         await cast(Any, event.message).delete()
             return True
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"smart_answer error: {e}")
             return False
 
@@ -1884,7 +1785,7 @@ class ScalarUtils:
             if value is None:
                 return default
             return float(cast(str | int | float, value))
-        except (ValueError, TypeError):
+        except VALIDATION_EXCEPTIONS:
             return default
 
     @staticmethod
@@ -1893,10 +1794,10 @@ class ScalarUtils:
             if value is None:
                 return default
             return int(cast(str | int | float, value))
-        except (ValueError, TypeError):
+        except VALIDATION_EXCEPTIONS:
             try:
                 return int(float(cast(str | int | float, value)))
-            except (ValueError, TypeError):
+            except VALIDATION_EXCEPTIONS:
                 return default
 
 
@@ -1977,7 +1878,7 @@ class Config:
     BOT_TOKEN: str = os.getenv("BOT_TOKEN", "").strip()
     BOT_USERNAME: str = os.getenv("BOT_USERNAME", "").strip()
     ADMIN_USER_IDS: list[int] = EnvUtils.env_int_list("ADMIN_USER_IDS")
-    ADMIN_AUTO_SUBSCRIBE_DAYS: int = EnvUtils.env_int("ADMIN_AUTO_SUBSCRIBE_DAYS", 3650)
+    ADMIN_AUTO_SUBSCRIBE_DAYS: int = EnvUtils.env_int("ADMIN_AUTO_SUBSCRIBE_DAYS", 0)
     ADMIN_SUB_EMAIL: str = os.getenv("ADMIN_SUB_EMAIL", "").strip()
     ADMIN_SUB_ID: str = os.getenv("ADMIN_SUB_ID", "Admin").strip()
 
@@ -1991,7 +1892,7 @@ class Config:
         "FASTAPI_ALLOW_ORIGINS",
         "http://localhost:3000,http://localhost:2005",
     ).strip()
-    PANEL_HTTP_TIMEOUT_SEC: int = EnvUtils.env_int("PANEL_HTTP_TIMEOUT_SEC", 15)
+    PANEL_HTTP_TIMEOUT_SEC: int = EnvUtils.env_int("PANEL_HTTP_TIMEOUT_SEC", 60)
     SQLITE_TIMEOUT_SEC: int = EnvUtils.env_int("SQLITE_TIMEOUT_SEC", 30)
     BOT_API_KEY: str = os.getenv("BOT_API_KEY", "").strip()
     BOT_ADMIN_KEY: str = os.getenv("BOT_ADMIN_KEY", "").strip()
@@ -2003,20 +1904,6 @@ class Config:
     SESSION_MAX_AGE: int = EnvUtils.env_int("SESSION_MAX_AGE", 21600)
     PASSWORD_MIN_LENGTH: int = EnvUtils.env_int("PASSWORD_MIN_LENGTH", 10)
 
-    PAYMENT_CARD_NUMBER: str = os.getenv("PAYMENT_CARD_NUMBER", "").strip()
-    YOOMONEY_WALLET: str = os.getenv("YOOMONEY_WALLET", "").strip()
-    PAYMENT_PROCESSING_TIMEOUT_SEC: int = EnvUtils.env_int("PAYMENT_PROCESSING_TIMEOUT_SEC", 900)
-
-    PLATEGA_API_BASE: str = os.getenv("PLATEGA_API_BASE", "https://api.payplatform.cc").rstrip("/")
-    PLATEGA_MERCHANT_ID: str = os.getenv("PLATEGA_MERCHANT_ID", "").strip()
-    PLATEGA_SECRET: str = os.getenv("PLATEGA_SECRET", "").strip()
-    PLATEGA_CALLBACK_URL: str = os.getenv("PLATEGA_CALLBACK_URL", "").strip()
-    PLATEGA_PAYMENT_HOST: str = (
-        os.getenv("PLATEGA_PAYMENT_HOST", Constants.PLATEGA_PAYMENT_HOST).strip().lower()
-    )
-    PLATEGA_RECONCILE_INTERVAL_SEC: int = EnvUtils.env_int("PLATEGA_RECONCILE_INTERVAL_SEC", 60)
-    PLATEGA_PAYMENT_TTL_SEC: int = EnvUtils.env_int("PLATEGA_PAYMENT_TTL_SEC", 900)
-
     PANEL_BASE: str = os.getenv("PANEL_BASE", "").rstrip("/")
     SUB_PANEL_BASE: str = os.getenv("SUB_PANEL_BASE", "").rstrip("/")
     JSON_SUB_PANEL_BASE: str = os.getenv("JSON_SUB_PANEL_BASE", "").rstrip("/")
@@ -2027,14 +1914,6 @@ class Config:
 
     LANGS_DIR: str = EnvUtils.resolve_local_path(os.getenv("LANGS_DIR"), "langs")
     DATA_DIR: str = EnvUtils.resolve_local_path(os.getenv("DATA_DIR"), "data")
-    PLATEGA_QR_SETTINGS_PATH: str = EnvUtils.resolve_local_path(
-        os.getenv("PLATEGA_QR_SETTINGS_PATH"),
-        os.path.join(DATA_DIR, "qr_settings.json"),
-    )
-    PLATEGA_QR_ASSETS_DIR: str = EnvUtils.resolve_local_path(
-        os.getenv("PLATEGA_QR_ASSETS_DIR"),
-        os.path.join(DATA_DIR, "qr-assets"),
-    )
     DATA_FILE: str = EnvUtils.resolve_local_path(
         os.getenv("DATA_FILE"), os.path.join(DATA_DIR, "users.db")
     )
@@ -2069,10 +1948,40 @@ class Config:
     QNA_URL: str = os.getenv("QNA_URL", "").strip()
     PRIVACY_POLICY_URL: str = os.getenv("PRIVACY_POLICY_URL", "").strip()
     PUBLIC_OFFER_URL: str = os.getenv("PUBLIC_OFFER_URL", "").strip()
+    TERMS_OF_SERVICE_URL: str = os.getenv("TERMS_OF_SERVICE_URL", "").strip()
     TIKTOK_URL: str = os.getenv("TIKTOK_URL", "").strip()
     YOUTUBE_URL: str = os.getenv("YOUTUBE_URL", "").strip()
     TELEGRAM_URL: str = os.getenv("TELEGRAM_URL", "").strip()
-    TERMS_OF_SERVICE_URL: str = os.getenv("TERMS_OF_SERVICE_URL", "").strip()
+
+    PAYMENT_PROCESSING_TIMEOUT_SEC: int = EnvUtils.env_int("PAYMENT_PROCESSING_TIMEOUT_SEC", 900)
+    PAYMENT_CLEANUP_INTERVAL_SEC: int = EnvUtils.env_int("PAYMENT_CLEANUP_INTERVAL_SEC", 259200)
+    PAYMENT_QR_HOST: str = os.getenv("PAYMENT_QR_HOST", Constants.PAYMENT_QR_HOST).strip().lower()
+    QR_SETTINGS_PATH: str = EnvUtils.resolve_local_path(
+        os.getenv("QR_SETTINGS_PATH"),
+        os.path.join(DATA_DIR, "qr_settings.json"),
+    )
+    QR_ASSETS_DIR: str = EnvUtils.resolve_local_path(
+        os.getenv("QR_ASSETS_DIR"),
+        os.path.join(DATA_DIR, "qr-assets"),
+    )
+
+    PAYMENT_CARD_NUMBER: str = os.getenv("PAYMENT_CARD_NUMBER", "").strip()
+
+    YOOMONEY_WALLET: str = os.getenv("YOOMONEY_WALLET", "").strip()
+
+    PLATEGA_API_BASE: str = os.getenv("PLATEGA_API_BASE", "https://api.payplatform.cc").rstrip("/")
+    PLATEGA_MERCHANT_ID: str = os.getenv("PLATEGA_MERCHANT_ID", "").strip()
+    PLATEGA_SECRET: str = os.getenv("PLATEGA_SECRET", "").strip()
+    PLATEGA_CALLBACK_URL: str = os.getenv("PLATEGA_CALLBACK_URL", "").strip()
+    PLATEGA_RECONCILE_INTERVAL_SEC: int = EnvUtils.env_int("PLATEGA_RECONCILE_INTERVAL_SEC", 60)
+
+    LAVA_API_BASE: str = os.getenv("LAVA_API_BASE", "https://api.lava.ru").rstrip("/")
+    LAVA_SHOP_ID: str = os.getenv("LAVA_SHOP_ID", "").strip()
+    LAVA_SECRET_KEY: str = os.getenv("LAVA_SECRET_KEY", "").strip()
+    LAVA_WEBHOOK_SECRET: str = os.getenv("LAVA_WEBHOOK_SECRET", "").strip()
+    LAVA_MERCHANT_DOMAIN: str = os.getenv("LAVA_MERCHANT_DOMAIN", "").strip()
+    LAVA_REDIRECT_URL: str = os.getenv("LAVA_REDIRECT_URL", "").strip()
+    LAVA_CALLBACK_URL: str = os.getenv("LAVA_CALLBACK_URL", "").strip()
 
     EXPIRY_ALERT_DAYS: int = EnvUtils.env_int("EXPIRY_ALERT_DAYS", 7)
 
@@ -2152,7 +2061,6 @@ class Config:
     )
     TRAFFIC_ABUSE_DAILY_LIMIT_GB: float = EnvUtils.env_float("TRAFFIC_ABUSE_DAILY_LIMIT_GB", 50.0)
     TRAFFIC_ABUSE_TOTAL_LIMIT_GB: float = EnvUtils.env_float("TRAFFIC_ABUSE_TOTAL_LIMIT_GB", 1000.0)
-    PAYMENT_CLEANUP_INTERVAL_SEC: int = EnvUtils.env_int("PAYMENT_CLEANUP_INTERVAL_SEC", 259200)
 
     BROADCAST_DELETE_DEAD_USERS: bool = ScalarUtils.str_to_bool(
         os.getenv("BROADCAST_DELETE_DEAD_USERS", "false")
@@ -2195,23 +2103,67 @@ class Config:
     @classmethod
     def platega_configuration_errors(cls) -> list[str]:
         errors = cls.platega_credential_errors()
-        if cls.PLATEGA_PAYMENT_HOST != Constants.PLATEGA_PAYMENT_HOST:
-            errors.append(
-                f"PLATEGA_PAYMENT_HOST должен быть равен {Constants.PLATEGA_PAYMENT_HOST}"
-            )
-        if not cls.PLATEGA_QR_SETTINGS_PATH:
-            errors.append("PLATEGA_QR_SETTINGS_PATH не установлен или вне каталога проекта")
-        if not cls.PLATEGA_QR_ASSETS_DIR:
-            errors.append("PLATEGA_QR_ASSETS_DIR не установлен или вне каталога проекта")
+        if cls.PAYMENT_QR_HOST != Constants.PAYMENT_QR_HOST:
+            errors.append(f"PAYMENT_QR_HOST должен быть равен {Constants.PAYMENT_QR_HOST}")
+        if not cls.QR_SETTINGS_PATH:
+            errors.append("QR_SETTINGS_PATH не установлен или вне каталога проекта")
+        if not cls.QR_ASSETS_DIR:
+            errors.append("QR_ASSETS_DIR не установлен или вне каталога проекта")
         if cls.PLATEGA_RECONCILE_INTERVAL_SEC <= 0:
             errors.append("PLATEGA_RECONCILE_INTERVAL_SEC должен быть больше 0")
-        if cls.PLATEGA_PAYMENT_TTL_SEC <= 0:
-            errors.append("PLATEGA_PAYMENT_TTL_SEC должен быть больше 0")
+        if cls.PAYMENT_PROCESSING_TIMEOUT_SEC <= 0:
+            errors.append("PAYMENT_PROCESSING_TIMEOUT_SEC должен быть больше 0")
         return errors
 
     @classmethod
     def platega_available(cls) -> bool:
         return not cls.platega_configuration_errors()
+
+    @classmethod
+    def lava_credential_errors(cls) -> list[str]:
+        errors: list[str] = []
+        if not EnvUtils.is_public_https_url(cls.LAVA_API_BASE):
+            errors.append("LAVA_API_BASE должен быть публичным HTTPS-адресом")
+        try:
+            uuid.UUID(cls.LAVA_SHOP_ID)
+        except ValueError:
+            errors.append("LAVA_SHOP_ID должен быть UUID магазина")
+        if len(
+            cls.LAVA_SECRET_KEY
+        ) < Constants.MIN_SECRET_LENGTH or SecretUtils._is_placeholder_secret(cls.LAVA_SECRET_KEY):
+            errors.append(
+                "LAVA_SECRET_KEY должен быть уникальным ключом не короче "
+                f"{Constants.MIN_SECRET_LENGTH} символов"
+            )
+        if len(
+            cls.LAVA_WEBHOOK_SECRET
+        ) < Constants.MIN_SECRET_LENGTH or SecretUtils._is_placeholder_secret(
+            cls.LAVA_WEBHOOK_SECRET
+        ):
+            errors.append(
+                "LAVA_WEBHOOK_SECRET должен быть уникальным ключом не короче "
+                f"{Constants.MIN_SECRET_LENGTH} символов"
+            )
+        return errors
+
+    @classmethod
+    def lava_credentials_configured(cls) -> bool:
+        return not cls.lava_credential_errors()
+
+    @classmethod
+    def lava_configuration_errors(cls) -> list[str]:
+        errors = cls.lava_credential_errors()
+        if cls.LAVA_CALLBACK_URL and not EnvUtils.is_public_https_url(cls.LAVA_CALLBACK_URL):
+            errors.append(
+                "LAVA_CALLBACK_URL должен быть публичным HTTPS-адресом без localhost и частного IP"
+            )
+        if cls.PAYMENT_PROCESSING_TIMEOUT_SEC <= 0:
+            errors.append("PAYMENT_PROCESSING_TIMEOUT_SEC должен быть больше 0")
+        return errors
+
+    @classmethod
+    def lava_available(cls) -> bool:
+        return not cls.lava_configuration_errors()
 
     @classmethod
     def _validate_core(cls, errors: list[str]) -> None:
@@ -2346,6 +2298,11 @@ class Config:
             )
         else:
             logger.info("Platega (СБП) доступна")
+        lava_errors = cls.lava_configuration_errors()
+        if lava_errors:
+            logger.warning("Lava скрыта из-за неполной конфигурации: " + "; ".join(lava_errors))
+        else:
+            logger.info("Lava доступна")
         if not os.getenv("SESSION_COOKIE_SECURE"):
             logger.warning("SESSION_COOKIE_SECURE использует значение по умолчанию (true)")
         if errors:
@@ -2369,7 +2326,10 @@ class AuthTokenUtils:
             "exp": expire,
             "iat": now,
         }
-        return cast(str, jwt.encode(payload, Config.JWT_SECRET_KEY, algorithm=Config.JWT_ALGORITHM))
+        return cast(
+            str,
+            jwt.encode(payload, Config.JWT_SECRET_KEY, algorithm=Config.JWT_ALGORITHM),
+        )
 
     @staticmethod
     def verify_admin_jwt(token: str) -> dict[str, Any] | None:
@@ -2416,6 +2376,8 @@ class Features:
             methods.append("yoomoney")
         if Config.platega_available():
             methods.append("platega_sbp")
+        if Config.lava_available():
+            methods.append("lava")
         return methods
 
     @staticmethod
@@ -2436,6 +2398,7 @@ class Features:
             "card_payment": bool(Config.PAYMENT_CARD_NUMBER),
             "yoomoney_payment": bool(Config.YOOMONEY_WALLET),
             "platega_sbp_payment": Config.platega_available(),
+            "lava_payment": Config.lava_available(),
         }
 
     @staticmethod
@@ -2521,7 +2484,10 @@ _admin_startup_completed: bool = False
 class PasswordUtils:
     @staticmethod
     def encode(password: str) -> bytes:
-        return password.encode("utf-8")[: Constants._BCRYPT_MAX_PASSWORD_BYTES]
+        raw = password.encode("utf-8")
+        if len(raw) > Constants._BCRYPT_MAX_PASSWORD_BYTES:
+            raise ValueError(f"Пароль длиннее {Constants._BCRYPT_MAX_PASSWORD_BYTES} байт")
+        return raw
 
     @staticmethod
     def hash(password: str) -> str:
@@ -2536,7 +2502,7 @@ class PasswordUtils:
             stored = b"$2b$" + stored[4:]
         try:
             return bcrypt.checkpw(PasswordUtils.encode(password), stored)
-        except (ValueError, TypeError):
+        except VALIDATION_EXCEPTIONS:
             return False
 
 
@@ -2672,10 +2638,9 @@ class AuthGuardUtils:
                 "count": _auth_failures.get(key, {}).get("count", 0) + 1,
                 "last_failure": now,
             }
-        if len(_auth_failures) > Constants.MAX_IN_MEMORY_TRACK_ENTRIES:
-            oldest = min(_auth_failures.items(), key=lambda x: x[1].get("last_failure", 0))
-            if oldest:
-                del _auth_failures[oldest[0]]
+        while len(_auth_failures) > Constants.MAX_IN_MEMORY_TRACK_ENTRIES:
+            oldest_key = min(_auth_failures.items(), key=lambda x: x[1].get("last_failure", 0))[0]
+            del _auth_failures[oldest_key]
         expired_keys = [
             key
             for key, value in _auth_failures.items()
@@ -2798,24 +2763,7 @@ class LanguageUtils:
         if kwargs and isinstance(text, str):
             try:
                 return text.format(**kwargs)
-            except (
-                ValueError,
-                TypeError,
-                KeyError,
-                IndexError,
-                AttributeError,
-                OSError,
-                TimeoutError,
-                aiohttp.ClientError,
-                aiosqlite.Error,
-                csv.Error,
-                BotError,
-                RuntimeError,
-                HTTPException,
-                WebSocketDisconnect,
-                JWTError,
-                TelegramAPIError,
-            ):
+            except PANEL_EXCEPTIONS:
                 return text
         return str(text)
 
@@ -2828,24 +2776,7 @@ class LanguageUtils:
             return True
         try:
             cancel_label = LanguageUtils.translate(lang, "buttons.cancel").strip().lower()
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ):
+        except PANEL_EXCEPTIONS:
             cancel_label = ""
         return normalized == "/cancel" or (bool(cancel_label) and normalized == cancel_label)
 
@@ -2985,7 +2916,10 @@ class CoOwnersRegistry:
 
     @staticmethod
     def _normalize_group_ids(
-        label: str, group_ids: object, groups: dict[str, dict[str, Any]], errors: list[str]
+        label: str,
+        group_ids: object,
+        groups: dict[str, dict[str, Any]],
+        errors: list[str],
     ) -> tuple[str, ...]:
         if not isinstance(group_ids, list) or not group_ids:
             errors.append(f"co_owners.json: {label}.groups должен быть непустым списком")
@@ -3221,48 +3155,14 @@ class FormatUtils:
     def parse_float_value(value: object, default: float = 0.0) -> float:
         try:
             return float(str(value).strip())
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ):
+        except PANEL_EXCEPTIONS:
             return default
 
     @staticmethod
     def format_traffic(traffic_gb: object, lang: str = Config.DEFAULT_LANGUAGE) -> str:
         try:
             v = float(cast(str | int | float, traffic_gb))
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ):
+        except PANEL_EXCEPTIONS:
             return str(traffic_gb)
         if v <= 0:
             return LanguageUtils.translate(lang, "texts.unlimited")
@@ -3314,30 +3214,15 @@ class FormatUtils:
             return FormatUtils.format_traffic(traffic_gb, lang)
         try:
             value = float(cast(str | int | float, traffic_gb))
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ):
+        except PANEL_EXCEPTIONS:
             return str(traffic_gb)
         if value <= 0:
             return LanguageUtils.translate(lang, "texts.unlimited")
         if value >= Constants.GB_PER_TB and value % Constants.GB_PER_TB == 0:
             return LanguageUtils.translate(
-                lang, "texts.traffic_tb_per_month", value=int(value / Constants.GB_PER_TB)
+                lang,
+                "texts.traffic_tb_per_month",
+                value=int(value / Constants.GB_PER_TB),
             )
         if value.is_integer():
             return LanguageUtils.translate(lang, "texts.traffic_gb_per_month", value=int(value))
@@ -3410,8 +3295,6 @@ class FormatUtils:
     def _filter_inbounds_for_servers_list(
         inbounds: list[dict[str, Any]], servers: list[str]
     ) -> list[dict[str, Any]]:
-        if not servers:
-            return [dict(i) for i in inbounds if isinstance(i, dict)]
         result: list[dict[str, Any]] = []
         for inb in inbounds:
             if not isinstance(inb, dict):
@@ -3422,7 +3305,8 @@ class FormatUtils:
             tag = str(inb.get("tag") or "").strip()
             if not remark and not tag:
                 continue
-            for server in servers:
+            matched = False
+            for server in servers or []:
                 loc = TariffUtils.get_location_by_code(server)
                 if not loc:
                     continue
@@ -3432,8 +3316,10 @@ class FormatUtils:
                 if remark.upper().startswith(label.upper()) or tag.upper().startswith(
                     label.upper()
                 ):
-                    result.append(inb)
+                    matched = True
                     break
+            if matched or not servers:
+                result.append(dict(inb))
         return result
 
     @staticmethod
@@ -3443,24 +3329,7 @@ class FormatUtils:
             return "-"
         try:
             return datetime.fromisoformat(raw).strftime("%d.%m.%Y %H:%M")
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ):
+        except PANEL_EXCEPTIONS:
             return raw
 
     @staticmethod
@@ -3542,7 +3411,11 @@ class IdentityUtils:
         value = value.rstrip("/")
         if "/" in value:
             value = value.rsplit("/", 1)[-1]
-        if not Constants.SUB_ID_PATTERN.fullmatch(value) or set(value) in ({"."}, {"-"}, {"_"}):
+        if not Constants.SUB_ID_PATTERN.fullmatch(value) or set(value) in (
+            {"."},
+            {"-"},
+            {"_"},
+        ):
             logger.warning(f"Подозрительный sub_id: {IdentityUtils.mask_sub_id(value)}")
             return ""
         return value
@@ -3686,24 +3559,7 @@ class ServerUtils:
         for _ in range(5):
             try:
                 parsed = json.loads(text)
-            except (
-                ValueError,
-                TypeError,
-                KeyError,
-                IndexError,
-                AttributeError,
-                OSError,
-                TimeoutError,
-                aiohttp.ClientError,
-                aiosqlite.Error,
-                csv.Error,
-                BotError,
-                RuntimeError,
-                HTTPException,
-                WebSocketDisconnect,
-                JWTError,
-                TelegramAPIError,
-            ):
+            except PANEL_EXCEPTIONS:
                 return FormatUtils.normalize_servers(text)
             if isinstance(parsed, dict):
                 return FormatUtils.normalize_servers([ServerUtils._server_code_from_value(parsed)])
@@ -3746,7 +3602,7 @@ class ServerUtils:
                 text = f"{text[:-1]}+00:00"
             try:
                 parsed = datetime.fromisoformat(text)
-            except (TypeError, ValueError):
+            except VALIDATION_EXCEPTIONS:
                 return None
         if parsed.tzinfo is None:
             return parsed.replace(tzinfo=UTC)
@@ -3824,7 +3680,9 @@ class KeyboardUtils:
         return KeyboardUtils.kb(rows)
 
     @staticmethod
-    def main_menu_keyboard(language: str = Config.DEFAULT_LANGUAGE) -> InlineKeyboardMarkup:
+    def main_menu_keyboard(
+        language: str = Config.DEFAULT_LANGUAGE,
+    ) -> InlineKeyboardMarkup:
         return KeyboardUtils.kb(
             [
                 [
@@ -3905,7 +3763,10 @@ class KeyboardUtils:
         qna_tos = []
         if Config.QNA_URL:
             qna_tos.append(
-                {"text": LanguageUtils.translate(language, "buttons.qna"), "url": Config.QNA_URL}
+                {
+                    "text": LanguageUtils.translate(language, "buttons.qna"),
+                    "url": Config.QNA_URL,
+                }
             )
         if Config.TERMS_OF_SERVICE_URL:
             qna_tos.append(
@@ -3928,14 +3789,15 @@ class KeyboardUtils:
                     }
                 ]
             )
-        rows.append(
-            [
-                {
-                    "text": LanguageUtils.translate(language, "buttons.partner_operations"),
-                    "callback_data": "partner_operations",
-                }
-            ]
-        )
+        if Config.PARTNER_ENABLED:
+            rows.append(
+                [
+                    {
+                        "text": LanguageUtils.translate(language, "buttons.partner_operations"),
+                        "callback_data": "partner_operations",
+                    }
+                ]
+            )
         rows.append(
             [
                 {
@@ -3959,19 +3821,25 @@ class KeyboardUtils:
 
         if not is_coowner and (is_admin or not has_active_subscription or is_partner):
             rows.append(
-                [{"text": LanguageUtils.translate(language, "buttons.buy"), "callback_data": "buy"}]
+                [
+                    {
+                        "text": LanguageUtils.translate(language, "buttons.buy"),
+                        "callback_data": "buy",
+                    }
+                ]
             )
 
-        rows.append(
-            [
-                {
-                    "text": LanguageUtils.translate(language, "buttons.my_subscription"),
-                    "callback_data": "mysub",
-                }
-            ]
-        )
+        if is_admin or has_active_subscription or is_partner or is_coowner:
+            rows.append(
+                [
+                    {
+                        "text": LanguageUtils.translate(language, "buttons.my_subscription"),
+                        "callback_data": "mysub",
+                    }
+                ]
+            )
 
-        if not is_admin and not is_partner and not is_coowner:
+        if not is_admin and not is_partner and not is_coowner and Config.PARTNER_ENABLED:
             rows.append(
                 [
                     {
@@ -3981,7 +3849,7 @@ class KeyboardUtils:
                 ]
             )
 
-        if is_partner:
+        if is_partner and Config.PARTNER_ENABLED:
             rows.append(
                 [
                     {
@@ -4147,7 +4015,9 @@ class KeyboardUtils:
         duration = int(plan.get("duration_days", 30))
         if price == 0:
             return LanguageUtils.translate(
-                lang, "texts.price_free_for_days", days=FormatUtils.format_duration(duration, lang)
+                lang,
+                "texts.price_free_for_days",
+                days=FormatUtils.format_duration(duration, lang),
             )
         if duration == Constants.DAYS_PER_MONTH:
             return LanguageUtils.translate(lang, "texts.price_monthly", price=price)
@@ -4364,7 +4234,7 @@ class TariffCatalog:
     def is_trial(plan: dict[str, Any] | None) -> bool:
         if not plan:
             return False
-        return bool(plan.get("is_trial"))
+        return bool(plan.get("price_rub", 0) == 0)
 
     def load(self) -> None:
         if not os.path.exists(self.path):
@@ -4376,24 +4246,7 @@ class TariffCatalog:
         except json.JSONDecodeError as e:
             logger.error(f"Ошибка парсинга тарифов: {e}")
             raise ValueError("Некорректный формат файла тарифов") from e
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"Ошибка загрузки тарифов: {e}")
             raise
 
@@ -4417,24 +4270,7 @@ class TariffCatalog:
                     )
                 plan.setdefault("active", True)
                 normalized.append(plan)
-            except (
-                ValueError,
-                TypeError,
-                KeyError,
-                IndexError,
-                AttributeError,
-                OSError,
-                TimeoutError,
-                aiohttp.ClientError,
-                aiosqlite.Error,
-                csv.Error,
-                BotError,
-                RuntimeError,
-                HTTPException,
-                WebSocketDisconnect,
-                JWTError,
-                TelegramAPIError,
-            ) as e:
+            except PANEL_EXCEPTIONS as e:
                 logger.error(f"Ошибка обработки плана: {e}")
 
         self._locations = locations
@@ -4492,24 +4328,7 @@ class TariffCatalog:
                 }
                 locations_by_code[code] = loc
                 locations.append(loc)
-            except (
-                ValueError,
-                TypeError,
-                KeyError,
-                IndexError,
-                AttributeError,
-                OSError,
-                TimeoutError,
-                aiohttp.ClientError,
-                aiosqlite.Error,
-                csv.Error,
-                BotError,
-                RuntimeError,
-                HTTPException,
-                WebSocketDisconnect,
-                JWTError,
-                TelegramAPIError,
-            ) as e:
+            except PANEL_EXCEPTIONS as e:
                 logger.error(f"Ошибка обработки локации {i}: {e}")
         return locations, locations_by_code
 
@@ -4558,7 +4377,10 @@ class TariffUtils:
 
     @staticmethod
     def get_trial_plan() -> dict[str, Any] | None:
-        return next((p for p in TariffUtils.get_all_active() if TariffUtils.is_trial_plan(p)), None)
+        return next(
+            (p for p in TariffUtils.get_all_active() if TariffUtils.is_trial_plan(p)),
+            None,
+        )
 
     @staticmethod
     def is_trial_plan(plan: dict[str, Any] | None) -> bool:
@@ -4628,7 +4450,7 @@ class TariffUtils:
             "name": Constants.CO_OWNER_PLAN_ID,
             "ip_limit": 0,
             "traffic_gb": 0,
-            "duration_days": 36500,
+            "duration_days": 0,
             "servers": TariffUtils.get_all_location_codes(),
             "active": True,
         }
@@ -4915,7 +4737,8 @@ class TariffUtils:
             if delta == 0:
                 return True, before, before, 0
             new_score = max(
-                Constants.TRUST_SCORE_MIN, min(Constants.TRUST_SCORE_MAX, before + delta)
+                Constants.TRUST_SCORE_MIN,
+                min(Constants.TRUST_SCORE_MAX, before + delta),
             )
             updated = await db._set_trust_score_raw(internal_uid, new_score)
             if not updated:
@@ -4953,7 +4776,8 @@ class TariffUtils:
             TariffUtils._inactive_tariff_catalog().load()
         except FileNotFoundError:
             logger.warning(
-                f"Неактивный каталог тарифов не найден, пропуск: {TariffUtils._inactive_tariff_catalog().path}"
+                "Неактивный каталог тарифов не найден, пропуск: "
+                f"{TariffUtils._inactive_tariff_catalog().path}"
             )
         overlap = sorted(old_tariff_catalog.get_plan_ids() & new_tariff_catalog.get_plan_ids())
         if overlap:
@@ -4987,7 +4811,7 @@ class SortUtils:
         try:
             a_dt = datetime.fromisoformat(a_expiry)
             b_dt = datetime.fromisoformat(b_expiry)
-        except (ValueError, TypeError):
+        except VALIDATION_EXCEPTIONS:
             return None
         if a_dt > b_dt:
             return 1
@@ -5015,7 +4839,6 @@ class SortUtils:
 
 
 class Database:
-    ALTER_COLUMN_OVERRIDES: ClassVar[dict[str, str]] = {"join_date": "TIMESTAMP"}
     USER_COLUMN_DEFS: ClassVar[dict[str, str]] = {
         "telegram_id": "INTEGER DEFAULT 0",
         "web_id": "INTEGER DEFAULT 0",
@@ -5070,8 +4893,6 @@ class Database:
         "daily_traffic_date": "TEXT DEFAULT ''",
         "daily_traffic_gb": "REAL DEFAULT 0.0",
         "total_traffic_gb": "REAL DEFAULT 0.0",
-        "admin_test_sub_id": "TEXT DEFAULT ''",
-        "admin_test_expiry": "TEXT DEFAULT ''",
         "low_traffic_alert_sent": "INTEGER DEFAULT 0",
         "traffic_reset_at": "TEXT DEFAULT ''",
         "traffic_disabled": "INTEGER DEFAULT 0",
@@ -5139,8 +4960,6 @@ class Database:
         "daily_traffic_date",
         "daily_traffic_gb",
         "total_traffic_gb",
-        "admin_test_sub_id",
-        "admin_test_expiry",
     )
     MERGE_WEB_FIELDS: ClassVar[tuple[str, ...]] = (
         "web_id",
@@ -5175,7 +4994,6 @@ class Database:
         "bonus_days_pending",
         "ref_rewarded",
         "ref_bonus_given",
-        "admin_test_sub_id",
         "abuse_status",
         "total_traffic_gb",
     )
@@ -5198,7 +5016,7 @@ class Database:
             if parsed.tzinfo is None:
                 parsed = parsed.replace(tzinfo=UTC)
             return int(parsed.timestamp())
-        except (TypeError, ValueError):
+        except VALIDATION_EXCEPTIONS:
             return missing
 
     @classmethod
@@ -5343,6 +5161,8 @@ class Database:
             except (TimeoutError, aiosqlite.Error) as e:
                 logger.critical(f"Не удалось открыть БД по пути {self.db_path}: {e}")
                 raise
+            if self.conn is None:
+                raise RuntimeError("DB connection missing")
             self.conn.row_factory = aiosqlite.Row
             await self.conn.execute("PRAGMA foreign_keys = ON")
             logger.info("PRAGMA foreign_keys = ON")
@@ -5352,24 +5172,7 @@ class Database:
             await self.conn.execute("PRAGMA cache_size = -256000")
             await self.init_db()
             logger.info(f"База данных подключена: {self.db_path}")
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.critical(f"Не удалось подключиться к базе данных: {e}")
             raise DatabaseError(f"Ошибка подключения к БД: {e}") from e
 
@@ -5378,24 +5181,7 @@ class Database:
             try:
                 await self.conn.close()
                 logger.info("База данных закрыта")
-            except (
-                ValueError,
-                TypeError,
-                KeyError,
-                IndexError,
-                AttributeError,
-                OSError,
-                TimeoutError,
-                aiohttp.ClientError,
-                aiosqlite.Error,
-                csv.Error,
-                BotError,
-                RuntimeError,
-                HTTPException,
-                WebSocketDisconnect,
-                JWTError,
-                TelegramAPIError,
-            ) as e:
+            except PANEL_EXCEPTIONS as e:
                 logger.warning(f"Ошибка закрытия БД: {e}")
             finally:
                 self.conn = None
@@ -5459,7 +5245,7 @@ class Database:
             try:
                 logger.info("init_db: выполняется CREATE TABLE")
                 await self._init_users_table()
-                logger.info("init_db: CREATE TABLE выполнен, индексы создаются")
+                logger.info("init_db: таблица users создана")
                 await self._init_partner_table()
                 await self._init_user_indexes()
                 logger.info("init_db: индексы созданы")
@@ -5467,29 +5253,68 @@ class Database:
                 self._init_in_progress = False
                 self._db_initialized = True
                 logger.info("Таблица users создана/проверена")
-            except (
-                ValueError,
-                TypeError,
-                KeyError,
-                IndexError,
-                AttributeError,
-                OSError,
-                TimeoutError,
-                aiohttp.ClientError,
-                aiosqlite.Error,
-                csv.Error,
-                BotError,
-                RuntimeError,
-                HTTPException,
-                WebSocketDisconnect,
-                JWTError,
-                TelegramAPIError,
-            ) as e:
+            except PANEL_EXCEPTIONS as e:
                 self._init_in_progress = False
                 with suppress(Exception):
                     await self.conn.rollback()
                 logger.error(f"Ошибка инициализации БД: {e}")
                 raise DatabaseError(f"Ошибка init_db: {e}") from e
+
+        if not Config.PARTNER_ENABLED:
+            await self.reset_partner_data()
+            logger.info("партнёрские данные сброшены (партнёрка отключена)")
+
+    async def reset_partner_data(self) -> None:
+        async with self.lock:
+            await cast(Any, self.conn).execute("DELETE FROM partner_tg_channels")
+            await cast(Any, self.conn).execute(
+                "UPDATE users SET ref_by = NULL "
+                "WHERE ref_by IN (SELECT user_id FROM users WHERE is_mate = 1)"
+            )
+            await cast(Any, self.conn).execute(
+                """
+                UPDATE users SET
+                    is_mate = 0,
+                    mate_nickname = '',
+                    mate_social_links = '',
+                    mate_followers = 0,
+                    mate_avg_reach = 0,
+                    mate_period_months = 0,
+                    mate_bonus_type = '',
+                    mate_bonus_value = 0,
+                    mate_ref_link_code = '',
+                    mate_status = '',
+                    mate_subscription_id = '',
+                    mate_expiry = '',
+                    mate_balance = 0.0,
+                    mate_commission_total = 0.0,
+                    mate_withdrawal_requests = '[]',
+                    has_subscription = 0,
+                    subscription_id = '',
+                    plan_text = '',
+                    plan_servers = '',
+                    vpn_url = '',
+                    ip_limit = 0,
+                    traffic_gb = 0,
+                    extra_sub_gb = 0,
+                    expiry_sub_datatime = '',
+                    expiry_alert_sent = 0,
+                    cleanup_notification_sent = 0,
+                    low_traffic_alert_sent = 0,
+                    traffic_reset_at = '',
+                    daily_traffic_date = '',
+                    daily_traffic_gb = 0.0,
+                    bonus_days_pending = 0,
+                    ref_rewarded = 0,
+                    ref_bonus_given = 0
+                WHERE is_mate = 1
+                   OR mate_status = 'active'
+                   OR mate_nickname != ''
+                   OR mate_ref_link_code != ''
+                   OR subscription_id = ?
+                """,
+                (Constants.PARTNER_PLAN_ID,),
+            )
 
     async def _init_users_table(self) -> None:
         await cast(Any, self.conn).execute("""
@@ -5548,8 +5373,6 @@ class Database:
                 daily_traffic_date TEXT DEFAULT '',
                 daily_traffic_gb REAL DEFAULT 0.0,
                 total_traffic_gb REAL DEFAULT 0.0,
-                admin_test_sub_id TEXT DEFAULT '',
-                admin_test_expiry TEXT DEFAULT '',
                 low_traffic_alert_sent INTEGER DEFAULT 0,
                 traffic_reset_at TEXT DEFAULT '',
                 traffic_disabled INTEGER DEFAULT 0,
@@ -5558,22 +5381,52 @@ class Database:
                 co_owner_ref_by INTEGER DEFAULT 0
             )
         """)
-        cur = await cast(Any, self.conn).execute("PRAGMA table_info(users)")
-        existing_columns = {row[1] for row in await cur.fetchall()}
-        for name, definition in self.USER_COLUMN_DEFS.items():
-            if name in existing_columns:
-                continue
-            sql_definition = self.ALTER_COLUMN_OVERRIDES.get(name, definition)
-            await cast(Any, self.conn).execute(
-                f"ALTER TABLE users ADD COLUMN {name} {sql_definition}"
-            )
-            logger.info(f"Добавлена колонка users.{name}")
         await cast(Any, self.conn).execute(
             "UPDATE users SET join_date = ? WHERE join_date IS NULL OR join_date = ''",
             (datetime.now(UTC).isoformat(),),
         )
         await self._backfill_co_owner_refs()
         await cast(Any, self.conn).commit()
+        await self._migrate_users_columns()
+
+    async def _migrate_users_columns(self) -> None:
+        try:
+            cursor = await cast(Any, self.conn).execute("PRAGMA table_info(users)")
+            rows = await cursor.fetchall()
+            existing = {str(row[1]) for row in rows} if rows else set()
+        except PANEL_EXCEPTIONS as e:
+            logger.warning(f"_migrate_users_columns: не удалось прочитать схему users: {e}")
+            return
+
+        expected = set(db.USER_COLUMN_DEFS.keys())
+        primary_keys = {
+            str(row[1]) for row in rows if len(row) > Constants.DB_ROW_MIN_LENGTH and row[5]
+        }
+
+        extra = sorted(existing - expected - primary_keys)
+        for col in extra:
+            try:
+                await cast(Any, self.conn).execute(f'ALTER TABLE users DROP COLUMN "{col}"')
+                logger.info(f"_migrate_users_columns: удалена лишняя колонка users.{col}")
+            except PANEL_EXCEPTIONS as e:
+                logger.warning(
+                    f"_migrate_users_columns: не удалось удалить колонку users.{col}: {e}"
+                )
+
+        missing = sorted(expected - existing)
+        for col in missing:
+            col_def = db.USER_COLUMN_DEFS.get(col, "")
+            if not col_def:
+                continue
+            try:
+                await cast(Any, self.conn).execute(
+                    f'ALTER TABLE users ADD COLUMN "{col}" {col_def}'
+                )
+                logger.info(f"_migrate_users_columns: добавлена колонка users.{col}")
+            except PANEL_EXCEPTIONS as e:
+                logger.warning(
+                    f"_migrate_users_columns: не удалось добавить колонку users.{col}: {e}"
+                )
 
     async def _init_partner_table(self) -> None:
         await cast(Any, self.conn).execute("""
@@ -5592,7 +5445,6 @@ class Database:
                 is_active INTEGER DEFAULT 1
             )
         """)
-        logger.info("init_db: CREATE TABLE выполнен, индексы создаются")
         await cast(Any, self.conn).execute(
             "CREATE INDEX IF NOT EXISTS idx_partner_channels_owner "
             "ON partner_tg_channels(owner_user_id)"
@@ -5601,71 +5453,40 @@ class Database:
             "CREATE INDEX IF NOT EXISTS idx_partner_channels_active "
             "ON partner_tg_channels(is_active)"
         )
-
-    async def _ensure_column_for_index(self, name: str) -> None:
-        cur = await cast(Any, self.conn).execute("PRAGMA table_info(users)")
-        if name in {row[1] for row in await cur.fetchall()}:
-            return
-        definition = self.USER_COLUMN_DEFS.get(name)
-        if not definition:
-            raise DatabaseError(f"Нет определения колонки users.{name}")
-        sql_definition = self.ALTER_COLUMN_OVERRIDES.get(name, definition)
-        await cast(Any, self.conn).execute(f"ALTER TABLE users ADD COLUMN {name} {sql_definition}")
-        logger.info(f"Добавлена колонка users.{name} перед созданием индекса")
+        await cast(Any, self.conn).execute("""
+            CREATE TABLE IF NOT EXISTS lava_checkout_sessions (
+                token TEXT PRIMARY KEY,
+                user_id INTEGER NOT NULL,
+                plan_id TEXT NOT NULL,
+                plan_type TEXT NOT NULL,
+                plan_name TEXT NOT NULL DEFAULT '',
+                amount INTEGER NOT NULL,
+                custom_plan_json TEXT NOT NULL DEFAULT '',
+                status TEXT NOT NULL DEFAULT 'active',
+                payment_id TEXT NOT NULL DEFAULT '',
+                expires_at TEXT NOT NULL
+            )
+        """)
+        await cast(Any, self.conn).execute(
+            "CREATE INDEX IF NOT EXISTS idx_lava_checkout_sessions_user "
+            "ON lava_checkout_sessions(user_id, status)"
+        )
+        await cast(Any, self.conn).execute(
+            "CREATE INDEX IF NOT EXISTS idx_lava_checkout_sessions_expires "
+            "ON lava_checkout_sessions(expires_at)"
+        )
 
     async def _init_user_indexes(self) -> None:
-        try:
-            await self._ensure_column_for_index("ref_code")
-            await cast(Any, self.conn).execute("""
-                CREATE UNIQUE INDEX IF NOT EXISTS idx_users_ref_code
-                ON users(ref_code)
-                WHERE ref_code IS NOT NULL AND ref_code != ''
-                """)
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
-            logger.warning(f"Не удалось создать индекс ref_code: {e}")
-        try:
-            await self._ensure_column_for_index("coowner_code")
-            await cast(Any, self.conn).execute("""
-                CREATE UNIQUE INDEX IF NOT EXISTS idx_users_coowner_code
-                ON users(coowner_code)
-                WHERE coowner_code IS NOT NULL AND coowner_code != ''
-                """)
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
-            raise DatabaseError(f"Не удалось создать уникальный индекс coowner_code: {e}") from e
+        await cast(Any, self.conn).execute("""
+            CREATE UNIQUE INDEX IF NOT EXISTS idx_users_ref_code
+            ON users(ref_code)
+            WHERE ref_code IS NOT NULL AND ref_code != ''
+            """)
+        await cast(Any, self.conn).execute("""
+            CREATE UNIQUE INDEX IF NOT EXISTS idx_users_coowner_code
+            ON users(coowner_code)
+            WHERE coowner_code IS NOT NULL AND coowner_code != ''
+            """)
 
     @LoggingUtils.log_error
     async def add_user(self, telegram_id: int, *, force: bool = False) -> bool:
@@ -5692,24 +5513,7 @@ class Database:
                 )
                 await self.conn.commit()
             return True
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"add_user {telegram_id}: {e}")
             return False
 
@@ -5721,24 +5525,7 @@ class Database:
             async with self.lock:
                 cur = await self.conn.execute("SELECT * FROM users WHERE traffic_disabled = 1")
                 return [dict(row) for row in await cur.fetchall()]
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"get_traffic_suspended_users: {e}")
             return []
 
@@ -5753,24 +5540,7 @@ class Database:
                 cur = await self.conn.execute("SELECT * FROM users WHERE user_id = ?", (user_id,))
                 row = await cur.fetchone()
                 return dict(row) if row else None
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"get_user {user_id}: {e}")
             return None
 
@@ -5788,24 +5558,7 @@ class Database:
             if await self.add_user(raw_id):
                 return await self.get_user_by_telegram_id(raw_id)
             return None
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"get_user_by_any_id {raw_id}: {e}")
             return None
 
@@ -5828,30 +5581,17 @@ class Database:
 
     @LoggingUtils.log_error
     async def get_user_by_id(self, user_id: int) -> dict[str, Any] | None:
-        if not self.conn:
+        conn = self.conn
+        if not conn:
             return None
         try:
-            cur = await self.conn.execute("SELECT * FROM users WHERE user_id = ?", (user_id,))
+            cur = await conn.execute("SELECT * FROM users WHERE user_id = ?", (user_id,))
             row = await cur.fetchone()
             return dict(row) if row else None
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
+            if not self.conn:
+                logger.debug(f"get_user_by_id {user_id}: db connection closed")
+                return None
             logger.error(f"get_user_by_id {user_id}: {e}")
             return None
 
@@ -5864,24 +5604,7 @@ class Database:
             cur = await self.conn.execute("SELECT * FROM users WHERE ref_code = ?", (ref_code,))
             row = await cur.fetchone()
             return dict(row) if row else None
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"get_user_by_ref_code {ref_code}: {e}")
             return None
 
@@ -5895,24 +5618,7 @@ class Database:
             )
             row = await cur.fetchone()
             return dict(row) if row else None
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"get_user_by_mate_ref_code {ref_code}: {e}")
             return None
 
@@ -5924,24 +5630,7 @@ class Database:
             cur = await self.conn.execute("SELECT * FROM users WHERE coowner_code = ?", (code,))
             row = await cur.fetchone()
             return dict(row) if row else None
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"get_user_by_coowner_code {code}: {e}")
             return None
 
@@ -5981,24 +5670,7 @@ class Database:
             cur = await self.conn.execute("SELECT * FROM users WHERE is_coowner = 1")
             rows = await cur.fetchall()
             return [dict(row) for row in rows]
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"get_co_owners: {e}")
             return []
 
@@ -6029,63 +5701,36 @@ class Database:
                 sql = "".join(sql_parts)
                 cur = await self.conn.execute(sql, chunk)
                 result.extend(dict(row) for row in await cur.fetchall())
-            except (
-                ValueError,
-                TypeError,
-                KeyError,
-                IndexError,
-                AttributeError,
-                OSError,
-                TimeoutError,
-                aiohttp.ClientError,
-                aiosqlite.Error,
-                csv.Error,
-                BotError,
-                RuntimeError,
-                HTTPException,
-                WebSocketDisconnect,
-                JWTError,
-                TelegramAPIError,
-            ) as e:
+            except PANEL_EXCEPTIONS as e:
                 logger.error(f"get_users_by_referrers chunk {start}: {e}")
                 continue
         return result
 
     @LoggingUtils.log_error
     async def get_user_by_telegram_id(self, telegram_id: int) -> dict[str, Any] | None:
-        if not self.conn:
+        conn = self.conn
+        if not conn:
             return None
         try:
             if self._init_in_progress:
-                cur = await self.conn.execute(
+                cur = await conn.execute(
                     "SELECT * FROM users WHERE telegram_id = ?", (telegram_id,)
                 )
                 row = await cur.fetchone()
                 return dict(row) if row else None
             async with self.lock:
-                cur = await self.conn.execute(
+                conn = self.conn
+                if not conn:
+                    return None
+                cur = await conn.execute(
                     "SELECT * FROM users WHERE telegram_id = ?", (telegram_id,)
                 )
                 row = await cur.fetchone()
                 return dict(row) if row else None
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
+            if not self.conn:
+                logger.debug(f"get_user_by_telegram_id {telegram_id}: db connection closed")
+                return None
             logger.error(f"get_user_by_telegram_id {telegram_id}: {e}")
             return None
 
@@ -6100,24 +5745,7 @@ class Database:
             async with self.lock:
                 cur = await self.conn.execute(sql, user_ids)
                 return [dict(row) for row in await cur.fetchall()]
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"get_users_by_ids: {e}")
             return []
 
@@ -6127,29 +5755,16 @@ class Database:
             return []
         try:
             placeholders = ",".join("?" for _ in telegram_ids)
-            sql_parts = ["SELECT * FROM users WHERE telegram_id IN (", placeholders, ")"]
+            sql_parts = [
+                "SELECT * FROM users WHERE telegram_id IN (",
+                placeholders,
+                ")",
+            ]
             sql = "".join(sql_parts)
             async with self.lock:
                 cur = await self.conn.execute(sql, telegram_ids)
                 return [dict(row) for row in await cur.fetchall()]
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"get_users_by_telegram_ids: {e}")
             return []
 
@@ -6165,24 +5780,7 @@ class Database:
                 "FROM users WHERE abuse_status IS NOT NULL AND abuse_status != ''"
             )
             return [dict(row) for row in await cur.fetchall()]
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"get_users_with_abuse: {e}")
             return []
 
@@ -6201,24 +5799,7 @@ class Database:
             sql = "".join(sql_parts)
             cur = await self.conn.execute(sql, user_ids)
             return {row[0]: row[1] for row in await cur.fetchall()}
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"count_referrals_batch: {e}")
             return {}
 
@@ -6239,24 +5820,7 @@ class Database:
             sql = "".join(sql_parts)
             cur = await self.conn.execute(sql, user_ids)
             return {row[0]: row[1] for row in await cur.fetchall()}
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"count_referrals_paid_batch: {e}")
             return {}
 
@@ -6293,24 +5857,7 @@ class Database:
                 cur = await self.conn.execute(sql, values)
                 await self.conn.commit()
                 return cur.rowcount > 0
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"update_user {user_id}: {e}")
             return False
 
@@ -6345,26 +5892,175 @@ class Database:
                     if explicit_uid is not None
                     else ScalarUtils.to_int(cur.lastrowid, 0) or None
                 )
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"insert_csv_user: {e}")
             return None
+
+    @LoggingUtils.log_error
+    async def create_lava_checkout_session(self, payload: dict[str, Any]) -> dict[str, Any] | None:
+        if not self.conn:
+            return None
+        token = str(payload.get("token") or "").strip()
+        if not token:
+            return None
+        expires_at = str(payload.get("expires_at") or "")
+        values = (
+            token,
+            ScalarUtils.to_int(payload.get("user_id"), 0),
+            str(payload.get("plan_id") or ""),
+            str(payload.get("plan_type") or "catalog"),
+            str(payload.get("plan_name") or ""),
+            ScalarUtils.to_int(payload.get("amount"), 0),
+            str(payload.get("custom_plan_json") or ""),
+            "active",
+            "",
+            expires_at,
+        )
+        try:
+            async with self.lock:
+                await self.conn.execute(
+                    "INSERT INTO lava_checkout_sessions ("
+                    "token, user_id, plan_id, plan_type, plan_name, amount, "
+                    "custom_plan_json, status, payment_id, expires_at"
+                    ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    values,
+                )
+                await self.conn.commit()
+            return {"token": token, "expires_at": expires_at}
+        except PANEL_EXCEPTIONS as e:
+            logger.error(f"create_lava_checkout_session: {e}")
+            return None
+
+    @LoggingUtils.log_error
+    async def get_lava_checkout_session(self, token: str) -> dict[str, Any] | None:
+        if not self.conn or not token:
+            return None
+        try:
+            async with self.lock:
+                cur = await self.conn.execute(
+                    "SELECT * FROM lava_checkout_sessions WHERE token = ? LIMIT 1",
+                    (token,),
+                )
+                row = await cur.fetchone()
+            if not row:
+                return None
+            data = dict(row)
+            expires_at = str(data.get("expires_at") or "")
+            if expires_at:
+                try:
+                    exp = datetime.fromisoformat(expires_at)
+                    if exp.tzinfo is None:
+                        exp = exp.replace(tzinfo=UTC)
+                    if exp <= datetime.now(UTC) and str(data.get("status") or "") == "active":
+                        await self.update_lava_checkout_session(token, status="expired")
+                        data["status"] = "expired"
+                except ValueError:
+                    await self.update_lava_checkout_session(token, status="expired")
+                    data["status"] = "expired"
+            return data
+        except PANEL_EXCEPTIONS as e:
+            logger.error(f"get_lava_checkout_session: {e}")
+            return None
+
+    @LoggingUtils.log_error
+    async def update_lava_checkout_session(self, token: str, **kwargs: object) -> bool:
+        if not self.conn or not token or not kwargs:
+            return False
+        allowed = {"status", "payment_id", "expires_at"}
+        values = {k: v for k, v in kwargs.items() if k in allowed}
+        if not values:
+            return False
+        params = [
+            values.get("status"),
+            values.get("payment_id"),
+            values.get("expires_at"),
+            token,
+        ]
+        query = (
+            "UPDATE lava_checkout_sessions SET "
+            "status = COALESCE(?, status), "
+            "payment_id = COALESCE(?, payment_id), "
+            "expires_at = COALESCE(?, expires_at) "
+            "WHERE token = ?"
+        )
+        try:
+            async with self.lock:
+                cur = await self.conn.execute(query, params)
+                await self.conn.commit()
+                return cur.rowcount > 0
+        except PANEL_EXCEPTIONS as e:
+            logger.error(f"update_lava_checkout_session: {e}")
+            return False
+
+    @LoggingUtils.log_error
+    async def deactivate_active_lava_sessions_for_user(self, user_id: int) -> int:
+        if not self.conn or user_id <= 0:
+            return 0
+        try:
+            async with self.lock:
+                cur = await self.conn.execute(
+                    "UPDATE lava_checkout_sessions SET status = 'replaced' "
+                    "WHERE user_id = ? AND status = 'active'",
+                    (user_id,),
+                )
+                await self.conn.commit()
+                return int(cur.rowcount or 0)
+        except PANEL_EXCEPTIONS as e:
+            logger.error(f"deactivate_active_lava_sessions_for_user: {e}")
+            return 0
+
+    @LoggingUtils.log_error
+    async def delete_lava_checkout_session(self, token: str) -> bool:
+        if not self.conn or not token:
+            return False
+        try:
+            async with self.lock:
+                cur = await self.conn.execute(
+                    "DELETE FROM lava_checkout_sessions WHERE token = ?", (token,)
+                )
+                await self.conn.commit()
+                return int(cur.rowcount or 0) > 0
+        except PANEL_EXCEPTIONS as e:
+            logger.error(f"delete_lava_checkout_session: {e}")
+            return False
+
+    @LoggingUtils.log_error
+    async def delete_expired_lava_checkout_sessions(self) -> int:
+        if not self.conn:
+            return 0
+        now = datetime.now(UTC)
+        try:
+            async with self.lock:
+                cur = await self.conn.execute(
+                    "SELECT token, payment_id, expires_at FROM lava_checkout_sessions "
+                    "WHERE expires_at != ''"
+                )
+                rows = await cur.fetchall()
+            expired: list[tuple[str, str]] = []
+            for row in rows:
+                try:
+                    exp = datetime.fromisoformat(str(row["expires_at"] or ""))
+                except ValueError:
+                    continue
+                if exp.tzinfo is None:
+                    exp = exp.replace(tzinfo=UTC)
+                if exp <= now:
+                    expired.append((str(row["token"]), str(row["payment_id"] or "")))
+            if not expired:
+                return 0
+            async with self.lock:
+                await self.conn.executemany(
+                    "DELETE FROM lava_checkout_sessions WHERE token = ?",
+                    [(token,) for token, _ in expired],
+                )
+                await self.conn.commit()
+            for token, payment_id in expired:
+                if payment_id:
+                    await json_db.expire_checkout_payment(payment_id, token)
+            return len(expired)
+        except PANEL_EXCEPTIONS as e:
+            logger.error(f"delete_expired_lava_checkout_sessions: {e}")
+            return 0
 
     @LoggingUtils.log_error
     async def find_csv_conflict(
@@ -6436,24 +6132,7 @@ class Database:
                 cur = await self.conn.execute(sql, values)
                 await self.conn.commit()
                 return cur.rowcount > 0
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"update_user_by_telegram_id {telegram_id}: {e}")
             return False
 
@@ -6466,24 +6145,7 @@ class Database:
                 await self.conn.execute("DELETE FROM users WHERE user_id = ?", (user_id,))
                 await self.conn.commit()
             return True
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"delete_user {user_id}: {e}")
             return False
 
@@ -6493,28 +6155,13 @@ class Database:
             return 0
         try:
             cur = await self.conn.execute(
-                "SELECT COUNT(*) FROM users WHERE (web_id IS NOT NULL AND web_id != 0) OR (telegram_id IS NOT NULL AND telegram_id != 0)"
+                "SELECT COUNT(*) FROM users "
+                "WHERE (web_id IS NOT NULL AND web_id != 0) "
+                "OR (telegram_id IS NOT NULL AND telegram_id != 0)"
             )
             row = await cur.fetchone()
             return row[0] if row else 0
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"get_total_users: {e}")
             return 0
 
@@ -6524,28 +6171,13 @@ class Database:
             return 0
         try:
             cur = await self.conn.execute(
-                "SELECT COUNT(*) FROM users WHERE banned = 1 AND ((web_id IS NOT NULL AND web_id != 0) OR (telegram_id IS NOT NULL AND telegram_id != 0))"
+                "SELECT COUNT(*) FROM users WHERE banned = 1 AND ("
+                "(web_id IS NOT NULL AND web_id != 0) "
+                "OR (telegram_id IS NOT NULL AND telegram_id != 0))"
             )
             row = await cur.fetchone()
             return row[0] if row else 0
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"get_banned_users_count: {e}")
             return 0
 
@@ -6559,24 +6191,7 @@ class Database:
             )
             rows = await cur.fetchall()
             return [row[0] for row in rows]
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"get_banned_user_ids: {e}")
             return []
 
@@ -6588,24 +6203,7 @@ class Database:
             cur = await self.conn.execute("SELECT user_id FROM users WHERE has_subscription = 1")
             rows = await cur.fetchall()
             return [row[0] for row in rows]
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"get_subscribed_user_ids: {e}")
             return []
 
@@ -6619,24 +6217,7 @@ class Database:
             )
             rows = await cur.fetchall()
             return [row[0] for row in rows]
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"get_subscribed_telegram_ids: {e}")
             return []
 
@@ -6650,24 +6231,7 @@ class Database:
             )
             rows = await cur.fetchall()
             return [row[0] for row in rows]
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"get_all_non_banned_user_ids: {e}")
             return []
 
@@ -6679,24 +6243,7 @@ class Database:
             cur = await self.conn.execute("SELECT * FROM users ORDER BY user_id")
             rows = await cur.fetchall()
             return [dict(row) for row in rows]
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"get_all_users: {e}")
             return []
 
@@ -6724,24 +6271,7 @@ class Database:
                 )
                 await cast(Any, self.conn).commit()
                 return cast(bool, cursor.rowcount > 0)
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"ban_user_by_uid {internal_uid}: {e}")
             return False
 
@@ -6774,7 +6304,10 @@ class Database:
         traffic_gb = int(data["traffic_gb"])
         plan_servers = data.get("plan_servers")
         subscription_id = data.get("subscription_id")
-        expiry_sub_datatime = str(data.get("expiry_sub_datatime", ""))
+        expiry_sub_datatime = data.get("expiry_sub_datatime", "")
+        if expiry_sub_datatime is None:
+            expiry_sub_datatime = ""
+        expiry_sub_datatime = str(expiry_sub_datatime)
         user = await self.find_user_by_any_id(user_id)
         if not user:
             logger.error(f"set_subscription: пользователь не найден user_id={user_id}")
@@ -6806,30 +6339,6 @@ class Database:
             has_subscription=1,
             expiry_sub_datatime=expiry_sub_datatime,
         )
-
-    @LoggingUtils.log_error
-    async def set_admin_test_subscription(
-        self, user_id: int, sub_id: str, expiry_sub_datatime: str
-    ) -> bool:
-        internal_uid = await self.resolve_internal_uid(user_id)
-        if internal_uid <= 0:
-            return False
-        return await self.update_user(
-            internal_uid,
-            force=True,
-            admin_test_sub_id=IdentityUtils.normalize_sub_id(sub_id),
-            admin_test_expiry=expiry_sub_datatime,
-        )
-
-    @LoggingUtils.log_error
-    async def clear_admin_test_subscription(self, user_id: int) -> bool:
-        internal_uid = await self.resolve_internal_uid(user_id)
-        if internal_uid <= 0:
-            return False
-        user = await self.find_user_by_any_id(internal_uid)
-        if user and not IdentityUtils.normalize_sub_id(user.get("admin_test_sub_id")):
-            return True
-        return await self.set_admin_test_subscription(internal_uid, "", "")
 
     @LoggingUtils.log_error
     async def remove_subscription(self, user_id: int) -> bool:
@@ -6900,24 +6409,7 @@ class Database:
                 )
                 await self.conn.commit()
                 return cur.rowcount > 0
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"add_extra_traffic {internal_uid}: {e}")
             return False
 
@@ -6928,24 +6420,7 @@ class Database:
         try:
             user = await self.get_user_by_telegram_id(telegram_id)
             return BotServiceHelpers._extract_user_language(user)
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ):
+        except PANEL_EXCEPTIONS:
             return ""
 
     @LoggingUtils.log_error
@@ -6963,24 +6438,7 @@ class Database:
         try:
             user = await self.get_user_by_id(user_id)
             return BotServiceHelpers._extract_user_language(user)
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ):
+        except PANEL_EXCEPTIONS:
             return ""
 
     @LoggingUtils.log_error
@@ -6992,24 +6450,7 @@ class Database:
             if not user:
                 return False
             return await self.update_user(user_id, force=True, language=language)
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ):
+        except PANEL_EXCEPTIONS:
             return False
 
     @LoggingUtils.log_error
@@ -7024,24 +6465,7 @@ class Database:
             if not user:
                 return False
             return await self.update_user(user_id, force=True, web_login=new_web_login)
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"change_web_login error: {e}")
             return False
 
@@ -7054,24 +6478,7 @@ class Database:
             if not user:
                 return False
             return await self.update_user(user_id, force=True, password_hash=hashed_password)
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"change_password error: {e}")
             return False
 
@@ -7178,24 +6585,7 @@ class Database:
             )
             rows = await cur.fetchall()
             return [int(row[0]) for row in rows if row and int(row[0]) > 0]
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"get_referral_user_ids {internal_uid}: {e}")
             return []
 
@@ -7212,24 +6602,7 @@ class Database:
                 )
                 await self.conn.commit()
                 return cur.rowcount
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"clear_referrals_of {internal_uid}: {e}")
             return 0
 
@@ -7241,24 +6614,7 @@ class Database:
             return await self.update_user(
                 internal_uid, ref_by=0, co_owner_ref_by=0, ref_rewarded=0, force=True
             )
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"reset_referral {internal_uid}: {e}")
             return False
 
@@ -7283,24 +6639,7 @@ class Database:
                         current_dt = datetime.fromisoformat(current_raw)
                         if current_dt.tzinfo is None:
                             current_dt = current_dt.replace(tzinfo=UTC)
-                    except (
-                        ValueError,
-                        TypeError,
-                        KeyError,
-                        IndexError,
-                        AttributeError,
-                        OSError,
-                        TimeoutError,
-                        aiohttp.ClientError,
-                        aiosqlite.Error,
-                        csv.Error,
-                        BotError,
-                        RuntimeError,
-                        HTTPException,
-                        WebSocketDisconnect,
-                        JWTError,
-                        TelegramAPIError,
-                    ):
+                    except PANEL_EXCEPTIONS:
                         current_dt = datetime.now(UTC)
                 new_dt = current_dt + timedelta(days=days)
                 if new_dt <= datetime.now(UTC):
@@ -7317,24 +6656,7 @@ class Database:
                 telegram_id, ScalarUtils.to_int(internal_uid, 0)
             )
             return new_iso
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"shift_subscription_days {internal_uid}: {e}")
             return ""
 
@@ -7373,24 +6695,7 @@ class Database:
                 )
                 await self.conn.commit()
                 return cur.rowcount == 1
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"claim_trial {user_id}: {e}")
             return False
 
@@ -7418,24 +6723,7 @@ class Database:
                 )
                 await self.conn.commit()
                 return cur.rowcount == 1
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"release_trial_claim {user_id}: {e}")
             return False
 
@@ -7456,24 +6744,7 @@ class Database:
                 )
                 await cast(Any, self.conn).commit()
                 return cast(bool, cursor.rowcount > 0)
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"mark_ref_rewarded {user_id}: {e}")
             return False
 
@@ -7492,24 +6763,7 @@ class Database:
                 )
                 await cast(Any, self.conn).commit()
                 return cast(bool, cursor.rowcount > 0)
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"mark_ref_bonus_given {user_id}: {e}")
             return False
 
@@ -7529,24 +6783,7 @@ class Database:
                 )
                 await self.conn.commit()
             return True
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"release_ref_reward {user_id}: {e}")
             return False
 
@@ -7561,24 +6798,7 @@ class Database:
             )
             row = await cur.fetchone()
             return int(row[0]) if row else 0
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"count_referrals {user_id}: {e}")
             return 0
 
@@ -7598,24 +6818,7 @@ class Database:
             )
             row = await cur.fetchone()
             return int(row[0]) if row else 0
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"count_referrals_paid {user_id}: {e}")
             return 0
 
@@ -7643,24 +6846,7 @@ class Database:
                 )
                 await self.conn.commit()
                 return cur.rowcount > 0
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"add_bonus_days_pending {internal_uid}: {e}")
             return False
 
@@ -7713,24 +6899,7 @@ class Database:
                 )
                 await self.conn.commit()
                 return cur.rowcount > 0
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"add_trust_score {internal_uid}: {e}")
             return False
 
@@ -7745,24 +6914,7 @@ class Database:
             )
             row = await cur.fetchone()
             return ScalarUtils.to_int(row[0] if row else 0, 0)
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"_get_trust_score_raw {user_id}: {e}")
             return 0
 
@@ -7777,24 +6929,7 @@ class Database:
             )
             await self.conn.commit()
             return cur.rowcount > 0
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"_set_trust_score_raw {user_id}: {e}")
             return False
 
@@ -7840,24 +6975,7 @@ class Database:
                 if await self.update_user(user_id, ref_code=code):
                     return code
             return None
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"ensure_ref_code_by_user_id {user_id}: {e}")
             return None
 
@@ -7869,7 +6987,7 @@ class Database:
             async with self.lock:
                 cur = await self.conn.execute(
                     "SELECT telegram_id FROM users "
-                    "WHERE trial_used = 1 AND telegram_id != 0 "
+                    "WHERE trial_used = 1 "
                     "AND COALESCE(vpn_url, '') = ''"
                 )
                 rows = await cur.fetchall()
@@ -7888,24 +7006,7 @@ class Database:
                 updated = cur.rowcount
 
             return updated, 0, notified_ids
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"reset_all_trials: {e}")
             return 0, 1, []
 
@@ -7919,24 +7020,7 @@ class Database:
             if not row:
                 return None
             return dict(row)
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"get_partner_by_user_id {user_id}: {e}")
             return None
 
@@ -7950,24 +7034,7 @@ class Database:
             )
             rows = await cur.fetchall()
             return [row[0] for row in rows]
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"get_mate_user_ids: {e}")
             return []
 
@@ -8009,24 +7076,7 @@ class Database:
                 )
                 await self.conn.commit()
             return True
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"add_partner_channel {channel_id}: {e}")
             return False
 
@@ -8042,24 +7092,7 @@ class Database:
                 )
                 await self.conn.commit()
             return cur.rowcount > 0
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"remove_partner_channel {channel_id}: {e}")
             return False
 
@@ -8075,24 +7108,7 @@ class Database:
                 )
                 await self.conn.commit()
                 return cursor.rowcount > 0
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"deactivate_partner_channel {channel_id}: {e}")
             return False
 
@@ -8107,24 +7123,7 @@ class Database:
             )
             rows = await cur.fetchall()
             return [dict(row) for row in rows]
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"get_partner_channels {owner_user_id}: {e}")
             return []
 
@@ -8138,24 +7137,7 @@ class Database:
             )
             rows = await cur.fetchall()
             return [dict(row) for row in rows]
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"get_all_active_partner_channels: {e}")
             return []
 
@@ -8197,29 +7179,16 @@ class Database:
         try:
             async with self.lock:
                 sql = "".join(
-                    ["UPDATE partner_tg_channels SET ", ", ".join(sets), " WHERE channel_id = ?"]
+                    [
+                        "UPDATE partner_tg_channels SET ",
+                        ", ".join(sets),
+                        " WHERE channel_id = ?",
+                    ]
                 )
                 cursor = await self.conn.execute(sql, values)
                 await self.conn.commit()
                 return cursor.rowcount > 0
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"update_partner_channel_status {channel_id}: {e}")
             return False
 
@@ -8229,29 +7198,13 @@ class Database:
             return 0
         try:
             cur = await self.conn.execute(
-                "SELECT COUNT(*) FROM partner_tg_channels WHERE owner_user_id = ? AND is_active = 1",
+                "SELECT COUNT(*) FROM partner_tg_channels "
+                "WHERE owner_user_id = ? AND is_active = 1",
                 (owner_user_id,),
             )
             row = await cur.fetchone()
             return ScalarUtils.to_int(row[0], 0) if row else 0
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"count_partner_channels {owner_user_id}: {e}")
             return 0
 
@@ -8316,24 +7269,7 @@ class Database:
                 if cursor.rowcount == 0:
                     logger.warning(f"set_user_as_partner {user_id}: 0 строк обновлено")
                 return cursor.rowcount > 0
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"set_user_as_partner {user_id}: {e}")
             return False
 
@@ -8359,24 +7295,7 @@ class Database:
                 )
                 await self.conn.commit()
                 return cursor.rowcount > 0
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"update_partner_subscription {user_id}: {e}")
             return False
 
@@ -8403,24 +7322,7 @@ class Database:
                 )
                 await self.conn.commit()
             return True
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"update_partner_balance {user_id}: {e}")
             return False
 
@@ -8441,24 +7343,7 @@ class Database:
                 )
                 await self.conn.commit()
             return True
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"restore_partner_balance {user_id}: {e}")
             return False
 
@@ -8485,24 +7370,7 @@ class Database:
                     )
                     return False
                 return True
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"debit_partner_balance {user_id}: {e}")
             return False
 
@@ -8548,24 +7416,7 @@ class Database:
                     logger.warning(f"add_partner_application {internal_user_id}: 0 строк обновлено")
                     return None
             return app_id
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"add_partner_application {internal_user_id}: {e}")
             return None
 
@@ -8598,24 +7449,7 @@ class Database:
                         parsed = json.loads(raw)
                         if isinstance(parsed, list):
                             existing_requests = parsed
-                    except (
-                        ValueError,
-                        TypeError,
-                        KeyError,
-                        IndexError,
-                        AttributeError,
-                        OSError,
-                        TimeoutError,
-                        aiohttp.ClientError,
-                        aiosqlite.Error,
-                        csv.Error,
-                        BotError,
-                        RuntimeError,
-                        HTTPException,
-                        WebSocketDisconnect,
-                        JWTError,
-                        TelegramAPIError,
-                    ):
+                    except PANEL_EXCEPTIONS:
                         existing_requests = []
                 existing_requests.append(
                     {
@@ -8634,24 +7468,7 @@ class Database:
                 )
                 await self.conn.commit()
             return withdrawal_id
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"add_partner_withdrawal_request {internal_user_id}: {e}")
             return None
 
@@ -8675,24 +7492,7 @@ class Database:
                     parsed = json.loads(row[1] or "[]")
                     if isinstance(parsed, list):
                         requests = parsed
-                except (
-                    ValueError,
-                    TypeError,
-                    KeyError,
-                    IndexError,
-                    AttributeError,
-                    OSError,
-                    TimeoutError,
-                    aiohttp.ClientError,
-                    aiosqlite.Error,
-                    csv.Error,
-                    BotError,
-                    RuntimeError,
-                    HTTPException,
-                    WebSocketDisconnect,
-                    JWTError,
-                    TelegramAPIError,
-                ):
+                except PANEL_EXCEPTIONS:
                     return False
                 remaining = [
                     item
@@ -8707,24 +7507,7 @@ class Database:
                 )
                 await self.conn.commit()
                 return True
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"remove_partner_withdrawal_request {withdrawal_id}: {e}")
             return False
 
@@ -8739,24 +7522,7 @@ class Database:
             )
             row = await cur.fetchone()
             return dict(row) if row else None
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"get_user_by_username {username}: {e}")
             return None
 
@@ -8771,24 +7537,7 @@ class Database:
             )
             row = await cur.fetchone()
             return dict(row) if row else None
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"get_user_by_web_login {web_login}: {e}")
             return None
 
@@ -8800,24 +7549,7 @@ class Database:
             cur = await self.conn.execute("SELECT * FROM users WHERE web_id = ?", (web_id,))
             row = await cur.fetchone()
             return dict(row) if row else None
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"get_user_by_web_id {web_id}: {e}")
             return None
 
@@ -8839,24 +7571,7 @@ class Database:
             )
             single = await cur.fetchone()
             return dict(single) if single else None
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"get_unlinked_web_account: {e}")
             return None
 
@@ -8869,59 +7584,40 @@ class Database:
         if not self.conn:
             return None
         try:
-            cur = await self.conn.execute(
-                "SELECT * FROM users WHERE session_token = ?", (token_hash,)
-            )
-            row = await cur.fetchone()
-            if not row:
-                return None
-            user = dict(row)
-            if user.get("banned"):
-                await self.update_web_auth(
-                    user["user_id"],
-                    {
-                        "session_token": "",
-                        "session_expires_at": "",
-                    },
-                )
-                return None
+            return await self._get_user_by_session_token_hash(token_hash)
+        except PANEL_EXCEPTIONS as e:
+            logger.error(f"get_user_by_session_token_hash: {e}")
+            return None
+
+    async def _get_user_by_session_token_hash(self, token_hash: str) -> dict[str, Any] | None:
+        conn = self.conn
+        if not conn:
+            return None
+        cur = await conn.execute("SELECT * FROM users WHERE session_token = ?", (token_hash,))
+        row = await cur.fetchone()
+        if not row:
+            return None
+        user = dict(row)
+        expired = bool(user.get("banned"))
+        if not expired:
             expires_str = user.get("session_expires_at", "")
             if expires_str:
                 try:
-                    expires_at = datetime.fromisoformat(expires_str)
-                    if datetime.now(UTC) > expires_at:
+                    if datetime.now(UTC) > datetime.fromisoformat(expires_str):
                         logger.info(f"Session expired for user_id={user.get('user_id')}")
-                        await self.update_web_auth(
-                            user["user_id"],
-                            {
-                                "session_token": "",
-                                "session_expires_at": "",
-                            },
-                        )
-                        return None
-                except (ValueError, TypeError):
-                    pass
-            return user
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
-            logger.error(f"get_user_by_session_token_hash: {e}")
+                        expired = True
+                except VALIDATION_EXCEPTIONS:
+                    expired = True
+        if expired:
+            await self.update_web_auth(
+                user["user_id"],
+                {
+                    "session_token": "",
+                    "session_expires_at": "",
+                },
+            )
             return None
+        return user
 
     @LoggingUtils.log_error
     async def create_web_account(
@@ -8934,7 +7630,11 @@ class Database:
             tg_id = telegram_id if telegram_id else 0
             async with self.lock:
                 cursor = await self.conn.execute(
-                    "INSERT INTO users (telegram_id, language, join_date, web_login, web_registered_at, web_auth_method, session_token, session_expires_at, session_created_at, password_hash) VALUES (?, ?, ?, ?, ?, 'local', '', '', '', ?)",
+                    "INSERT INTO users ("
+                    "telegram_id, language, join_date, web_login, web_registered_at, "
+                    "web_auth_method, session_token, session_expires_at, "
+                    "session_created_at, password_hash"
+                    ") VALUES (?, ?, ?, ?, ?, 'local', '', '', '', ?)",
                     (
                         tg_id,
                         Config.DEFAULT_LANGUAGE,
@@ -8953,24 +7653,7 @@ class Database:
                 )
                 await self.conn.commit()
             return await self.get_user_by_id(user_id)
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"create_web_account: {e}")
             return None
 
@@ -9013,24 +7696,7 @@ class Database:
                 cur = await self.conn.execute(sql, values)
                 await self.conn.commit()
             return cur.rowcount > 0
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"update_web_auth {user_id}: {e}")
             return False
 
@@ -9041,7 +7707,9 @@ class Database:
         try:
             stats: dict[str, Any] = {}
             cur = await self.conn.execute(
-                "SELECT COUNT(*) FROM users WHERE (web_id IS NOT NULL AND web_id != 0) OR (telegram_id IS NOT NULL AND telegram_id != 0)"
+                "SELECT COUNT(*) FROM users "
+                "WHERE (web_id IS NOT NULL AND web_id != 0) "
+                "OR (telegram_id IS NOT NULL AND telegram_id != 0)"
             )
             row = await cur.fetchone()
             stats["total_users"] = int(row[0]) if row else 0
@@ -9049,24 +7717,7 @@ class Database:
             row = await cur.fetchone()
             stats["active_subscriptions"] = int(row[0]) if row else 0
             return stats
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"get_user_stats: {e}")
             return {}
 
@@ -9080,7 +7731,8 @@ class Database:
             if order is not None:
                 return order
             order = SortUtils._subscription_expiry_order(
-                user_a.get("expiry_sub_datatime", ""), user_b.get("expiry_sub_datatime", "")
+                user_a.get("expiry_sub_datatime", ""),
+                user_b.get("expiry_sub_datatime", ""),
             )
             if order is not None:
                 return order
@@ -9093,24 +7745,7 @@ class Database:
             if order is not None:
                 return order
             return 0
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ):
+        except PANEL_EXCEPTIONS:
             return 0
 
     @LoggingUtils.log_error
@@ -9132,24 +7767,7 @@ class Database:
                 raw_ids.add(ScalarUtils.to_int(record.get("tg_id"), 0))
             raw_ids.discard(0)
             return {raw: await self.resolve_internal_uid(raw) for raw in raw_ids}
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"_prepare_identity_json_map: {e}")
             return {}
 
@@ -9179,7 +7797,7 @@ class Database:
                     raw = ScalarUtils.to_int(record.get("user_id"), 0)
                     if (
                         cast(Any, resolved_ids.get(raw)) in delete_ids
-                        and cast(Any, raw) not in keeper_ids
+                        and str(raw) not in keeper_ids
                     ):
                         record["user_id"] = keeper_id
                         json_changed = True
@@ -9191,31 +7809,14 @@ class Database:
                         raw = ScalarUtils.to_int(record.get(field), 0)
                         if (
                             cast(Any, resolved_ids.get(raw)) in delete_ids
-                            and cast(Any, raw) not in keeper_ids
+                            and str(raw) not in keeper_ids
                         ):
                             record[field] = value
                             json_changed = True
                 if json_changed:
                     await partner_storage._save_data()
                     await json_db._save_data()
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ):
+        except PANEL_EXCEPTIONS:
             if json_changed:
                 with suppress(Exception):
                     async with partner_storage._lock, json_db._lock:
@@ -9340,24 +7941,7 @@ class Database:
                 )
             logger.info(f"merge_accounts: kept user_id={keep_id}, deleted user_id={delete_id}")
             return keep_id
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             with suppress(Exception):
                 await self.conn.rollback()
             logger.error(f"merge_accounts {user_a_id}<->{user_b_id}: {e}")
@@ -9419,24 +8003,7 @@ class Database:
                 cur = await self.conn.execute(sql, params)
                 rows = await cur.fetchall()
                 return [dict(row) for row in rows]
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"search_users {query}: {e}")
             return []
 
@@ -9471,24 +8038,7 @@ class Database:
                             results.append(d)
 
             return results[:5]
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"smart_lookup {query}: {e}")
             return []
 
@@ -9567,24 +8117,7 @@ class Database:
                 await self.conn.commit()
             logger.info(f"reconcile_telegram_account: tg={telegram_id} -> kept user_id={keeper_id}")
             return keeper_id
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             with suppress(Exception):
                 await self.conn.rollback()
             logger.error(f"reconcile_telegram_account {telegram_id}: {e}")
@@ -9613,24 +8146,7 @@ class Database:
                 await self.conn.commit()
             logger.info(f"delete_phantom_account: deleted user_id={user_id}")
             return True
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"delete_phantom_account {user_id}: {e}")
             return False
 
@@ -9649,24 +8165,7 @@ class Database:
                 await self.conn.commit()
             logger.info(f"admin_delete_account: deleted user_id={user_id}")
             return True
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"admin_delete_account {user_id}: {e}")
             return False
 
@@ -9685,7 +8184,10 @@ class Database:
                 for row in rows:
                     uid = row[0]
                     cur2 = await self.conn.execute("SELECT * FROM users WHERE user_id = ?", (uid,))
-                    data = dict(cast(Any, await cur2.fetchone()))
+                    row2 = await cur2.fetchone()
+                    if row2 is None:
+                        continue
+                    data = dict(row2)
                     if data.get("has_subscription", 0):
                         continue
                     if data.get("web_id"):
@@ -9698,24 +8200,7 @@ class Database:
                     await self.conn.commit()
             logger.info(f"cleanup_telegram_phantoms: tg={telegram_id}, deleted={deleted}")
             return deleted
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"cleanup_telegram_phantoms {telegram_id}: {e}")
             return 0
 
@@ -9724,12 +8209,8 @@ class JSONStorage:
     def __init__(self, path: str) -> None:
         self.path: str = path
         self._lock: asyncio.Lock = asyncio.Lock()
-        self._data: list[dict[str, Any]] = []
-        for suffix in (".bak", ".lock"):
-            legacy_path = f"{path}{suffix}"
-            if os.path.exists(legacy_path):
-                with suppress(OSError):
-                    os.remove(legacy_path)
+        self._data: list[dict[str, Any]] | None = None
+        self._loaded: bool = False
 
     async def _ensure_file(self) -> None:
         if await asyncio.to_thread(os.path.exists, self.path):
@@ -9738,65 +8219,39 @@ class JSONStorage:
             parent = os.path.dirname(self.path)
             if parent:
                 os.makedirs(parent, exist_ok=True)
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ):
+        except PANEL_EXCEPTIONS:
             logger.debug("Исключение обработано")
         if not await asyncio.to_thread(os.path.exists, self.path):
             try:
                 async with aiofiles.open(self.path, "w", encoding="utf-8") as f:
                     await f.write("[]")
-            except (
-                ValueError,
-                TypeError,
-                KeyError,
-                IndexError,
-                AttributeError,
-                OSError,
-                TimeoutError,
-                aiohttp.ClientError,
-                aiosqlite.Error,
-                csv.Error,
-                BotError,
-                RuntimeError,
-                HTTPException,
-                WebSocketDisconnect,
-                JWTError,
-                TelegramAPIError,
-            ):
+            except PANEL_EXCEPTIONS:
                 logger.debug("Исключение обработано")
 
     @LoggingUtils.log_error
     async def _load_data(self) -> list[dict[str, Any]]:
-        if not await asyncio.to_thread(os.path.exists, self.path):
+        if not self._loaded:
+            if not await asyncio.to_thread(os.path.exists, self.path):
+                self._data = []
+            else:
+                async with aiofiles.open(self.path, encoding="utf-8") as f:
+                    content = await f.read()
+                if not content:
+                    self._data = []
+                else:
+                    parsed = json.loads(content)
+                    if not isinstance(parsed, list):
+                        raise TypeError(f"Некорректный формат {self.path}: ожидался список")
+                    self._data = parsed
+                    logger.info(f"Загружено {len(self._data)} записей из {self.path}")
+            self._loaded = True
+        if self._data is None:
             self._data = []
-            return self._data
-        async with aiofiles.open(self.path, encoding="utf-8") as f:
-            content = await f.read()
-        if not content:
-            self._data = []
-            return self._data
-        parsed = json.loads(content)
-        if not isinstance(parsed, list):
-            raise TypeError(f"Некорректный формат {self.path}: ожидался список")
-        self._data = parsed
-        logger.info(f"Загружено {len(self._data)} записей из {self.path}")
         return self._data
+
+    async def reload(self) -> None:
+        self._loaded = False
+        await self._load_data()
 
     async def _transaction(
         self,
@@ -9816,6 +8271,8 @@ class JSONStorage:
         return await self._transaction(callback, save=True)
 
     async def _save_data(self) -> None:
+        if self._data is None:
+            await self._load_data()
         try:
             parent = os.path.dirname(self.path)
             if parent:
@@ -9834,24 +8291,7 @@ class JSONStorage:
                     await asyncio.to_thread(os.fsync, parent_fd)
                 finally:
                     await asyncio.to_thread(os.close, parent_fd)
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"Ошибка сохранения {self.path}: {e}")
             raise
 
@@ -9867,24 +8307,7 @@ class JSONStorage:
                 return True
 
             return cast(bool, await self._transaction(_append))
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"Ошибка add_pending_for_user {raw_id}: {e}")
             return False
 
@@ -9912,24 +8335,7 @@ class JSONStorage:
 
         try:
             return cast(dict[str, Any] | None, await self._run_locked(_claim))
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"Ошибка claim_provider_payment {payment_id}: {e}")
             return None
 
@@ -9968,24 +8374,7 @@ class JSONStorage:
 
         try:
             return cast(tuple[bool, dict[str, Any] | None], await self._run_locked(_record))
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"Ошибка record_platega_event {payment_id}: {e}")
             return False, None
 
@@ -10009,24 +8398,7 @@ class JSONStorage:
 
         try:
             return cast(bool, await self._run_locked(_mark))
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"Ошибка mark_payment_subscription_issued {payment_id}: {e}")
             return False
 
@@ -10058,57 +8430,31 @@ class JSONStorage:
 
         try:
             return cast(bool, await self._run_locked(_finalize))
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"Ошибка finalize_claimed_payment {payment_id}: {e}")
             return False
 
     @LoggingUtils.log_error
-    async def find_by_id(self, payment_id: str) -> dict[str, Any] | None:
+    async def _find_by_field(self, field: str, value: object) -> dict[str, Any] | None:
         async def _find(data: list[dict[str, Any]]) -> dict[str, Any] | None:
             for p in data:
-                if str(p.get("payment_id")) == str(payment_id):
+                if str(p.get(field)) == str(value):
                     return dict(p)
             return None
 
         try:
             return cast(dict[str, Any] | None, await self._transaction(_find, save=False))
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
-            logger.error(f"Ошибка find_by_id {payment_id}: {e}")
+        except PANEL_EXCEPTIONS as e:
+            logger.error(f"Ошибка _find_by_field {field}: {e}")
             return None
+
+    async def find_by_id(self, payment_id: str) -> dict[str, Any] | None:
+        return await self._find_by_field("payment_id", payment_id)
+
+    async def find_by_checkout_token(self, token: str) -> dict[str, Any] | None:
+        if not token or len(token) > Constants.CHECKOUT_TOKEN_MAX_LENGTH:
+            return None
+        return await self._find_by_field("checkout_token", token)
 
     @LoggingUtils.log_error
     async def update_payment_fields(
@@ -10123,26 +8469,31 @@ class JSONStorage:
 
         try:
             return cast(dict[str, Any] | None, await self._run_locked(_update))
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"Ошибка update_payment_fields {payment_id}: {e}")
             return None
+
+    @LoggingUtils.log_error
+    async def expire_checkout_payment(self, payment_id: str, token: str) -> bool:
+        async def _expire(data: list[dict[str, Any]]) -> bool:
+            for p in data:
+                if str(p.get("payment_id")) != str(payment_id):
+                    continue
+                if str(p.get("checkout_token") or "") != str(token):
+                    return False
+                p["checkout_token"] = ""
+                if p.get("status") == "awaiting_provider" and not p.get("subscription_issued"):
+                    p["status"] = "provider_canceled"
+                    p["provider_canceled_at"] = datetime.now(UTC).isoformat()
+                    p["expired"] = True
+                return True
+            return False
+
+        try:
+            return cast(bool, await self._run_locked(_expire))
+        except PANEL_EXCEPTIONS as e:
+            logger.error(f"Ошибка expire_checkout_payment {payment_id}: {e}")
+            return False
 
     @LoggingUtils.log_error
     async def has_pending_payment_for_user(self, raw_id: int) -> bool:
@@ -10155,24 +8506,7 @@ class JSONStorage:
                 return any(Payments.is_active_payment_of(p, candidates) for p in data)
 
             return cast(bool, await self._transaction(_check, save=False))
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"Ошибка has_pending_payment_for_user {raw_id}: {e}")
             return False
 
@@ -10190,24 +8524,7 @@ class JSONStorage:
                 return None
 
             return cast(dict[str, Any] | None, await self._transaction(_find, save=False))
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"Ошибка get_active_payment_for_user {raw_id}: {e}")
             return None
 
@@ -10235,30 +8552,14 @@ class JSONStorage:
                     continue
                 p["status"] = "provider_canceled"
                 p["provider_canceled_at"] = now.isoformat()
+                p["checkout_token"] = ""
                 p["expired"] = True
                 expired += 1
             return expired
 
         try:
             return cast(int, await self._transaction(_expire))
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"Ошибка expire_awaiting_provider_payments: {e}")
             return 0
 
@@ -10271,24 +8572,7 @@ class JSONStorage:
         for attempt in range(3):
             try:
                 return cast(list[dict[str, Any]], await self._transaction(_copy, save=False))
-            except (
-                ValueError,
-                TypeError,
-                KeyError,
-                IndexError,
-                AttributeError,
-                OSError,
-                TimeoutError,
-                aiohttp.ClientError,
-                aiosqlite.Error,
-                csv.Error,
-                BotError,
-                RuntimeError,
-                HTTPException,
-                WebSocketDisconnect,
-                JWTError,
-                TelegramAPIError,
-            ) as e:
+            except PANEL_EXCEPTIONS as e:
                 last_error = e
                 logger.warning(f"read_all attempt {attempt + 1}/3 failed: {e}")
                 await asyncio.sleep(0.05)
@@ -10308,6 +8592,8 @@ class JSONStorage:
                     continue
                 try:
                     pt = datetime.fromisoformat(processing_at)
+                    if pt.tzinfo is None:
+                        pt = pt.replace(tzinfo=UTC)
                     if (now - pt).total_seconds() > Config.PAYMENT_PROCESSING_TIMEOUT_SEC:
                         if p.get("subscription_issued"):
                             p["status"] = "accepted"
@@ -10322,24 +8608,7 @@ class JSONStorage:
                         p["processing_at"] = None
                         p["processing_action"] = None
                         released += 1
-                except (
-                    ValueError,
-                    TypeError,
-                    KeyError,
-                    IndexError,
-                    AttributeError,
-                    OSError,
-                    TimeoutError,
-                    aiohttp.ClientError,
-                    aiosqlite.Error,
-                    csv.Error,
-                    BotError,
-                    RuntimeError,
-                    HTTPException,
-                    WebSocketDisconnect,
-                    JWTError,
-                    TelegramAPIError,
-                ) as e:
+                except PANEL_EXCEPTIONS as e:
                     logger.error(f"Ошибка очистки партнёрских операций: {e}")
                     continue
             return released
@@ -10347,24 +8616,7 @@ class JSONStorage:
         try:
             released = await self._transaction(_release)
             return released
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"Ошибка release_stale_processing_payments: {e}")
             return 0
 
@@ -10379,24 +8631,7 @@ class JSONStorage:
 
         try:
             await self._transaction(_remove)
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"Ошибка remove: {e}")
 
     @LoggingUtils.log_error
@@ -10431,24 +8666,7 @@ class JSONStorage:
 
         try:
             await self._run_locked(_rollback)
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"Ошибка rollback_claimed_payment {payment_id}: {e}")
 
 
@@ -10476,24 +8694,7 @@ class AuthStateStore:
                     "auth_token": "",
                 }
             return True
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"create_bot_auth_state: {e}")
             return False
 
@@ -10509,24 +8710,7 @@ class AuthStateStore:
                     )
                     return True
             return False
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"complete_bot_auth_state: {e}")
             return False
 
@@ -10552,27 +8736,10 @@ class AuthStateStore:
                             if _bot_auth_states.get(state) is data:
                                 _bot_auth_states.pop(state, None)
                         return None
-                except (ValueError, TypeError):
-                    pass
+                except VALIDATION_EXCEPTIONS:
+                    logger.debug("Исключение игнорируется")
             return data
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"get_bot_auth_state: {e}")
             return None
 
@@ -10589,27 +8756,10 @@ class AuthStateStore:
                     expires_at = datetime.fromisoformat(expires_str)
                     if datetime.now(UTC) > expires_at:
                         return None
-                except (ValueError, TypeError):
-                    pass
+                except VALIDATION_EXCEPTIONS:
+                    logger.debug("Исключение игнорируется")
             return data
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"consume_bot_auth_state: {e}")
             return None
 
@@ -10621,24 +8771,7 @@ class AuthStateStore:
                 _bot_telegram_verifications_expiry[state] = datetime.now(UTC) + timedelta(
                     seconds=ttl
                 )
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"store_telegram_verification: {e}")
 
     @staticmethod
@@ -10652,24 +8785,7 @@ class AuthStateStore:
             if expiry and datetime.now(UTC) > expiry:
                 return None
             return telegram_id
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"consume_telegram_verification: {e}")
             return None
 
@@ -10682,8 +8798,8 @@ class AuthStateStore:
                 try:
                     if expires_str and now > datetime.fromisoformat(expires_str):
                         _bot_auth_states.pop(state, None)
-                except (ValueError, TypeError):
-                    pass
+                except VALIDATION_EXCEPTIONS:
+                    logger.debug("Исключение игнорируется")
             for state, expiry in list(_bot_telegram_verifications_expiry.items()):
                 if now > expiry:
                     _bot_telegram_verifications_expiry.pop(state, None)
@@ -10694,24 +8810,7 @@ class AuthStateStore:
         while True:
             try:
                 await AuthStateStore.cleanup_bot_auth_states()
-            except (
-                ValueError,
-                TypeError,
-                KeyError,
-                IndexError,
-                AttributeError,
-                OSError,
-                TimeoutError,
-                aiohttp.ClientError,
-                aiosqlite.Error,
-                csv.Error,
-                BotError,
-                RuntimeError,
-                HTTPException,
-                WebSocketDisconnect,
-                JWTError,
-                TelegramAPIError,
-            ) as e:
+            except PANEL_EXCEPTIONS as e:
                 logger.error(f"cleanup_bot_auth_states: {e}")
             await asyncio.sleep(300)
 
@@ -10736,6 +8835,7 @@ class PanelAPI:
         self.lock: asyncio.Lock = asyncio.Lock()
         self._reauth_future: asyncio.Future[bool] | None = None
         self._start_close_lock: asyncio.Lock = asyncio.Lock()
+        self._closing: bool = False
         self._clients_cache: dict[str, Any] | None = None
         self._clients_cache_ts: float = 0.0
         self._clients_cache_ttl: float = 5.0
@@ -10749,6 +8849,10 @@ class PanelAPI:
             for key in Constants.CLIENT_UPDATE_FIELDS
             if key in client and client.get(key) is not None
         }
+        if "reverse" in payload and not isinstance(payload["reverse"], dict):
+            del payload["reverse"]
+        if "inboundIds" in payload and not isinstance(payload["inboundIds"], list):
+            del payload["inboundIds"]
         if "id" in payload:
             payload["id"] = str(payload["id"])
         if "email" not in payload:
@@ -10770,6 +8874,46 @@ class PanelAPI:
             payload["auth"] = CodegenUtils.generate_client_auth()
             client["auth"] = payload["auth"]
         return payload
+
+    @staticmethod
+    def _client_update_value_equal(key: str, value: object, current_value: object) -> bool:
+        if key == "inboundIds":
+            try:
+                new_ids = sorted(
+                    {
+                        ScalarUtils.to_int(item, 0)
+                        for item in (value if isinstance(value, list) else [])
+                        if ScalarUtils.to_int(item, 0) > 0
+                    }
+                )
+                old_ids = sorted(
+                    {
+                        ScalarUtils.to_int(item, 0)
+                        for item in (current_value if isinstance(current_value, list) else [])
+                        if ScalarUtils.to_int(item, 0) > 0
+                    }
+                )
+            except VALIDATION_EXCEPTIONS:
+                return False
+            return new_ids == old_ids
+        if key == "id":
+            return str(value) == str(current_value)
+        if key == "enable":
+            return bool(value) == bool(current_value)
+        if key in ("limitIp", "totalGB", "expiryTime"):
+            return ScalarUtils.to_int(value, 0) == ScalarUtils.to_int(current_value, 0)
+        return value == current_value
+
+    @staticmethod
+    def _client_update_has_changes(payload: dict[str, Any], current: dict[str, Any]) -> bool:
+        if not isinstance(current, dict):
+            return bool(payload)
+        for key, value in payload.items():
+            if key not in current or not PanelAPI._client_update_value_equal(
+                key, value, current[key]
+            ):
+                return True
+        return False
 
     @staticmethod
     def _client_rows_from_response(data: dict[str, Any]) -> list[dict[str, Any]]:
@@ -10893,7 +9037,20 @@ class PanelAPI:
         self, method: str, url: str, **kwargs: Any
     ) -> tuple[int, dict[str, Any], str]:
         if not self.session:
-            raise PanelError(f"PanelAPI session is not initialized for {url}")
+            try:
+                await self.ensure_auth()
+            except PANEL_EXCEPTIONS as e:
+                logger.warning(
+                    "PanelAPI session unavailable for %s %s: %s: %r",
+                    method,
+                    url,
+                    type(e).__name__,
+                    e,
+                )
+                return 0, {}, ""
+        if not self.session:
+            logger.warning("PanelAPI session unavailable for %s %s: session is None", method, url)
+            return 0, {}, ""
         try:
             async with self.session.request(method, url, **kwargs) as resp:
                 text = await resp.text()
@@ -10903,8 +9060,15 @@ class PanelAPI:
                     parsed = {}
                 data = parsed if isinstance(parsed, dict) else {"obj": parsed}
                 return resp.status, data, text
-        except aiohttp.ClientError as e:
-            logger.error(f"HTTP ошибка {method} {url}: {type(e).__name__}: {e}")
+        except (aiohttp.ClientError, TimeoutError) as e:
+            logger.error(
+                "HTTP ошибка %s %s: %s: %r (timeout=%ss)",
+                method,
+                url,
+                type(e).__name__,
+                e,
+                Config.PANEL_HTTP_TIMEOUT_SEC,
+            )
             return 0, {}, ""
         except (
             ValueError,
@@ -10913,11 +9077,16 @@ class PanelAPI:
             IndexError,
             AttributeError,
             OSError,
-            TimeoutError,
             aiosqlite.Error,
             csv.Error,
         ) as e:
-            logger.error(f"Неожиданная ошибка {method} {url}: {type(e).__name__}: {e}")
+            logger.error(
+                "Неожиданная ошибка %s %s: %s: %r",
+                method,
+                url,
+                type(e).__name__,
+                e,
+            )
             return 0, {}, ""
 
     @LoggingUtils.log_error
@@ -10951,7 +9120,8 @@ class PanelAPI:
             success = await reauth_future
 
         if not success:
-            raise PanelError("Не удалось авторизоваться в панели")
+            logger.warning("PanelAPI reauth failed for %s %s", method, url)
+            return 0, {}, ""
         return await self._request_json(method, url, **kwargs)
 
     async def _bulk_adjust(self, base_email: str, payload_extra: dict[str, Any]) -> int:
@@ -11037,11 +9207,10 @@ class PanelAPI:
     async def _apply_traffic_deltas(self, base_email: str, deltas: list[tuple[str, int]]) -> bool:
         updated_any = False
         unique_deltas = {delta for _, delta in deltas}
-        if len(unique_deltas) == 1:
+        if len(unique_deltas) == 1 and deltas[0][1] > 0:
             adjusted = await self._bulk_adjust(base_email, {"addBytes": deltas[0][1]})
             if adjusted > 0:
-                updated_any = True
-            return updated_any
+                return True
         logger.warning(
             f"set_client_total_traffic: расхождение лимитов {sorted(unique_deltas)}, "
             "применяю по клиентам"
@@ -11077,6 +9246,19 @@ class PanelAPI:
         clean_ids = [ScalarUtils.to_int(i, 0) for i in inbound_ids if ScalarUtils.to_int(i, 0) > 0]
         if not clean_ids:
             return False
+        current = await self.get_client_by_email(email)
+        if isinstance(current, dict):
+            try:
+                current_ids = {
+                    ScalarUtils.to_int(item, 0)
+                    for item in (current.get("inboundIds") or [])
+                    if ScalarUtils.to_int(item, 0) > 0
+                }
+            except VALIDATION_EXCEPTIONS:
+                current_ids = None
+            if current_ids is not None and current_ids == set(clean_ids):
+                logger.info(f"attach_client: клиент {email} уже привязан к inbound'ам {clean_ids}")
+                return True
         url = f"{self.apibase}/panel/api/clients/{self._quote_path(email)}/attach"
         try:
             status, data, _ = await self._request_json_with_reauth(
@@ -11094,79 +9276,30 @@ class PanelAPI:
                 f"data={data}, msg={data.get('msg')}"
             )
             return False
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ):
+        except PANEL_EXCEPTIONS:
             logger.exception(f"attach_client: ошибка для {email}")
             return False
 
     @LoggingUtils.log_error
     async def close(self) -> None:
         async with self._start_close_lock:
-            if self.session:
+            self._closing = True
+            session = self.session
+            connector = self.connector
+            self.session = None
+            self.connector = None
+            self.logged_in = bool(self.token)
+            if session:
                 try:
-                    await self.session.close()
+                    await session.close()
                     logger.info("PanelAPI сессия закрыта")
-                except (
-                    ValueError,
-                    TypeError,
-                    KeyError,
-                    IndexError,
-                    AttributeError,
-                    OSError,
-                    TimeoutError,
-                    aiohttp.ClientError,
-                    aiosqlite.Error,
-                    csv.Error,
-                    BotError,
-                    RuntimeError,
-                    HTTPException,
-                    WebSocketDisconnect,
-                    JWTError,
-                    TelegramAPIError,
-                ) as e:
+                except PANEL_EXCEPTIONS as e:
                     logger.warning(f"Ошибка закрытия PanelAPI: {e}")
-                finally:
-                    self.session = None
-            if self.connector:
+            if connector:
                 try:
-                    await self.connector.close()
-                except (
-                    ValueError,
-                    TypeError,
-                    KeyError,
-                    IndexError,
-                    AttributeError,
-                    OSError,
-                    TimeoutError,
-                    aiohttp.ClientError,
-                    aiosqlite.Error,
-                    csv.Error,
-                    BotError,
-                    RuntimeError,
-                    HTTPException,
-                    WebSocketDisconnect,
-                    JWTError,
-                    TelegramAPIError,
-                ) as e:
+                    await connector.close()
+                except PANEL_EXCEPTIONS as e:
                     logger.warning(f"Ошибка закрытия connector PanelAPI: {e}")
-                finally:
-                    self.connector = None
 
     @LoggingUtils.log_error
     async def _resolve_create_inbounds(
@@ -11286,24 +9419,7 @@ class PanelAPI:
                 )
             logger.error(f"Ошибка clients/add для email={email}: {data.get('msg')}")
             return None
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"Ошибка create_client email={email}: {e}")
             return None
 
@@ -11383,24 +9499,7 @@ class PanelAPI:
                     f"create_or_restore_client_from_backup: ошибка для {email}: "
                     f"status={status}, msg={data.get('msg')}"
                 )
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"create_or_restore_client_from_backup: исключение для {email}: {e}")
         return restored
 
@@ -11410,6 +9509,7 @@ class PanelAPI:
         await self.ensure_auth()
         ok, clients = await self.find_clients_full_by_email_safe(base_email)
         if not ok:
+            logger.warning(f"delete_client: не удалось получить список клиентов для {base_email}")
             return False
         if not clients:
             direct = await self.get_client_by_email(base_email)
@@ -11422,6 +9522,11 @@ class PanelAPI:
                 )
 
         if not clients:
+            if not self.session:
+                logger.warning(
+                    f"delete_client: панель недоступна, удаление {base_email} не подтверждено"
+                )
+                return False
             return True
 
         success = True
@@ -11438,25 +9543,10 @@ class PanelAPI:
                 )
                 if status != Constants.HTTP_STATUS_OK or not data.get("success"):
                     success = False
-                    logger.error(f"Ошибка удаления {email}: {data.get('msg')}")
-            except (
-                ValueError,
-                TypeError,
-                KeyError,
-                IndexError,
-                AttributeError,
-                OSError,
-                TimeoutError,
-                aiohttp.ClientError,
-                aiosqlite.Error,
-                csv.Error,
-                BotError,
-                RuntimeError,
-                HTTPException,
-                WebSocketDisconnect,
-                JWTError,
-                TelegramAPIError,
-            ) as e:
+                    logger.error(
+                        f"Ошибка удаления {email}: status={status}, msg={data.get('msg') or data}"
+                    )
+            except PANEL_EXCEPTIONS as e:
                 logger.error(f"Ошибка delete_client: {e}")
                 success = False
         if success:
@@ -11487,24 +9577,7 @@ class PanelAPI:
                 f"data={data}, msg={data.get('msg')}"
             )
             return False
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ):
+        except PANEL_EXCEPTIONS:
             logger.exception(f"detach_client: ошибка для {email}")
             return False
 
@@ -11528,12 +9601,13 @@ class PanelAPI:
             client = await self.get_client_by_email(email) or c.get("clientObj") or c
             if not isinstance(client, dict):
                 continue
-            client["enable"] = False
-            if await self.update_client(email, client):
-                logger.info(f"Подписка отключена для {email}")
+            if bool(client.get("enable", True)):
+                client["enable"] = False
+                if not await self.update_client(email, client):
+                    success = False
+                    logger.error(f"Ошибка отключения {email}")
             else:
-                success = False
-                logger.error(f"Ошибка отключения {email}")
+                logger.info(f"Подписка уже отключена для {email}")
         if success:
             self._invalidate_clients_cache()
         return success
@@ -11543,7 +9617,7 @@ class PanelAPI:
         ok, clients = await self.find_clients_full_by_email_safe(base_email)
         if not ok or not clients:
             logger.warning(f"set_client_enabled: клиенты не найдены для {base_email}")
-            return not enabled
+            return False
         emails: list[str] = []
         seen_emails: set[str] = set()
         seen_sub_ids: set[str] = set()
@@ -11562,9 +9636,12 @@ class PanelAPI:
                     pending.extend(sub_clients)
         if not emails:
             logger.warning(f"set_client_enabled: не собраны email для {base_email}")
-            return not enabled
+            return False
         success = True
         for email in emails:
+            current = await self.get_client_by_email(email)
+            if isinstance(current, dict) and bool(current.get("enable", True)) == enabled:
+                continue
             if not await self.update_client(email, {"enable": enabled}):
                 success = False
         if success:
@@ -11573,6 +9650,9 @@ class PanelAPI:
 
     @LoggingUtils.log_error
     async def ensure_auth(self) -> None:
+        if not self.session or not self.connector:
+            await self.start()
+            return
         if not self.logged_in:
             await self.login()
 
@@ -11596,7 +9676,8 @@ class PanelAPI:
             expiry = ScalarUtils.to_int(client.get("expiryTime"), 0)
             if expiry <= 0:
                 logger.warning(
-                    f"_extend_clients_one_by_one: у {email} бессрочная подписка, продление пропущено"
+                    f"_extend_clients_one_by_one: у {email} бессрочная подписка, "
+                    "продление пропущено"
                 )
                 continue
             client["expiryTime"] = expiry + add_days * Constants.SECONDS_IN_DAY * 1000
@@ -11614,16 +9695,20 @@ class PanelAPI:
         if not emails:
             logger.warning(f"set_client_expiry: нет email для {base_email}")
             return False
-        updated_any = False
+        success = True
         for email in emails:
             client = await self.get_client_by_email(email)
             if not isinstance(client, dict):
                 logger.warning(f"set_client_expiry: клиент {email} не найден")
+                success = False
+                continue
+            if ScalarUtils.to_int(client.get("expiryTime"), 0) == expiry_ms:
                 continue
             client["expiryTime"] = expiry_ms
-            if await self.update_client(email, client):
-                updated_any = True
-        return updated_any
+            if not await self.update_client(email, client):
+                logger.error(f"set_client_expiry: не удалось обновить expiry для {email}")
+                success = False
+        return success
 
     async def shift_client_expiry(self, base_email: str, delta_days: int) -> bool:
         if delta_days == 0:
@@ -11674,8 +9759,7 @@ class PanelAPI:
             email = str(row.get("email") or "")
             if not self._is_base_email(email, base_email):
                 continue
-            full = await self.get_client_by_email(email)
-            result.append(self._normalize_client_row(self._merge_client_traffic(row, full)))
+            result.append(self._normalize_client_row(self._merge_client_traffic(row, row)))
         return True, result
 
     async def find_clients_by_sub_id_safe(self, sub_id: str) -> tuple[bool, list[dict[str, Any]]]:
@@ -11690,8 +9774,9 @@ class PanelAPI:
             if client_sub_id != sub_id:
                 continue
             email = str(row.get("email") or "")
-            full = await self.get_client_by_email(email) if email else None
-            result.append(self._normalize_client_row(self._merge_client_traffic(row, full)))
+            result.append(
+                self._normalize_client_row(self._merge_client_traffic(row, row if email else None))
+            )
         return True, result
 
     async def find_clients_full_by_email(self, base_email: str) -> list[dict[str, Any]]:
@@ -11729,24 +9814,7 @@ class PanelAPI:
             )
             if isinstance(obj, list):
                 return [str(link) for link in obj if str(link or "").strip()]
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.warning(f"get_client_links: не удалось получить ссылки для {email}: {e}")
         return []
 
@@ -11767,26 +9835,10 @@ class PanelAPI:
             )
             if isinstance(obj, list):
                 return [str(link) for link in obj if str(link or "").strip()]
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.warning(
-                f"get_sub_links: не удалось получить ссылки для {IdentityUtils.mask_sub_id(clean)}: {e}"
+                "get_sub_links: не удалось получить ссылки для "
+                f"{IdentityUtils.mask_sub_id(clean)}: {e}"
             )
         return []
 
@@ -11806,24 +9858,7 @@ class PanelAPI:
                 "POST", url, headers=self._headers(), json=payload
             )
             return status in {200, 201} and bool(data.get("success"))
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.warning(f"set_client_external_links: ошибка для {email}: {e}")
             return False
 
@@ -11843,24 +9878,7 @@ class PanelAPI:
                     return client
                 return obj if isinstance(obj, dict) else None
             return None
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"Ошибка get_client_by_email: {e}")
             return None
 
@@ -11887,24 +9905,7 @@ class PanelAPI:
                 return cast(dict[str, Any] | None, data)
             logger.error(f"Ошибка clients/list: {data.get('msg')}")
             return None
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"Ошибка get_clients: {e}")
             return None
 
@@ -11939,24 +9940,7 @@ class PanelAPI:
                 return cast(dict[str, Any] | None, data)
             logger.error(f"Ошибка getInbounds: {data.get('msg')}")
             return None
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"Ошибка get_inbounds: {e}")
             return None
 
@@ -12016,7 +10000,8 @@ class PanelAPI:
                     result.append(mapped)
                 return result
         logger.error(
-            f"get_nodes: status={status}, success={data.get('success')}, obj_type={type(data.get('obj')).__name__}"
+            f"get_nodes: status={status}, success={data.get('success')}, "
+            f"obj_type={type(data.get('obj')).__name__}"
         )
         return []
 
@@ -12087,27 +10072,11 @@ class PanelAPI:
                         return True
                     self.logged_in = False
                     logger.error(
-                        f"Ошибка авторизации: status={resp.status}, msg={data.get('msg')}, body={raw_text[:500]}"
+                        f"Ошибка авторизации: status={resp.status}, "
+                        f"msg={data.get('msg')}, body={raw_text[:500]}"
                     )
                     return False
-            except (
-                ValueError,
-                TypeError,
-                KeyError,
-                IndexError,
-                AttributeError,
-                OSError,
-                TimeoutError,
-                aiohttp.ClientError,
-                aiosqlite.Error,
-                csv.Error,
-                BotError,
-                RuntimeError,
-                HTTPException,
-                WebSocketDisconnect,
-                JWTError,
-                TelegramAPIError,
-            ) as e:
+            except PANEL_EXCEPTIONS as e:
                 self.logged_in = False
                 logger.error(f"Ошибка авторизации: {type(e).__name__}: {e}")
                 return False
@@ -12151,42 +10120,53 @@ class PanelAPI:
     @LoggingUtils.log_error
     async def start(self) -> None:
         async with self._start_close_lock:
+            if self._closing:
+                return
             try:
                 if self.session or self.connector:
-                    await self.close()
+                    session = self.session
+                    connector = self.connector
+                    self.session = None
+                    self.connector = None
+                    self.logged_in = bool(self.token)
+                    if session:
+                        with suppress(Exception):
+                            await session.close()
+                    if connector:
+                        with suppress(Exception):
+                            await connector.close()
                 connector = aiohttp.TCPConnector(ssl=self.verifyssl, limit_per_host=10)
                 session = aiohttp.ClientSession(
                     connector=connector,
-                    timeout=aiohttp.ClientTimeout(total=Config.PANEL_HTTP_TIMEOUT_SEC),
+                    timeout=aiohttp.ClientTimeout(
+                        total=Config.PANEL_HTTP_TIMEOUT_SEC,
+                        connect=min(10, Config.PANEL_HTTP_TIMEOUT_SEC),
+                        sock_connect=min(10, Config.PANEL_HTTP_TIMEOUT_SEC),
+                    ),
                     cookie_jar=aiohttp.CookieJar(),
                 )
                 self.connector = connector
                 self.session = session
+                self._closing = False
                 if not self.token and not await self.login():
-                    raise PanelError("Не удалось авторизоваться в панели")
+                    logger.warning("PanelAPI: не удалось авторизоваться в панели")
+                    return
                 if self.token:
                     logger.info("Используется PANEL_TOKEN")
-            except (
-                ValueError,
-                TypeError,
-                KeyError,
-                IndexError,
-                AttributeError,
-                OSError,
-                TimeoutError,
-                aiohttp.ClientError,
-                aiosqlite.Error,
-                csv.Error,
-                BotError,
-                RuntimeError,
-                HTTPException,
-                WebSocketDisconnect,
-                JWTError,
-                TelegramAPIError,
-            ) as e:
-                await self.close()
-                logger.critical(f"Ошибка запуска PanelAPI: {e}")
-                raise
+            except PANEL_EXCEPTIONS as e:
+                session = self.session
+                connector = self.connector
+                self.session = None
+                self.connector = None
+                self.logged_in = bool(self.token)
+                if session:
+                    with suppress(Exception):
+                        await session.close()
+                if connector:
+                    with suppress(Exception):
+                        await connector.close()
+                logger.warning(f"Ошибка запуска PanelAPI: {e}")
+                return
 
     async def update_client_detailed(self, email: str, client: dict[str, Any]) -> tuple[bool, str]:
         await self.ensure_auth()
@@ -12194,29 +10174,28 @@ class PanelAPI:
         if not target or not isinstance(client, dict):
             return False, ""
 
-        client_data = dict(client)
-        if not ValidationUtils.is_valid_client_password(client_data.get("password")):
-            client_data["password"] = CodegenUtils.generate_client_password()
-        if not ValidationUtils.is_valid_client_auth(client_data.get("auth")):
-            client_data["auth"] = CodegenUtils.generate_client_auth()
+        full = await self.get_client_by_email(target)
+        base: dict[str, Any] = dict(full) if isinstance(full, dict) else dict(client)
+        for key in Constants.CLIENT_UPDATE_FIELDS:
+            if key in client and client[key] is not None:
+                base[key] = client[key]
         required = ("email", "enable", "limitIp", "totalGB", "expiryTime", "subId")
-        if any(client_data.get(key) is None for key in required):
-            full = await self.get_client_by_email(target)
-            if isinstance(full, dict):
-                merged = dict(full)
-                merged.update(client_data)
-                client_data = merged
-        missing = [key for key in required if client_data.get(key) is None]
+        missing = [key for key in required if base.get(key) is None]
         if missing:
             logger.error(f"update_client: неполные данные клиента {target}: {missing}")
             return False, f"неполные данные клиента: {', '.join(missing)}"
+
+        payload = self._client_payload_for_update(base)
+        current = full if isinstance(full, dict) else None
+        if current is not None and not self._client_update_has_changes(payload, current):
+            return True, ""
 
         url = f"{self.apibase}/panel/api/clients/update/{self._quote_path(target)}"
         status, data, _ = await self._request_json_with_reauth(
             "POST",
             url,
             headers=self._headers(),
-            json=self._client_payload_for_update(client_data),
+            json=payload,
         )
         if status in {200, 201} and data.get("success"):
             self._invalidate_clients_cache()
@@ -12284,24 +10263,7 @@ class AdminHelpers:
     async def _answer_quietly(event: Message, text: str) -> None:
         try:
             await event.answer(text)
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.warning(f"Не удалось отправить ответ пользователю: {e}")
 
     @staticmethod
@@ -12316,24 +10278,7 @@ class AdminHelpers:
             text += MaintenanceUtils.format_user_raw(user)
         try:
             await MaintenanceUtils._send_markdown_answer(event, text)
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ):
+        except PANEL_EXCEPTIONS:
             logger.exception("Ошибка отправки результатов поиска пользователей")
 
     @staticmethod
@@ -12370,7 +10315,8 @@ class AdminHelpers:
                 lang,
                 prompt_key,
                 **IdentityUtils.user_kw(
-                    internal_uid, ScalarUtils.to_int((user_data or {}).get("telegram_id"), 0)
+                    internal_uid,
+                    ScalarUtils.to_int((user_data or {}).get("telegram_id"), 0),
                 ),
             ),
             reply_markup=KeyboardUtils.cancel_only_keyboard(lang),
@@ -12383,24 +10329,7 @@ class AdminHelpers:
     ) -> bool:
         try:
             return await BotServiceHelpers.notify_user(user_id, text, reply_markup=reply_markup)
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"Не удалось уведомить пользователя {user_id}: {e}")
             return False
 
@@ -12417,6 +10346,7 @@ class UnbanUserState(StatesGroup):
 
 class BroadcastState(StatesGroup):
     waiting_for_broadcast_type = State()
+    waiting_for_target_user = State()
     waiting_for_message = State()
     waiting_for_confirm = State()
 
@@ -12541,8 +10471,9 @@ class PlategaEmailState(StatesGroup):
 
 class PaymentCheckState(StatesGroup):
     waiting_for_target = State()
-    waiting_for_email = State()
     waiting_for_plan = State()
+    waiting_for_provider = State()
+    waiting_for_email = State()
     waiting_for_confirm = State()
 
 
@@ -12618,46 +10549,12 @@ class MiddlewareHandlers:
                             await event.answer(text, reply_markup=markup, parse_mode=None)
                         elif isinstance(event, CallbackQuery) and event.message:
                             await event.message.answer(text, reply_markup=markup, parse_mode=None)
-                    except (
-                        ValueError,
-                        TypeError,
-                        KeyError,
-                        IndexError,
-                        AttributeError,
-                        OSError,
-                        TimeoutError,
-                        aiohttp.ClientError,
-                        aiosqlite.Error,
-                        csv.Error,
-                        BotError,
-                        RuntimeError,
-                        HTTPException,
-                        WebSocketDisconnect,
-                        JWTError,
-                        TelegramAPIError,
-                    ) as e:
+                    except PANEL_EXCEPTIONS as e:
                         logger.warning(
                             f"Ошибка fallback-отправки в MiddlewareHandlers.ban_middleware: {e}"
                         )
                 return None
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ):
+        except PANEL_EXCEPTIONS:
             logger.exception(
                 f"Ошибка проверки бана в MiddlewareHandlers.ban_middleware для {user_id}"
             )
@@ -12676,24 +10573,7 @@ class MiddlewareHandlers:
                 data["language"] = lang
             else:
                 data["language"] = Config.DEFAULT_LANGUAGE
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"Ошибка в MiddlewareHandlers.language_middleware для {user_id}: {e}")
             data["language"] = Config.DEFAULT_LANGUAGE
         return await handler(event, data)
@@ -12754,24 +10634,7 @@ class MiddlewareHandlers:
                         ),
                         show_alert=True,
                     )
-            except (
-                ValueError,
-                TypeError,
-                KeyError,
-                IndexError,
-                AttributeError,
-                OSError,
-                TimeoutError,
-                aiohttp.ClientError,
-                aiosqlite.Error,
-                csv.Error,
-                BotError,
-                RuntimeError,
-                HTTPException,
-                WebSocketDisconnect,
-                JWTError,
-                TelegramAPIError,
-            ):
+            except PANEL_EXCEPTIONS:
                 logger.debug("Исключение обработано")
             return None
 
@@ -12806,24 +10669,7 @@ class MiddlewareHandlers:
                 if event.message:
                     await event.message.answer(text, reply_markup=markup)
                 await event.answer(text, show_alert=True)
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"Ошибка при tech work: {e}")
 
         return None
@@ -12928,7 +10774,9 @@ class MiddlewareHandlers:
         if len(_sensitive_request_times[client_ip]) >= Constants._SENSITIVE_RATE_LIMIT:
             logger.warning(
                 f"Sensitive rate limit exceeded for IP {client_ip} "
-                f"({len(_sensitive_request_times[client_ip])}/{Constants._SENSITIVE_RATE_LIMIT} in {Constants._SENSITIVE_RATE_WINDOW}s)"
+                f"({len(_sensitive_request_times[client_ip])}/"
+                f"{Constants._SENSITIVE_RATE_LIMIT} in "
+                f"{Constants._SENSITIVE_RATE_WINDOW}s)"
             )
             return JSONResponse(
                 status_code=429,
@@ -13034,14 +10882,6 @@ class MiddlewareHandlers:
                 is_admin = True
             elif user and (user.get("is_coowner") or Partner.is_co_owner_group_member(user)):
                 is_co_owner = True
-        elif request.url.path.startswith("/ws/admin/"):
-            legacy_admin_key = request.url.path.split("/")[-1]
-            if AuthTokenUtils.is_admin_token(legacy_admin_key):
-                is_admin = True
-                logger.warning(
-                    "DEPRECATED: WS admin авторизация через path-параметр. "
-                    "Передавайте admin_key в Authorization: Bearer <key>."
-                )
 
         if not is_admin and not is_co_owner:
             return JSONResponse(
@@ -13228,7 +11068,9 @@ class CoOwnerHandlers:
         await MessagingUtils.smart_answer(
             event,
             LanguageUtils.translate(
-                lang, "texts.co_owner_actions_prompt", **IdentityUtils.user_kw_from(target)
+                lang,
+                "texts.co_owner_actions_prompt",
+                **IdentityUtils.user_kw_from(target),
             ),
             reply_markup=CoOwnerHandlers._co_owner_action_keyboard(lang),
             delete_origin=True,
@@ -13295,7 +11137,9 @@ class CoOwnerHandlers:
                 event, LanguageUtils.translate(lang, "texts.co_owner_message_empty")
             )
             return
-        sent = tg_id > 0 and await AdminHelpers.notify_user_safely(tg_id, text)
+        sent = False
+        if tg_id > 0:
+            sent = await AdminHelpers.notify_user_safely(tg_id, text)
         await CoOwnerHandlers._co_owner_finish(
             event,
             lang,
@@ -13316,7 +11160,7 @@ class CoOwnerHandlers:
     ) -> None:
         target = payload["target"]
         text = payload["text"]
-        if not text.isdigit() or int(text) <= 0:
+        if not text.isdigit() or not text.isascii() or int(text) <= 0:
             await AdminHelpers._answer_quietly(
                 event, LanguageUtils.translate(lang, "texts.co_owner_invalid_number")
             )
@@ -13355,7 +11199,7 @@ class CoOwnerHandlers:
     ) -> None:
         target = payload["target"]
         text = payload["text"]
-        if not text.isdigit() or int(text) <= 0:
+        if not text.isdigit() or not text.isascii() or int(text) <= 0:
             await AdminHelpers._answer_quietly(
                 event, LanguageUtils.translate(lang, "texts.co_owner_invalid_number")
             )
@@ -13462,24 +11306,7 @@ class SSLUpdateTask:
                 try:
                     ssh = await asyncio.to_thread(_connect)
                     break
-                except (
-                    ValueError,
-                    TypeError,
-                    KeyError,
-                    IndexError,
-                    AttributeError,
-                    OSError,
-                    TimeoutError,
-                    aiohttp.ClientError,
-                    aiosqlite.Error,
-                    csv.Error,
-                    BotError,
-                    RuntimeError,
-                    HTTPException,
-                    WebSocketDisconnect,
-                    JWTError,
-                    TelegramAPIError,
-                ) as exc:
+                except PANEL_EXCEPTIONS as exc:
                     last_error = exc
                     if attempt < Constants.MAX_RETRY_ATTEMPTS:
                         await asyncio.sleep(1.0 * (2.0**attempt))
@@ -13512,24 +11339,7 @@ class SSLUpdateTask:
             await asyncio.sleep(10)
             return True
 
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"SSL SSH ошибка: {e}")
             raise
         finally:
@@ -13554,24 +11364,7 @@ class SSLUpdateTask:
                     logger.info("SSL-сертификат успешно обновлен")
             except asyncio.CancelledError:
                 break
-            except (
-                ValueError,
-                TypeError,
-                KeyError,
-                IndexError,
-                AttributeError,
-                OSError,
-                TimeoutError,
-                aiohttp.ClientError,
-                aiosqlite.Error,
-                csv.Error,
-                BotError,
-                RuntimeError,
-                HTTPException,
-                WebSocketDisconnect,
-                JWTError,
-                TelegramAPIError,
-            ) as e:
+            except PANEL_EXCEPTIONS as e:
                 logger.error(f"SSL задача: {e}")
                 await BotServiceHelpers.notify_admins(
                     LanguageUtils.translate(Config.DEFAULT_LANGUAGE, "texts.ssl_update_error")
@@ -13745,10 +11538,65 @@ class CreateCheckoutRequest(BaseModel):
         return self
 
 
-class TestSubscriptionRequest(BaseModel):
-    plan_id: str
+class LavaCheckoutSessionResponse(BaseModel):
+    token: str
+    plan_name: str
+    amount_rub: int
+    status: str
+    expires_at: str
+    payment_id: str | None = None
+    payment_url: str | None = None
+    qr_data_url: str | None = None
+    provider_status: str | None = None
+
+
+class LavaCheckoutSubmitRequest(BaseModel):
+    token: str = Field(min_length=16, max_length=128)
+    email: str = Field(min_length=3, max_length=Constants.MAX_EMAIL_LENGTH)
+    visitor_id: str = Field(min_length=1, max_length=64)
+
+    @model_validator(mode="after")
+    def validate_submit(self) -> "LavaCheckoutSubmitRequest":
+        normalized = Platega.normalize_platega_email(self.email or "")
+        if not normalized:
+            raise ValueError("email обязателен и должен быть корректным адресом")
+        self.email = normalized
+        self.visitor_id = str(self.visitor_id or "").strip()
+        if not self.visitor_id:
+            raise ValueError("visitor_id обязателен")
+        return self
+
+
+class LavaFingerprintCollectRequest(BaseModel):
+    token: str = Field(min_length=16, max_length=128)
+    fingerprint: dict[str, Any]
+
+
+class AdminCreatePaymentLinkRequest(BaseModel):
+    target_id: int = Field(gt=0)
+    plan_id: str = Field(min_length=1, max_length=128)
+    method: Constants.CheckoutMethod | None = None
     email: str | None = Field(default=None, max_length=Constants.MAX_EMAIL_LENGTH)
-    custom_plan: dict[str, Any] | None = None
+    notify_target: bool = True
+
+    @model_validator(mode="after")
+    def validate_admin_payment_link(self) -> "AdminCreatePaymentLinkRequest":
+        available = AdminPaymentLinks.available_methods()
+        if self.method is None:
+            if len(available) == 1:
+                self.method = cast(Constants.CheckoutMethod, available[0])
+            elif len(available) > 1:
+                raise ValueError("payment method required")
+        if self.method is not None and available and self.method not in available:
+            raise ValueError("payment method unavailable")
+        if self.method == "platega_sbp":
+            normalized = Platega.normalize_platega_email(self.email or "")
+            if not normalized:
+                raise ValueError("email required")
+            self.email = normalized
+        else:
+            self.email = None
+        return self
 
 
 class CreateSubscriptionRequest(BaseModel):
@@ -13889,7 +11737,9 @@ class BOT_FastAPI:
             "/api/v1/config/features", ApiHandlers.api_config_features, methods=["GET"]
         )
         self.app.add_api_route(
-            "/api/v1/admin/abuse-users", ApiHandlers.api_get_abuse_users, methods=["GET"]
+            "/api/v1/admin/abuse-users",
+            ApiHandlers.api_get_abuse_users,
+            methods=["GET"],
         )
         self.app.add_api_route(
             "/api/v1/admin/users/{user_id}/clear-abuse",
@@ -13913,11 +11763,43 @@ class BOT_FastAPI:
             ApiHandlers.api_platega_callback,
             methods=["POST"],
         )
+        self.app.add_api_route(
+            "/api/v1/payments/platega/session/{token}",
+            ApiHandlers.api_platega_get_session,
+            methods=["GET"],
+        )
+        self.app.add_api_route(
+            "/api/v1/payments/lava/session",
+            ApiHandlers.api_lava_create_session,
+            methods=["POST"],
+        )
+        self.app.add_api_route(
+            "/api/v1/payments/lava/session/{token}",
+            ApiHandlers.api_lava_get_session,
+            methods=["GET"],
+        )
+        self.app.add_api_route(
+            "/api/v1/payments/lava/fingerprint",
+            ApiHandlers.api_lava_collect_fingerprint,
+            methods=["POST"],
+        )
+        self.app.add_api_route(
+            "/api/v1/payments/lava/checkout",
+            ApiHandlers.api_lava_submit_checkout,
+            methods=["POST"],
+        )
+        self.app.add_api_route(
+            "/api/v1/payments/lava/callback",
+            ApiHandlers.api_lava_callback,
+            methods=["POST"],
+        )
 
     def _register_subscription_routes(self) -> None:
         self.app.add_api_route("/api/v1/profile", ApiHandlers.api_get_profile, methods=["GET"])
         self.app.add_api_route(
-            "/api/v1/profile/language", ApiHandlers.api_change_language, methods=["PATCH"]
+            "/api/v1/profile/language",
+            ApiHandlers.api_change_language,
+            methods=["PATCH"],
         )
         self.app.add_api_route(
             "/api/v1/subscription/create",
@@ -13933,9 +11815,6 @@ class BOT_FastAPI:
             "/api/v1/subscription/trial",
             ApiHandlers.api_trial_subscription,
             methods=["POST"],
-        )
-        self.app.add_api_route(
-            "/api/v1/subscription/test", ApiHandlers.api_test_subscription, methods=["POST"]
         )
         self.app.add_api_route(
             "/api/v1/subscription/link",
@@ -13955,6 +11834,8 @@ class BOT_FastAPI:
         self.app.add_api_route("/api/v1/locations", ApiHandlers.api_get_locations, methods=["GET"])
 
     def _register_partner_routes(self) -> None:
+        if not Config.PARTNER_ENABLED:
+            return
         self.app.add_api_route(
             "/api/v1/partner/public-info",
             ApiHandlers.api_partner_public_info,
@@ -13975,7 +11856,9 @@ class BOT_FastAPI:
             "/api/v1/partner/renew", ApiHandlers.api_partner_renew, methods=["POST"]
         )
         self.app.add_api_route(
-            "/api/v1/partner/withdraw", ApiHandlers.api_partner_withdraw, methods=["POST"]
+            "/api/v1/partner/withdraw",
+            ApiHandlers.api_partner_withdraw,
+            methods=["POST"],
         )
         self.app.add_api_websocket_route(
             "/ws/notifications/{user_id}", WebSocketHandlers.ws_notifications
@@ -13995,7 +11878,9 @@ class BOT_FastAPI:
             "/api/v1/partner/stats", ApiHandlers.api_partner_stats, methods=["GET"]
         )
         self.app.add_api_route(
-            "/api/v1/partner/channels", ApiHandlers.api_partner_channels, methods=["GET"]
+            "/api/v1/partner/channels",
+            ApiHandlers.api_partner_channels,
+            methods=["GET"],
         )
         self.app.add_api_route(
             "/api/v1/partner/channels",
@@ -14013,10 +11898,17 @@ class BOT_FastAPI:
             methods=["POST"],
         )
         self.app.add_api_route(
-            "/api/v1/partner/autopost", ApiHandlers.api_partner_autopost, methods=["POST"]
+            "/api/v1/partner/autopost",
+            ApiHandlers.api_partner_autopost,
+            methods=["POST"],
         )
 
     def _register_admin_user_routes(self) -> None:
+        self.app.add_api_route(
+            "/api/v1/admin/payments/create-link",
+            ApiHandlers.api_admin_create_payment_link,
+            methods=["POST"],
+        )
         self.app.add_api_route(
             "/api/v1/admin/users/{user_id}/detail",
             ApiHandlers.api_admin_user_detail,
@@ -14059,6 +11951,21 @@ class BOT_FastAPI:
         )
 
     def _register_co_owner_routes(self) -> None:
+        self.app.add_api_route(
+            "/api/v1/co-owners/payments/create-link",
+            ApiHandlers.api_co_owner_create_payment_link,
+            methods=["POST"],
+        )
+        self.app.add_api_route(
+            "/api/v1/co-owners/abuse-users",
+            ApiHandlers.api_co_owner_abuse_users,
+            methods=["GET"],
+        )
+        self.app.add_api_route(
+            "/api/v1/co-owners/users/{user_id}/clear-abuse",
+            ApiHandlers.api_co_owner_clear_abuse,
+            methods=["POST"],
+        )
         self.app.add_api_route(
             "/api/v1/co-owners/users/{user_id}/detail",
             ApiHandlers.api_co_owner_user_detail,
@@ -14190,7 +12097,8 @@ class BOT_FastAPI:
             StarletteHTTPException, cast(Any, ApiRuntimeHelpers.http_exception_handler)
         )
         self.app.add_exception_handler(
-            RequestValidationError, cast(Any, ApiRuntimeHelpers.validation_exception_handler)
+            RequestValidationError,
+            cast(Any, ApiRuntimeHelpers.validation_exception_handler),
         )
         self.app.add_exception_handler(Exception, ApiRuntimeHelpers.general_exception_handler)
 
@@ -14212,12 +12120,30 @@ class ApiUtils:
             result["params"] = params
         return result
 
+    @staticmethod
+    def server_time() -> str:
+        return datetime.now(UTC).isoformat()
+
 
 class Payments:
     @staticmethod
     def is_absolute_http_url(value: object) -> bool:
         parsed = urlparse(str(value or ""))
         return parsed.scheme in {"http", "https"} and bool(parsed.hostname)
+
+    @staticmethod
+    def has_payment_user(payment: dict[str, Any]) -> bool:
+        return (
+            ScalarUtils.to_int(payment.get("user_id"), 0) > 0
+            or ScalarUtils.to_int(payment.get("tg_id"), 0) > 0
+        )
+
+    @staticmethod
+    async def invalidate_checkout_session(token: str, payment_id: str, *, is_lava: bool) -> None:
+        if payment_id:
+            await json_db.expire_checkout_payment(payment_id, token)
+        if is_lava:
+            await db.delete_lava_checkout_session(token)
 
     @staticmethod
     def is_active_payment_of(payment: object, candidates: set[str]) -> bool:
@@ -14462,24 +12388,7 @@ class Payments:
                 if Partner.partner_operation_belongs_to(o, internal_uid, telegram_id)
                 and o.get("op_type") == "partner_new"
             ]
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ):
+        except PANEL_EXCEPTIONS:
             pending = []
         if pending:
             lang = await BotServiceHelpers.get_user_language(user_id)
@@ -14616,11 +12525,515 @@ class YooMoney(Payments):
                     "callback_data": confirm_callback,
                 }
             ],
-            [{"text": LanguageUtils.translate(lang, "buttons.cancel"), "callback_data": "cancel"}],
+            [
+                {
+                    "text": LanguageUtils.translate(lang, "buttons.cancel"),
+                    "callback_data": "cancel",
+                }
+            ],
         ]
         await MessagingUtils.smart_answer(
             event, text, reply_markup=KeyboardUtils.kb(keyboard), delete_origin=True
         )
+
+
+class Lava(Payments):
+    @staticmethod
+    def _site_base() -> str:
+        site_url = Config.SITE_URL.rstrip("/")
+        if EnvUtils.is_public_https_url(site_url):
+            return site_url
+        return ""
+
+    @staticmethod
+    def build_checkout_url(token: str) -> str:
+        base = Lava._site_base()
+        if not base:
+            return ""
+        return f"{base}/lava?token={quote(token, safe='')}"
+
+    @staticmethod
+    def _headers() -> dict[str, str]:
+        return {"Content-Type": "application/json", "Accept": "application/json"}
+
+    @staticmethod
+    def _canonical_body(payload: dict[str, Any]) -> bytes:
+        return json.dumps(
+            payload, ensure_ascii=False, separators=(",", ":"), sort_keys=True
+        ).encode("utf-8")
+
+    @staticmethod
+    def _sign_payload(payload: dict[str, Any], secret: str) -> str:
+        body = Lava._canonical_body(payload)
+        return hmac.new(secret.encode("utf-8"), body, hashlib.sha256).hexdigest()
+
+    @staticmethod
+    def _signature_from_header(request: Request) -> str:
+        raw = request.headers.get("Authorization", "") or request.headers.get("Signature", "")
+        value = str(raw).strip()
+        if value.lower().startswith("signature "):
+            value = value.split(" ", 1)[1].strip()
+        return value
+
+    @staticmethod
+    def verify_webhook_signature(
+        request: Request, payload: dict[str, Any], raw: bytes | None = None
+    ) -> bool:
+        signature = Lava._signature_from_header(request)
+        secret = str(Config.LAVA_WEBHOOK_SECRET or "").strip()
+        if not signature or not secret:
+            return False
+        candidates = [raw] if raw is not None else []
+        candidates.append(Lava._canonical_body(payload))
+        key = secret.encode("utf-8")
+        for candidate in candidates:
+            expected = hmac.new(key, candidate, hashlib.sha256).hexdigest()
+            if hmac.compare_digest(signature.lower(), expected.lower()):
+                return True
+        return False
+
+    @staticmethod
+    async def api_request(path: str, payload: dict[str, Any]) -> dict[str, Any]:
+        if not Config.lava_credentials_configured():
+            raise LavaError("Lava: неполная конфигурация", code="not_configured")
+        url = f"{Config.LAVA_API_BASE}{path}"
+        body = Lava._canonical_body(payload)
+        signature = Lava._sign_payload(payload, Config.LAVA_SECRET_KEY)
+        timeout = aiohttp.ClientTimeout(total=Constants.PLATEGA_HTTP_TIMEOUT_SEC)
+        headers = {**Lava._headers(), "Signature": signature}
+
+        async def _once() -> tuple[int, dict[str, Any]]:
+            async with (
+                aiohttp.ClientSession(timeout=timeout) as session,
+                session.request("POST", url, headers=headers, data=body) as response,
+            ):
+                raw = await response.text()
+                try:
+                    parsed = json.loads(raw) if raw else {}
+                except json.JSONDecodeError:
+                    parsed = {}
+                if not isinstance(parsed, dict):
+                    parsed = {}
+                return response.status, parsed
+
+        status_code, data = await MessagingUtils.retry_async(
+            _once,
+            max_retries=3,
+            delay=1.0,
+            backoff=2.0,
+            exceptions=(aiohttp.ClientError, TimeoutError),
+        )
+        if status_code < Constants.HTTP_STATUS_OK or status_code >= Constants.HTTP_STATUS_REDIRECT:
+            code = str(data.get("status") or f"http_{status_code}")
+            error = str(data.get("error") or "")[:128]
+            logger.error(
+                f"lava: запрос {path} неуспешен: status={status_code}, "
+                f"error={error or 'отсутствует'}"
+            )
+            raise LavaError(f"Lava API: {error or code}", code=str(code))
+        if data.get("status_check") is False:
+            raise LavaError(str(data.get("error") or "Lava API error"), code="status_check_false")
+        return data
+
+    @staticmethod
+    def _extract_invoice(payload: dict[str, Any]) -> dict[str, Any]:
+        data = payload.get("data")
+        return data if isinstance(data, dict) else {}
+
+    @staticmethod
+    def _normalize_qr_url(value: object) -> str:
+        raw = str(value or "").strip()
+        if raw.startswith("data:image/"):
+            return ""
+        return raw
+
+    @staticmethod
+    def _is_payment_data_ready(status: str) -> bool:
+        return status.strip().lower() not in {
+            "",
+            "get_info",
+            "created",
+            "need_additional_data",
+        }
+
+    @staticmethod
+    async def render_qr_data_url(payload: str) -> str:
+        if not payload or not Lava._is_payment_data_ready(payload):
+            return ""
+        _, qr_data_url = await Platega.render_payment_qr(payload)
+        return qr_data_url
+
+    @staticmethod
+    def _expires_at() -> str:
+        return (
+            datetime.now(UTC) + timedelta(seconds=Config.PAYMENT_PROCESSING_TIMEOUT_SEC)
+        ).isoformat()
+
+    @staticmethod
+    def _session_expires_at() -> str:
+        return (
+            datetime.now(UTC) + timedelta(seconds=Config.PAYMENT_PROCESSING_TIMEOUT_SEC)
+        ).isoformat()
+
+    @staticmethod
+    def _payment_description(plan_name: str) -> str:
+        return TextUtils.truncate(f"{Config.VPN_NAME}: {plan_name}", 120)
+
+    @staticmethod
+    async def create_checkout_session(ctx: dict[str, Any]) -> dict[str, Any] | None:
+        user_id = ScalarUtils.to_int(ctx.get("internal_uid"), 0)
+        if user_id <= 0:
+            return None
+        await db.deactivate_active_lava_sessions_for_user(user_id)
+        token = secrets.token_hex(32)
+        payload = {
+            "token": token,
+            "user_id": user_id,
+            "plan_id": str(ctx.get("plan_id") or ""),
+            "plan_type": str(ctx.get("plan_type") or "catalog"),
+            "plan_name": str(ctx.get("plan_name") or ""),
+            "amount": ScalarUtils.to_int(ctx.get("amount"), 0),
+            "custom_plan_json": json.dumps(ctx.get("custom_plan") or {}, ensure_ascii=False)
+            if ctx.get("custom_plan")
+            else "",
+            "expires_at": Lava._session_expires_at(),
+        }
+        created = await db.create_lava_checkout_session(payload)
+        if not created:
+            return None
+        return {
+            "token": token,
+            "expires_at": str(created.get("expires_at") or payload["expires_at"]),
+            "checkout_url": Lava.build_checkout_url(token),
+        }
+
+    @staticmethod
+    async def _create_payment_from_session(
+        session_row: dict[str, Any],
+    ) -> dict[str, Any] | None:
+        internal_uid = ScalarUtils.to_int(session_row.get("user_id"), 0)
+        payment_id = f"pay_{internal_uid}_{int(time.time() * 1000)}_{uuid.uuid4().hex[:8]}"
+        custom_plan = {}
+        raw_custom = str(session_row.get("custom_plan_json") or "").strip()
+        if raw_custom:
+            try:
+                parsed = json.loads(raw_custom)
+                if isinstance(parsed, dict):
+                    custom_plan = parsed
+            except json.JSONDecodeError:
+                custom_plan = {}
+        payment_data: dict[str, Any] = {
+            "payment_id": payment_id,
+            "user_id": internal_uid,
+            "tg_id": 0,
+            "plan_id": str(session_row.get("plan_id") or ""),
+            "plan_type": str(session_row.get("plan_type") or "catalog"),
+            "plan_name": "",
+            "amount": ScalarUtils.to_int(session_row.get("amount"), 0),
+            "original_amount_rub": ScalarUtils.to_int(session_row.get("amount"), 0),
+            "discount_percent": 0,
+            "currency": "RUB",
+            "timestamp": datetime.now(UTC).isoformat(),
+            "status": "awaiting_provider",
+            "payment_method": "lava",
+            "source": "web_lava",
+            "provider": "lava",
+            "checkout_token": str(session_row.get("token") or ""),
+        }
+        if custom_plan:
+            payment_data["custom_plan"] = custom_plan
+        if not await json_db.add_pending_for_user(internal_uid, payment_data):
+            return None
+        return payment_data
+
+    @staticmethod
+    async def _mark_payment_failed(payment_id: str, provider_invoice_id: str, reason: str) -> None:
+        await json_db.update_payment_fields(
+            payment_id,
+            {
+                "status": "provider_error",
+                "provider_status": reason[:64],
+                "provider_invoice_id": provider_invoice_id,
+                "provider_error": reason[:128],
+            },
+        )
+
+    @staticmethod
+    async def collect_fingerprint(
+        req: LavaFingerprintCollectRequest, request: Request
+    ) -> dict[str, Any]:
+        session_row, error = await Lava._session_or_error(req.token)
+        if error or session_row is None:
+            return error or {
+                "status": 500,
+                "payload": ApiUtils.api_code("internal_server_error"),
+            }
+        payload = dict(req.fingerprint)
+        payload["shop_id"] = Config.LAVA_SHOP_ID
+        payload.setdefault("ip", ApiRuntimeHelpers._client_ip(request))
+        payload.setdefault("user_agent", str(request.headers.get("user-agent") or "")[:255])
+        fp_resp = await Lava.api_request("/business/fingerprint/collect", payload)
+        visitor_id = str(
+            (Lava._extract_invoice(fp_resp) or {}).get("visitor_id")
+            or fp_resp.get("visitor_id")
+            or ""
+        ).strip()
+        if not visitor_id:
+            return {
+                "status": 502,
+                "payload": ApiUtils.api_code("lava_fingerprint_failed"),
+            }
+        return {"status": 200, "payload": {"visitor_id": visitor_id}}
+
+    @staticmethod
+    async def _session_or_error(
+        token: str,
+    ) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
+        session_row = await db.get_lava_checkout_session(token)
+        if not session_row:
+            return None, {
+                "status": 404,
+                "payload": ApiUtils.api_code("lava_session_not_found"),
+            }
+        if str(session_row.get("status") or "") != "active":
+            return None, {
+                "status": 409,
+                "payload": ApiUtils.api_code("lava_session_not_active"),
+            }
+        expires_at = str(session_row.get("expires_at") or "")
+        if not expires_at:
+            return session_row, None
+        try:
+            exp = datetime.fromisoformat(expires_at)
+            if exp.tzinfo is None:
+                exp = exp.replace(tzinfo=UTC)
+            if exp <= datetime.now(UTC):
+                await Payments.invalidate_checkout_session(
+                    token,
+                    str(session_row.get("payment_id") or ""),
+                    is_lava=True,
+                )
+                return None, {
+                    "status": 410,
+                    "payload": ApiUtils.api_code("lava_session_expired"),
+                }
+        except ValueError:
+            return session_row, None
+        return session_row, None
+
+    @staticmethod
+    async def _existing_payment_result(
+        session_row: dict[str, Any],
+    ) -> dict[str, Any] | None:
+        payment_id = str(session_row.get("payment_id") or "").strip()
+        if not payment_id:
+            return None
+        existing = await json_db.find_by_id(payment_id)
+        if not existing:
+            return None
+        qr = str(existing.get("qr_data_url") or "")
+        payment_url = str(existing.get("payment_url") or "")
+        provider_status = str(existing.get("provider_status") or "")
+        if not qr and payment_url and Lava._is_payment_data_ready(provider_status):
+            with suppress(Exception):
+                qr = await Lava.render_qr_data_url(payment_url)
+        return {
+            "status": 200,
+            "payload": {
+                "payment_id": payment_id,
+                "status": str(existing.get("status") or ""),
+                "payment_method": "lava",
+                "payment_url": payment_url,
+                "qr_data_url": qr,
+                "provider_status": str(existing.get("provider_status") or ""),
+                "expires_at": existing.get("expires_at"),
+            },
+        }
+
+    @staticmethod
+    async def submit_checkout(req: LavaCheckoutSubmitRequest, request: Request) -> dict[str, Any]:
+        session_row, error = await Lava._session_or_error(req.token)
+        if error or session_row is None:
+            return error or {
+                "status": 500,
+                "payload": ApiUtils.api_code("internal_server_error"),
+            }
+        session_user_id = ScalarUtils.to_int(session_row.get("user_id"), 0)
+        session_user = await db.find_user_by_any_id(session_user_id)
+        if await BotServiceHelpers.is_purchase_restricted_user(session_user_id, session_user):
+            await db.update_lava_checkout_session(req.token, status="cancelled")
+            return {
+                "status": 403,
+                "payload": ApiUtils.api_code("purchase_restricted_role"),
+            }
+        existing = await Lava._existing_payment_result(session_row)
+        if existing:
+            return existing
+
+        payment = await Lava._create_payment_from_session(session_row)
+        if not payment:
+            return {"status": 409, "payload": ApiUtils.api_code("duplicate_payment")}
+
+        payment_id = str(payment["payment_id"])
+        amount = ScalarUtils.to_int(payment.get("amount"), 0)
+        redirect_url = (
+            Config.LAVA_REDIRECT_URL
+            or Lava.build_checkout_url(req.token)
+            or (Lava._site_base() or Config.SITE_URL)
+        )
+        ip = ApiRuntimeHelpers._client_ip(request)
+        domain = Config.LAVA_MERCHANT_DOMAIN or (urlparse(Config.SITE_URL).hostname or "localhost")
+        payload: dict[str, Any] = {
+            "sum": amount,
+            "orderId": payment_id,
+            "shopId": Config.LAVA_SHOP_ID,
+            "visitor_id": req.visitor_id,
+            "merchantDomain": domain,
+            "ip": ip,
+            "redirectUrl": redirect_url,
+        }
+        email = str(session_row.get("email") or "").strip()
+        if email:
+            payload["email"] = email
+        hook_url = Config.LAVA_CALLBACK_URL.strip()
+        if hook_url:
+            payload["hookUrl"] = hook_url
+        user_agent = str(request.headers.get("user-agent") or "").strip()
+        if user_agent:
+            payload["user_agent"] = user_agent
+
+        resp: dict[str, Any] | None = None
+        failure_reason: dict[str, object] = {}
+        try:
+            resp = await Lava.api_request("/business/invoice/h2h/sbp", payload)
+        except LavaError as e:
+            failure_reason = {"reason": e.error_code}
+        except (
+            aiohttp.ClientError,
+            TimeoutError,
+            ValueError,
+            TypeError,
+            KeyError,
+            RuntimeError,
+        ) as e:
+            logger.error(f"lava submit error: {e}")
+        if resp is None:
+            reason = str(failure_reason.get("reason") or "request_error")
+            await Lava._mark_payment_failed(payment_id, "", reason)
+            return {
+                "status": 502,
+                "payload": ApiUtils.api_code("lava_payment_failed", **failure_reason),
+            }
+
+        invoice = Lava._extract_invoice(resp)
+        provider_invoice_id = str(invoice.get("invoice_id") or "")
+        payment_url = Lava._normalize_qr_url(invoice.get("url"))
+        provider_status = str(invoice.get("type") or "created")
+        qr_data_url = ""
+        if Lava._is_payment_data_ready(provider_status):
+            qr_data_url = await Lava.render_qr_data_url(payment_url)
+        changes = {
+            "provider_invoice_id": provider_invoice_id,
+            "provider_status": provider_status,
+            "payment_url": payment_url,
+            "qr_data_url": qr_data_url,
+            "expires_at": Lava._expires_at(),
+            "status": "awaiting_provider",
+        }
+        updated = await json_db.update_payment_fields(payment_id, changes)
+        if not updated:
+            await Lava._mark_payment_failed(payment_id, provider_invoice_id, "storage_error")
+            return {
+                "status": 500,
+                "payload": ApiUtils.api_code("internal_server_error"),
+            }
+        await db.update_lava_checkout_session(req.token, status="used", payment_id=payment_id)
+        return {
+            "status": 200,
+            "payload": {
+                "payment_id": payment_id,
+                "status": "awaiting_provider",
+                "payment_method": "lava",
+                "payment_url": payment_url,
+                "qr_data_url": qr_data_url,
+                "provider_status": provider_status,
+                "expires_at": changes["expires_at"],
+            },
+        }
+
+    @staticmethod
+    async def handle_webhook(payload: dict[str, Any]) -> dict[str, Any]:
+        invoice_id = str(payload.get("invoice_id") or "").strip()
+        if not invoice_id:
+            return {"status": "ignored"}
+        payment = None
+        for p in await json_db.read_all():
+            if (
+                str(p.get("provider_invoice_id") or "") == invoice_id
+                and str(p.get("payment_method") or "") == "lava"
+            ):
+                payment = p
+                break
+        if not payment:
+            return {"status": "not_found"}
+
+        status = str(payload.get("status") or "").strip().lower()
+        payment_id = str(payment.get("payment_id") or "")
+        if status == "success":
+            updated = await json_db.update_payment_fields(
+                payment_id,
+                {
+                    "status": "provider_paid",
+                    "provider_status": "success",
+                    "paid_at": str(payload.get("pay_time") or datetime.now(UTC).isoformat()),
+                    "provider_payload_webhook": payload,
+                },
+            )
+            if updated and not bool(updated.get("subscription_issued")):
+                target = await Payments.resolve_user_from_payment(updated)
+                if target and ScalarUtils.to_int(target.internal_user_id, 0) > 0:
+                    (
+                        issued,
+                        reason,
+                        _,
+                    ) = await BotServiceHelpers.issue_subscription_for_payment(
+                        updated, moderator_id=0, action="lava_webhook"
+                    )
+                    if issued:
+                        await Payments._mark_issued_for_payment(payment_id, None, 0, "lava_webhook")
+                        await Payments._finalize_claimed_for_payment(
+                            payment_id, None, 0, "lava_webhook"
+                        )
+                    else:
+                        logger.error(f"lava webhook: выдача подписки не удалась: {reason}")
+            return {"status": "ok"}
+        if status == "rejected":
+            await json_db.update_payment_fields(
+                payment_id,
+                {
+                    "status": "provider_rejected",
+                    "provider_status": "rejected",
+                    "rejected_at": str(payload.get("reject_time") or datetime.now(UTC).isoformat()),
+                    "provider_payload_webhook": payload,
+                },
+            )
+            return {"status": "ok"}
+
+        provider_status = str(payload.get("type") or "payment_data")
+        payment_url = Lava._normalize_qr_url(payload.get("url"))
+        qr_data_url = ""
+        if Lava._is_payment_data_ready(provider_status):
+            qr_data_url = await Lava.render_qr_data_url(payment_url)
+        await json_db.update_payment_fields(
+            payment_id,
+            {
+                "provider_status": provider_status,
+                "payment_url": payment_url or str(payment.get("payment_url") or ""),
+                "qr_data_url": qr_data_url or str(payment.get("qr_data_url") or ""),
+                "provider_payload_data": payload,
+            },
+        )
+        return {"status": "ok"}
 
 
 class Platega(Payments):
@@ -14699,7 +13112,10 @@ class Platega(Payments):
 
     @staticmethod
     def _qr_gradient_image(
-        size: tuple[int, int], stops: list[dict[str, Any]], gradient_type: str, angle: float
+        size: tuple[int, int],
+        stops: list[dict[str, Any]],
+        gradient_type: str,
+        angle: float,
     ) -> Image.Image:
         valid = [
             s
@@ -14736,7 +13152,10 @@ class Platega(Payments):
                 part = (
                     0.0
                     if span <= 0
-                    else min(1.0, max(0.0, (t - ScalarUtils.to_float(left.get("at"), 0.0)) / span))
+                    else min(
+                        1.0,
+                        max(0.0, (t - ScalarUtils.to_float(left.get("at"), 0.0)) / span),
+                    )
                 )
                 color = tuple(
                     int(
@@ -14919,7 +13338,9 @@ class Platega(Payments):
             text_size = (box[2] - box[0], box[3] - box[1])
             dx, dy = Platega._qr_offset(overlay.get("offset_px"))
             x, y = Platega._qr_anchor_xy(
-                str(overlay.get("anchor", "center")), (size_px, size_px), cast(Any, text_size)
+                str(overlay.get("anchor", "center")),
+                (size_px, size_px),
+                cast(Any, text_size),
             )
             draw.text((x + dx, y + dy), text, font=font, fill=(*color, int(255 * opacity)))
             rotation = ScalarUtils.to_float(overlay.get("rotation_deg"), 0.0)
@@ -15024,7 +13445,7 @@ class Platega(Payments):
         return image
 
     @staticmethod
-    def _render_platega_qr_sync(payload: str, settings: dict[str, Any]) -> bytes:
+    def _render_payment_qr_sync(payload: str, settings: dict[str, Any]) -> bytes:
         size_px = max(128, min(2048, ScalarUtils.to_int(settings.get("size_px"), 720)))
         quiet = max(0, min(16, ScalarUtils.to_int(settings.get("quiet_zone_modules"), 4)))
         error = str(settings.get("error_correction", "H")).strip().upper()
@@ -15071,35 +13492,19 @@ class Platega(Payments):
         return buffer.getvalue()
 
     @staticmethod
-    async def render_platega_qr(payload: str) -> tuple[bytes, str]:
+    async def render_payment_qr(payload: str) -> tuple[bytes, str]:
         settings: dict[str, Any] = {}
         try:
-            async with aiofiles.open(Config.PLATEGA_QR_SETTINGS_PATH, encoding="utf-8") as f:
+            async with aiofiles.open(Config.QR_SETTINGS_PATH, encoding="utf-8") as f:
                 loaded = json.loads(await f.read())
             if isinstance(loaded, dict):
                 settings = loaded
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.warning(f"Не удалось загрузить QR-настройки, используется минимум: {e}")
         simplify = 0
         max_bytes = max(
-            4096, ScalarUtils.to_int((settings.get("output") or {}).get("max_bytes"), 1048576)
+            4096,
+            ScalarUtils.to_int((settings.get("output") or {}).get("max_bytes"), 1048576),
         )
         while True:
             current = json.loads(json.dumps(settings))
@@ -15115,7 +13520,7 @@ class Platega(Payments):
                     "pixel_step": 1,
                 }
                 current["background"] = {"type": "solid", "color": [255, 255, 255]}
-            data = await asyncio.to_thread(Platega._render_platega_qr_sync, payload, current)
+            data = await asyncio.to_thread(Platega._render_payment_qr_sync, payload, current)
             if len(data) <= max_bytes or simplify >= Constants.QR_SIMPLIFY_MAX:
                 if len(data) > max_bytes:
                     logger.warning(f"QR превысил лимит {max_bytes} байт после упрощения")
@@ -15191,6 +13596,27 @@ class Platega(Payments):
         return "", ""
 
     @staticmethod
+    def build_checkout_url(token: str) -> str:
+        site_url = Config.SITE_URL.rstrip("/")
+        if not token or not EnvUtils.is_public_https_url(site_url):
+            return ""
+        return f"{site_url}/platega?token={quote(token, safe='')}"
+
+    @staticmethod
+    async def ensure_checkout_token(payment: dict[str, Any]) -> str:
+        token = str(payment.get("checkout_token") or "").strip()
+        if token:
+            return token
+        payment_id = str(payment.get("payment_id") or "").strip()
+        if not payment_id:
+            return ""
+        token = secrets.token_hex(32)
+        updated = await json_db.update_payment_fields(payment_id, {"checkout_token": token})
+        if not updated:
+            return ""
+        return token
+
+    @staticmethod
     async def platega_create_transaction(data: dict[str, Any]) -> dict[str, Any]:
         payment_id = str(data["payment_id"])
         amount = int(data["amount"])
@@ -15246,24 +13672,24 @@ class Platega(Payments):
         return await Platega.platega_request("GET", f"/h2h/{quote(transaction_id, safe='')}")
 
     @staticmethod
-    def _platega_qr_normalize_raw(raw: str) -> str | None:
+    def _payment_qr_normalize_raw(raw: str) -> str | None:
         if "://" not in raw:
-            if not raw.startswith(Config.PLATEGA_PAYMENT_HOST):
+            if not raw.startswith(Config.PAYMENT_QR_HOST):
                 return None
-            suffix = raw[len(Config.PLATEGA_PAYMENT_HOST) :]
+            suffix = raw[len(Config.PAYMENT_QR_HOST) :]
             if suffix and suffix[0] not in {"/", ":"}:
                 return None
             raw = f"https://{raw}"
         return raw
 
     @staticmethod
-    def _platega_qr_parsed_ok(parsed: Any) -> bool:
+    def _payment_qr_parsed_ok(parsed: Any) -> bool:
         if parsed.username or parsed.password or parsed.port not in {None, 443}:
             return False
         return not parsed.fragment
 
     @staticmethod
-    def _platega_qr_query_ok(query: dict[str, list[str]]) -> bool:
+    def _payment_qr_query_ok(query: dict[str, list[str]]) -> bool:
         allowed = Constants.PLATEGA_ALLOWED_QUERY_PARAMS
         if any(key not in allowed for key in query):
             return False
@@ -15272,20 +13698,20 @@ class Platega(Payments):
         )
 
     @staticmethod
-    def normalize_platega_qr(value: object) -> str | None:
+    def normalize_payment_qr(value: object) -> str | None:
         def _url_ok(raw: str) -> bool:
             parsed = urlparse(raw)
-            if parsed.scheme != "https" or parsed.hostname != Config.PLATEGA_PAYMENT_HOST:
+            if parsed.scheme != "https" or parsed.hostname != Config.PAYMENT_QR_HOST:
                 return False
-            if not Platega._platega_qr_parsed_ok(parsed):
+            if not Platega._payment_qr_parsed_ok(parsed):
                 return False
             query = parse_qs(parsed.query, keep_blank_values=True)
-            return Platega._platega_qr_query_ok(query)
+            return Platega._payment_qr_query_ok(query)
 
         raw = str(value or "").strip()
         if not raw:
             return None
-        normalized_raw = Platega._platega_qr_normalize_raw(raw)
+        normalized_raw = Platega._payment_qr_normalize_raw(raw)
         if normalized_raw is None:
             return None
         raw = normalized_raw
@@ -15449,24 +13875,7 @@ class Platega(Payments):
         qr_value: Any = None
         try:
             h2h_data = await Platega.platega_get_h2h_qr(transaction_id)
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ):
+        except PANEL_EXCEPTIONS:
             h2h_data = None
         if isinstance(h2h_data, dict):
             qr_value = h2h_data.get("qr")
@@ -15476,25 +13885,8 @@ class Platega(Payments):
             logger.error(f"platega: получена некорректная ссылка оплаты для {payment_id}")
             return None, b"", "", "invalid_payment_url"
         try:
-            png_bytes, qr_data_url = await Platega.render_platega_qr(payment_url)
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ):
+            png_bytes, qr_data_url = await Platega.render_payment_qr(payment_url)
+        except PANEL_EXCEPTIONS:
             await Platega._mark_payment_failed(payment_id, transaction_id, "qr_render_failed")
             logger.exception(f"platega: не удалось отрисовать QR для {payment_id}")
             return payment_url, b"", "", "qr_render_failed"
@@ -15544,12 +13936,22 @@ class Platega(Payments):
             payment_data["custom_plan"] = custom_plan
         if not await json_db.add_pending_for_user(internal_uid, payment_data):
             return None, "duplicate"
-        transaction_id, status_data, created, reason = await Platega._create_platega_payment_record(
+        (
+            transaction_id,
+            status_data,
+            created,
+            reason,
+        ) = await Platega._create_platega_payment_record(
             data, payment_id, normalized_email, user_name
         )
         if reason:
             return None, reason
-        payment_url, png_bytes, qr_data_url, failure_code = await Platega._platega_qr_stage(
+        (
+            payment_url,
+            png_bytes,
+            qr_data_url,
+            failure_code,
+        ) = await Platega._platega_qr_stage(
             {"payment_id": payment_id, "transaction_id": transaction_id}
         )
         if failure_code:
@@ -15560,7 +13962,9 @@ class Platega(Payments):
         provider_status = str(provider_payload.get("status") or "PENDING")
         expires_at = (
             Platega.platega_expires_at(provider_payload.get("expiresIn"))
-            or (datetime.now(UTC) + timedelta(seconds=Config.PLATEGA_PAYMENT_TTL_SEC)).isoformat()
+            or (
+                datetime.now(UTC) + timedelta(seconds=Config.PAYMENT_PROCESSING_TIMEOUT_SEC)
+            ).isoformat()
         )
         changes = {
             "provider_transaction_id": transaction_id,
@@ -15592,7 +13996,7 @@ class Platega(Payments):
             return
         caption = LanguageUtils.translate(
             lang,
-            "texts.platega_payment_details",
+            "texts.payment_details",
             plan_name=html.escape(str(payment.get("plan_name") or "")),
             amount=ScalarUtils.to_int(payment.get("amount"), 0),
             payment_url=html.escape(payment_url),
@@ -15601,11 +14005,16 @@ class Platega(Payments):
             [
                 [
                     {
-                        "text": LanguageUtils.translate(lang, "buttons.platega_pay"),
+                        "text": LanguageUtils.translate(lang, "buttons.pay_now"),
                         "url": payment_url,
                     }
                 ],
-                [{"text": LanguageUtils.translate(lang, "buttons.main"), "callback_data": "start"}],
+                [
+                    {
+                        "text": LanguageUtils.translate(lang, "buttons.main"),
+                        "callback_data": "start",
+                    }
+                ],
             ]
         )
         sent = await MessagingUtils.safe_send_content(
@@ -15644,8 +14053,12 @@ class Platega(Payments):
         rows = [
             [
                 {
-                    "text": f"{idx}. {p.get('name', p.get('id'))} - "
-                    f"{FormatUtils.format_duration(ScalarUtils.to_int(p.get('duration_days'), 30), lang)}",
+                    "text": (
+                        f"{idx}. {p.get('name', p.get('id'))} - "
+                        + FormatUtils.format_duration(
+                            ScalarUtils.to_int(p.get("duration_days"), 30), lang
+                        )
+                    ),
                     "callback_data": f"{callback_prefix}:{p.get('id', '')}",
                 }
             ]
@@ -15660,6 +14073,9 @@ class Platega(Payments):
         actor_id = BotServiceHelpers.get_event_user_id(event) or 0
         user = await db.find_user_by_any_id(actor_id) or {}
         if await BotServiceHelpers.is_admin_user(actor_id):
+            if not user:
+                await db.add_user(actor_id)
+                user = await db.find_user_by_any_id(actor_id) or {}
             return "admin", user
         if user.get("is_coowner") or Partner.is_co_owner_group_member(user):
             return "co_owner", user
@@ -15668,38 +14084,31 @@ class Platega(Payments):
     @staticmethod
     async def _payment_check_reuse(existing: dict[str, Any]) -> dict[str, Any]:
         payment = dict(existing)
-        payment_url = Platega.normalize_platega_qr(existing.get("payment_url"))
+        payment_url = Platega.normalize_payment_qr(existing.get("payment_url"))
         if payment_url:
             try:
-                png, _ = await Platega.render_platega_qr(payment_url)
+                png, _ = await Platega.render_payment_qr(payment_url)
                 payment["qr_png"] = png
-            except (
-                ValueError,
-                TypeError,
-                KeyError,
-                IndexError,
-                AttributeError,
-                OSError,
-                TimeoutError,
-                aiohttp.ClientError,
-                aiosqlite.Error,
-                csv.Error,
-                BotError,
-                RuntimeError,
-                HTTPException,
-                WebSocketDisconnect,
-                JWTError,
-                TelegramAPIError,
-            ):
+            except PANEL_EXCEPTIONS:
                 logger.exception(
-                    "Не удалось перерисовать QR для платежа %s", existing.get("payment_id")
+                    "Не удалось перерисовать QR для платежа %s",
+                    existing.get("payment_id"),
                 )
         return payment
 
     @staticmethod
     async def _payment_check_create_or_reuse(
-        data: dict[str, Any], internal_uid: int, telegram_id: int
+        data: dict[str, Any],
+        internal_uid: int,
+        telegram_id: int,
+        *,
+        allow_restricted_test: bool = False,
     ) -> tuple[dict[str, Any] | None, bool, str]:
+        target_user = await db.find_user_by_any_id(internal_uid)
+        if not allow_restricted_test and await BotServiceHelpers.is_purchase_restricted_user(
+            internal_uid, target_user
+        ):
+            return None, False, "purchase_restricted_role"
         existing = await json_db.get_active_payment_for_user(internal_uid)
         if existing:
             return await Platega._payment_check_reuse(existing), True, ""
@@ -15723,6 +14132,260 @@ class Platega(Payments):
             if existing:
                 return await Platega._payment_check_reuse(existing), True, ""
         return payment, False, error
+
+
+class AdminPaymentLinks:
+    @staticmethod
+    def available_methods() -> list[str]:
+        return [
+            method
+            for method in Features.available_payment_methods()
+            if method in Constants.ADMIN_PAYMENT_LINK_METHODS
+        ]
+
+    @staticmethod
+    async def prepare_admin_request(
+        req: AdminCreatePaymentLinkRequest,
+        co_owner: dict[str, Any] | None = None,
+    ) -> tuple[dict[str, Any], int, int, JSONResponse | None]:
+        methods = AdminPaymentLinks.available_methods()
+        method = str(req.method or "")
+        if not methods:
+            error_response = JSONResponse(
+                status_code=404, content=ApiUtils.api_code("no_payment_methods")
+            )
+        elif method not in methods:
+            error_response = JSONResponse(
+                status_code=404, content=ApiUtils.api_code("payment_method_unavailable")
+            )
+        else:
+            error_response = None
+        if error_response:
+            return {}, 0, 0, error_response
+        target, error_response = await ApiHelpers._api_scoped_target(req.target_id, co_owner)
+        if error_response:
+            return {}, 0, 0, error_response
+        target_uid = ScalarUtils.to_int((target or {}).get("user_id"), req.target_id)
+        if target_uid <= 0 or await BotServiceHelpers.is_admin_user(target_uid):
+            error = ApiUtils.api_code("cannot_modify_admin")
+            return {}, 0, 0, JSONResponse(status_code=403, content=error)
+        if await BotServiceHelpers.is_purchase_restricted_user(target_uid, target):
+            error = ApiUtils.api_code("purchase_restricted_role")
+            return {}, 0, 0, JSONResponse(status_code=403, content=error)
+        plan, _plan_error = TariffUtils.get_purchasable_catalog_plan(req.plan_id)
+        if not plan:
+            error = ApiUtils.api_code("tariff_not_found")
+            return {}, 0, 0, JSONResponse(status_code=404, content=error)
+        price = ScalarUtils.to_float(plan.get("price_rub"), 0.0)
+        amount = max(0, round(price))
+        amount_error = ValidationUtils.payment_amount_limit_error_code(amount)
+        if amount_error:
+            error = ApiUtils.api_code(amount_error, max_amount=Constants.PAYMENT_MAX_AMOUNT_RUB)
+            return {}, 0, 0, JSONResponse(status_code=400, content=error)
+        tg_id = ScalarUtils.to_int((target or {}).get("telegram_id"), 0)
+        data = {
+            Constants._PAYMENT_CHECK_PLAN_KEY: req.plan_id,
+            Constants._PAYMENT_CHECK_PLAN_NAME_KEY: str(plan.get("name") or req.plan_id),
+            Constants._PAYMENT_CHECK_AMOUNT_KEY: amount,
+            Constants._PAYMENT_CHECK_ORIGINAL_KEY: price,
+            Constants._PAYMENT_CHECK_EMAIL_KEY: str(req.email or ""),
+        }
+        return data, target_uid, tg_id, None
+
+    @staticmethod
+    def method_rows(
+        lang: str, methods: list[str], callback_prefix: str
+    ) -> list[list[dict[str, str]]]:
+        return [
+            [
+                {
+                    "text": LanguageUtils.translate(lang, Constants.PAYMENT_METHOD_BUTTON_KEYS[m]),
+                    "callback_data": f"{callback_prefix}{m}",
+                }
+            ]
+            for m in methods
+            if m in Constants.PAYMENT_METHOD_BUTTON_KEYS
+        ]
+
+    @staticmethod
+    def _payment_context(data: dict[str, Any], internal_uid: int) -> dict[str, Any]:
+        return {
+            "internal_uid": internal_uid,
+            "plan_id": str(data.get(Constants._PAYMENT_CHECK_PLAN_KEY) or ""),
+            "plan_type": "catalog",
+            "plan_name": str(data.get(Constants._PAYMENT_CHECK_PLAN_NAME_KEY) or ""),
+            "amount": ScalarUtils.to_int(data.get(Constants._PAYMENT_CHECK_AMOUNT_KEY), 0),
+            "original_amount": ScalarUtils.to_float(
+                data.get(Constants._PAYMENT_CHECK_ORIGINAL_KEY), 0.0
+            ),
+            "discount_percent": 0.0,
+            "email": str(data.get(Constants._PAYMENT_CHECK_EMAIL_KEY) or ""),
+        }
+
+    @staticmethod
+    async def create(
+        data: dict[str, Any],
+        internal_uid: int,
+        telegram_id: int,
+        method: str,
+        *,
+        allow_restricted_test: bool = False,
+    ) -> tuple[dict[str, Any] | None, str]:
+        target_user = await db.find_user_by_any_id(internal_uid)
+        if not allow_restricted_test and await BotServiceHelpers.is_purchase_restricted_user(
+            internal_uid, target_user
+        ):
+            return None, "purchase_restricted_role"
+        if method == "lava":
+            ctx = AdminPaymentLinks._payment_context(data, internal_uid)
+            return await AdminPaymentLinks._create_lava(ctx)
+        if method == "platega_sbp":
+            return await AdminPaymentLinks._create_platega(
+                data,
+                internal_uid,
+                telegram_id,
+                allow_restricted_test=allow_restricted_test,
+            )
+        return None, "payment_method_unavailable"
+
+    @staticmethod
+    async def complete_request(
+        req: AdminCreatePaymentLinkRequest,
+        data: dict[str, Any],
+        target_uid: int,
+        tg_id: int,
+    ) -> JSONResponse:
+        method = str(req.method or "")
+        result, creation_error = await AdminPaymentLinks.create(data, target_uid, tg_id, method)
+        if not result:
+            return JSONResponse(status_code=502, content=ApiUtils.api_code(creation_error))
+        notified = False
+        if req.notify_target:
+            lang = await BotServiceHelpers.get_user_language(target_uid)
+            notified = await AdminPaymentLinks.notify(result, tg_id or target_uid, lang)
+        return JSONResponse(
+            content=AdminPaymentLinks.public_payload(result, target_uid, tg_id, notified)
+        )
+
+    @staticmethod
+    async def _create_lava(ctx: dict[str, Any]) -> tuple[dict[str, Any] | None, str]:
+        session = await Lava.create_checkout_session(ctx)
+        checkout_url = str((session or {}).get("checkout_url") or "")
+        if not session or not checkout_url:
+            return None, "lava_session_failed"
+        return {
+            "payment_id": "",
+            "payment_method": "lava",
+            "checkout_url": checkout_url,
+            "payment_url": "",
+            "qr_data_url": "",
+            "qr_png": None,
+            "plan_name": str(ctx.get("plan_name") or ""),
+            "amount_rub": ScalarUtils.to_int(ctx.get("amount"), 0),
+            "expires_at": str(session.get("expires_at") or ""),
+            "provider_status": "",
+            "payment_details": None,
+            "reused": False,
+        }, ""
+
+    @staticmethod
+    async def _create_platega(
+        data: dict[str, Any],
+        internal_uid: int,
+        telegram_id: int,
+        *,
+        allow_restricted_test: bool = False,
+    ) -> tuple[dict[str, Any] | None, str]:
+        payment, reused, error = await Platega._payment_check_create_or_reuse(
+            data,
+            internal_uid,
+            telegram_id,
+            allow_restricted_test=allow_restricted_test,
+        )
+        if not payment:
+            return None, error or "payment_created_error"
+        payment_url = str(payment.get("payment_url") or "").strip()
+        if not payment_url or not isinstance(payment.get("qr_png"), bytes):
+            return None, "payment_created_error"
+        checkout_token = await Platega.ensure_checkout_token(payment)
+        checkout_url = Platega.build_checkout_url(checkout_token) or payment_url
+        return {
+            "payment_id": str(payment.get("payment_id") or ""),
+            "payment_method": "platega_sbp",
+            "checkout_url": checkout_url,
+            "payment_url": payment_url,
+            "qr_data_url": str(payment.get("qr_data_url") or ""),
+            "qr_png": payment.get("qr_png"),
+            "plan_name": str(
+                payment.get("plan_name") or data.get(Constants._PAYMENT_CHECK_PLAN_NAME_KEY) or ""
+            ),
+            "amount_rub": ScalarUtils.to_int(
+                payment.get("amount"),
+                ScalarUtils.to_int(data.get(Constants._PAYMENT_CHECK_AMOUNT_KEY), 0),
+            ),
+            "expires_at": str(payment.get("expires_at") or ""),
+            "provider_status": str(payment.get("provider_status") or ""),
+            "payment_details": payment.get("payment_details"),
+            "reused": reused,
+        }, ""
+
+    @staticmethod
+    async def notify(result: dict[str, Any], recipient: int, lang: str) -> bool:
+        if recipient <= 0:
+            return False
+        if str(result.get("payment_method") or "") == "lava":
+            return await AdminPaymentLinks._notify_lava(result, recipient, lang)
+        return await AdminPaymentLinks._notify_platega(result, recipient, lang)
+
+    @staticmethod
+    async def _notify_lava(result: dict[str, Any], recipient: int, lang: str) -> bool:
+        checkout_url = str(result.get("checkout_url") or "")
+        if not checkout_url:
+            return False
+        text = LanguageUtils.translate(lang, "texts.lava_checkout_link", checkout_url=checkout_url)
+        keyboard = KeyboardUtils.kb(
+            [
+                [
+                    {
+                        "text": LanguageUtils.translate(lang, "buttons.pay_now"),
+                        "url": checkout_url,
+                    }
+                ]
+            ]
+        )
+        return await BotServiceHelpers.notify_user(recipient, text, keyboard)
+
+    @staticmethod
+    async def _notify_platega(result: dict[str, Any], recipient: int, lang: str) -> bool:
+        payment = {
+            "payment_id": str(result.get("payment_id") or ""),
+            "payment_url": str(result.get("payment_url") or ""),
+            "qr_png": result.get("qr_png"),
+            "plan_name": str(result.get("plan_name") or ""),
+            "amount": ScalarUtils.to_int(result.get("amount_rub"), 0),
+        }
+        await Platega.send_platega_payment_message(recipient, payment, lang)
+        return True
+
+    @staticmethod
+    def public_payload(
+        result: dict[str, Any], target_uid: int, tg_id: int, notified: bool
+    ) -> dict[str, Any]:
+        return {
+            "target_user_id": target_uid,
+            "telegram_id": tg_id,
+            "payment_id": str(result.get("payment_id") or ""),
+            "payment_method": str(result.get("payment_method") or ""),
+            "checkout_url": str(result.get("checkout_url") or ""),
+            "payment_url": str(result.get("payment_url") or ""),
+            "qr_data_url": str(result.get("qr_data_url") or ""),
+            "amount_rub": ScalarUtils.to_int(result.get("amount_rub"), 0),
+            "expires_at": str(result.get("expires_at") or ""),
+            "provider_status": str(result.get("provider_status") or ""),
+            "payment_details": result.get("payment_details"),
+            "reused": bool(result.get("reused")),
+            "notified": notified,
+        }
 
 
 class Partner:
@@ -15779,24 +14442,7 @@ class Partner:
                 return None
             logger.info(f"Добавлена партнёрская операция {op_id} для user {user_id}")
             return cast(str | None, op_id)
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"Ошибка add_partner_operation: {e}")
             return None
 
@@ -15809,24 +14455,7 @@ class Partner:
                 return [dict(o) for o in items if o.get("status") == "pending"]
 
             return cast(list[dict[str, Any]], await storage._transaction(_copy, save=False))
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"Ошибка get_pending_partner_operations: {e}")
             return []
 
@@ -15865,24 +14494,7 @@ class Partner:
                 return None
 
             return cast(dict[str, Any] | None, await storage._transaction(_claim))
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"Ошибка claim_partner_operation {operation_id}: {e}")
             return None
 
@@ -15897,24 +14509,7 @@ class Partner:
                     and p.get("status") in {"pending", "processing"}
                 )
             )
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"Не удалось снять зеркальную запись платежа {operation_id}: {e}")
 
     @staticmethod
@@ -15951,24 +14546,7 @@ class Partner:
                 return False
             await Partner.clear_mirrored_partner_payment(operation_id)
             return True
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"Ошибка finalize_partner_operation {operation_id}: {e}")
             return False
 
@@ -15996,24 +14574,7 @@ class Partner:
                 return False
 
             return bool(await storage._transaction(_release))
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"Ошибка release_claimed_partner_operation {operation_id}: {e}")
             return False
 
@@ -16037,24 +14598,7 @@ class Partner:
                 return False
 
             return bool(await storage._transaction(_mark))
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"Ошибка mark_partner_operation_refunded {operation_id}: {e}")
             return False
 
@@ -16101,47 +14645,13 @@ class Partner:
                             o["processing_action"] = None
                             o["last_error"] = "Timeout"
                             released += 1
-                    except (
-                        ValueError,
-                        TypeError,
-                        KeyError,
-                        IndexError,
-                        AttributeError,
-                        OSError,
-                        TimeoutError,
-                        aiohttp.ClientError,
-                        aiosqlite.Error,
-                        csv.Error,
-                        BotError,
-                        RuntimeError,
-                        HTTPException,
-                        WebSocketDisconnect,
-                        JWTError,
-                        TelegramAPIError,
-                    ) as e:
+                    except PANEL_EXCEPTIONS as e:
                         logger.error(f"Ошибка очистки партнёрских операций: {e}")
                         continue
                 return released
 
             return cast(int, await storage._transaction(_release))
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"Ошибка release_stale_partner_operations: {e}")
             return 0
 
@@ -16171,7 +14681,9 @@ class Partner:
         return removed
 
     @staticmethod
-    async def remove_partner_operation(predicate: Callable[[dict[str, Any]], bool]) -> None:
+    async def remove_partner_operation(
+        predicate: Callable[[dict[str, Any]], bool],
+    ) -> None:
         try:
             storage = Partner._get_partner_storage()
 
@@ -16183,24 +14695,7 @@ class Partner:
                 return changed
 
             await storage._transaction(_remove)
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"Ошибка remove_partner_operation: {e}")
 
     @staticmethod
@@ -16241,24 +14736,7 @@ class Partner:
         except TelegramBadRequest as e:
             result["error"] = "channel_not_found"
             logger.warning(f"verify_channel_rights {channel_id}: канал не найден: {e}")
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             result["error"] = "verification_failed"
             logger.warning(f"verify_channel_rights {channel_id}: {e}")
         return result
@@ -16284,24 +14762,7 @@ class Partner:
             kwargs = {"percent": value, "ref_link": ref_link}
         try:
             bonus = LanguageUtils.translate(language, key, **kwargs)
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ):
+        except PANEL_EXCEPTIONS:
             if bonus_type == "days":
                 bonus = f"🎁 Бонус: {value} дней по ссылке: {ref_link}"
             else:
@@ -16338,24 +14799,7 @@ class Partner:
                     channel_id, {"last_status": "posted", "last_error": ""}
                 )
                 sent += 1
-            except (
-                ValueError,
-                TypeError,
-                KeyError,
-                IndexError,
-                AttributeError,
-                OSError,
-                TimeoutError,
-                aiohttp.ClientError,
-                aiosqlite.Error,
-                csv.Error,
-                BotError,
-                RuntimeError,
-                HTTPException,
-                WebSocketDisconnect,
-                JWTError,
-                TelegramAPIError,
-            ) as e:
+            except PANEL_EXCEPTIONS as e:
                 failed += 1
                 error_code = (
                     "channel_not_found" if isinstance(e, TelegramBadRequest) else "posting_failed"
@@ -16426,24 +14870,7 @@ class Partner:
                         await PartnerFlowHelpers._deactivate_partner(owner_user_id, "rights_check")
             except asyncio.CancelledError:
                 raise
-            except (
-                ValueError,
-                TypeError,
-                KeyError,
-                IndexError,
-                AttributeError,
-                OSError,
-                TimeoutError,
-                aiohttp.ClientError,
-                aiosqlite.Error,
-                csv.Error,
-                BotError,
-                RuntimeError,
-                HTTPException,
-                WebSocketDisconnect,
-                JWTError,
-                TelegramAPIError,
-            ) as e:
+            except PANEL_EXCEPTIONS as e:
                 logger.error(f"check_partner_channels_loop: {e}")
 
     @staticmethod
@@ -16454,38 +14881,53 @@ class Partner:
             raise RuntimeError("Нет доступных inbound'ов для со-владельца")
         sub_id = RefUtils.build_coowner_sub_id(nickname)
         tg_id, comment = await PanelUtils.panel_client_identity(uid, f"Co-Owner:{nickname}")
-        if await panel.get_client_by_email(email):
-            await panel.delete_client(email)
-        client = await panel.create_client(
-            email,
-            {
-                "limit_ip": 0,
-                "total_gb": 0,
-                "days": 36500,
-                "inbound_ids": inbound_ids,
-                "sub_id": sub_id,
-                "tg_id": tg_id,
-                "comment": comment,
-            },
-        )
+        client = await panel.get_client_by_email(email)
         if not client:
-            sub_id = RefUtils.build_coowner_sub_id(nickname)
             client = await panel.create_client(
                 email,
                 {
                     "limit_ip": 0,
                     "total_gb": 0,
-                    "days": 36500,
                     "inbound_ids": inbound_ids,
                     "sub_id": sub_id,
                     "tg_id": tg_id,
                     "comment": comment,
                 },
             )
+            if not client:
+                sub_id = RefUtils.build_coowner_sub_id(nickname)
+                client = await panel.create_client(
+                    email,
+                    {
+                        "limit_ip": 0,
+                        "total_gb": 0,
+                        "inbound_ids": inbound_ids,
+                        "sub_id": sub_id,
+                        "tg_id": tg_id,
+                        "comment": comment,
+                    },
+                )
+        else:
+            desired = dict(client)
+            desired["enable"] = True
+            desired["limitIp"] = 0
+            desired["totalGB"] = 0
+            desired["expiryTime"] = 0
+            desired["subId"] = IdentityUtils.normalize_sub_id(client.get("subId", "")) or sub_id
+            desired["inboundIds"] = inbound_ids
+            desired["comment"] = comment
+            desired["tgId"] = tg_id
+            if PanelAPI._client_update_has_changes(
+                PanelAPI._client_payload_for_update(desired),
+                client,
+            ):
+                ok_upd, _msg = await panel.update_client_detailed(email, desired)
+                if ok_upd:
+                    client = desired
+            sub_id = IdentityUtils.normalize_sub_id(desired.get("subId", "")) or sub_id
         if not client:
             raise RuntimeError(f"Панель не создала клиента со-владельца {email}")
         sub_id = IdentityUtils.normalize_sub_id(client.get("subId", "")) or sub_id
-        expiry_dt = datetime.now(UTC) + timedelta(days=36500)
         ok = await db.set_subscription(
             uid,
             {
@@ -16495,13 +14937,13 @@ class Partner:
                 "vpn_url": sub_id,
                 "traffic_gb": 0,
                 "subscription_id": Constants.CO_OWNER_PLAN_ID,
-                "expiry_sub_datatime": expiry_dt.isoformat(),
             },
         )
         if not ok:
             raise RuntimeError(f"Не удалось сохранить подписку со-владельца {uid} в БД")
         logger.info(
-            f"✅ Безлимитная VPN-подписка создана для со-владельца {uid}: {IdentityUtils.mask_sub_id(sub_id)}"
+            "✅ Безлимитная VPN-подписка создана для со-владельца "
+            f"{uid}: {IdentityUtils.mask_sub_id(sub_id)}"
         )
         return sub_id
 
@@ -16517,7 +14959,8 @@ class Partner:
         configured_uid = co_owners_registry.uid_by_tid(telegram_id)
         if configured_uid and configured_uid != uid:
             logger.warning(
-                f"co_owners.json: UID {configured_uid} для TID {telegram_id} не совпадает с БД (UID {uid})"
+                f"co_owners.json: UID {configured_uid} для TID {telegram_id} "
+                f"не совпадает с БД (UID {uid})"
             )
         code = str(user.get("coowner_code") or "")
         if code and not RefUtils.is_hex_ref_code(code):
@@ -16527,10 +14970,10 @@ class Partner:
             != RefUtils.sanitize_mate_nickname(nickname)
         )
         if not code or nickname_changed:
+            old_email = RefUtils.get_user_panel_email(uid, user)
             if nickname_changed:
-                with suppress(Exception):
-                    await panel.delete_client(RefUtils.get_user_panel_email(uid, user))
-                await db.remove_subscription(uid)
+                with suppress(*Constants._HANDLED_ERRORS):
+                    await panel.delete_client(old_email)
             while True:
                 candidate = RefUtils.generate_coowner_code()
                 if not await db.get_user_by_coowner_code(candidate):
@@ -16566,34 +15009,32 @@ class Partner:
                     IdentityUtils.format_identity(IdentityUtils.resolve_identity(uid, telegram_id)),
                 )
                 continue
-            with suppress(Exception):
-                await panel.delete_client(RefUtils.get_user_panel_email(uid, user))
+            email = RefUtils.get_user_panel_email(uid, user)
+            deleted = False
+            try:
+                deleted = await panel.delete_client(email)
+            except Constants._HANDLED_ERRORS as e:
+                logger.warning(
+                    "Не удалось удалить клиента панели со-владельца %s: %s",
+                    IdentityUtils.format_identity(IdentityUtils.resolve_identity(uid, telegram_id)),
+                    e,
+                )
+            if not deleted:
+                logger.warning(
+                    "Понижение со-владельца %s отложено: клиент панели не удалён (%s)",
+                    IdentityUtils.format_identity(IdentityUtils.resolve_identity(uid, telegram_id)),
+                    email,
+                )
+                continue
             await db.remove_subscription(uid)
             logger.warning(
-                f"Со-владелец {IdentityUtils.format_identity(IdentityUtils.resolve_identity(uid, telegram_id))} понижен: "
-                "TID отсутствует в co_owners.json"
+                "Со-владелец %s понижен: TID отсутствует в co_owners.json",
+                IdentityUtils.format_identity(IdentityUtils.resolve_identity(uid, telegram_id)),
             )
         for telegram_id, nickname in configured.items():
             try:
                 await Partner.ensure_co_owner_account(telegram_id, nickname)
-            except (
-                ValueError,
-                TypeError,
-                KeyError,
-                IndexError,
-                AttributeError,
-                OSError,
-                TimeoutError,
-                aiohttp.ClientError,
-                aiosqlite.Error,
-                csv.Error,
-                BotError,
-                RuntimeError,
-                HTTPException,
-                WebSocketDisconnect,
-                JWTError,
-                TelegramAPIError,
-            ) as e:
+            except PANEL_EXCEPTIONS as e:
                 logger.warning(f"Не удалось подготовить со-владельца {telegram_id}: {e}")
         return True
 
@@ -16640,7 +15081,8 @@ class Partner:
             user = user_or_id
         else:
             user = cast(
-                dict[str, Any], await db.find_user_by_any_id(ScalarUtils.to_int(user_or_id, 0))
+                dict[str, Any],
+                await db.find_user_by_any_id(ScalarUtils.to_int(user_or_id, 0)),
             )
         if not user:
             return 0
@@ -16718,7 +15160,8 @@ class Partner:
             "commission_percent": percent,
             "max_depth": max((depth for _, depth in tree), default=0),
             "traffic_gb": round(
-                sum(ScalarUtils.to_float(user.get("total_traffic_gb"), 0.0) for user, _ in tree), 2
+                sum(ScalarUtils.to_float(user.get("total_traffic_gb"), 0.0) for user, _ in tree),
+                2,
             ),
             "newest_join_date": max(
                 (str(user.get("join_date") or "") for user, _ in tree), default=""
@@ -16734,30 +15177,47 @@ class Partner:
                 user_data = await db.find_user_by_any_id(admin_tg_id)
                 if user_data:
                     await Partner._ensure_admin_subscription(user_data["user_id"])
-            except (
-                ValueError,
-                TypeError,
-                KeyError,
-                IndexError,
-                AttributeError,
-                OSError,
-                TimeoutError,
-                aiohttp.ClientError,
-                aiosqlite.Error,
-                csv.Error,
-                BotError,
-                RuntimeError,
-                HTTPException,
-                WebSocketDisconnect,
-                JWTError,
-                TelegramAPIError,
-            ) as e:
+            except PANEL_EXCEPTIONS as e:
                 logger.warning(f"ensure_startup_admin_accounts {admin_tg_id}: {e}")
         _admin_startup_completed = True
 
     @staticmethod
     async def _ensure_admin_subscription(admin_id: int) -> bool:
         return await Partner._ensure_admin_sub_sync(admin_id)
+
+    @staticmethod
+    def _admin_client_state_matches(client: dict[str, Any], ctx: dict[str, Any]) -> bool:
+        if not isinstance(client, dict):
+            return False
+        email = str(ctx.get("email") or "").strip()
+        admin_sub_id = str(ctx.get("admin_sub_id") or "").strip()
+        ip_limit = ScalarUtils.to_int(ctx.get("ip_limit"), 0)
+        inbound_ids = ctx.get("inbound_ids") or []
+        try:
+            current_inbounds = sorted(
+                {
+                    ScalarUtils.to_int(item, 0)
+                    for item in (client.get("inboundIds") or [])
+                    if ScalarUtils.to_int(item, 0) > 0
+                }
+            )
+            wanted_inbounds = sorted(
+                {
+                    ScalarUtils.to_int(item, 0)
+                    for item in inbound_ids
+                    if ScalarUtils.to_int(item, 0) > 0
+                }
+            )
+        except VALIDATION_EXCEPTIONS:
+            return False
+        return (
+            str(client.get("email") or "").strip() == email
+            and bool(client.get("enable", True))
+            and ScalarUtils.to_int(client.get("limitIp"), 0) == ip_limit
+            and ScalarUtils.to_int(client.get("totalGB"), 0) == 0
+            and IdentityUtils.normalize_sub_id(client.get("subId")) == admin_sub_id
+            and current_inbounds == wanted_inbounds
+        )
 
     @staticmethod
     async def _update_admin_client(
@@ -16768,6 +15228,8 @@ class Partner:
         admin_sub_id = str(ctx["admin_sub_id"])
         ip_limit = int(ctx["ip_limit"])
         inbound_ids = ctx["inbound_ids"]
+        if Partner._admin_client_state_matches(client, ctx):
+            return True, existing_email
         data = dict(client)
         data["email"] = existing_email
         data["enable"] = True
@@ -16792,7 +15254,6 @@ class Partner:
         admin_sub_id = str(ctx["admin_sub_id"])
         ip_limit = int(ctx["ip_limit"])
         inbound_ids = ctx["inbound_ids"]
-        days = int(ctx["days"])
         traffic_gb = int(ctx["traffic_gb"])
         telegram_id = int(ctx["telegram_id"])
         servers = ctx["servers"]
@@ -16832,7 +15293,6 @@ class Partner:
             {
                 "limit_ip": ip_limit,
                 "total_gb": traffic_gb,
-                "days": days,
                 "servers": servers,
                 "sub_id": admin_sub_id,
                 "tg_id": telegram_id,
@@ -16921,13 +15381,10 @@ class Partner:
                     or ScalarUtils.to_int(user_data.get("ip_limit"), 0) != ip_limit
                     or ScalarUtils.to_float(user_data.get("traffic_gb"), 0.0) != float(traffic_gb)
                     or not user_data.get("has_subscription")
-                    or not str(user_data.get("expiry_sub_datatime") or "").strip()
                 )
 
                 stale_email = RefUtils.build_base_email(internal_uid)
-                stale_email_is_free = not IdentityUtils.normalize_sub_id(
-                    user_data.get("admin_test_sub_id")
-                )
+                stale_email_is_free = True
                 if (
                     stale_email
                     and stale_email_is_free
@@ -16936,24 +15393,7 @@ class Partner:
                     try:
                         await panel.delete_client(stale_email)
                         logger.info(f"Admin {telegram_id}: удалён устаревший клиент {stale_email}")
-                    except (
-                        ValueError,
-                        TypeError,
-                        KeyError,
-                        IndexError,
-                        AttributeError,
-                        OSError,
-                        TimeoutError,
-                        aiohttp.ClientError,
-                        aiosqlite.Error,
-                        csv.Error,
-                        BotError,
-                        RuntimeError,
-                        HTTPException,
-                        WebSocketDisconnect,
-                        JWTError,
-                        TelegramAPIError,
-                    ) as e:
+                    except PANEL_EXCEPTIONS as e:
                         logger.warning(
                             f"Admin {telegram_id}: не удалось удалить {stale_email}: {e}"
                         )
@@ -16964,8 +15404,6 @@ class Partner:
                         f"автосинхронизация пропущена"
                     )
                 else:
-                    expiry_dt = datetime.now(UTC) + timedelta(days=days)
-                    expiry_sub_datatime = expiry_dt.isoformat()
                     if not await db.set_subscription(
                         internal_uid,
                         {
@@ -16975,7 +15413,6 @@ class Partner:
                             "traffic_gb": traffic_gb,
                             "plan_servers": servers,
                             "subscription_id": admin_sub_id,
-                            "expiry_sub_datatime": expiry_sub_datatime,
                         },
                     ):
                         logger.error(
@@ -16989,24 +15426,7 @@ class Partner:
                         f"subscription_id='{stored_subscription_id}')"
                     )
                 return True
-            except (
-                ValueError,
-                TypeError,
-                KeyError,
-                IndexError,
-                AttributeError,
-                OSError,
-                TimeoutError,
-                aiohttp.ClientError,
-                aiosqlite.Error,
-                csv.Error,
-                BotError,
-                RuntimeError,
-                HTTPException,
-                WebSocketDisconnect,
-                JWTError,
-                TelegramAPIError,
-            ) as e:
+            except PANEL_EXCEPTIONS as e:
                 logger.error(f"_ensure_admin_subscription {admin_id}: {e}")
                 return False
 
@@ -17091,7 +15511,8 @@ class Partner:
         buttons.append(
             [
                 InlineKeyboardButton(
-                    text=LanguageUtils.translate(lang, "buttons.back"), callback_data="partner_menu"
+                    text=LanguageUtils.translate(lang, "buttons.back"),
+                    callback_data="partner_menu",
                 )
             ]
         )
@@ -17214,7 +15635,8 @@ class Partner:
             uid, bonus_type, bonus_value, referrer_name, is_partner
         )
         logger.info(
-            f"Бонус приглашённому {uid}: тип={bonus_type}, значение={bonus_value}, партнёр={is_partner}"
+            f"Бонус приглашённому {uid}: тип={bonus_type}, "
+            f"значение={bonus_value}, партнёр={is_partner}"
         )
 
     @staticmethod
@@ -17245,74 +15667,20 @@ class Partner:
         async def _notify_user_safely(user_id: int, text: str, log_context: str) -> None:
             try:
                 await BotServiceHelpers.notify_user(user_id, text)
-            except (
-                ValueError,
-                TypeError,
-                KeyError,
-                IndexError,
-                AttributeError,
-                OSError,
-                TimeoutError,
-                aiohttp.ClientError,
-                aiosqlite.Error,
-                csv.Error,
-                BotError,
-                RuntimeError,
-                HTTPException,
-                WebSocketDisconnect,
-                JWTError,
-                TelegramAPIError,
-            ) as e:
+            except PANEL_EXCEPTIONS as e:
                 logger.error(f"{log_context}: {e}")
 
         async def _notify_admins_safely(text: str, log_context: str) -> None:
             try:
                 await BotServiceHelpers.notify_admins(text)
-            except (
-                ValueError,
-                TypeError,
-                KeyError,
-                IndexError,
-                AttributeError,
-                OSError,
-                TimeoutError,
-                aiohttp.ClientError,
-                aiosqlite.Error,
-                csv.Error,
-                BotError,
-                RuntimeError,
-                HTTPException,
-                WebSocketDisconnect,
-                JWTError,
-                TelegramAPIError,
-            ) as e:
+            except PANEL_EXCEPTIONS as e:
                 logger.error(f"{log_context}: {e}")
 
         async def _clear_bonus_days_pending_safely() -> None:
             try:
                 await db.clear_bonus_days_pending(referrer_id)
-            except (
-                ValueError,
-                TypeError,
-                KeyError,
-                IndexError,
-                AttributeError,
-                OSError,
-                TimeoutError,
-                aiohttp.ClientError,
-                aiosqlite.Error,
-                csv.Error,
-                BotError,
-                RuntimeError,
-                HTTPException,
-                WebSocketDisconnect,
-                JWTError,
-                TelegramAPIError,
-            ) as e:
+            except PANEL_EXCEPTIONS as e:
                 logger.critical(f"Не удалось очистить bonus_days_pending для {referrer_id}: {e}")
-                with suppress(Exception):
-                    if not await db.get_bonus_days_pending(referrer_id):
-                        await db.add_bonus_days_pending(referrer_id, total)
 
         async def _grant_bonus_days_to_admin(
             admin_key: str,
@@ -17454,7 +15822,7 @@ class Partner:
     ) -> tuple[float, str]:
         try:
             amount = float(str(raw).replace(",", ".").strip())
-        except (ValueError, TypeError):
+        except VALIDATION_EXCEPTIONS:
             return 0.0, "texts.partner_invalid_amount"
         user_data = await db.find_user_by_any_id(user_id)
         balance = ScalarUtils.to_float(user_data.get("mate_balance"), 0.0) if user_data else 0.0
@@ -17793,9 +16161,34 @@ class Subscription:
                 "panel_available": True,
                 "user_id": internal_uid,
             }
+        is_coowner_user = (
+            bool(user.get("is_coowner"))
+            or str(user.get("subscription_id") or "") == Constants.CO_OWNER_PLAN_ID
+        )
+        is_admin_canonical = sub_id == admin_sub_id and await BotServiceHelpers.is_admin_user(
+            telegram_id
+        )
+        if is_coowner_user or is_admin_canonical:
+            return {
+                "status": "active",
+                "panel_available": True,
+                "user_id": internal_uid,
+                "telegram_id": telegram_id,
+                "sub_id": sub_id,
+                "max_expiry": 0,
+                "used_bytes": 0,
+                "used_gb": 0.0,
+                "traffic_gb": 0.0,
+                "traffic_bytes": 0,
+                "clients": [],
+            }
         now_ms = int(time.time() * 1000)
         expiry_dt = ServerUtils.parse_datetime_utc(user.get("expiry_sub_datatime"))
         max_expiry = int(expiry_dt.timestamp() * 1000) if expiry_dt else 0
+        is_partner_user = (
+            bool(user.get("is_mate"))
+            or str(user.get("subscription_id") or "") == Constants.PARTNER_PLAN_ID
+        )
         if max_expiry and max_expiry <= now_ms:
             return {
                 "status": "expired",
@@ -17804,6 +16197,7 @@ class Subscription:
                 "telegram_id": telegram_id,
                 "sub_id": sub_id,
                 "max_expiry": max_expiry,
+                "is_partner": is_partner_user,
             }
         base_email = RefUtils.get_user_panel_email(internal_uid, user)
         traffic_gb = max(0.0, ScalarUtils.to_float(user.get("traffic_gb"), 0.0))
@@ -17818,6 +16212,7 @@ class Subscription:
             "max_expiry": max_expiry,
             "traffic_gb": total_traffic_gb,
             "traffic_bytes": traffic_bytes,
+            "is_partner": is_partner_user,
         }
         return await Subscription._panel_based_state(base_email, sub_id, admin_sub_id, ctx, ident)
 
@@ -17960,15 +16355,37 @@ class Subscription:
             "trust_after": None,
             "trust_delta": 0,
         }
-
         if not ValidationUtils.validate_user_id(user_id):
             logger.warning(f"cleanup_subscription: некорректный user_id {user_id}")
             return result
-
         user_data = await db.find_user_by_any_id(user_id)
         if not user_data:
             logger.warning(f"cleanup_subscription: пользователь не найден user_id={user_id}")
             return result
+        return await Subscription._cleanup_subscription_run(
+            user_data,
+            user_id,
+            reason,
+            notify_user_about_cleanup=notify_user_about_cleanup,
+            lang=lang,
+        )
+
+    @staticmethod
+    async def _cleanup_subscription_run(
+        user_data: dict[str, Any],
+        user_id: int,
+        reason: str,
+        *,
+        notify_user_about_cleanup: bool,
+        lang: str,
+    ) -> dict[str, Any]:
+        result: dict[str, Any] = {
+            "success": False,
+            "changed": False,
+            "trust_before": None,
+            "trust_after": None,
+            "trust_delta": 0,
+        }
 
         internal_uid = ScalarUtils.to_int(user_data.get("user_id"), 0) or ScalarUtils.to_int(
             user_id, 0
@@ -17976,6 +16393,41 @@ class Subscription:
         tg_id = ScalarUtils.to_int(user_data.get("telegram_id"), 0)
         ident = IdentityUtils.format_identity(IdentityUtils.resolve_identity(internal_uid, tg_id))
         is_admin = await BotServiceHelpers.is_admin_user(tg_id)
+
+        is_coowner_user = (
+            bool(user_data.get("is_coowner"))
+            or str(user_data.get("subscription_id") or "") == Constants.CO_OWNER_PLAN_ID
+        )
+        sub_id_norm = IdentityUtils.normalize_sub_id(user_data.get("vpn_url"))
+        admin_sub_id = Config.ADMIN_SUB_ID or "Admin"
+        if is_coowner_user or (is_admin and sub_id_norm == admin_sub_id):
+            logger.info(f"cleanup_subscription: пропуск вечной подписки {ident} (reason={reason})")
+            result["success"] = True
+            result["skipped_eternal"] = True
+            return result
+
+        is_partner_user = (
+            bool(user_data.get("is_mate"))
+            or str(user_data.get("subscription_id") or "") == Constants.PARTNER_PLAN_ID
+        )
+        if is_partner_user:
+            if reason in {"expired", "traffic_exhausted"}:
+                logger.info(
+                    f"cleanup_subscription: пропуск автоочистки партнёра {ident} (reason={reason})"
+                )
+                result["skipped_partner"] = True
+                return result
+            try:
+                await PartnerFlowHelpers._deactivate_partner(internal_uid, "manual")
+                result["success"] = True
+                result["changed"] = True
+                result["partner_deactivated"] = True
+                return result
+            except PANEL_EXCEPTIONS as e:
+                logger.error(
+                    f"cleanup_subscription: не удалось деактивировать партнёра {ident}: {e}"
+                )
+                return result
 
         configured_admin_sub_id = Config.ADMIN_SUB_ID or "Admin"
         if IdentityUtils.normalize_sub_id(user_data.get("vpn_url")) == configured_admin_sub_id:
@@ -18004,21 +16456,26 @@ class Subscription:
             "is_admin": is_admin,
             "notify": notify_user_about_cleanup,
         }
-        if suspend_by_traffic and already_suspended:
-            await Subscription._cleanup_reenable_suspended(ctx, result)
-            return result
-        trust_before, trust_after, trust_delta, trust_changed = await Subscription._cleanup_trust(
-            ctx
-        )
-        if trust_changed:
-            result["changed"] = True
-        if suspend_by_traffic:
-            await Subscription._cleanup_suspend(ctx, result, trust_before, trust_after, trust_delta)
-        else:
-            await Subscription._cleanup_delete(ctx, result, trust_before, trust_after, trust_delta)
-        result["trust_before"] = trust_before
-        result["trust_after"] = trust_after
-        result["trust_delta"] = trust_delta
+        if not (suspend_by_traffic and already_suspended):
+            (
+                trust_before,
+                trust_after,
+                trust_delta,
+                trust_changed,
+            ) = await Subscription._cleanup_trust(ctx)
+            if trust_changed:
+                result["changed"] = True
+            if suspend_by_traffic:
+                await Subscription._cleanup_suspend(
+                    ctx, result, trust_before, trust_after, trust_delta
+                )
+            else:
+                await Subscription._cleanup_delete(
+                    ctx, result, trust_before, trust_after, trust_delta
+                )
+            result["trust_before"] = trust_before
+            result["trust_after"] = trust_after
+            result["trust_delta"] = trust_delta
         return result
 
     @staticmethod
@@ -18031,6 +16488,10 @@ class Subscription:
         state = await Subscription.get_subscription_state(user_id)
         status = state.get("status")
         if status in {"expired", "traffic_exhausted"}:
+            if state.get("is_partner"):
+                state["cleanup_success"] = False
+                state["cleanup_skipped_partner"] = True
+                return state
             cleanup_result = await Subscription.cleanup_subscription(
                 user_id,
                 status,
@@ -18044,81 +16505,6 @@ class Subscription:
         else:
             state["cleanup_success"] = False
         return state
-
-    @staticmethod
-    async def cleanup_admin_test_subscriptions() -> dict[str, int]:
-        result = {"removed": 0, "errors": 0}
-        cutoff_time = int(time.time() * 1000) - (24 * 60 * 60 * 1000)
-
-        for admin_id in Constants.ADMIN_USER_ID_SET:
-            try:
-                user_data = await db.find_user_by_any_id(admin_id)
-                if not user_data:
-                    continue
-
-                test_sub_id = IdentityUtils.normalize_sub_id(user_data.get("admin_test_sub_id"))
-                if not test_sub_id:
-                    continue
-
-                internal_uid = ScalarUtils.to_int(user_data.get("user_id"), admin_id)
-                found_ok, sub_clients = await panel.find_clients_by_sub_id_safe(test_sub_id)
-
-                if not found_ok:
-                    result["errors"] += 1
-                    logger.warning(
-                        f"Не удалось получить список клиентов для очистки теста админа {admin_id}"
-                    )
-                    continue
-
-                if not sub_clients:
-                    await db.clear_admin_test_subscription(internal_uid)
-                    result["removed"] += 1
-                    logger.info(
-                        f"Удалена тестовая подписка админа {admin_id} (клиент не найден на панели)"
-                    )
-                    continue
-
-                target = sub_clients[0]
-                expiry_time = ScalarUtils.to_int(target.get("expiryTime"), 0)
-                if 0 < expiry_time <= cutoff_time:
-                    test_email = str(target.get("email") or "").strip()
-                    if not test_email:
-                        result["errors"] += 1
-                        logger.warning(
-                            f"У тестового клиента админа {admin_id} (subId={IdentityUtils.mask_sub_id(test_sub_id)}) "
-                            f"не указан email - удаление пропущено"
-                        )
-                        continue
-                    deleted = await panel.delete_client(test_email)
-                    if deleted:
-                        await db.clear_admin_test_subscription(internal_uid)
-                        result["removed"] += 1
-                        logger.info(f"Удалена тестовая подписка админа {admin_id} (истекла 24ч)")
-                    else:
-                        result["errors"] += 1
-                        logger.warning(f"Не удалось удалить тестовую подписку админа {admin_id}")
-            except (
-                ValueError,
-                TypeError,
-                KeyError,
-                IndexError,
-                AttributeError,
-                OSError,
-                TimeoutError,
-                aiohttp.ClientError,
-                aiosqlite.Error,
-                csv.Error,
-                BotError,
-                RuntimeError,
-                HTTPException,
-                WebSocketDisconnect,
-                JWTError,
-                TelegramAPIError,
-            ) as e:
-                result["errors"] += 1
-                logger.error(f"Ошибка при очистке тестовой подписки админа {admin_id}: {e}")
-
-        return result
 
     @staticmethod
     async def _notify_subscription_creation_failed(
@@ -18143,24 +16529,7 @@ class Subscription:
                     error=error,
                 ),
             )
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"_notify_subscription_creation_failed {user_id}: {e}")
 
     @staticmethod
@@ -18172,24 +16541,7 @@ class Subscription:
     ) -> None:
         try:
             await panel.delete_client(base_email)
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(
                 f"create_subscription: не удалось удалить клиента {base_email} "
                 f"после {reason} для user {user_id}: {e}"
@@ -18201,24 +16553,7 @@ class Subscription:
             logger.info(
                 f"create_subscription: восстановлен старый клиент для user {user_id} после {reason}"
             )
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(
                 f"create_subscription: не удалось восстановить старого клиента "
                 f"для user {user_id} после {reason}: {e}"
@@ -18259,13 +16594,6 @@ class Subscription:
         sub_id = str(ctx["sub_id"])
         plan: dict[str, Any] = ctx["plan"]
         plan_name = str(ctx["plan_name"])
-        if ctx["is_admin_test"]:
-            await db.set_admin_test_subscription(internal_user_id, sub_id, str(ctx["expiry"]))
-            await Partner._ensure_admin_subscription(internal_user_id)
-            logger.info(
-                f"✅ Тестовая подписка создана для админа {user_id}, sub_id={IdentityUtils.mask_sub_id(sub_id)}"
-            )
-            return True
         saved = await db.set_subscription(
             internal_user_id,
             {
@@ -18284,7 +16612,10 @@ class Subscription:
                 f"для user {user_id} (панель создала клиента {ctx['base_email']})"
             )
             await Subscription._rollback_panel_creation(
-                user_id, str(ctx["base_email"]), ctx["old_client_backup"], "ошибки записи в БД"
+                user_id,
+                str(ctx["base_email"]),
+                ctx["old_client_backup"],
+                "ошибки записи в БД",
             )
             await Subscription._notify_subscription_creation_failed(
                 user_id, plan_name, error="db_write_failed"
@@ -18317,7 +16648,6 @@ class Subscription:
         plan_suffix = opts.get("plan_suffix")
         earn_trust = bool(opts.get("earn_trust", True))
         paid_amount = opts.get("paid_amount")
-        is_admin_test = bool(opts.get("is_admin_test", False))
         include_bonus_days = bool(opts.get("include_bonus_days", True))
         if not plan or not ValidationUtils.validate_user_id(user_id):
             if not plan:
@@ -18327,8 +16657,11 @@ class Subscription:
             return None
         await db.add_user(user_id)
         db_user = await db.find_user_by_any_id(user_id)
+        if db_user is None:
+            logger.error(f"create_subscription: пользователь не найден user_id={user_id}")
+            return None
         await Subscription._record_referral(user_id, db_user)
-        internal_user_id = db_user["user_id"] if db_user else user_id
+        internal_user_id = db_user["user_id"]
         pending = await db.get_bonus_days_pending(user_id) if include_bonus_days else 0
         days = (
             (days_override if days_override is not None else int(plan.get("duration_days", 30)))
@@ -18381,7 +16714,6 @@ class Subscription:
                 "plan_name": plan_name,
                 "plan_servers": plan_servers,
                 "expiry": expiry_sub_datatime,
-                "is_admin_test": is_admin_test,
                 "pending": pending,
                 "earn_trust": earn_trust,
                 "paid_amount": paid_amount,
@@ -18389,9 +16721,7 @@ class Subscription:
                 "old_client_backup": old_client_backup,
             }
         )
-        if not saved:
-            return None
-        return sub_id
+        return None if not saved else sub_id
 
     @staticmethod
     async def issue_trial_subscription(
@@ -18413,24 +16743,7 @@ class Subscription:
                         "include_bonus_days": False,
                     },
                 )
-            except (
-                ValueError,
-                TypeError,
-                KeyError,
-                IndexError,
-                AttributeError,
-                OSError,
-                TimeoutError,
-                aiohttp.ClientError,
-                aiosqlite.Error,
-                csv.Error,
-                BotError,
-                RuntimeError,
-                HTTPException,
-                WebSocketDisconnect,
-                JWTError,
-                TelegramAPIError,
-            ) as e:
+            except PANEL_EXCEPTIONS as e:
                 logger.error(
                     f"issue_trial_subscription: ошибка создания подписки user_id={user_id}: {e}"
                 )
@@ -18532,11 +16845,17 @@ class Subscription:
                 await panel.reset_client_traffic(base_email)
             else:
                 logger.warning(
-                    f"renew_subscription: не удалось выставить {plan_traffic_gb} ГБ для {base_email}, "
+                    f"renew_subscription: не удалось выставить {plan_traffic_gb} ГБ "
+                    f"для {base_email}, "
                     "нормализатор применит изменения"
                 )
-        if inbound_ids is not None:
-            await Subscription._sync_client_limits(base_email, plan, inbound_ids)
+        if inbound_ids is not None and not await Subscription._sync_client_limits(
+            base_email, plan, inbound_ids
+        ):
+            logger.error(
+                "renew_subscription: не удалось полностью синхронизировать параметры "
+                f"клиентов для {base_email}"
+            )
 
         expiry_sub_datatime = (
             datetime.fromtimestamp(max_expiry / 1000, tz=UTC) + timedelta(days=days)
@@ -18574,7 +16893,9 @@ class Subscription:
 
         logger.info(
             f"✅ Подписка продлена на {days} дн. для "
-            f"{IdentityUtils.format_identity(IdentityUtils.resolve_identity(internal_uid, user_id))}, "
+            f"{
+                IdentityUtils.format_identity(IdentityUtils.resolve_identity(internal_uid, user_id))
+            }, "
             f"sub_id={IdentityUtils.mask_sub_id(sub_id)}"
         )
         return sub_id
@@ -18582,28 +16903,37 @@ class Subscription:
     @staticmethod
     async def _sync_client_limits(
         base_email: str, plan: dict[str, Any], inbound_ids: list[int]
-    ) -> None:
-        clients = await panel.find_clients_full_by_email(base_email)
-        if not clients:
+    ) -> bool:
+        clients_ok, clients = await panel.find_clients_full_by_email_safe(base_email)
+        if not clients_ok or not clients:
             logger.warning(f"_sync_client_limits: клиенты не найдены для {base_email}")
-            return
+            return False
         target_inbounds = sorted(
             {ScalarUtils.to_int(i, 0) for i in inbound_ids if ScalarUtils.to_int(i, 0) > 0}
         )
-        limit_ip = int(plan.get("ip_limit", 0))
+        if not target_inbounds:
+            logger.warning(f"_sync_client_limits: целевые inbound'ы не найдены для {base_email}")
+            return False
+        limit_ip = max(0, ScalarUtils.to_int(plan.get("ip_limit"), 0))
+        success = True
         for row in clients:
             email = str(row.get("email") or "")
             if not email:
+                success = False
                 continue
             client = await panel.get_client_by_email(email) or row.get("clientObj") or row
             if not isinstance(client, dict):
+                success = False
+                logger.error(f"_sync_client_limits: клиент {email} не найден")
                 continue
             if not ValidationUtils.is_valid_client_password(client.get("password")):
                 client["password"] = CodegenUtils.generate_client_password()
             if not ValidationUtils.is_valid_client_auth(client.get("auth")):
                 client["auth"] = CodegenUtils.generate_client_auth()
             client["limitIp"] = limit_ip
-            await panel.update_client(email, client)
+            if not await panel.update_client(email, client):
+                success = False
+                logger.error(f"_sync_client_limits: не обновлён limitIp для {email}")
             existing = sorted(
                 {
                     ScalarUtils.to_int(i, 0)
@@ -18613,10 +16943,13 @@ class Subscription:
             )
             to_detach = sorted(set(existing) - set(target_inbounds))
             to_attach = sorted(set(target_inbounds) - set(existing))
-            if to_detach:
-                await panel.detach_client_from_inbounds(email, to_detach)
-            if to_attach:
-                await panel.attach_client_to_inbounds(email, to_attach)
+            if to_detach and not await panel.detach_client_from_inbounds(email, to_detach):
+                success = False
+                logger.error(f"_sync_client_limits: не отвязаны inbound'ы {to_detach} для {email}")
+            if to_attach and not await panel.attach_client_to_inbounds(email, to_attach):
+                success = False
+                logger.error(f"_sync_client_limits: не привязаны inbound'ы {to_attach} для {email}")
+        return success
 
     @staticmethod
     async def is_active_subscription(
@@ -18638,13 +16971,15 @@ class Subscription:
 
         lang = await BotServiceHelpers.get_user_language(user_id)
         days_left = max(
-            1, math.ceil((max_expiry - int(time.time() * 1000)) / (Constants.SECONDS_IN_DAY * 1000))
+            1,
+            math.ceil((max_expiry - int(time.time() * 1000)) / (Constants.SECONDS_IN_DAY * 1000)),
         )
         text = LanguageUtils.translate(
             lang,
             "texts.subscription_expiring_soon",
             plan_text=user_data.get(
-                "plan_text", LanguageUtils.translate(lang, "texts.current_plan_fallback")
+                "plan_text",
+                LanguageUtils.translate(lang, "texts.current_plan_fallback"),
             ),
             days_left=FormatUtils.format_duration(days_left),
         )
@@ -18669,24 +17004,7 @@ class Subscription:
                 await db.set_expiry_notification_sent(user_id, True)
                 return True
             return False
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"notify_expiring {user_id}: {e}")
             return False
 
@@ -18700,29 +17018,15 @@ class Subscription:
             expired = await json_db.expire_awaiting_provider_payments()
             if expired:
                 logger.info(f"Закрыто {expired} просроченных платежей Platega")
+            lava_sessions = await db.delete_expired_lava_checkout_sessions()
+            if lava_sessions:
+                logger.info(f"Удалено {lava_sessions} просроченных сессий оплаты")
             partner_released = await Partner.release_stale_partner_operations()
             if partner_released:
                 logger.info(f"Освобождено {partner_released} зависших партнёрских операций")
             await Partner.prune_finalized_partner_operations()
-            return released + expired + partner_released
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+            return released + expired + lava_sessions + partner_released
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"Ошибка очистки платежей: {e}")
             return 0
 
@@ -18745,24 +17049,7 @@ class Subscription:
                             uid, state, days=Config.EXPIRY_ALERT_DAYS
                         )
                     return True
-                except (
-                    ValueError,
-                    TypeError,
-                    KeyError,
-                    IndexError,
-                    AttributeError,
-                    OSError,
-                    TimeoutError,
-                    aiohttp.ClientError,
-                    aiosqlite.Error,
-                    csv.Error,
-                    BotError,
-                    RuntimeError,
-                    HTTPException,
-                    WebSocketDisconnect,
-                    JWTError,
-                    TelegramAPIError,
-                ) as e:
+                except PANEL_EXCEPTIONS as e:
                     logger.error(f"Ошибка проверки подписки {uid}: {type(e).__name__}: {e}")
                     return False
 
@@ -18785,24 +17072,7 @@ class Subscription:
                     logger.info(f"✅ Проверка подписок завершена: {processed} обработано")
 
                 await asyncio.sleep(Constants.SECONDS_IN_HOUR)
-            except (
-                ValueError,
-                TypeError,
-                KeyError,
-                IndexError,
-                AttributeError,
-                OSError,
-                TimeoutError,
-                aiohttp.ClientError,
-                aiosqlite.Error,
-                csv.Error,
-                BotError,
-                RuntimeError,
-                HTTPException,
-                WebSocketDisconnect,
-                JWTError,
-                TelegramAPIError,
-            ) as e:
+            except PANEL_EXCEPTIONS as e:
                 logger.error(f"Ошибка в check_expired_subscriptions: {type(e).__name__}: {e}")
                 await asyncio.sleep(60)
 
@@ -18825,26 +17095,28 @@ class Subscription:
         traffic_disabled: bool,
         now: datetime,
     ) -> bool:
-        if await panel.reset_client_traffic(base_email):
-            reenabled = True
-            if traffic_disabled:
-                reenabled = await panel.set_client_enabled(base_email, True)
-                if not reenabled:
-                    logger.warning(f"Не удалось явно включить клиента после сброса: {base_email}")
-            if reenabled:
-                if traffic_disabled:
-                    await db.set_traffic_disabled(uid, False)
-                    lang = await BotServiceHelpers.get_user_language(uid)
-                    with suppress(Exception):
-                        await BotServiceHelpers.notify_user(
-                            uid,
-                            LanguageUtils.translate(lang, "texts.subscription_traffic_restored"),
-                        )
-                await db.set_traffic_reset_at(uid, now.isoformat())
-            await db.set_low_traffic_alert_sent(uid, False)
-            logger.info(f"Трафик сброшен по 30-дневному циклу: uid={uid}, {base_email}")
-        else:
+        if not await panel.reset_client_traffic(base_email):
             logger.warning(f"Не удалось сбросить трафик: uid={uid}, {base_email}")
+            return False
+        if traffic_disabled:
+            if not await panel.set_client_enabled(base_email, True):
+                logger.warning(f"Не удалось включить клиента после сброса: {base_email}")
+                return False
+            if not await db.set_traffic_disabled(uid, False):
+                logger.error(f"Не удалось снять блокировку трафика в БД: uid={uid}")
+                return False
+            lang = await BotServiceHelpers.get_user_language(uid)
+            with suppress(Exception):
+                await BotServiceHelpers.notify_user(
+                    uid,
+                    LanguageUtils.translate(lang, "texts.subscription_traffic_restored"),
+                )
+        if not await db.set_traffic_reset_at(uid, now.isoformat()):
+            logger.error(f"Не удалось сохранить дату сброса трафика: uid={uid}")
+            return False
+        if not await db.set_low_traffic_alert_sent(uid, False):
+            logger.warning(f"Не удалось сбросить флаг уведомления о трафике: uid={uid}")
+        logger.info(f"Трафик сброшен по 30-дневному циклу: uid={uid}, {base_email}")
         return True
 
     @staticmethod
@@ -18882,7 +17154,7 @@ class Subscription:
             "custom",
             Config.ADMIN_SUB_ID or "Admin",
         }
-        if subscription_id in excluded_ids or user.get("admin_test_sub_id"):
+        if subscription_id in excluded_ids:
             return False
         plan = TariffUtils.resolve_user_plan(user)
         if (
@@ -18902,13 +17174,17 @@ class Subscription:
         now_ms = int(now.timestamp() * 1000)
         internal_uid = ScalarUtils.to_int(user.get("user_id"), uid)
         base_email = RefUtils.get_user_panel_email(internal_uid, user)
-        if traffic_disabled:
-            with suppress(Exception):
-                await panel.set_client_enabled(base_email, False)
+        if traffic_disabled and not await panel.set_client_enabled(base_email, False):
+            logger.error(
+                f"Не удалось подтвердить отключение клиента за лимит трафика: {base_email}"
+            )
+            return False
         reset_interval_ms = Constants.TRAFFIC_RESET_DAYS * Constants.SECONDS_IN_DAY * 1000
         reset_ms = Subscription._traffic_reset_anchor_ms(user, plan)
         if reset_ms <= 0:
-            await db.set_traffic_reset_at(uid, now.isoformat())
+            if not await db.set_traffic_reset_at(uid, now.isoformat()):
+                logger.error(f"Не удалось инициализировать дату сброса трафика: uid={uid}")
+                return False
             await db.set_low_traffic_alert_sent(uid, False)
             reset_ms = now_ms
         if now_ms - reset_ms >= reset_interval_ms:
@@ -18931,24 +17207,7 @@ class Subscription:
             async with semaphore:
                 try:
                     return await Subscription._process_traffic_cycle(uid)
-                except (
-                    ValueError,
-                    TypeError,
-                    KeyError,
-                    IndexError,
-                    AttributeError,
-                    OSError,
-                    TimeoutError,
-                    aiohttp.ClientError,
-                    aiosqlite.Error,
-                    csv.Error,
-                    BotError,
-                    RuntimeError,
-                    HTTPException,
-                    WebSocketDisconnect,
-                    JWTError,
-                    TelegramAPIError,
-                ) as e:
+                except PANEL_EXCEPTIONS as e:
                     logger.error(f"Ошибка проверки трафика {uid}: {type(e).__name__}: {e}")
                     return False
 
@@ -18960,24 +17219,7 @@ class Subscription:
                 )
                 processed = sum(1 for r in results if r and not isinstance(r, BaseException))
                 logger.info(f"Проверка трафика: {len(subscribed)} подписок, обработано {processed}")
-            except (
-                ValueError,
-                TypeError,
-                KeyError,
-                IndexError,
-                AttributeError,
-                OSError,
-                TimeoutError,
-                aiohttp.ClientError,
-                aiosqlite.Error,
-                csv.Error,
-                BotError,
-                RuntimeError,
-                HTTPException,
-                WebSocketDisconnect,
-                JWTError,
-                TelegramAPIError,
-            ) as e:
+            except PANEL_EXCEPTIONS as e:
                 logger.error(
                     f"Ошибка в check_traffic_reset_and_low_balance: {type(e).__name__}: {e}"
                 )
@@ -19006,24 +17248,7 @@ class Subscription:
             else:
                 logger.error(f"recreate_subscription_for_user: failed for {user_id}")
             return bool(success)
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"recreate_subscription_for_user {user_id}: {type(e).__name__}: {e}")
             return False
 
@@ -19165,24 +17390,7 @@ class Subscription:
                         },
                     )
 
-            except (
-                ValueError,
-                TypeError,
-                KeyError,
-                IndexError,
-                AttributeError,
-                OSError,
-                TimeoutError,
-                aiohttp.ClientError,
-                aiosqlite.Error,
-                csv.Error,
-                BotError,
-                RuntimeError,
-                HTTPException,
-                WebSocketDisconnect,
-                JWTError,
-                TelegramAPIError,
-            ) as e:
+            except PANEL_EXCEPTIONS as e:
                 logger.error(f"Ошибка проверки трафика для {uid}: {type(e).__name__}: {e}")
 
     @staticmethod
@@ -19245,24 +17453,7 @@ class Subscription:
         base_email = RefUtils.get_user_panel_email(internal_uid, user)
         try:
             deleted = await panel.delete_client(base_email)
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"_suspend_subscription: ошибка удаления клиента {base_email}: {e}")
             deleted = False
         if deleted:
@@ -19320,29 +17511,14 @@ class Subscription:
                 await Subscription.cleanup_stale_payments()
 
                 await asyncio.sleep(Config.PAYMENT_CLEANUP_INTERVAL_SEC)
-            except (
-                ValueError,
-                TypeError,
-                KeyError,
-                IndexError,
-                AttributeError,
-                OSError,
-                TimeoutError,
-                aiohttp.ClientError,
-                aiosqlite.Error,
-                csv.Error,
-                BotError,
-                RuntimeError,
-                HTTPException,
-                WebSocketDisconnect,
-                JWTError,
-                TelegramAPIError,
-            ) as e:
+            except PANEL_EXCEPTIONS as e:
                 logger.error(f"Ошибка очистки старых платежей: {type(e).__name__}: {e}")
                 await asyncio.sleep(Constants.SECONDS_IN_HOUR)
 
 
 class BotHandlers:
+    _broadcast_lock = asyncio.Lock()
+
     @staticmethod
     @router.callback_query(F.data == "pch:list")
     async def cb_partner_channel_list(event: CallbackQuery, **kwargs: object) -> None:
@@ -19485,7 +17661,9 @@ class BotHandlers:
         text = await Partner._partner_channel_menu_text(owner_user_id, lang)
         channels = await db.get_partner_channels(owner_user_id)
         await MessagingUtils.smart_answer(
-            message, text, reply_markup=Partner._partner_channel_keyboard(lang, channels)
+            message,
+            text,
+            reply_markup=Partner._partner_channel_keyboard(lang, channels),
         )
 
     @staticmethod
@@ -19502,24 +17680,7 @@ class BotHandlers:
         lang = await BotServiceHelpers.get_user_language(event.from_user.id)
         try:
             channel_id = int(str(event.data).split(":", 2)[2])
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ):
+        except PANEL_EXCEPTIONS:
             await event.answer(LanguageUtils.translate(lang, "texts.partner_channel_invalid_id"))
             return
         user_data = await db.get_user_by_telegram_id(event.from_user.id)
@@ -19581,7 +17742,10 @@ class BotHandlers:
                 ok_count += 1
         await event.answer(
             LanguageUtils.translate(
-                lang, "texts.partner_channel_verified", count=ok_count, total=len(channels)
+                lang,
+                "texts.partner_channel_verified",
+                count=ok_count,
+                total=len(channels),
             )
         )
         owner_user_id = ScalarUtils.to_int(user_data.get("user_id"), event.from_user.id)
@@ -19624,56 +17788,6 @@ class BotHandlers:
         return True
 
     @staticmethod
-    @router.callback_query(
-        CustomTariffState.waiting_for_confirm,
-        F.data.startswith("custom:confirm_payment:test:"),
-    )
-    @LoggingUtils.admin_confirm_guard("debug_menu", debug_menu=False)
-    async def _custom_confirm_test_user_id(event: CallbackQuery, state: FSMContext) -> int | None:
-        if not await BotServiceHelpers.ensure_custom_tariff_access(event, state):
-            return None
-        parts = cast(Any, event.data).split(":")
-        if len(parts) < Constants.MIN_PARTS_MORE:
-            await event.answer(
-                LanguageUtils.translate(Config.DEFAULT_LANGUAGE, "texts.request_processing_error"),
-                show_alert=True,
-            )
-            return None
-        try:
-            user_id = int(parts[3])
-        except ValueError:
-            await event.answer(
-                LanguageUtils.translate(Config.DEFAULT_LANGUAGE, "texts.invalid_user_identifier"),
-                show_alert=True,
-            )
-            return None
-        if user_id != (BotServiceHelpers.get_event_user_id(event) or 0):
-            await event.answer(
-                LanguageUtils.translate(Config.DEFAULT_LANGUAGE, "texts.wrong_user_error"),
-                show_alert=True,
-            )
-            return None
-        if not await BotServiceHelpers.is_admin_user(user_id):
-            await event.answer(
-                LanguageUtils.translate(Config.DEFAULT_LANGUAGE, "texts.admin_only_feature"),
-                show_alert=True,
-            )
-            return None
-        return user_id
-
-    @staticmethod
-    @router.callback_query(F.data.startswith("trial:"))
-    async def _admin_trial_blocked(event: CallbackQuery, user_id: int) -> bool:
-        if await Subscription.is_active_subscription(user_id, notify_user_about_cleanup=True):
-            await BotServiceHelpers.show_active_subscription_guard(event)
-            return True
-        admin_user = await db.find_user_by_any_id(user_id)
-        if admin_user and IdentityUtils.normalize_sub_id(admin_user.get("admin_test_sub_id")):
-            await BotServiceHelpers.show_active_subscription_guard(event)
-            return True
-        return False
-
-    @staticmethod
     @router.callback_query(F.data.startswith("pay_p2p:"))
     @router.callback_query(F.data.startswith("pay_yoomoney:"))
     async def _pay_manual_catalog_target(
@@ -19682,18 +17796,21 @@ class BotHandlers:
         method = str(event.data or "").split(":", 1)[0].removeprefix("pay_")
         if method not in {"p2p", "yoomoney"}:
             await event.answer(
-                LanguageUtils.translate(lang, "texts.request_processing_error"), show_alert=True
+                LanguageUtils.translate(lang, "texts.request_processing_error"),
+                show_alert=True,
             )
             return None
         if method not in Features.available_payment_methods():
             await event.answer(
-                LanguageUtils.translate(lang, "texts.no_payment_methods"), show_alert=True
+                LanguageUtils.translate(lang, "texts.no_payment_methods"),
+                show_alert=True,
             )
             return None
         parts = (event.data or "").split(":")
         if len(parts) < Constants.PLATEGA_CALLBACK_PARTS_MIN:
             await event.answer(
-                LanguageUtils.translate(lang, "texts.request_processing_error"), show_alert=True
+                LanguageUtils.translate(lang, "texts.request_processing_error"),
+                show_alert=True,
             )
             return None
         plan_id = parts[1]
@@ -19701,7 +17818,8 @@ class BotHandlers:
             uid = int(parts[2])
         except ValueError:
             await event.answer(
-                LanguageUtils.translate(lang, "texts.invalid_user_identifier"), show_alert=True
+                LanguageUtils.translate(lang, "texts.invalid_user_identifier"),
+                show_alert=True,
             )
             return None
         if uid != (BotServiceHelpers.get_event_user_id(event) or 0):
@@ -19725,24 +17843,28 @@ class BotHandlers:
             raw_uid = parts[3]
         else:
             await event.answer(
-                LanguageUtils.translate(lang, "texts.payment_processing_error"), show_alert=True
+                LanguageUtils.translate(lang, "texts.payment_processing_error"),
+                show_alert=True,
             )
             return None
         if method not in {"p2p", "yoomoney"}:
             await event.answer(
-                LanguageUtils.translate(lang, "texts.payment_processing_error"), show_alert=True
+                LanguageUtils.translate(lang, "texts.payment_processing_error"),
+                show_alert=True,
             )
             return None
         if method not in Features.available_payment_methods():
             await event.answer(
-                LanguageUtils.translate(lang, "texts.no_payment_methods"), show_alert=True
+                LanguageUtils.translate(lang, "texts.no_payment_methods"),
+                show_alert=True,
             )
             return None
         try:
             uid = int(raw_uid)
         except ValueError:
             await event.answer(
-                LanguageUtils.translate(lang, "texts.payment_processing_error"), show_alert=True
+                LanguageUtils.translate(lang, "texts.payment_processing_error"),
+                show_alert=True,
             )
             return None
         if uid != (BotServiceHelpers.get_event_user_id(event) or 0):
@@ -19754,8 +17876,24 @@ class BotHandlers:
 
     @staticmethod
     @router.callback_query(
-        CustomTariffState.waiting_for_confirm, F.data.startswith("custom:pay_platega_sbp:")
+        CustomTariffState.waiting_for_confirm,
+        F.data.startswith("custom:pay_platega_sbp:"),
     )
+    async def _custom_pay_platega_sbp_route(
+        event: CallbackQuery, state: FSMContext, **kwargs: object
+    ) -> None:
+        await BotServiceHelpers.cmd_custom_pay_platega_sbp(event, state, **kwargs)
+
+    @staticmethod
+    @router.callback_query(
+        CustomTariffState.waiting_for_confirm, F.data.startswith("custom:pay_lava:")
+    )
+    async def _custom_pay_lava_route(
+        event: CallbackQuery, state: FSMContext, **kwargs: object
+    ) -> None:
+        await BotServiceHelpers.cmd_custom_pay_lava(event, state, **kwargs)
+
+    @staticmethod
     async def _custom_pay_event_uid(event: CallbackQuery, lang: str) -> int | None:
         parts = cast(Any, event.data).split(":")
         if len(parts) < Constants.PLATEGA_CALLBACK_PARTS_MIN:
@@ -19790,25 +17928,29 @@ class BotHandlers:
         method = str(event.data or "").removeprefix("custom:pay_").split(":", 1)[0]
         if method not in {"p2p", "yoomoney"}:
             await event.answer(
-                LanguageUtils.translate(lang, "texts.request_processing_error"), show_alert=True
+                LanguageUtils.translate(lang, "texts.request_processing_error"),
+                show_alert=True,
             )
             return None
         if method not in Features.available_payment_methods():
             await event.answer(
-                LanguageUtils.translate(lang, "texts.no_payment_methods"), show_alert=True
+                LanguageUtils.translate(lang, "texts.no_payment_methods"),
+                show_alert=True,
             )
             return None
         parts = (event.data or "").split(":")
         if len(parts) < Constants.PLATEGA_CALLBACK_PARTS_MIN:
             await event.answer(
-                LanguageUtils.translate(lang, "texts.request_processing_error"), show_alert=True
+                LanguageUtils.translate(lang, "texts.request_processing_error"),
+                show_alert=True,
             )
             return None
         try:
             uid = int(parts[2])
         except ValueError:
             await event.answer(
-                LanguageUtils.translate(lang, "texts.invalid_user_identifier"), show_alert=True
+                LanguageUtils.translate(lang, "texts.invalid_user_identifier"),
+                show_alert=True,
             )
             return None
         if uid != (BotServiceHelpers.get_event_user_id(event) or 0):
@@ -19820,7 +17962,8 @@ class BotHandlers:
 
     @staticmethod
     @router.callback_query(
-        CustomTariffState.waiting_for_confirm, F.data.startswith("custom:confirm_payment:")
+        CustomTariffState.waiting_for_confirm,
+        F.data.startswith("custom:confirm_payment:"),
     )
     async def _custom_confirm_target(
         event: CallbackQuery, state: FSMContext, lang: str
@@ -19828,25 +17971,29 @@ class BotHandlers:
         parts = (event.data or "").split(":")
         if len(parts) < Constants.MIN_PARTS_MORE:
             await event.answer(
-                LanguageUtils.translate(lang, "texts.request_processing_error"), show_alert=True
+                LanguageUtils.translate(lang, "texts.request_processing_error"),
+                show_alert=True,
             )
             return None
         method = parts[2]
         if method not in {"p2p", "yoomoney"}:
             await event.answer(
-                LanguageUtils.translate(lang, "texts.payment_processing_error"), show_alert=True
+                LanguageUtils.translate(lang, "texts.payment_processing_error"),
+                show_alert=True,
             )
             return None
         if method not in Features.available_payment_methods():
             await event.answer(
-                LanguageUtils.translate(lang, "texts.no_payment_methods"), show_alert=True
+                LanguageUtils.translate(lang, "texts.no_payment_methods"),
+                show_alert=True,
             )
             return None
         try:
             uid = int(parts[3])
         except ValueError:
             await event.answer(
-                LanguageUtils.translate(lang, "texts.invalid_user_identifier"), show_alert=True
+                LanguageUtils.translate(lang, "texts.invalid_user_identifier"),
+                show_alert=True,
             )
             return None
         if uid != (BotServiceHelpers.get_event_user_id(event) or 0):
@@ -19858,71 +18005,8 @@ class BotHandlers:
 
     @staticmethod
     @router.callback_query(F.data == "mysub")
-    async def show_admin_subscription_info(
-        event: CallbackQuery,
-        user_id: int,
-        lang: str,
-        panel_types: dict[str, bool],
-    ) -> None:
-        user_data = await db.find_user_by_any_id(user_id)
-        if not user_data:
-            await db.add_user(user_id, force=True)
-            user_data = await db.find_user_by_any_id(user_id)
-        if user_data:
-            internal_id = user_data.get("user_id", 0)
-            if not user_data.get("has_subscription") or not user_data.get("vpn_url"):
-                await Partner._ensure_admin_subscription(internal_id)
-                user_data = await db.find_user_by_any_id(user_id)
-        admin_vpn_url = str(user_data.get("vpn_url", "") or "") if user_data else ""
-        admin_sub_url = (
-            RefUtils.build_subscription_url(admin_vpn_url)
-            if panel_types["main"] and admin_vpn_url
-            else ""
-        )
-        admin_json_url = (
-            RefUtils.build_json_subscription_url(admin_vpn_url)
-            if panel_types["json"] and admin_vpn_url
-            else ""
-        )
-        if not admin_sub_url and not admin_json_url:
-            await event.answer(
-                LanguageUtils.translate(lang, "texts.buy_unavailable"),
-                show_alert=True,
-            )
-            return
-        text = LanguageUtils.translate(
-            lang, "texts.admin_subscription_info", vpn_name=Config.VPN_NAME
-        )
-        link_text = RefUtils.build_subscription_link_blocks_from_urls(
-            lang,
-            admin_sub_url,
-            admin_json_url,
-        )
-        if link_text:
-            text += "\n\n" + link_text
-        keyboard = KeyboardUtils.kb(
-            [
-                [
-                    {
-                        "text": LanguageUtils.translate(lang, "buttons.referral_system"),
-                        "callback_data": "ref",
-                    }
-                ],
-                [
-                    {
-                        "text": LanguageUtils.translate(lang, "buttons.incy_download"),
-                        "callback_data": "client_setup",
-                    }
-                ],
-                [
-                    {
-                        "text": LanguageUtils.translate(lang, "buttons.main"),
-                        "callback_data": "start",
-                    }
-                ],
-            ]
-        )
-        await MessagingUtils.smart_answer(event, text, reply_markup=keyboard, delete_origin=True)
+    async def cmd_mysub(event: CallbackQuery, **kwargs: object) -> None:
+        await BotServiceHelpers.cmd_mysub(event, **kwargs)
 
     @staticmethod
     @router.callback_query(F.data == "partner_renew")
@@ -19977,7 +18061,7 @@ class BotHandlers:
         lang = await BotServiceHelpers.get_user_language(user_id)
         try:
             months = int((event.data or "").split(":", 1)[1])
-        except (ValueError, TypeError):
+        except VALIDATION_EXCEPTIONS:
             await event.answer(
                 LanguageUtils.translate(lang, "texts.invalid_period"), show_alert=True
             )
@@ -20029,8 +18113,6 @@ class BotHandlers:
         )
 
     @staticmethod
-    @router.callback_query(BroadcastState.waiting_for_confirm, F.data == "broadcast_confirm_send")
-    @LoggingUtils.admin_confirm_guard("debug_menu")
     async def _broadcast_send_one(
         bot: Bot,
         tg_id: int,
@@ -20074,7 +18156,7 @@ class BotHandlers:
         lang = await BotServiceHelpers.get_lang(event)
         data = await state.get_data()
         days = ScalarUtils.to_int(data.get("pending_days"), 0)
-        if days <= Constants.DAYS_PER_MONTH or days > Constants.MAX_COMPENSATION_DAYS:
+        if days <= 0 or days > Constants.MAX_COMPENSATION_DAYS:
             await MessagingUtils.smart_answer(
                 event, LanguageUtils.translate(lang, "texts.invalid_period")
             )
@@ -20089,7 +18171,8 @@ class BotHandlers:
         if not Config.TRUST_SCORE_ENABLED:
             await state.clear()
             await event.answer(
-                LanguageUtils.translate(lang, "texts.trust_system_disabled"), show_alert=True
+                LanguageUtils.translate(lang, "texts.trust_system_disabled"),
+                show_alert=True,
             )
             return None
         val = event.text.strip() if event.text else ""
@@ -20147,7 +18230,10 @@ class BotHandlers:
             lang, "texts.remove_partner_success", **IdentityUtils.user_kw(uid, tg_id)
         )
         await MessagingUtils.smart_answer(
-            event, text, reply_markup=KeyboardUtils.main_menu_keyboard(lang), delete_origin=True
+            event,
+            text,
+            reply_markup=KeyboardUtils.main_menu_keyboard(lang),
+            delete_origin=True,
         )
 
     @staticmethod
@@ -20218,7 +18304,10 @@ class BotHandlers:
         user_data = await db.find_user_by_any_id(internal_uid)
         if not user_data:
             await DebugHandlers._debug_finish(
-                event, lang, LanguageUtils.translate(lang, "texts.user_not_found"), back_to
+                event,
+                lang,
+                LanguageUtils.translate(lang, "texts.user_not_found"),
+                back_to,
             )
             return None
         tg_id = ScalarUtils.to_int(user_data.get("telegram_id"), 0)
@@ -20324,7 +18413,10 @@ class CommandHandlers:
                     lang = await db.get_user_language(user_id) or Config.DEFAULT_LANGUAGE
                 text, keyboard = await StartFlowHandlers._cmd_start_build_welcome(user_id, lang)
                 await MessagingUtils.smart_answer(
-                    event, text, reply_markup=KeyboardUtils.kb(keyboard), delete_origin=True
+                    event,
+                    text,
+                    reply_markup=KeyboardUtils.kb(keyboard),
+                    delete_origin=True,
                 )
             except Constants._HANDLED_ERRORS:
                 logger.exception("Ошибка в cmd_start")
@@ -20548,7 +18640,7 @@ class CommandHandlers:
                 },
             ]
         )
-        if Config.platega_available():
+        if AdminPaymentLinks.available_methods():
             rows.append(
                 [
                     {
@@ -20558,7 +18650,12 @@ class CommandHandlers:
                 ]
             )
         rows.append(
-            [{"text": LanguageUtils.translate(lang, "buttons.main"), "callback_data": "start"}]
+            [
+                {
+                    "text": LanguageUtils.translate(lang, "buttons.main"),
+                    "callback_data": "start",
+                }
+            ]
         )
         await MessagingUtils.smart_answer(
             event, text, reply_markup=KeyboardUtils.kb(rows), delete_origin=True
@@ -20587,7 +18684,8 @@ class CommandHandlers:
             )
             return
         await event.answer(
-            LanguageUtils.translate(lang, "texts.co_owner_link_rotated"), show_alert=True
+            LanguageUtils.translate(lang, "texts.co_owner_link_rotated"),
+            show_alert=True,
         )
         await CommandHandlers.cmd_co_owner_dashboard(event, **kwargs)
 
@@ -20634,7 +18732,8 @@ class CommandHandlers:
         user_id = BotServiceHelpers.get_event_user_id(event) or 0
         lang = await BotServiceHelpers.get_user_language(user_id)
         is_admin = await BotServiceHelpers.is_admin_user(user_id)
-        if not is_admin:
+        restricted_user = await BotServiceHelpers.is_purchase_restricted_user(user_id)
+        if not restricted_user:
             if await Payments.block_if_pending_payment(event, user_id):
                 return
             await db.add_user(user_id)
@@ -20650,7 +18749,8 @@ class CommandHandlers:
         user_id = BotServiceHelpers.get_event_user_id(event) or 0
         lang = await BotServiceHelpers.get_user_language(user_id)
         is_admin = await BotServiceHelpers.is_admin_user(user_id)
-        if not is_admin:
+        restricted_user = await BotServiceHelpers.is_purchase_restricted_user(user_id)
+        if not restricted_user:
             if await Payments.block_if_pending_payment(event, user_id):
                 return
             if await Payments.block_active_subscription_purchase(event, user_id, lang):
@@ -20663,6 +18763,8 @@ class CommandHandlers:
     @router.callback_query(F.data == "buy:choose_custom")
     async def cmd_buy_choose_custom(event: CallbackQuery, **kwargs: object) -> None:
         user_id = BotServiceHelpers.get_event_user_id(event) or 0
+        if not await BotServiceHelpers.ensure_purchase_access(event):
+            return
         if not await BotServiceHelpers.is_admin_user(
             user_id
         ) and await Payments.block_if_pending_payment(event, user_id):
@@ -20676,7 +18778,8 @@ class CommandHandlers:
         user_id = BotServiceHelpers.get_event_user_id(event) or 0
         lang = await BotServiceHelpers.get_user_language(user_id)
         is_admin = await BotServiceHelpers.is_admin_user(user_id)
-        if not is_admin:
+        restricted_user = await BotServiceHelpers.is_purchase_restricted_user(user_id)
+        if not restricted_user:
             if await Payments.block_if_pending_payment(event, user_id):
                 return
             await db.add_user(user_id)
@@ -20692,7 +18795,8 @@ class CommandHandlers:
         user_id = BotServiceHelpers.get_event_user_id(event) or 0
         lang = await BotServiceHelpers.get_user_language(user_id)
         is_admin = await BotServiceHelpers.is_admin_user(user_id)
-        if not is_admin:
+        restricted_user = await BotServiceHelpers.is_purchase_restricted_user(user_id)
+        if not restricted_user:
             if await Payments.block_if_pending_payment(event, user_id):
                 return
             if await Payments.block_active_subscription_purchase(event, user_id, lang):
@@ -20705,6 +18809,8 @@ class CommandHandlers:
     @router.callback_query(F.data == "renew:choose_custom")
     async def cmd_renew_choose_custom(event: CallbackQuery, **kwargs: object) -> None:
         user_id = BotServiceHelpers.get_event_user_id(event) or 0
+        if not await BotServiceHelpers.ensure_purchase_access(event):
+            return
         if not await BotServiceHelpers.is_admin_user(
             user_id
         ) and await Payments.block_if_pending_payment(event, user_id):
@@ -20860,6 +18966,8 @@ class CommandHandlers:
     async def cmd_custom_choose_payment_method(
         event: CallbackQuery, state: FSMContext, **kwargs: object
     ) -> None:
+        if not await BotServiceHelpers.ensure_custom_tariff_access(event, state):
+            return
         lang = await BotServiceHelpers.get_lang(event)
         parts = cast(Any, event.data).split(":")
         if len(parts) < Constants.MIN_PARTS:
@@ -20884,7 +18992,8 @@ class CommandHandlers:
             return
 
         methods = Features.available_payment_methods()
-        if not methods and not await BotServiceHelpers.is_admin_user(uid):
+        is_admin = await BotServiceHelpers.is_admin_user(uid)
+        if not methods and not is_admin:
             await state.clear()
             await MessagingUtils.smart_answer(
                 event,
@@ -20893,19 +19002,31 @@ class CommandHandlers:
                 delete_origin=True,
             )
             return
-        keyboard = BotServiceHelpers.build_payment_method_keyboard(
-            lang,
-            methods,
-            "custom:pay_",
-            str(uid),
-            include_test=await BotServiceHelpers.is_admin_user(uid),
-        )
-        await MessagingUtils.smart_answer(
-            event,
-            LanguageUtils.translate(lang, "texts.choose_payment_method"),
-            reply_markup=KeyboardUtils.kb(keyboard),
-            delete_origin=True,
-        )
+        if len(methods) == 1 and not is_admin:
+            only_method = methods[0]
+            patched = cast(
+                CallbackQuery,
+                event.model_copy(update={"data": f"custom:pay_{only_method}:{uid}"}),
+            )
+            if only_method == "platega_sbp":
+                await BotServiceHelpers.cmd_custom_pay_platega_sbp(patched, state, **kwargs)
+            elif only_method == "lava":
+                await BotServiceHelpers.cmd_custom_pay_lava(patched, state, **kwargs)
+            else:
+                await BotServiceHelpers.cmd_custom_pay_manual(patched, state, **kwargs)
+        else:
+            keyboard = BotServiceHelpers.build_payment_method_keyboard(
+                lang,
+                methods,
+                "custom:pay_",
+                str(uid),
+            )
+            await MessagingUtils.smart_answer(
+                event,
+                LanguageUtils.translate(lang, "texts.choose_payment_method"),
+                reply_markup=KeyboardUtils.kb(keyboard),
+                delete_origin=True,
+            )
 
     @staticmethod
     @router.callback_query(F.data.startswith("custom:"))
@@ -20916,6 +19037,7 @@ class CommandHandlers:
             "custom:show_offer:",
             "custom:choose_payment_method:",
             "custom:pay_platega_sbp:",
+            "custom:pay_lava:",
             "custom:pay_p2p:",
             "custom:pay_yoomoney:",
             "custom:confirm_payment:",
@@ -20950,6 +19072,8 @@ class CommandHandlers:
     async def cmd_show_payment_details(
         event: CallbackQuery, state: FSMContext, **kwargs: object
     ) -> None:
+        if not await BotServiceHelpers.ensure_purchase_access(event, state):
+            return
         lang = await BotServiceHelpers.get_lang(event)
         parts = cast(Any, event.data).split(":")
         if len(parts) < Constants.MIN_PARTS:
@@ -20989,62 +19113,12 @@ class CommandHandlers:
         await CommandHandlers.cmd_choose_payment_method(event, state, **kwargs)
 
     @staticmethod
-    @router.callback_query(F.data.startswith("test:"))
-    async def cmd_test_plan(event: CallbackQuery, **kwargs: object) -> None:
-        user_id = BotServiceHelpers.get_event_user_id(event) or 0
-        user_lang = await BotServiceHelpers.get_user_language(user_id)
-        if not await BotServiceHelpers.is_admin_user(user_id):
-            await event.answer(
-                LanguageUtils.translate(user_lang, "texts.admin_only_feature"),
-                show_alert=True,
-            )
-            return
-        plan_id = cast(Any, event.data).split(":", 1)[1]
-        plan, error = TariffUtils.get_purchasable_catalog_plan(plan_id)
-        if not plan:
-            await event.answer(error, show_alert=True)
-            return
-
-        plan_suffix = LanguageUtils.translate(user_lang, "texts.test_plan_suffix")
-        vpn_url = await Subscription.create_subscription(
-            user_id,
-            plan,
-            {
-                "plan_suffix": plan_suffix,
-                "earn_trust": False,
-                "is_admin_test": True,
-            },
-        )
-        if not vpn_url:
-            await event.answer(
-                LanguageUtils.translate(user_lang, "texts.test_subscription_failed"),
-                show_alert=True,
-            )
-            return
-        await MessagingUtils.smart_answer(
-            event,
-            LanguageUtils.translate(
-                user_lang,
-                "texts.test_subscription_created",
-                plan_name=plan.get("name", plan_id),
-                ip_limit=plan.get("ip_limit", 0),
-                traffic=FormatUtils.format_traffic(plan.get("traffic_gb", 0), user_lang),
-                servers=FormatUtils.format_servers(plan.get("servers")),
-                duration=FormatUtils.format_duration(int(plan.get("duration_days", 30)), user_lang),
-                subscription_links=RefUtils.build_subscription_link_blocks(vpn_url, user_lang),
-                subscription_setup_required=LanguageUtils.translate(
-                    user_lang, "texts.subscription_setup_required"
-                ),
-            ),
-            reply_markup=KeyboardUtils.build_setup_keyboard(user_lang),
-            delete_origin=True,
-        )
-
-    @staticmethod
     @router.callback_query(F.data.startswith("choose_payment_method:"))
     async def cmd_choose_payment_method(
         event: CallbackQuery, state: FSMContext, **kwargs: object
     ) -> None:
+        if not await BotServiceHelpers.ensure_purchase_access(event, state):
+            return
         lang = await BotServiceHelpers.get_lang(event)
         parts = cast(Any, event.data).split(":")
         if len(parts) < Constants.MIN_PARTS:
@@ -21085,22 +19159,36 @@ class CommandHandlers:
                 delete_origin=True,
             )
             return
-
-        keyboard = BotServiceHelpers.build_payment_method_keyboard(
-            lang, methods, "pay_", f"{plan_id}:{uid}"
-        )
-        await MessagingUtils.smart_answer(
-            event,
-            LanguageUtils.translate(lang, "texts.choose_payment_method"),
-            reply_markup=KeyboardUtils.kb(keyboard),
-            delete_origin=True,
-        )
+        if len(methods) == 1:
+            only_method = methods[0]
+            patched = cast(
+                CallbackQuery,
+                event.model_copy(update={"data": f"pay_{only_method}:{plan_id}:{uid}"}),
+            )
+            if only_method == "platega_sbp":
+                await CommandHandlers.cmd_pay_platega_sbp(patched, state, **kwargs)
+            elif only_method == "lava":
+                await CommandHandlers.cmd_pay_lava(patched, state, **kwargs)
+            else:
+                await BotServiceHelpers.cmd_pay_manual_catalog(patched, **kwargs)
+        else:
+            keyboard = BotServiceHelpers.build_payment_method_keyboard(
+                lang, methods, "pay_", f"{plan_id}:{uid}"
+            )
+            await MessagingUtils.smart_answer(
+                event,
+                LanguageUtils.translate(lang, "texts.choose_payment_method"),
+                reply_markup=KeyboardUtils.kb(keyboard),
+                delete_origin=True,
+            )
 
     @staticmethod
     @router.callback_query(F.data.startswith("pay_platega_sbp:"))
     async def cmd_pay_platega_sbp(
         event: CallbackQuery, state: FSMContext, **kwargs: object
     ) -> None:
+        if not await BotServiceHelpers.ensure_purchase_access(event, state):
+            return
         lang = await BotServiceHelpers.get_lang(event)
         parts = cast(Any, event.data).split(":")
         if len(parts) < Constants.PLATEGA_CALLBACK_PARTS_MIN:
@@ -21139,7 +19227,9 @@ class CommandHandlers:
         if amount_error:
             await event.answer(
                 LanguageUtils.translate(
-                    lang, f"texts.{amount_error}", max_amount=Constants.PAYMENT_MAX_AMOUNT_RUB
+                    lang,
+                    f"texts.{amount_error}",
+                    max_amount=Constants.PAYMENT_MAX_AMOUNT_RUB,
                 ),
                 show_alert=True,
             )
@@ -21157,17 +19247,96 @@ class CommandHandlers:
         )
         await MessagingUtils.smart_answer(
             event,
-            LanguageUtils.translate(lang, "texts.platega_email_request"),
+            LanguageUtils.translate(lang, "texts.payment_email_request"),
+            delete_origin=True,
+        )
+
+    @staticmethod
+    @router.callback_query(F.data.startswith("pay_lava:"))
+    async def cmd_pay_lava(event: CallbackQuery, state: FSMContext, **kwargs: object) -> None:
+        if not await BotServiceHelpers.ensure_purchase_access(event, state):
+            return
+        lang = await BotServiceHelpers.get_lang(event)
+        parts = cast(Any, event.data).split(":")
+        alert_code = ""
+        uid = 0
+        if len(parts) < Constants.PLATEGA_CALLBACK_PARTS_MIN:
+            alert_code = "texts.request_processing_error"
+        else:
+            try:
+                uid = int(parts[2])
+            except ValueError:
+                alert_code = "texts.invalid_user_identifier"
+            if not alert_code and uid != (BotServiceHelpers.get_event_user_id(event) or 0):
+                alert_code = "texts.wrong_user_error"
+            if not alert_code and not Config.lava_available():
+                alert_code = "texts.no_payment_methods"
+        if alert_code:
+            await event.answer(LanguageUtils.translate(lang, alert_code), show_alert=True)
+            return
+        plan_id = parts[1]
+        plan, error = TariffUtils.get_purchasable_catalog_plan(plan_id)
+        if not plan:
+            await event.answer(error, show_alert=True)
+            return
+        if await Payments.block_active_subscription_purchase(event, uid, lang) or (
+            await Payments.block_if_pending_payment(event, uid)
+        ):
+            return
+        price = ScalarUtils.to_float(plan.get("price_rub", 0), 0.0)
+        trust = await db.get_trust_score(uid)
+        final_price, discount = TariffUtils.apply_trust_discount(price, trust)
+        amount = max(0, round(final_price))
+        amount_error = ValidationUtils.payment_amount_limit_error_code(amount)
+        if amount_error:
+            await event.answer(
+                LanguageUtils.translate(
+                    lang,
+                    f"texts.{amount_error}",
+                    max_amount=Constants.PAYMENT_MAX_AMOUNT_RUB,
+                ),
+                show_alert=True,
+            )
+            return
+        internal_uid, tg_id = await Payments.resolve_payment_identity(uid)
+        session = await Lava.create_checkout_session(
+            {
+                "internal_uid": internal_uid,
+                "telegram_id": tg_id,
+                "plan_id": plan_id,
+                "plan_type": "catalog",
+                "plan_name": str(plan.get("name", plan_id)),
+                "amount": amount,
+                "original_amount": price,
+                "discount_percent": discount,
+                "custom_plan": None,
+            }
+        )
+        checkout_url = str((session or {}).get("checkout_url") or "")
+        if not session or not checkout_url:
+            await MessagingUtils.smart_answer(
+                event,
+                LanguageUtils.translate(lang, "texts.lava_session_failed"),
+                reply_markup=KeyboardUtils.main_menu_keyboard(lang),
+                delete_origin=True,
+            )
+            return
+        await MessagingUtils.smart_answer(
+            event,
+            LanguageUtils.translate(lang, "texts.lava_checkout_link", checkout_url=checkout_url),
+            reply_markup=KeyboardUtils.main_menu_keyboard(lang),
             delete_origin=True,
         )
 
     @staticmethod
     @router.message(PlategaEmailState.waiting_for_email, F.text)
     async def cmd_platega_email(event: Message, state: FSMContext, **kwargs: object) -> None:
+        if not await BotServiceHelpers.ensure_purchase_access(event, state):
+            return
         lang = await BotServiceHelpers.get_lang(event)
         email = Platega.normalize_platega_email((event.text or "").strip())
         if not email:
-            await event.answer(LanguageUtils.translate(lang, "texts.platega_email_invalid"))
+            await event.answer(LanguageUtils.translate(lang, "texts.payment_email_invalid"))
             return
         data = await state.get_data()
         await state.clear()
@@ -21182,7 +19351,9 @@ class CommandHandlers:
         if amount_error:
             await event.answer(
                 LanguageUtils.translate(
-                    lang, f"texts.{amount_error}", max_amount=Constants.PAYMENT_MAX_AMOUNT_RUB
+                    lang,
+                    f"texts.{amount_error}",
+                    max_amount=Constants.PAYMENT_MAX_AMOUNT_RUB,
                 )
             )
             return
@@ -21229,11 +19400,11 @@ class CommandHandlers:
             else:
                 logger.error(f"platega: не удалось создать платёж для {uid}: {error}")
                 await event.answer(
-                    LanguageUtils.translate(lang, "texts.platega_payment_created_error"),
+                    LanguageUtils.translate(lang, "texts.payment_created_error"),
                     reply_markup=KeyboardUtils.main_menu_keyboard(lang),
                 )
             return
-        await event.answer(LanguageUtils.translate(lang, "texts.platega_payment_created"))
+        await event.answer(LanguageUtils.translate(lang, "texts.payment_created"))
         await Platega.send_platega_payment_message(tg_id or uid, payment, lang)
 
     @staticmethod
@@ -21252,12 +19423,21 @@ class CommandHandlers:
         keyboard = [
             [
                 {
-                    "text": LanguageUtils.translate(lang, "buttons.my_subscription"),
-                    "callback_data": "mysub",
+                    "text": LanguageUtils.translate(lang, "buttons.main"),
+                    "callback_data": "start",
                 }
-            ],
-            [{"text": LanguageUtils.translate(lang, "buttons.main"), "callback_data": "start"}],
+            ]
         ]
+        if await BotServiceHelpers.can_show_mysub(user_id):
+            keyboard.insert(
+                0,
+                [
+                    {
+                        "text": LanguageUtils.translate(lang, "buttons.my_subscription"),
+                        "callback_data": "mysub",
+                    }
+                ],
+            )
         await MessagingUtils.smart_answer(
             event, text, reply_markup=KeyboardUtils.kb(keyboard), delete_origin=True
         )
@@ -21309,7 +19489,10 @@ class CommandHandlers:
                 bonus_days=Config.REF_BONUS_DAYS,
             )
         await MessagingUtils.smart_answer(
-            event, text, reply_markup=KeyboardUtils.main_menu_keyboard(lang), delete_origin=True
+            event,
+            text,
+            reply_markup=KeyboardUtils.main_menu_keyboard(lang),
+            delete_origin=True,
         )
 
     @staticmethod
@@ -21899,6 +20082,12 @@ class CommandHandlers:
                 ],
                 [
                     {
+                        "text": LanguageUtils.translate(lang, "buttons.message_user"),
+                        "callback_data": "broadcast_user",
+                    }
+                ],
+                [
+                    {
                         "text": LanguageUtils.translate(lang, "buttons.cancel"),
                         "callback_data": "cancel",
                     }
@@ -22120,7 +20309,8 @@ class CommandHandlers:
         lang = await BotServiceHelpers.get_lang(event)
         if not Config.TRUST_SCORE_ENABLED:
             await event.answer(
-                LanguageUtils.translate(lang, "texts.trust_system_disabled"), show_alert=True
+                LanguageUtils.translate(lang, "texts.trust_system_disabled"),
+                show_alert=True,
             )
             return
         await MessagingUtils.smart_answer(
@@ -22402,7 +20592,10 @@ class CommandHandlers:
             error_count=errors,
         )
         await MessagingUtils.smart_answer(
-            event, text, reply_markup=KeyboardUtils.main_menu_keyboard(lang), delete_origin=True
+            event,
+            text,
+            reply_markup=KeyboardUtils.main_menu_keyboard(lang),
+            delete_origin=True,
         )
 
     @staticmethod
@@ -22532,7 +20725,8 @@ class CommandHandlers:
         user = await db.find_user_by_any_id(raw_id)
         if not user:
             await event.answer(
-                LanguageUtils.translate(lang, "texts.user_not_found_alert"), show_alert=True
+                LanguageUtils.translate(lang, "texts.user_not_found_alert"),
+                show_alert=True,
             )
             return
         internal_uid = ScalarUtils.to_int(user.get("user_id"), 0) or raw_id
@@ -22551,12 +20745,16 @@ class CommandHandlers:
         if tg_id:
             user_lang = await BotServiceHelpers.get_user_language(tg_id)
             await MessagingUtils.safe_send_message(
-                cast(Any, bot), tg_id, LanguageUtils.translate(user_lang, "texts.abuse_lifted")
+                cast(Any, bot),
+                tg_id,
+                LanguageUtils.translate(user_lang, "texts.abuse_lifted"),
             )
         if not user.get("vpn_url"):
             await Subscription.recreate_subscription_for_user(internal_uid, user)
         text = LanguageUtils.translate(
-            lang, "texts.abuse_admin_cleared", **IdentityUtils.user_kw(internal_uid, tg_id)
+            lang,
+            "texts.abuse_admin_cleared",
+            **IdentityUtils.user_kw(internal_uid, tg_id),
         )
         await MessagingUtils.smart_answer(
             event,
@@ -22584,7 +20782,8 @@ class CommandHandlers:
         if not Config.TRUST_SCORE_ENABLED:
             lang = await BotServiceHelpers.get_lang(event)
             await event.answer(
-                LanguageUtils.translate(lang, "texts.trust_system_disabled"), show_alert=True
+                LanguageUtils.translate(lang, "texts.trust_system_disabled"),
+                show_alert=True,
             )
             return
         lang = await BotServiceHelpers.get_lang(event)
@@ -22607,7 +20806,8 @@ class CommandHandlers:
         if not Config.TRUST_SCORE_ENABLED:
             lang = await BotServiceHelpers.get_lang(event)
             await event.answer(
-                LanguageUtils.translate(lang, "texts.trust_system_disabled"), show_alert=True
+                LanguageUtils.translate(lang, "texts.trust_system_disabled"),
+                show_alert=True,
             )
             return
         lang = await BotServiceHelpers.get_lang(event)
@@ -22664,7 +20864,10 @@ class CommandHandlers:
             text += f"\n⚠️ <b>Ошибок панели:</b> {html.escape(str(report['panel_errors']))}"
 
         await MessagingUtils.smart_answer(
-            event, text, reply_markup=KeyboardUtils.main_menu_keyboard(lang), delete_origin=True
+            event,
+            text,
+            reply_markup=KeyboardUtils.main_menu_keyboard(lang),
+            delete_origin=True,
         )
 
     @staticmethod
@@ -22843,7 +21046,8 @@ class CommandHandlers:
         user_data = await db.find_user_by_any_id(internal_uid)
         if not user_data:
             await event.answer(
-                LanguageUtils.translate(lang, "texts.user_not_found_alert"), show_alert=True
+                LanguageUtils.translate(lang, "texts.user_not_found_alert"),
+                show_alert=True,
             )
             return
         tg_id = ScalarUtils.to_int(user_data.get("telegram_id"), 0)
@@ -22919,7 +21123,8 @@ class CommandHandlers:
         user_data = await db.find_user_by_any_id(internal_uid)
         if not user_data:
             await event.answer(
-                LanguageUtils.translate(lang, "texts.user_not_found_alert"), show_alert=True
+                LanguageUtils.translate(lang, "texts.user_not_found_alert"),
+                show_alert=True,
             )
             return
         tg_id = ScalarUtils.to_int(user_data.get("telegram_id"), 0)
@@ -22975,7 +21180,10 @@ class CommandHandlers:
         plan = TariffUtils.get_by_id(plan_id) if plan_id else None
         if internal_uid <= 0 or not plan or mode not in {"new", "renew", "replace"}:
             await DebugHandlers._debug_finish(
-                cast(Any, event), lang, LanguageUtils.translate(lang, "texts.state_error"), back_to
+                cast(Any, event),
+                lang,
+                LanguageUtils.translate(lang, "texts.state_error"),
+                back_to,
             )
             return
         user_data = await db.find_user_by_any_id(internal_uid)
@@ -23006,7 +21214,9 @@ class CommandHandlers:
         async with RuntimeUtils.get_subscription_lock(internal_uid):
             if mode == "replace" and had_sub:
                 cleanup = await Subscription.cleanup_subscription(
-                    internal_uid, "admin_manual_replace", notify_user_about_cleanup=False
+                    internal_uid,
+                    "admin_manual_replace",
+                    notify_user_about_cleanup=False,
                 )
                 if not cleanup.get("success"):
                     logger.error(
@@ -23048,7 +21258,9 @@ class CommandHandlers:
                     IdentityUtils.format_identity(IdentityUtils.resolve_identity(internal_uid)),
                 )
         await DebugHandlers._debug_notify_user(
-            tg_id, "texts.manual_issue_notification", plan_name=plan.get("name", plan_id)
+            tg_id,
+            "texts.manual_issue_notification",
+            plan_name=plan.get("name", plan_id),
         )
         await DebugHandlers._debug_finish(
             cast(Any, event),
@@ -23088,9 +21300,11 @@ class CommandHandlers:
             )
             await event.answer(LanguageUtils.translate(lang, deny_key), show_alert=True)
             return
-        if not Config.platega_available():
+        methods = AdminPaymentLinks.available_methods()
+        if not methods:
             await event.answer(
-                LanguageUtils.translate(lang, "texts.no_payment_methods"), show_alert=True
+                LanguageUtils.translate(lang, "texts.no_payment_methods"),
+                show_alert=True,
             )
             return
         role, user = actor
@@ -23136,6 +21350,83 @@ class CommandHandlers:
         )
 
     @staticmethod
+    async def _ask_payment_check_plan(
+        event: CallbackQuery | Message, state: FSMContext, lang: str
+    ) -> None:
+        plans = [p for p in TariffUtils.get_all_active() if not TariffUtils.is_trial_plan(p)]
+        if not plans:
+            await state.clear()
+            await MessagingUtils.smart_answer(
+                event,
+                LanguageUtils.translate(lang, "texts.manual_issue_no_plans"),
+                reply_markup=KeyboardUtils.main_menu_keyboard(lang),
+                delete_origin=True,
+            )
+            return
+        data = await state.get_data()
+        target_uid = ScalarUtils.to_int(data.get(Constants._PAYMENT_CHECK_TARGET_KEY), 0)
+        user = await db.find_user_by_any_id(target_uid)
+        tg_id = ScalarUtils.to_int((user or {}).get("telegram_id"), 0)
+        back_to = str(data.get(Constants._DEBUG_RETURN_KEY) or "debug_menu")
+        await state.set_state(PaymentCheckState.waiting_for_plan)
+        await MessagingUtils.smart_answer(
+            event,
+            LanguageUtils.translate(
+                lang,
+                "texts.payment_check_plan_prompt",
+                **IdentityUtils.user_kw(target_uid, tg_id),
+            )
+            + "\n\n"
+            + KeyboardUtils.build_fixed_tariffs_text(plans, lang=lang),
+            reply_markup=KeyboardUtils.kb(
+                Platega._payment_plan_rows(plans, "payment_check_plan", lang, back_to)
+            ),
+            delete_origin=True,
+        )
+
+    @staticmethod
+    async def _apply_payment_check_method(
+        event: CallbackQuery, state: FSMContext, lang: str, method: str
+    ) -> None:
+        await state.update_data(**cast(Any, {Constants._PAYMENT_CHECK_METHOD_KEY: method}))
+        if method == "platega_sbp":
+            await state.set_state(PaymentCheckState.waiting_for_email)
+            await MessagingUtils.smart_answer(
+                event,
+                LanguageUtils.translate(lang, "texts.payment_email_request"),
+                reply_markup=KeyboardUtils.cancel_only_keyboard(lang),
+                delete_origin=True,
+            )
+            return
+        await CommandHandlers._ask_payment_check_confirm(event, state, lang)
+
+    @staticmethod
+    async def _ask_payment_check_confirm(
+        event: CallbackQuery | Message, state: FSMContext, lang: str
+    ) -> None:
+        data = await state.get_data()
+        target_uid = ScalarUtils.to_int(data.get(Constants._PAYMENT_CHECK_TARGET_KEY), 0)
+        user = await db.find_user_by_any_id(target_uid)
+        tg_id = ScalarUtils.to_int((user or {}).get("telegram_id"), 0)
+        plan_name = str(data.get(Constants._PAYMENT_CHECK_PLAN_NAME_KEY) or "")
+        amount = ScalarUtils.to_int(data.get(Constants._PAYMENT_CHECK_AMOUNT_KEY), 0)
+        await state.set_state(PaymentCheckState.waiting_for_confirm)
+        await MessagingUtils.smart_answer(
+            event,
+            LanguageUtils.translate(
+                lang,
+                "texts.payment_check_confirm",
+                **IdentityUtils.user_kw(target_uid, tg_id),
+                plan_name=plan_name,
+                amount=amount,
+            ),
+            reply_markup=DebugHandlers._debug_yes_no_keyboard(
+                lang, "payment_check_confirm", "payment_check_cancel"
+            ),
+            delete_origin=True,
+        )
+
+    @staticmethod
     @router.callback_query(F.data == "payment_check_test")
     async def cmd_payment_check_test(
         event: CallbackQuery, state: FSMContext, **kwargs: object
@@ -23164,13 +21455,26 @@ class CommandHandlers:
                 },
             )
         )
-        await state.set_state(PaymentCheckState.waiting_for_email)
-        await MessagingUtils.smart_answer(
-            event,
-            LanguageUtils.translate(lang, "texts.platega_email_request"),
-            reply_markup=KeyboardUtils.cancel_only_keyboard(lang),
-            delete_origin=True,
-        )
+        await CommandHandlers._ask_payment_check_plan(event, state, lang)
+
+    @staticmethod
+    def _payment_check_plan_params(plan_id: str) -> tuple[dict[str, Any], str]:
+        plan = TariffUtils.get_by_id(plan_id)
+        if not plan or TariffUtils.is_trial_plan(plan) or not plan.get("active", True):
+            return {}, "texts.tariff_not_found_or_inactive"
+        price = ScalarUtils.to_float(plan.get("price_rub"), 0.0)
+        amount = max(0, round(price))
+        if amount <= 0:
+            return {}, "texts.amount_must_be_positive"
+        amount_error = ValidationUtils.payment_amount_limit_error_code(amount)
+        if amount_error:
+            return {}, f"texts.{amount_error}"
+        return {
+            Constants._PAYMENT_CHECK_PLAN_KEY: plan_id,
+            Constants._PAYMENT_CHECK_PLAN_NAME_KEY: str(plan.get("name") or plan_id),
+            Constants._PAYMENT_CHECK_AMOUNT_KEY: amount,
+            Constants._PAYMENT_CHECK_ORIGINAL_KEY: price,
+        }, ""
 
     @staticmethod
     @router.callback_query(F.data.startswith("payment_check_plan:"))
@@ -23183,24 +21487,11 @@ class CommandHandlers:
             await event.answer(LanguageUtils.translate(lang, "texts.action_already_processed"))
             return
         plan_id = cast(Any, event.data).split(":", 1)[-1]
-        plan = TariffUtils.get_by_id(plan_id)
-        if not plan or TariffUtils.is_trial_plan(plan) or not plan.get("active", True):
-            await event.answer(
-                LanguageUtils.translate(lang, "texts.tariff_not_found_or_inactive"), show_alert=True
-            )
-            return
-        price = ScalarUtils.to_float(plan.get("price_rub"), 0.0)
-        amount = max(0, round(price))
-        if amount <= 0:
-            await event.answer(
-                LanguageUtils.translate(lang, "texts.amount_must_be_positive"), show_alert=True
-            )
-            return
-        amount_error = ValidationUtils.payment_amount_limit_error_code(amount)
-        if amount_error:
+        plan_data, error_key = CommandHandlers._payment_check_plan_params(plan_id)
+        if error_key:
             await event.answer(
                 LanguageUtils.translate(
-                    lang, f"texts.{amount_error}", max_amount=Constants.PAYMENT_MAX_AMOUNT_RUB
+                    lang, error_key, max_amount=Constants.PAYMENT_MAX_AMOUNT_RUB
                 ),
                 show_alert=True,
             )
@@ -23213,30 +21504,48 @@ class CommandHandlers:
                 LanguageUtils.translate(lang, "texts.user_not_found"), show_alert=True
             )
             return
-        plan_name = str(plan.get("name") or plan_id)
-        await state.update_data(
-            **{
-                Constants._PAYMENT_CHECK_PLAN_KEY: plan_id,
-                Constants._PAYMENT_CHECK_PLAN_NAME_KEY: plan_name,
-                Constants._PAYMENT_CHECK_AMOUNT_KEY: amount,
-                Constants._PAYMENT_CHECK_ORIGINAL_KEY: price,
-            }
-        )
-        await state.set_state(PaymentCheckState.waiting_for_confirm)
-        await MessagingUtils.smart_answer(
-            event,
-            LanguageUtils.translate(
-                lang,
-                "texts.payment_check_confirm",
-                **IdentityUtils.user_kw(target_uid, ScalarUtils.to_int(user.get("telegram_id"), 0)),
-                plan_name=plan_name,
-                amount=amount,
-            ),
-            reply_markup=DebugHandlers._debug_yes_no_keyboard(
-                lang, "payment_check_confirm", "payment_check_cancel"
-            ),
-            delete_origin=True,
-        )
+        await state.update_data(**cast(Any, plan_data))
+        methods = AdminPaymentLinks.available_methods()
+        if not methods:
+            await event.answer(
+                LanguageUtils.translate(lang, "texts.no_payment_methods"),
+                show_alert=True,
+            )
+            return
+        if len(methods) > 1:
+            back_to = str((await state.get_data()).get(Constants._DEBUG_RETURN_KEY) or "debug_menu")
+            await state.set_state(PaymentCheckState.waiting_for_provider)
+            await MessagingUtils.smart_answer(
+                event,
+                LanguageUtils.translate(lang, "texts.choose_payment_method"),
+                reply_markup=KeyboardUtils.kb(
+                    [
+                        *AdminPaymentLinks.method_rows(lang, methods, "payment_check_method:"),
+                        *DebugHandlers._debug_back_rows(lang, back_to),
+                    ]
+                ),
+                delete_origin=True,
+            )
+            return
+        await CommandHandlers._apply_payment_check_method(event, state, lang, methods[0])
+
+    @staticmethod
+    @router.callback_query(
+        PaymentCheckState.waiting_for_provider,
+        F.data.startswith("payment_check_method:"),
+    )
+    async def cmd_payment_check_method(
+        event: CallbackQuery, state: FSMContext, **kwargs: object
+    ) -> None:
+        lang = await BotServiceHelpers.get_lang(event)
+        method = cast(Any, event.data).split(":", 1)[-1]
+        if method not in AdminPaymentLinks.available_methods():
+            await event.answer(
+                LanguageUtils.translate(lang, "texts.no_payment_methods"),
+                show_alert=True,
+            )
+            return
+        await CommandHandlers._apply_payment_check_method(event, state, lang, method)
 
     @staticmethod
     @router.callback_query(PaymentCheckState.waiting_for_confirm, F.data == "payment_check_confirm")
@@ -23254,7 +21563,8 @@ class CommandHandlers:
         target_uid = ScalarUtils.to_int(data.get(Constants._PAYMENT_CHECK_TARGET_KEY), 0)
         email = str(data.get(Constants._PAYMENT_CHECK_EMAIL_KEY) or "")
         plan_id = str(data.get(Constants._PAYMENT_CHECK_PLAN_KEY) or "")
-        plan_name = str(data.get(Constants._PAYMENT_CHECK_PLAN_NAME_KEY) or plan_id)
+        method = str(data.get(Constants._PAYMENT_CHECK_METHOD_KEY) or "")
+        available_methods = AdminPaymentLinks.available_methods()
         amount = ScalarUtils.to_int(data.get(Constants._PAYMENT_CHECK_AMOUNT_KEY), 0)
         back_to = str(data.get(Constants._DEBUG_RETURN_KEY) or "debug_menu")
         error_markup = KeyboardUtils.kb(DebugHandlers._debug_back_rows(lang, back_to))
@@ -23265,12 +21575,16 @@ class CommandHandlers:
             or target_uid <= 0
             or not plan_id
             or amount <= 0
-            or not email
+            or not method
+            or method not in available_methods
+            or (method == "platega_sbp" and not email)
             or amount_error
         ):
             if amount_error:
                 message = LanguageUtils.translate(
-                    lang, f"texts.{amount_error}", max_amount=Constants.PAYMENT_MAX_AMOUNT_RUB
+                    lang,
+                    f"texts.{amount_error}",
+                    max_amount=Constants.PAYMENT_MAX_AMOUNT_RUB,
                 )
             else:
                 message = LanguageUtils.translate(lang, "texts.state_error")
@@ -23316,43 +21630,50 @@ class CommandHandlers:
                 delete_origin=True,
             )
             return
-        payment, reused, error = await Platega._payment_check_create_or_reuse(
-            data, internal_uid, tg_id
+        is_self_test = (
+            role == "admin"
+            and bool(data.get(Constants._PAYMENT_CHECK_TEST_KEY))
+            and actor_uid == target_uid
         )
-        if not payment:
-            logger.error(f"payment_check: не удалось создать платёж для {target_uid}: {error}")
+        result, creation_error = await AdminPaymentLinks.create(
+            data,
+            internal_uid,
+            tg_id,
+            method,
+            allow_restricted_test=is_self_test,
+        )
+        if not result:
+            logger.error(
+                f"payment_check: не удалось создать платёж для {target_uid}: {creation_error}"
+            )
             await MessagingUtils.smart_answer(
                 event,
-                LanguageUtils.translate(lang, "texts.platega_payment_created_error"),
+                LanguageUtils.translate(lang, "texts.payment_created_error"),
                 reply_markup=error_markup,
                 delete_origin=True,
             )
             return
-        if not isinstance(payment.get("qr_png"), bytes):
-            logger.error(f"payment_check: нет QR для платежа {payment.get('payment_id')}")
-            await MessagingUtils.smart_answer(
-                event,
-                LanguageUtils.translate(lang, "texts.platega_payment_created_error"),
-                reply_markup=error_markup,
-                delete_origin=True,
-            )
-            return
-        display_name = str(payment.get("plan_name") or plan_name)
-        display_amount = ScalarUtils.to_int(payment.get("amount"), amount)
-        intro_key = "texts.payment_check_reused" if reused else "texts.payment_check_created"
+        intro_key = (
+            "texts.payment_check_reused" if result.get("reused") else "texts.payment_check_created"
+        )
         await MessagingUtils.smart_answer(
             event,
             LanguageUtils.translate(
                 lang,
                 intro_key,
                 **IdentityUtils.user_kw(target_uid, tg_id),
-                plan_name=display_name,
-                amount=display_amount,
+                plan_name=str(result.get("plan_name") or ""),
+                amount=ScalarUtils.to_int(result.get("amount_rub"), amount),
             ),
             reply_markup=error_markup,
             delete_origin=True,
         )
-        await Platega.send_platega_payment_message(tg_id or internal_uid, payment, lang)
+        actor_tg_id = BotServiceHelpers.get_event_user_id(event) or 0
+        target_tg_id = tg_id or internal_uid
+        await AdminPaymentLinks.notify(result, actor_tg_id, lang)
+        if target_tg_id != actor_tg_id:
+            target_lang = await BotServiceHelpers.get_user_language(target_uid)
+            await AdminPaymentLinks.notify(result, target_tg_id, target_lang)
 
     @staticmethod
     @router.callback_query(F.data == "payment_check_cancel")
@@ -23444,7 +21765,8 @@ class CommandHandlers:
                 "debug_subscription",
             )
             logger.info(
-                f"subtract_days {ident}: срок истёк, подписка удалена (cleanup={result.get('success')})"
+                f"subtract_days {ident}: срок истёк, подписка удалена "
+                f"(cleanup={result.get('success')})"
             )
             return
         await DebugHandlers._debug_notify_user(
@@ -23842,6 +22164,19 @@ class CommandHandlers:
             if new_code:
                 await db.reset_partner_link(internal_uid, new_code)
         refs_cleared = await db.clear_referrals_of(internal_uid)
+        partner_fields = {}
+        if was_partner:
+            partner_fields = {
+                "is_mate": 0,
+                "mate_nickname": "",
+                "mate_social_links": "",
+                "mate_followers": 0,
+                "mate_avg_reach": 0,
+                "mate_period_months": 0,
+                "mate_bonus_type": "",
+                "mate_bonus_value": 0,
+                "mate_status": "",
+            }
         ok = await db.update_user(
             internal_uid,
             force=True,
@@ -23850,8 +22185,6 @@ class CommandHandlers:
             ref_code="",
             trial_used=0,
             **db.SUBSCRIPTION_STATE_FIELDS,
-            admin_test_sub_id="",
-            admin_test_expiry="",
             mate_subscription_id="",
             mate_expiry="",
             trust_score=0,
@@ -23861,6 +22194,7 @@ class CommandHandlers:
             mate_balance=0.0,
             mate_commission_total=0.0,
             mate_withdrawal_requests="[]",
+            **partner_fields,
         )
         if not ok:
             await DebugHandlers._debug_finish(
@@ -24157,15 +22491,9 @@ class ProcessHandlers:
 
         try:
             followers = int(text)
-        except (ValueError, TypeError):
+        except VALIDATION_EXCEPTIONS:
             await message.answer(
                 LanguageUtils.translate(lang, "texts.partner_invalid_bonus_value"),
-            )
-            return
-
-        if followers <= 0:
-            await message.answer(
-                LanguageUtils.translate(lang, "texts.partner_followers_too_low", min_followers=1),
             )
             return
 
@@ -24330,7 +22658,7 @@ class ProcessHandlers:
 
         try:
             period = int(text)
-        except (ValueError, TypeError):
+        except VALIDATION_EXCEPTIONS:
             await message.answer(
                 LanguageUtils.translate(lang, "texts.partner_invalid_bonus_value"),
             )
@@ -24393,7 +22721,7 @@ class ProcessHandlers:
 
         try:
             bonus_value = int(text)
-        except (ValueError, TypeError):
+        except VALIDATION_EXCEPTIONS:
             await message.answer(
                 LanguageUtils.translate(lang, "texts.partner_invalid_bonus_value"),
             )
@@ -24426,6 +22754,11 @@ class ProcessHandlers:
                     min_points=Config.PARTNER_TRUST_POINTS_MIN,
                     max_points=Config.PARTNER_TRUST_POINTS_MAX,
                 ),
+            )
+            return
+        elif bonus_type not in {"days", "trust"}:
+            await message.answer(
+                LanguageUtils.translate(lang, "texts.partner_invalid_bonus_type"),
             )
             return
 
@@ -24754,6 +23087,19 @@ class ProcessHandlers:
         broadcast_type = event.data
         await state.update_data(broadcast_type=broadcast_type)
         lang = await BotServiceHelpers.get_lang(event)
+        if broadcast_type == "broadcast_user":
+            type_text = LanguageUtils.translate(lang, "buttons.message_user")
+            text = LanguageUtils.translate(
+                lang, "texts.broadcast_message_prompt", type_text=type_text
+            )
+            await MessagingUtils.smart_answer(
+                event,
+                text,
+                reply_markup=KeyboardUtils.cancel_only_keyboard(lang),
+                delete_origin=True,
+            )
+            await state.set_state(BroadcastState.waiting_for_target_user)
+            return
         type_text = LanguageUtils.translate(
             lang,
             "texts.broadcast_target_all"
@@ -24762,8 +23108,30 @@ class ProcessHandlers:
         )
         text = LanguageUtils.translate(lang, "texts.broadcast_message_prompt", type_text=type_text)
         await MessagingUtils.smart_answer(
-            event, text, reply_markup=KeyboardUtils.cancel_only_keyboard(lang), delete_origin=True
+            event,
+            text,
+            reply_markup=KeyboardUtils.cancel_only_keyboard(lang),
+            delete_origin=True,
         )
+        await state.set_state(BroadcastState.waiting_for_message)
+
+    @staticmethod
+    @router.message(BroadcastState.waiting_for_target_user)
+    async def process_broadcast_target_user_id(
+        event: Message, state: FSMContext, **kwargs: object
+    ) -> None:
+        lang = await BotServiceHelpers.get_lang(event)
+        val = (event.text or "").strip()
+        if LanguageUtils.is_cancel_text(val, lang):
+            await state.clear()
+            await CommandHandlers.cmd_start(event, state)
+            return
+
+        internal_uid, _ = await AdminHelpers._resolve_target_user(val, event, lang)
+        if internal_uid is None:
+            return
+
+        await state.update_data(broadcast_target_uid=internal_uid)
         await state.set_state(BroadcastState.waiting_for_message)
 
     @staticmethod
@@ -24838,24 +23206,7 @@ class ProcessHandlers:
         if not query_str:
             try:
                 await event.answer(LanguageUtils.translate(lang, "texts.search_user_prompt"))
-            except (
-                ValueError,
-                TypeError,
-                KeyError,
-                IndexError,
-                AttributeError,
-                OSError,
-                TimeoutError,
-                aiohttp.ClientError,
-                aiosqlite.Error,
-                csv.Error,
-                BotError,
-                RuntimeError,
-                HTTPException,
-                WebSocketDisconnect,
-                JWTError,
-                TelegramAPIError,
-            ) as e:
+            except PANEL_EXCEPTIONS as e:
                 logger.warning(f"Ошибка отправки ответа (search_user_prompt): {e}")
             return
 
@@ -24883,24 +23234,7 @@ class ProcessHandlers:
                     ),
                     reply_markup=KeyboardUtils.main_menu_keyboard(lang),
                 )
-            except (
-                ValueError,
-                TypeError,
-                KeyError,
-                IndexError,
-                AttributeError,
-                OSError,
-                TimeoutError,
-                aiohttp.ClientError,
-                aiosqlite.Error,
-                csv.Error,
-                BotError,
-                RuntimeError,
-                HTTPException,
-                WebSocketDisconnect,
-                JWTError,
-                TelegramAPIError,
-            ) as e:
+            except PANEL_EXCEPTIONS as e:
                 logger.warning(f"Ошибка отправки ответа (search_user_not_found): {e}")
             await state.clear()
             return
@@ -24916,24 +23250,7 @@ class ProcessHandlers:
             await MaintenanceUtils._send_markdown_answer(
                 event, text, reply_markup=KeyboardUtils.main_menu_keyboard(lang)
             )
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ):
+        except PANEL_EXCEPTIONS:
             logger.exception("Ошибка отправки результата поиска")
         await state.clear()
 
@@ -25005,7 +23322,9 @@ class ProcessHandlers:
         )
         if ctx["apply_errors"]:
             summary += "\n\n" + LanguageUtils.translate(
-                lang, "texts.csv_result_errors", items="\n".join(ctx["apply_errors"][:20])
+                lang,
+                "texts.csv_result_errors",
+                items="\n".join(ctx["apply_errors"][:20]),
             )
         summary += "\n\n" + (
             "\n".join(ctx["result_lines"])
@@ -25100,7 +23419,8 @@ class ProcessHandlers:
         if not Config.TRUST_SCORE_ENABLED:
             await state.clear()
             await event.answer(
-                LanguageUtils.translate(lang, "texts.trust_system_disabled"), show_alert=True
+                LanguageUtils.translate(lang, "texts.trust_system_disabled"),
+                show_alert=True,
             )
             return
         val = event.text.strip() if event.text else ""
@@ -25152,7 +23472,8 @@ class ProcessHandlers:
                 lang,
                 "texts.delete_subscription_confirm",
                 **IdentityUtils.user_kw(
-                    internal_uid, ScalarUtils.to_int((user_data or {}).get("telegram_id"), 0)
+                    internal_uid,
+                    ScalarUtils.to_int((user_data or {}).get("telegram_id"), 0),
                 ),
             ),
             reply_markup=KeyboardUtils.cancel_only_keyboard(lang),
@@ -25213,7 +23534,8 @@ class ProcessHandlers:
                 lang,
                 "texts.regen_sub_confirm",
                 **IdentityUtils.user_kw(
-                    internal_uid, ScalarUtils.to_int((user_data or {}).get("telegram_id"), 0)
+                    internal_uid,
+                    ScalarUtils.to_int((user_data or {}).get("telegram_id"), 0),
                 ),
             ),
             reply_markup=KeyboardUtils.cancel_only_keyboard(lang),
@@ -25296,7 +23618,9 @@ class ProcessHandlers:
         await state.set_state(RemovePartnerState.waiting_for_confirm)
         await event.answer(
             LanguageUtils.translate(
-                lang, "texts.remove_partner_confirm", **IdentityUtils.user_kw(internal_uid, tg_id)
+                lang,
+                "texts.remove_partner_confirm",
+                **IdentityUtils.user_kw(internal_uid, tg_id),
             ),
             reply_markup=KeyboardUtils.kb(
                 [
@@ -25344,7 +23668,9 @@ class ProcessHandlers:
         await state.set_state(AddTrafficState.waiting_for_gb)
         await event.answer(
             LanguageUtils.translate(
-                lang, "texts.add_traffic_gb_prompt", **IdentityUtils.user_kw(internal_uid, tg_id)
+                lang,
+                "texts.add_traffic_gb_prompt",
+                **IdentityUtils.user_kw(internal_uid, tg_id),
             ),
             reply_markup=KeyboardUtils.cancel_only_keyboard(),
         )
@@ -25396,28 +23722,13 @@ class ProcessHandlers:
         panel_ok = False
         try:
             panel_ok = await panel.add_client_traffic(base_email, gb)
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"Ошибка синхронизации трафика с панелью для {internal_uid}: {e}")
         if not panel_ok:
             fail_text = LanguageUtils.translate(
-                lang, "texts.add_traffic_fail", **IdentityUtils.user_kw(internal_uid, tg_id)
+                lang,
+                "texts.add_traffic_fail",
+                **IdentityUtils.user_kw(internal_uid, tg_id),
             )
             fail_text += LanguageUtils.translate(lang, "texts.panel_sync_failed")
             await MessagingUtils.smart_answer(
@@ -25436,7 +23747,9 @@ class ProcessHandlers:
             await MessagingUtils.smart_answer(
                 event,
                 LanguageUtils.translate(
-                    lang, "texts.add_traffic_fail", **IdentityUtils.user_kw(internal_uid, tg_id)
+                    lang,
+                    "texts.add_traffic_fail",
+                    **IdentityUtils.user_kw(internal_uid, tg_id),
                 ),
                 reply_markup=KeyboardUtils.main_menu_keyboard(lang),
                 delete_origin=True,
@@ -25462,7 +23775,10 @@ class ProcessHandlers:
             gb=gb,
         )
         await MessagingUtils.smart_answer(
-            event, text, reply_markup=KeyboardUtils.main_menu_keyboard(lang), delete_origin=True
+            event,
+            text,
+            reply_markup=KeyboardUtils.main_menu_keyboard(lang),
+            delete_origin=True,
         )
 
     @staticmethod
@@ -25559,24 +23875,7 @@ class ProcessHandlers:
                     reply_markup=KeyboardUtils.main_menu_keyboard(lang),
                     delete_origin=True,
                 )
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"change_web_login error: {e}")
             await MessagingUtils.smart_answer(
                 event,
@@ -25633,11 +23932,7 @@ class ProcessHandlers:
             return
         if len(val.encode("utf-8")) > Constants._BCRYPT_MAX_PASSWORD_BYTES:
             await event.answer(
-                LanguageUtils.translate(
-                    lang,
-                    "texts.change_password_invalid",
-                    min_length=Config.PASSWORD_MIN_LENGTH,
-                )
+                LanguageUtils.translate(lang, "texts.change_password_too_long"),
             )
             return
         data = await state.get_data()
@@ -25666,24 +23961,7 @@ class ProcessHandlers:
                     reply_markup=KeyboardUtils.main_menu_keyboard(lang),
                     delete_origin=True,
                 )
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"change_password error: {e}")
             await MessagingUtils.smart_answer(
                 event,
@@ -25807,11 +24085,7 @@ class ProcessHandlers:
                 },
             )
         )
-        await state.set_state(PaymentCheckState.waiting_for_email)
-        await event.answer(
-            LanguageUtils.translate(lang, "texts.platega_email_request"),
-            reply_markup=KeyboardUtils.cancel_only_keyboard(lang),
-        )
+        await CommandHandlers._ask_payment_check_plan(event, state, lang)
 
     @staticmethod
     @router.message(PaymentCheckState.waiting_for_email, F.text)
@@ -25826,33 +24100,10 @@ class ProcessHandlers:
             return
         email = Platega.normalize_platega_email(raw)
         if not email:
-            await event.answer(LanguageUtils.translate(lang, "texts.platega_email_invalid"))
-            return
-        plans = [p for p in TariffUtils.get_all_active() if not TariffUtils.is_trial_plan(p)]
-        if not plans:
-            await state.clear()
-            await event.answer(
-                LanguageUtils.translate(lang, "texts.manual_issue_no_plans"),
-                reply_markup=KeyboardUtils.main_menu_keyboard(lang),
-            )
+            await event.answer(LanguageUtils.translate(lang, "texts.payment_email_invalid"))
             return
         await state.update_data(**cast(Any, {Constants._PAYMENT_CHECK_EMAIL_KEY: email}))
-        await state.set_state(PaymentCheckState.waiting_for_plan)
-        data = await state.get_data()
-        target_uid = ScalarUtils.to_int(data.get(Constants._PAYMENT_CHECK_TARGET_KEY), 0)
-        user = await db.find_user_by_any_id(target_uid)
-        tg_id = ScalarUtils.to_int((user or {}).get("telegram_id"), 0)
-        back_to = await DebugHandlers._debug_return_to(state, "debug_menu")
-        await event.answer(
-            LanguageUtils.translate(
-                lang, "texts.payment_check_plan_prompt", **IdentityUtils.user_kw(target_uid, tg_id)
-            )
-            + "\n\n"
-            + KeyboardUtils.build_fixed_tariffs_text(plans, lang=lang),
-            reply_markup=KeyboardUtils.kb(
-                Platega._payment_plan_rows(plans, "payment_check_plan", lang, back_to)
-            ),
-        )
+        await CommandHandlers._ask_payment_check_confirm(event, state, lang)
 
     @staticmethod
     @router.message(SubtractDaysState.waiting_for_user_id)
@@ -25870,7 +24121,8 @@ class ProcessHandlers:
                     lang,
                     "texts.subtract_days_no_subscription",
                     **IdentityUtils.user_kw(
-                        internal_uid, ScalarUtils.to_int(user_data.get("telegram_id"), 0)
+                        internal_uid,
+                        ScalarUtils.to_int(user_data.get("telegram_id"), 0),
                     ),
                 )
             )
@@ -25941,12 +24193,13 @@ class ProcessHandlers:
                     lang,
                     "texts.reset_referral_nothing",
                     **IdentityUtils.user_kw(
-                        internal_uid, ScalarUtils.to_int(user_data.get("telegram_id"), 0)
+                        internal_uid,
+                        ScalarUtils.to_int(user_data.get("telegram_id"), 0),
                     ),
                 )
             )
             return
-        referrer = await db.get_user_by_id(ScalarUtils.to_int(user_data.get("ref_by"), 0))
+        referrer = await db.find_user_by_any_id(ScalarUtils.to_int(user_data.get("ref_by"), 0))
         ref_uid = ScalarUtils.to_int((referrer or {}).get("user_id"), 0) or ScalarUtils.to_int(
             user_data.get("ref_by"), 0
         )
@@ -26017,7 +24270,9 @@ class ProcessHandlers:
                 **ident,
             ),
             reply_markup=DebugHandlers._debug_yes_no_keyboard(
-                lang, "debug_reset_partner_link_confirm", "debug_reset_partner_link_cancel"
+                lang,
+                "debug_reset_partner_link_confirm",
+                "debug_reset_partner_link_cancel",
             ),
         )
 
@@ -26180,14 +24435,20 @@ class CsvHandlers:
             return False, ref_by
         current = referrer_uid
         seen: set[int] = set()
+        valid = True
+        ended = False
         while current and current not in seen:
             if target_uid and current == target_uid:
-                return False, ref_by
+                valid = False
+                break
             seen.add(current)
             row = await db.find_user_by_any_id(current)
             if not row:
+                ended = True
                 break
             current = ScalarUtils.to_int(row.get("ref_by"), 0)
+        if not valid or (current in seen and not ended):
+            return False, ref_by
         return True, referrer_uid
 
     @staticmethod
@@ -26227,7 +24488,11 @@ class CsvHandlers:
     ) -> dict[str, Any] | None:
         if len(cells) > len(header):
             CsvHandlers._csv_add_error(
-                ctx, line_no, "texts.csv_error_columns_count", expected=len(header), got=len(cells)
+                ctx,
+                line_no,
+                "texts.csv_error_columns_count",
+                expected=len(header),
+                got=len(cells),
             )
             return None
         raw_row = {
@@ -26253,14 +24518,6 @@ class CsvHandlers:
             ctx["seen_uids"][explicit_uid] = line_no
         existing = ctx["existing_by_uid"].get(explicit_uid) if explicit_uid else None
         is_new = is_new_marker or existing is None
-        if explicit_uid is not None and not existing and explicit_uid <= ctx["max_uid"]:
-            CsvHandlers._csv_add_error(
-                ctx,
-                line_no,
-                "texts.csv_error_uid_deleted",
-                user=IdentityUtils.identity_text(IdentityUtils.resolve_identity(explicit_uid)),
-            )
-            return None
         if (
             ctx["owner_uid"]
             and existing
@@ -26294,7 +24551,7 @@ class CsvHandlers:
                 continue
             try:
                 raw_values[column] = CsvHandlers._csv_parse_value(column, raw_value)
-            except (TypeError, ValueError):
+            except VALIDATION_EXCEPTIONS:
                 CsvHandlers._csv_add_error(
                     ctx,
                     line_no,
@@ -26317,7 +24574,7 @@ class CsvHandlers:
         )
         try:
             CsvHandlers._csv_normalize_values(raw_values, regen=regen)
-        except (TypeError, ValueError) as exc:
+        except VALIDATION_EXCEPTIONS as exc:
             CsvHandlers._csv_add_error(
                 ctx,
                 line_no,
@@ -26406,7 +24663,9 @@ class CsvHandlers:
         subscription_id = str(effective.get("subscription_id") or "").strip()
         expiry = str(effective.get("expiry_sub_datatime") or "").strip()
         if not ScalarUtils.to_int(effective.get("has_subscription"), 0) and (
-            subscription_id or expiry or effective_vpn
+            subscription_id
+            or expiry
+            or (effective_vpn and effective_vpn not in Constants.CSV_REGEN_MARKERS)
         ):
             CsvHandlers._csv_add_error(ctx, line_no, "texts.csv_error_subscription_extra")
             return False
@@ -26435,7 +24694,10 @@ class CsvHandlers:
             previous_login = ctx["seen_logins"].get(login)
             if previous_login:
                 CsvHandlers._csv_add_error(
-                    ctx, line_no, "texts.csv_error_duplicate_web_login", user=previous_login
+                    ctx,
+                    line_no,
+                    "texts.csv_error_duplicate_web_login",
+                    user=previous_login,
                 )
                 return False
             ctx["seen_logins"][login] = explicit_uid or line_no
@@ -26609,8 +24871,8 @@ class CsvHandlers:
             parsed = json.loads(value)
             if isinstance(parsed, list):
                 return [str(item).strip() for item in parsed if str(item).strip()]
-        except (TypeError, ValueError):
-            pass
+        except VALIDATION_EXCEPTIONS:
+            logger.debug("Исключение игнорируется")
         return [part.strip() for part in re.split(r"[,\s]+", value) if part.strip()]
 
     @staticmethod
@@ -26668,7 +24930,7 @@ class CsvHandlers:
             return
         try:
             parsed = json.loads(str(withdrawals))
-        except (TypeError, ValueError) as exc:
+        except VALIDATION_EXCEPTIONS as exc:
             raise ValueError("mate_withdrawal_requests") from exc
         if not isinstance(parsed, list):
             raise TypeError("mate_withdrawal_requests")
@@ -26838,11 +25100,7 @@ class CsvHandlers:
         header = [cell.strip().lstrip("\ufeff") for cell in table[0]]
         expected = set(Constants.CSV_COLUMNS)
         missing = ["user_id"] if "user_id" not in header else []
-        extra = [
-            column
-            for column in header
-            if column not in expected and column not in Constants.LEGACY_CSV_COLUMNS
-        ]
+        extra = [column for column in header if column not in expected]
         duplicates = sorted({column for column in header if header.count(column) > 1})
         if missing or extra or duplicates:
             await CsvHandlers._csv_editor_reject(
@@ -27051,11 +25309,7 @@ class CsvHandlers:
             if column not in Constants.CSV_COOWNER_FORBIDDEN_COLUMNS
             and column not in Constants.CSV_SENSITIVE_COLUMNS
         }
-        unknown = [
-            column
-            for column in header
-            if column not in Constants.CSV_COLUMNS and column not in Constants.LEGACY_CSV_COLUMNS
-        ]
+        unknown = [column for column in header if column not in Constants.CSV_COLUMNS]
         if "user_id" not in header or len(set(header)) != len(header):
             return header, importable, "texts.csv_error_web_header_uid", {}
         if unknown:
@@ -27342,7 +25596,13 @@ class NormalizationUtils:
         if user.get("abuse_status") == "blocked":
             logger.info(
                 "  ⛔ Пользователь "
-                f"{IdentityUtils.format_identity(IdentityUtils.resolve_identity(uid, ScalarUtils.to_int(user.get('telegram_id'), 0)))} "
+                f"{
+                    IdentityUtils.format_identity(
+                        IdentityUtils.resolve_identity(
+                            uid, ScalarUtils.to_int(user.get('telegram_id'), 0)
+                        )
+                    )
+                } "
                 "заблокирован за злоупотребление трафиком"
             )
             return None
@@ -27387,7 +25647,10 @@ class NormalizationUtils:
                 f"'{subscription_id}' -> '{Constants.PARTNER_PLAN_ID}'"
             )
             repaired = await RepairUtils._update_subscription_user(
-                uid, user, subscription_id=Constants.PARTNER_PLAN_ID, force=u["is_admin"]
+                uid,
+                user,
+                subscription_id=Constants.PARTNER_PLAN_ID,
+                force=u["is_admin"],
             )
             if repaired:
                 user["subscription_id"] = Constants.PARTNER_PLAN_ID
@@ -27396,7 +25659,8 @@ class NormalizationUtils:
             else:
                 report["errors"] += 1
                 logger.warning(
-                    f"  ⚠️ Не удалось записать subscription_id='{Constants.PARTNER_PLAN_ID}' для партнёра {uid}"
+                    f"  ⚠️ Не удалось записать subscription_id='{Constants.PARTNER_PLAN_ID}' "
+                    f"для партнёра {uid}"
                 )
         u["subscription_id"] = subscription_id
         u["plan"] = TariffUtils.resolve_user_plan(user)
@@ -27413,6 +25677,10 @@ class NormalizationUtils:
         stored_gb = ScalarUtils.to_float(user.get("traffic_gb"), 0.0)
         needs_update = False
         update_fields: dict[str, Any] = {}
+        plan_name = str((plan or {}).get("name") or (plan or {}).get("id") or "").strip()
+        if plan_name and str(user.get("plan_text") or "").strip() != plan_name:
+            update_fields["plan_text"] = plan_name
+            needs_update = True
         if plan_servers and set(stored_servers) != set(plan_servers):
             logger.info(f"  🔄 Нормализация серверов: {stored_servers} -> {plan_servers}")
             update_fields["plan_servers"] = json.dumps(plan_servers, ensure_ascii=False)
@@ -27440,7 +25708,8 @@ class NormalizationUtils:
                 stored_servers = ServerUtils.parse_stored_servers(user.get("plan_servers"))
         else:
             logger.info(
-                f"  ✅ Данные уже нормализованы: servers={stored_servers}, ip={stored_ip}, gb={stored_gb}"
+                f"  ✅ Данные уже нормализованы: servers={stored_servers}, "
+                f"ip={stored_ip}, gb={stored_gb}"
             )
         u["plan_servers"] = stored_servers
 
@@ -27499,7 +25768,8 @@ class NormalizationUtils:
                 if isinstance(inb, dict) and ScalarUtils.to_int(inb.get("id"), 0) > 0
             ]
             logger.info(
-                f"  🎯 Admin uid={uid}: привязываем ко ВСЕМ inbound'ам ({len(target_inbound_ids)} шт.)"
+                f"  🎯 Admin uid={uid}: привязываем ко ВСЕМ inbound'ам "
+                f"({len(target_inbound_ids)} шт.)"
             )
         elif plan_servers:
             matched_inbounds = FormatUtils._filter_inbounds_for_servers_list(
@@ -27556,7 +25826,8 @@ class NormalizationUtils:
             )
             NormalizationUtils._norm_change(ctx, "missing_recovered")
             logger.info(
-                f"  ♻️ Сиротский клиент заменён на {base_email} с subId '{IdentityUtils.mask_sub_id(db_sub_id)}'"
+                f"  ♻️ Сиротский клиент заменён на {base_email} с subId "
+                f"'{IdentityUtils.mask_sub_id(db_sub_id)}'"
             )
         else:
             report["errors"] += 1
@@ -27597,7 +25868,8 @@ class NormalizationUtils:
                 if not own:
                     db_sub_id = IdentityUtils.normalize_sub_id(user.get("vpn_url") or "")
                     logger.warning(
-                        f"  ⏭ subId '{IdentityUtils.mask_sub_id(db_sub_id)}' принадлежит чужому клиенту, "
+                        f"  ⏭ subId '{IdentityUtils.mask_sub_id(db_sub_id)}' "
+                        "принадлежит чужому клиенту, "
                         f"пропускаем обновление {base_email}"
                     )
                     return None
@@ -27649,7 +25921,9 @@ class NormalizationUtils:
             and not u["subid_conflict"]
         ):
             logger.info(
-                f"  🔄 Исправляем subId: {IdentityUtils.mask_sub_id(panel_sub_id)} -> {IdentityUtils.mask_sub_id(db_sub_id)}"
+                "  🔄 Исправляем subId: "
+                f"{IdentityUtils.mask_sub_id(panel_sub_id)} -> "
+                f"{IdentityUtils.mask_sub_id(db_sub_id)}"
             )
             sub_fix = await RepairUtils._try_rewrite_panel_sub_id(email, client, db_sub_id)
             if sub_fix == "updated":
@@ -27719,6 +25993,7 @@ class NormalizationUtils:
                 report["panel_errors"] += 1
                 logger.error(f"  ❌ Не удалось прикрепить к inbound'ам {to_attach} для {email}")
         if normalized:
+            client["inboundIds"] = sorted(target_inbound_ids)
             NormalizationUtils._norm_change(ctx, "servers_normalized")
             logger.info(f"  ✅ Inbound нормализован для {email}")
 
@@ -27751,9 +26026,12 @@ class NormalizationUtils:
                 f"  🔄 Обновление настроек на сервере: "
                 f"IP {panel_ip}->{plan_ip}, GB {panel_gb:.1f}->{total_gb:.1f}"
             )
-            client["limitIp"] = plan_ip
-            client["totalGB"] = int(total_gb * Constants.BYTES_IN_GB)
-            if await panel.update_client(email, client):
+            update_client = dict(client)
+            update_client["limitIp"] = plan_ip
+            update_client["totalGB"] = round(total_gb * Constants.BYTES_IN_GB)
+            if await panel.update_client(email, update_client):
+                client["limitIp"] = plan_ip
+                client["totalGB"] = round(total_gb * Constants.BYTES_IN_GB)
                 NormalizationUtils._norm_change(ctx, "subscriptions_updated")
                 logger.info(f"  ✅ Настройки обновлены для {email}")
             else:
@@ -27772,9 +26050,7 @@ class NormalizationUtils:
             email = str(candidate.get("email") or "")
             if not email:
                 continue
-            client = (
-                await panel.get_client_by_email(email) or candidate.get("clientObj") or candidate
-            )
+            client = candidate.get("clientObj") or candidate
             if not isinstance(client, dict):
                 continue
             await NormalizationUtils._norm_fields_and_subid(ctx, u, client)
@@ -27791,6 +26067,10 @@ class NormalizationUtils:
             return
         uid, user = u["uid"], u["user"]
         report = ctx["report"]
+        plan = u["plan"]
+        plan_id = str(plan.get("id") or plan.get("name") or "") if plan else ""
+        if u["is_admin"] or plan_id == Constants.CO_OWNER_PLAN_ID:
+            return
         expiry_times = [ScalarUtils.to_int(c.get("expiryTime"), 0) for c in clients]
         max_expiry = max((x for x in expiry_times if x > 0), default=0)
         if max_expiry <= 0:
@@ -27806,7 +26086,8 @@ class NormalizationUtils:
             if await panel.set_client_expiry(u["base_email"], desired_dt):
                 NormalizationUtils._norm_change(ctx, "subscriptions_updated")
                 logger.info(
-                    f"  🕐 Expiry в панели для {uid} исправлен: {panel_expiry_iso} -> {stored_expiry}"
+                    f"  🕐 Expiry в панели для {uid} исправлен: "
+                    f"{panel_expiry_iso} -> {stored_expiry}"
                 )
             else:
                 report["panel_errors"] += 1
@@ -27896,7 +26177,9 @@ class NormalizationUtils:
         existing_sub_id = str(existing.get("subId") or "")
         if db_sub_id and existing_sub_id != db_sub_id and not u["is_admin"]:
             logger.info(
-                f"  🔄 Исправляем subId: {IdentityUtils.mask_sub_id(existing_sub_id)} -> {IdentityUtils.mask_sub_id(db_sub_id)}"
+                "  🔄 Исправляем subId: "
+                f"{IdentityUtils.mask_sub_id(existing_sub_id)} -> "
+                f"{IdentityUtils.mask_sub_id(db_sub_id)}"
             )
             sub_fix = await RepairUtils._try_rewrite_panel_sub_id(email, existing, db_sub_id)
             if sub_fix == "updated":
@@ -27926,7 +26209,10 @@ class NormalizationUtils:
 
     @staticmethod
     async def _norm_created_fields(
-        ctx: dict[str, Any], u: dict[str, Any], rec: dict[str, Any], created: dict[str, Any]
+        ctx: dict[str, Any],
+        u: dict[str, Any],
+        rec: dict[str, Any],
+        created: dict[str, Any],
     ) -> None:
         uid, user = u["uid"], u["user"]
         report = ctx["report"]
@@ -28091,7 +26377,7 @@ class StartFlowHandlers:
     @staticmethod
     async def _cmd_start_parse_args(
         event: Message | CallbackQuery,
-        state: object,
+        state: str,
     ) -> tuple[str, str | None, dict[str, Any] | None, Any]:
         ref_code = ""
         bot_auth_action: str | None = None
@@ -28544,7 +26830,11 @@ class StartFlowHandlers:
         lang: str,
         bot_auth_state_data: dict[str, Any] | None,
     ) -> None:
-        ok, session_token_hash, session_user = await StartFlowHandlers._cmd_start_link_session(
+        (
+            ok,
+            session_token_hash,
+            session_user,
+        ) = await StartFlowHandlers._cmd_start_link_session(
             event,
             user_id,
             lang,
@@ -28643,17 +26933,29 @@ class StartFlowHandlers:
         if ref_nickname:
             logger.info(
                 "Пользователь "
-                f"{IdentityUtils.format_identity(IdentityUtils.resolve_identity(user_id, user_id))} "
+                f"{
+                    IdentityUtils.format_identity(IdentityUtils.resolve_identity(user_id, user_id))
+                } "
                 "приглашён партнёром "
-                f"{IdentityUtils.format_identity(IdentityUtils.resolve_identity(ref_user.get('user_id'), ref_tid))} "
+                f"{
+                    IdentityUtils.format_identity(
+                        IdentityUtils.resolve_identity(ref_user.get('user_id'), ref_tid)
+                    )
+                } "
                 f"({ref_nickname})"
             )
         else:
             logger.info(
                 "Пользователь "
-                f"{IdentityUtils.format_identity(IdentityUtils.resolve_identity(user_id, user_id))} "
+                f"{
+                    IdentityUtils.format_identity(IdentityUtils.resolve_identity(user_id, user_id))
+                } "
                 "приглашён "
-                f"{IdentityUtils.format_identity(IdentityUtils.resolve_identity(ref_user.get('user_id'), ref_tid))}"
+                f"{
+                    IdentityUtils.format_identity(
+                        IdentityUtils.resolve_identity(ref_user.get('user_id'), ref_tid)
+                    )
+                }"
             )
 
     @staticmethod
@@ -28936,6 +27238,32 @@ class ApiHelpers:
         return JSONResponse(content={**ApiUtils.api_code("subscription_deleted"), "user_id": uid})
 
     @staticmethod
+    async def _api_do_clear_abuse(target: dict[str, Any], requested_id: int) -> JSONResponse:
+        uid = ScalarUtils.to_int(target.get("user_id"), requested_id)
+        tg_id = ScalarUtils.to_int(target.get("telegram_id"), 0)
+        if not await db.update_user(
+            uid,
+            force=True,
+            abuse_status="",
+            low_traffic_alert_sent=0,
+        ):
+            return JSONResponse(status_code=500, content=ApiUtils.api_code("update_failed"))
+        if tg_id:
+            await MessagingUtils.safe_send_message(
+                cast(Any, bot),
+                tg_id,
+                LanguageUtils.translate(Config.DEFAULT_LANGUAGE, "texts.abuse_lifted"),
+            )
+            if not target.get("vpn_url"):
+                await Subscription.recreate_subscription_for_user(tg_id, target)
+        return JSONResponse(
+            content=ApiUtils.api_code(
+                "abuse_admin_cleared",
+                user=IdentityUtils.identity_text(IdentityUtils.resolve_identity(uid, tg_id)),
+            )
+        )
+
+    @staticmethod
     def _api_error_code(detail: object, status: int) -> str:
         if isinstance(detail, str) and re.fullmatch(r"[a-z0-9_]+", detail):
             return detail
@@ -29160,7 +27488,7 @@ class PlategaHandlers:
                 await BotServiceHelpers.notify_admins(
                     LanguageUtils.translate(
                         Config.DEFAULT_LANGUAGE,
-                        "texts.platega_admin_status",
+                        "texts.payment_admin_status",
                         payment_id=payment_id,
                         status=provider_status,
                     )
@@ -29226,20 +27554,7 @@ class ProfileHandlers:
             else ""
         )
         admin_sub_data = {"url": admin_sub_url, "json_url": admin_json_url}
-        admin_test_sub_data = None
-        test_sub_id = IdentityUtils.normalize_sub_id(user.get("admin_test_sub_id"))
-        if test_sub_id:
-            admin_test_sub_data = {
-                "sub_id": test_sub_id,
-                "expiry": str(user.get("admin_test_expiry", "") or ""),
-                "url": (
-                    RefUtils.build_subscription_url(test_sub_id) if panel_types["main"] else ""
-                ),
-                "json_url": (
-                    RefUtils.build_json_subscription_url(test_sub_id) if panel_types["json"] else ""
-                ),
-            }
-        return admin_sub_data, admin_test_sub_data
+        return admin_sub_data, None
 
     @staticmethod
     async def _profile_partner_subscription(
@@ -29264,24 +27579,7 @@ class ProfileHandlers:
                     for c in p_clients
                 )
                 partner_sub_data["used_gb"] = round(p_used / Constants.BYTES_IN_GB, 2)
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ):
+        except PANEL_EXCEPTIONS:
             logger.debug("Исключение обработано")
         return partner_sub_data
 
@@ -29298,48 +27596,14 @@ class ProfileHandlers:
                 and o.get("op_type") == "partner_new"
                 for o in pending_ops
             )
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ):
+        except PANEL_EXCEPTIONS:
             return False
 
     @staticmethod
     async def _profile_has_pending_payment(user: dict[str, Any]) -> bool:
         try:
             return bool(await json_db.has_pending_payment_for_user(user["user_id"]))
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ):
+        except PANEL_EXCEPTIONS:
             return False
 
 
@@ -29377,24 +27641,7 @@ class HandlerUtils:
                     "ref_link_code": ref_code,
                 },
             )
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"Ошибка активации партнёра {uid}: {e}")
             success = False
         if not success:
@@ -29402,7 +27649,8 @@ class HandlerUtils:
                 operation_id, admin_id, "accept", "set_user_as_partner failed"
             )
             await event.answer(
-                LanguageUtils.translate(lang, "texts.partner_accept_error"), show_alert=True
+                LanguageUtils.translate(lang, "texts.partner_accept_error"),
+                show_alert=True,
             )
             return
 
@@ -29420,24 +27668,7 @@ class HandlerUtils:
                         "user_lang": user_lang,
                     },
                 )
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"Ошибка создания VPN для партнёра {uid}: {e}")
             await Partner.release_claimed_partner_operation(
                 operation_id, admin_id, "accept", f"VPN creation failed: {e}"
@@ -29525,7 +27756,8 @@ class HandlerUtils:
                 "rejected",
             )
             await event.answer(
-                LanguageUtils.translate(lang, "texts.not_a_partner_alert"), show_alert=True
+                LanguageUtils.translate(lang, "texts.not_a_partner_alert"),
+                show_alert=True,
             )
             return
         current_expiry_str = user_data.get("mate_expiry", "")
@@ -29534,24 +27766,7 @@ class HandlerUtils:
                 current_expiry = datetime.strptime(current_expiry_str, "%d.%m.%Y").replace(
                     tzinfo=UTC
                 )
-            except (
-                ValueError,
-                TypeError,
-                KeyError,
-                IndexError,
-                AttributeError,
-                OSError,
-                TimeoutError,
-                aiohttp.ClientError,
-                aiosqlite.Error,
-                csv.Error,
-                BotError,
-                RuntimeError,
-                HTTPException,
-                WebSocketDisconnect,
-                JWTError,
-                TelegramAPIError,
-            ):
+            except PANEL_EXCEPTIONS:
                 current_expiry = datetime.now(UTC)
         else:
             current_expiry = datetime.now(UTC)
@@ -29586,24 +27801,7 @@ class HandlerUtils:
                     low_traffic_alert_sent=0,
                 ):
                     raise RuntimeError("db.update_user_by_telegram_id returned False")
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"Ошибка продления партнёра {uid}: {e}")
             await Partner.release_claimed_partner_operation(
                 operation_id, admin_id, "accept", f"Partner renewal failed: {e}"
@@ -29644,7 +27842,9 @@ class HandlerUtils:
             )
         await event.answer(
             LanguageUtils.translate(
-                lang, "texts.payment_accept_alert", payment_id=op.get("operation_id", "")
+                lang,
+                "texts.payment_accept_alert",
+                payment_id=op.get("operation_id", ""),
             ),
             show_alert=True,
         )
@@ -29715,31 +27915,15 @@ class HandlerUtils:
                 refunded = False
                 try:
                     refunded = await db.restore_partner_balance(uid, amount)
-                except (
-                    ValueError,
-                    TypeError,
-                    KeyError,
-                    IndexError,
-                    AttributeError,
-                    OSError,
-                    TimeoutError,
-                    aiohttp.ClientError,
-                    aiosqlite.Error,
-                    csv.Error,
-                    BotError,
-                    RuntimeError,
-                    HTTPException,
-                    WebSocketDisconnect,
-                    JWTError,
-                    TelegramAPIError,
-                ) as e:
+                except PANEL_EXCEPTIONS as e:
                     logger.critical(
                         f"Не удалось вернуть баланс партнёра {uid} после операции "
                         f"{op.get('operation_id')}: {e}"
                     )
                 if not refunded:
                     logger.critical(
-                        f"Баланс партнёра {uid} не восстановлен после операции {op.get('operation_id')}"
+                        f"Баланс партнёра {uid} не восстановлен после операции "
+                        f"{op.get('operation_id')}"
                     )
                     try:
                         await BotServiceHelpers.notify_admins(
@@ -29749,24 +27933,7 @@ class HandlerUtils:
                             )
                             + f" Операция {op.get('operation_id')}, сумма {amount}"
                         )
-                    except (
-                        ValueError,
-                        TypeError,
-                        KeyError,
-                        IndexError,
-                        AttributeError,
-                        OSError,
-                        TimeoutError,
-                        aiohttp.ClientError,
-                        aiosqlite.Error,
-                        csv.Error,
-                        BotError,
-                        RuntimeError,
-                        HTTPException,
-                        WebSocketDisconnect,
-                        JWTError,
-                        TelegramAPIError,
-                    ) as e:
+                    except PANEL_EXCEPTIONS as e:
                         logger.critical(
                             f"Не удалось уведомить администраторов о балансе партнёра {uid}: {e}"
                         )
@@ -29785,7 +27952,8 @@ class HandlerUtils:
             f"завершена (источник: {'web' if web_source else 'bot'})"
         )
         await event.answer(
-            LanguageUtils.translate(lang, "texts.partner_withdraw_accepted"), show_alert=True
+            LanguageUtils.translate(lang, "texts.partner_withdraw_accepted"),
+            show_alert=True,
         )
         await Payments.append_payment_decision_label(
             cast(Any, event.message),
@@ -29815,24 +27983,7 @@ class HandlerUtils:
             restored = False
             try:
                 restored = await db.restore_partner_balance(uid, amount)
-            except (
-                ValueError,
-                TypeError,
-                KeyError,
-                IndexError,
-                AttributeError,
-                OSError,
-                TimeoutError,
-                aiohttp.ClientError,
-                aiosqlite.Error,
-                csv.Error,
-                BotError,
-                RuntimeError,
-                HTTPException,
-                WebSocketDisconnect,
-                JWTError,
-                TelegramAPIError,
-            ) as e:
+            except PANEL_EXCEPTIONS as e:
                 logger.critical(f"Не удалось вернуть баланс партнёра {uid} при отказе вывода: {e}")
             if not restored:
                 logger.critical(f"Баланс партнёра {uid} не восстановлен при отказе вывода")
@@ -29843,7 +27994,8 @@ class HandlerUtils:
                     LanguageUtils.translate(Config.DEFAULT_LANGUAGE, "texts.partner_withdraw_error")
                 )
                 await event.answer(
-                    LanguageUtils.translate(lang, "texts.partner_withdraw_error"), show_alert=True
+                    LanguageUtils.translate(lang, "texts.partner_withdraw_error"),
+                    show_alert=True,
                 )
                 return
             await Partner.mark_partner_operation_refunded(operation_id, admin_id, "reject")
@@ -29862,7 +28014,8 @@ class HandlerUtils:
             with suppress(Exception):
                 await db.remove_partner_withdrawal_request(uid, withdrawal_id)
         await event.answer(
-            LanguageUtils.translate(lang, "texts.partner_withdraw_rejected"), show_alert=True
+            LanguageUtils.translate(lang, "texts.partner_withdraw_rejected"),
+            show_alert=True,
         )
         await Payments.append_payment_decision_label(
             cast(Any, event.message),
@@ -29963,22 +28116,22 @@ class ApiRuntimeHelpers:
         if Config.TRUST_PROXY_COUNT <= 0:
             return fallback
 
+        forwarded = request.headers.get("x-forwarded-for", "")
+        parts = [part.strip() for part in forwarded.split(",") if part.strip()]
+        if len(parts) >= Config.TRUST_PROXY_COUNT:
+            candidate = parts[len(parts) - Config.TRUST_PROXY_COUNT]
+            try:
+                return str(ipaddress.ip_address(candidate))
+            except ValueError:
+                logger.debug("Исключение игнорируется")
+
         real_ip = request.headers.get("x-real-ip", "").strip()
         if real_ip:
             try:
                 return str(ipaddress.ip_address(real_ip))
             except ValueError:
-                pass
-
-        forwarded = request.headers.get("x-forwarded-for", "")
-        parts = [part.strip() for part in forwarded.split(",") if part.strip()]
-        if len(parts) < Config.TRUST_PROXY_COUNT:
-            return fallback
-        candidate = parts[len(parts) - Config.TRUST_PROXY_COUNT]
-        try:
-            return str(ipaddress.ip_address(candidate))
-        except ValueError:
-            return fallback
+                logger.debug("Исключение игнорируется")
+        return fallback
 
     @staticmethod
     def _prune_rate_times(store: dict[str, list[float]], window: float, now: float) -> None:
@@ -30019,6 +28172,36 @@ class ApiRuntimeHelpers:
         return None
 
     @staticmethod
+    async def _build_payment_status_content(payment: dict[str, Any]) -> dict[str, Any]:
+        payment_id = str(payment.get("payment_id") or "")
+        provider = str(payment.get("payment_method") or "").lower()
+        payment_url = str(Platega.normalize_payment_qr(payment.get("payment_url")) or "")
+        if provider == "lava":
+            payment_url = str(Lava._normalize_qr_url(payment.get("payment_url")) or "")
+        qr_data_url = str(payment.get("qr_data_url") or "")
+        can_render = bool(payment_url) and not qr_data_url
+        if provider == "lava" and not Lava._is_payment_data_ready(
+            str(payment.get("provider_status") or "")
+        ):
+            can_render = False
+        if can_render:
+            try:
+                _, qr_data_url = await Platega.render_payment_qr(payment_url)
+            except PANEL_EXCEPTIONS as e:
+                logger.warning(f"Не удалось пересоздать QR для {payment_id}: {e}")
+        return {
+            "payment_id": payment_id,
+            "status": str(payment.get("status") or ""),
+            "payment_method": str(payment.get("payment_method") or ""),
+            "payment_details": payment.get("payment_details"),
+            "provider_status": str(payment.get("provider_status") or ""),
+            "paid_at": payment.get("paid_at"),
+            "qr_data_url": qr_data_url,
+            "payment_url": payment_url or "",
+            "expires_at": payment.get("expires_at"),
+        }
+
+    @staticmethod
     async def _build_checkout_response(
         payment: dict[str, Any] | None,
         payment_error: str,
@@ -30043,6 +28226,11 @@ class ApiRuntimeHelpers:
                         ScalarUtils.to_int(existing.get("amount"), amount_rub),
                         str(existing["payment_id"]),
                     )
+                if existing_method == "platega_sbp":
+                    existing_token = await Platega.ensure_checkout_token(existing)
+                    platega_checkout_url = Platega.build_checkout_url(existing_token)
+                    if platega_checkout_url:
+                        existing_checkout_url = platega_checkout_url
                 response_status = 409
                 response_content = {
                     **ApiUtils.api_code("payment_pending_block"),
@@ -30062,7 +28250,8 @@ class ApiRuntimeHelpers:
             else:
                 if selected_method == "platega_sbp":
                     logger.error(
-                        f"ApiHandlers.api_create_checkout: Platega не создала платёж: {payment_error}"
+                        "ApiHandlers.api_create_checkout: Platega не создала платёж: "
+                        f"{payment_error}"
                     )
                     failure_code = "platega_payment_failed"
                 else:
@@ -30078,6 +28267,11 @@ class ApiRuntimeHelpers:
                 checkout_url = YooMoney.build_yoomoney_quickpay_url(
                     amount_rub, str(payment["payment_id"])
                 )
+            if selected_method == "platega_sbp":
+                platega_token = await Platega.ensure_checkout_token(payment)
+                platega_checkout_url = Platega.build_checkout_url(platega_token)
+                if platega_checkout_url:
+                    checkout_url = platega_checkout_url
             response_content = {
                 "checkout_url": checkout_url,
                 "payment_id": payment["payment_id"],
@@ -30145,7 +28339,15 @@ class ApiRuntimeHelpers:
         else:
             plan = TariffUtils.get_by_id(req.plan_id)
             if not plan or not plan.get("active", True):
-                return None, 0.0, "", "catalog", None, 404, ApiUtils.api_code("tariff_not_found")
+                return (
+                    None,
+                    0.0,
+                    "",
+                    "catalog",
+                    None,
+                    404,
+                    ApiUtils.api_code("tariff_not_found"),
+                )
             if float(plan.get("price_rub", 0)) <= 0:
                 return (
                     None,
@@ -30162,7 +28364,8 @@ class ApiRuntimeHelpers:
 
     @staticmethod
     async def http_exception_handler(request: Request, exc: StarletteHTTPException) -> JSONResponse:
-        logger.warning(f"HTTP exception: {exc.status_code} - {exc.detail}")
+        log = logger.info if exc.status_code == Constants.HTTP_NOT_FOUND_STATUS else logger.warning
+        log(f"HTTP exception: {exc.status_code} - {exc.detail}")
         return JSONResponse(
             status_code=exc.status_code,
             content=ApiUtils.api_code(ApiHelpers._api_error_code(exc.detail, exc.status_code)),
@@ -30273,6 +28476,40 @@ class ApiAuthHelpers:
         return session_user, None
 
 
+def _safe_admin_panel_url(value: Any) -> str:
+    raw = str(value or "").strip()
+    if not raw or len(raw) > Constants.MAX_URL_LENGTH or "\\" in raw:
+        return ""
+    if any(
+        ord(char) < Constants.MAX_CONTROL_CHAR_CODEPOINT or ord(char) == Constants.DEL_CODEPOINT
+        for char in raw
+    ):
+        return ""
+    try:
+        parsed = urlparse(raw)
+        hostname = (parsed.hostname or "").lower().rstrip(".")
+        if parsed.scheme != "https" or not hostname:
+            return ""
+        if parsed.username or parsed.password or parsed.query or parsed.fragment:
+            return ""
+        if parsed.port is not None and not 1 <= parsed.port <= Constants.MAX_PORT:
+            return ""
+        if hostname in {"localhost", "localhost.localdomain"}:
+            return ""
+        if hostname.endswith((".local", ".internal", ".localhost")):
+            return ""
+        try:
+            ip = ipaddress.ip_address(hostname)
+            if not ip.is_global:
+                return ""
+        except ValueError:
+            if "." not in hostname:
+                return ""
+        return parsed.geturl()
+    except (TypeError, ValueError):
+        return ""
+
+
 class ApiHandlers:
     @staticmethod
     async def api_create_checkout(
@@ -30283,10 +28520,26 @@ class ApiHandlers:
         session_user = await db.get_user_by_session_token(token) if credentials else None
         available_methods = Features.available_payment_methods()
         selected_method = req.method or (available_methods[0] if available_methods else "")
+        restricted_user = False
+        if session_user is not None:
+            restricted_user = await BotServiceHelpers.is_purchase_restricted_user(
+                ScalarUtils.to_int(session_user.get("telegram_id"), 0)
+                or ScalarUtils.to_int(session_user.get("user_id"), 0),
+                session_user,
+            )
         guard = MaintenanceUtils._guard_response(
             [
                 (not credentials, 401, ApiUtils.api_code("unauthorized")),
-                (bool(credentials) and not session_user, 401, ApiUtils.api_code("invalid_session")),
+                (
+                    bool(credentials) and not session_user,
+                    401,
+                    ApiUtils.api_code("invalid_session"),
+                ),
+                (
+                    restricted_user,
+                    403,
+                    ApiUtils.api_code("purchase_restricted_role"),
+                ),
                 (not available_methods, 404, ApiUtils.api_code("no_payment_methods")),
                 (
                     bool(available_methods) and selected_method not in available_methods,
@@ -30345,6 +28598,29 @@ class ApiHandlers:
                 "discount_percent": discount_percent,
                 "custom_plan": custom_plan_data,
             }
+            if selected_method == "lava":
+                session = await Lava.create_checkout_session(payment_kwargs)
+                checkout_url = str((session or {}).get("checkout_url") or "")
+                valid_session = bool(session and checkout_url)
+                content: dict[str, Any] = (
+                    {
+                        "checkout_url": checkout_url,
+                        "payment_id": "",
+                        "payment_method": "lava",
+                        "amount_rub": amount_rub,
+                        "original_amount_rub": original_amount_rub,
+                        "discount_percent": discount_percent,
+                        "payment_details": None,
+                        "payment_url": "",
+                        "qr_data_url": "",
+                        "provider_status": "session_created",
+                        "expires_at": (session or {}).get("expires_at"),
+                        "session_token": (session or {}).get("token"),
+                    }
+                    if valid_session
+                    else ApiUtils.api_code("lava_session_failed")
+                )
+                return JSONResponse(status_code=200 if valid_session else 500, content=content)
             if selected_method == "platega_sbp":
                 payment, payment_error = await Platega.create_platega_payment(
                     {
@@ -30373,24 +28649,7 @@ class ApiHandlers:
                     "tg_id": tg_id,
                 },
             )
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"ApiHandlers.api_create_checkout: {e}")
             return JSONResponse(
                 status_code=500,
@@ -30402,24 +28661,7 @@ class ApiHandlers:
         try:
             stats = await db.get_user_stats()
             return JSONResponse(content=stats)
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"ApiHandlers.api_stats_overview: {e}")
             return JSONResponse(
                 status_code=500,
@@ -30475,24 +28717,7 @@ class ApiHandlers:
                     "nodes": minimal_nodes,
                 }
             )
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"ApiHandlers.api_stats_panel_status: {e}")
             return JSONResponse(
                 status_code=500,
@@ -30509,29 +28734,12 @@ class ApiHandlers:
                 item["is_trial"] = bool(tariff_catalog.is_trial(plan))
                 servers = FormatUtils.normalize_servers(item.get("servers"))
                 item["locations"] = [
-                    str(cast(Any, TariffUtils.get_location_by_code(s)).get("label") or s)
+                    str((TariffUtils.get_location_by_code(s) or {}).get("label") or s)
                     for s in servers
                 ]
                 result.append(item)
             return JSONResponse(content={"tariffs": result, "tariff_mode": Config.TARIFF_MODE})
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"ApiHandlers.api_get_tariffs: {e}")
             return JSONResponse(
                 status_code=500,
@@ -30572,7 +28780,11 @@ class ApiHandlers:
                         429,
                         ApiUtils.api_code("too_many_registrations_from_ip"),
                     ),
-                    (existing is not None, 409, ApiUtils.api_code("web_login_already_registered")),
+                    (
+                        existing is not None,
+                        409,
+                        ApiUtils.api_code("web_login_already_registered"),
+                    ),
                 ]
             )
             if guard is not None:
@@ -30626,29 +28838,11 @@ class ApiHandlers:
                 content={
                     "user_id": user["user_id"],
                     "web_id": user["web_id"],
-                    "token": token,
                 },
                 status_code=201,
                 headers=SessionCookieUtils.session_headers(token),
             )
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"ApiHandlers.api_auth_register: {e}")
             return JSONResponse(
                 status_code=500,
@@ -30711,28 +28905,13 @@ class ApiHandlers:
                 content={
                     "user_id": user["user_id"],
                     "web_id": user["web_id"],
+                    "session_token": token,
                     "token": token,
+                    "expires_at": expires,
                 },
                 headers=SessionCookieUtils.session_headers(token),
             )
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"ApiHandlers.api_auth_login: {e}")
             return JSONResponse(
                 status_code=500,
@@ -30760,46 +28939,12 @@ class ApiHandlers:
             try:
                 await Partner._ensure_admin_subscription(user["user_id"])
                 user = await db.find_user_by_any_id(user["user_id"]) or user
-            except (
-                ValueError,
-                TypeError,
-                KeyError,
-                IndexError,
-                AttributeError,
-                OSError,
-                TimeoutError,
-                aiohttp.ClientError,
-                aiosqlite.Error,
-                csv.Error,
-                BotError,
-                RuntimeError,
-                HTTPException,
-                WebSocketDisconnect,
-                JWTError,
-                TelegramAPIError,
-            ) as e:
+            except PANEL_EXCEPTIONS as e:
                 logger.error(f"ApiHandlers.api_auth_me: _ensure_admin_subscription error: {e}")
         try:
             profile = await MaintenanceUtils._build_profile_response(user)
             return JSONResponse(content=profile)
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"ApiHandlers.api_auth_me: {e}")
             return JSONResponse(
                 status_code=500,
@@ -30866,7 +29011,7 @@ class ApiHandlers:
             user["user_id"], "texts.password_changed_notification"
         )
         return JSONResponse(
-            content={**ApiUtils.api_code("password_changed"), "token": token},
+            content=ApiUtils.api_code("password_changed"),
             headers=SessionCookieUtils.session_headers(token),
         )
 
@@ -30976,24 +29121,7 @@ class ApiHandlers:
                 )
             url = f"https://t.me/{Config.BOT_USERNAME}?start=web_login_{state}"
             return JSONResponse(content={"url": url, "state": state})
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"ApiHandlers.api_auth_telegram_start: {e}")
             return JSONResponse(
                 status_code=500,
@@ -31024,24 +29152,7 @@ class ApiHandlers:
                 )
             url = f"https://t.me/{Config.BOT_USERNAME}?start=web_link_{state}"
             return JSONResponse(content={"url": url, "state": state})
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"ApiHandlers.api_auth_telegram_link_start: {e}")
             return JSONResponse(
                 status_code=500,
@@ -31095,27 +29206,10 @@ class ApiHandlers:
                     elapsed = (datetime.now(UTC) - created_at).total_seconds()
                     if elapsed > Constants.WEB_LOGIN_TIMEOUT_SECONDS:
                         status = "timeout"
-                except (ValueError, TypeError):
-                    pass
+                except VALIDATION_EXCEPTIONS:
+                    logger.debug("Исключение игнорируется")
             return JSONResponse(content={"status": status})
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"ApiHandlers.api_auth_telegram_status: {e}")
             return JSONResponse(
                 status_code=500,
@@ -31134,24 +29228,7 @@ class ApiHandlers:
                     "public_links": Features.public_links(),
                 }
             )
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"ApiHandlers.api_config_features: {e}")
             return JSONResponse(
                 status_code=500,
@@ -31183,56 +29260,203 @@ class ApiHandlers:
                     status_code=403,
                     content=ApiUtils.api_code("cannot_modify_admin"),
                 )
-            internal_uid = target_user.get("user_id", user_id)
-            if not await db.update_user(
-                internal_uid,
-                force=True,
-                abuse_status="",
-                low_traffic_alert_sent=0,
-            ):
-                return JSONResponse(
-                    status_code=500,
-                    content=ApiUtils.api_code("update_failed"),
-                )
-            if target_user:
-                await MessagingUtils.safe_send_message(
-                    cast(Any, bot),
-                    tg_id,
-                    LanguageUtils.translate(Config.DEFAULT_LANGUAGE, "texts.abuse_lifted"),
-                )
-                if not target_user.get("vpn_url"):
-                    await Subscription.recreate_subscription_for_user(tg_id, target_user)
-            return JSONResponse(
-                content=ApiUtils.api_code(
-                    "abuse_admin_cleared",
-                    user=IdentityUtils.identity_text(
-                        IdentityUtils.resolve_identity(user_id, tg_id)
-                    ),
-                )
-            )
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+            return await ApiHelpers._api_do_clear_abuse(target_user, user_id)
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"ApiHandlers.api_clear_abuse {user_id}: {e}")
             return JSONResponse(
                 status_code=500,
                 content=ApiUtils.api_code("internal_server_error"),
             )
+
+    @staticmethod
+    async def api_lava_create_session(
+        req: CreateCheckoutRequest,
+        credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
+    ) -> JSONResponse:
+        user, error = await ApiAuthHelpers._require_auth_user(credentials)
+        if error:
+            return cast(JSONResponse, error)
+        if await BotServiceHelpers.is_purchase_restricted_user(
+            ScalarUtils.to_int(user.get("telegram_id"), 0)
+            or ScalarUtils.to_int(user.get("user_id"), 0),
+            user,
+        ):
+            return JSONResponse(
+                status_code=403, content=ApiUtils.api_code("purchase_restricted_role")
+            )
+        if not Config.lava_available():
+            return JSONResponse(
+                status_code=404,
+                content=ApiUtils.api_code("payment_method_unavailable"),
+            )
+        try:
+            (
+                _plan,
+                amount,
+                plan_name,
+                plan_type,
+                custom_plan_data,
+                plan_status,
+                plan_content,
+            ) = await ApiRuntimeHelpers._resolve_checkout_plan(req)
+            if plan_status:
+                return JSONResponse(status_code=plan_status, content=plan_content)
+            user_id = ScalarUtils.to_int(user.get("user_id"), 0)
+            tg_id = ScalarUtils.to_int(user.get("telegram_id"), 0)
+            is_active = bool(user_id) and await Subscription.is_active_subscription(
+                user_id, notify_user_about_cleanup=True
+            )
+            trust = await db.get_trust_score(user_id)
+            final_amount, discount_percent = TariffUtils.apply_trust_discount(amount, trust)
+            amount_rub = max(0, round(final_amount))
+            amount_error = ValidationUtils.payment_amount_limit_error_code(amount_rub)
+            if is_active or amount_error:
+                status_code = 409 if is_active else 400
+                error_code = "active_subscription_exists" if is_active else str(amount_error)
+                params: dict[str, object] = (
+                    {} if is_active else {"max_amount": Constants.PAYMENT_MAX_AMOUNT_RUB}
+                )
+                return JSONResponse(
+                    status_code=status_code,
+                    content=ApiUtils.api_code(error_code, **params),
+                )
+            session = await Lava.create_checkout_session(
+                {
+                    "internal_uid": user_id,
+                    "telegram_id": tg_id,
+                    "plan_id": req.plan_id,
+                    "plan_type": plan_type,
+                    "plan_name": str(plan_name),
+                    "amount": amount_rub,
+                    "original_amount": amount,
+                    "discount_percent": discount_percent,
+                    "custom_plan": custom_plan_data,
+                }
+            )
+            checkout_url = str((session or {}).get("checkout_url") or "")
+            if not session or not checkout_url:
+                return JSONResponse(
+                    status_code=500, content=ApiUtils.api_code("lava_session_failed")
+                )
+            return JSONResponse(
+                content={
+                    "token": session.get("token"),
+                    "checkout_url": checkout_url,
+                    "expires_at": session.get("expires_at"),
+                    "plan_name": str(plan_name),
+                    "amount_rub": amount_rub,
+                }
+            )
+        except PANEL_EXCEPTIONS as e:
+            logger.error(f"ApiHandlers.api_lava_create_session: {e}")
+            return JSONResponse(status_code=500, content=ApiUtils.api_code("internal_server_error"))
+
+    @staticmethod
+    async def api_lava_get_session(token: str) -> JSONResponse:
+        session = await db.get_lava_checkout_session(token)
+        if not session:
+            return JSONResponse(
+                status_code=404, content=ApiUtils.api_code("lava_session_not_found")
+            )
+        if not Payments.has_payment_user(session):
+            payment_id = str(session.get("payment_id") or "")
+            await Payments.invalidate_checkout_session(token, payment_id, is_lava=True)
+            return JSONResponse(status_code=404, content=ApiUtils.api_code("payment_not_found"))
+        expires_at = str(session.get("expires_at") or "")
+        if expires_at:
+            try:
+                exp = datetime.fromisoformat(expires_at)
+                if exp.tzinfo is None:
+                    exp = exp.replace(tzinfo=UTC)
+                if exp <= datetime.now(UTC):
+                    await Payments.invalidate_checkout_session(
+                        token,
+                        str(session.get("payment_id") or ""),
+                        is_lava=True,
+                    )
+                    return JSONResponse(
+                        status_code=410,
+                        content=ApiUtils.api_code("lava_session_expired"),
+                    )
+            except ValueError:
+                logger.debug("Исключение игнорируется")
+        payload: dict[str, Any] = {
+            "token": token,
+            "plan_name": str(session.get("plan_name") or ""),
+            "amount_rub": ScalarUtils.to_int(session.get("amount"), 0),
+            "status": str(session.get("status") or ""),
+            "expires_at": expires_at,
+            "payment_id": str(session.get("payment_id") or "") or None,
+            "server_time": ApiUtils.server_time(),
+        }
+        payment_id = str(session.get("payment_id") or "").strip()
+        if payment_id:
+            payment = await json_db.find_by_id(payment_id)
+            if payment:
+                payload["payment_url"] = str(payment.get("payment_url") or "") or None
+                payload["qr_data_url"] = str(payment.get("qr_data_url") or "") or None
+                payload["provider_status"] = str(payment.get("provider_status") or "") or None
+                payload["payment_status"] = str(payment.get("status") or "") or None
+        return JSONResponse(content=payload)
+
+    @staticmethod
+    async def api_lava_collect_fingerprint(
+        req: LavaFingerprintCollectRequest, request: Request
+    ) -> JSONResponse:
+        if not Config.lava_available():
+            return JSONResponse(
+                status_code=404, content=ApiUtils.api_code("payment_method_unavailable")
+            )
+        try:
+            result = await Lava.collect_fingerprint(req, request)
+            return JSONResponse(
+                status_code=int(result.get("status", 200)),
+                content=result.get("payload", {}),
+            )
+        except LavaError as e:
+            return JSONResponse(
+                status_code=502,
+                content=ApiUtils.api_code("lava_fingerprint_failed", reason=e.error_code),
+            )
+        except PANEL_EXCEPTIONS as e:
+            logger.error(f"ApiHandlers.api_lava_collect_fingerprint: {e}")
+            return JSONResponse(status_code=500, content=ApiUtils.api_code("internal_server_error"))
+
+    @staticmethod
+    async def api_lava_submit_checkout(
+        req: LavaCheckoutSubmitRequest, request: Request
+    ) -> JSONResponse:
+        if not Config.lava_available():
+            return JSONResponse(
+                status_code=404, content=ApiUtils.api_code("payment_method_unavailable")
+            )
+        try:
+            result = await Lava.submit_checkout(req, request)
+            return JSONResponse(
+                status_code=int(result.get("status", 200)),
+                content=result.get("payload", {}),
+            )
+        except PANEL_EXCEPTIONS as e:
+            logger.error(f"ApiHandlers.api_lava_submit_checkout: {e}")
+            return JSONResponse(status_code=500, content=ApiUtils.api_code("internal_server_error"))
+
+    @staticmethod
+    async def api_lava_callback(request: Request) -> JSONResponse:
+        raw = await request.body()
+        try:
+            body = json.loads(raw) if raw else {}
+        except json.JSONDecodeError:
+            body = {}
+        if not isinstance(body, dict):
+            return JSONResponse(status_code=400, content={"status": "invalid_body"})
+        if not Lava.verify_webhook_signature(request, body, raw):
+            return JSONResponse(status_code=401, content={"status": "unauthorized"})
+        try:
+            result = await Lava.handle_webhook(body)
+            return JSONResponse(status_code=200, content=result)
+        except PANEL_EXCEPTIONS as e:
+            logger.error(f"ApiHandlers.api_lava_callback: {e}")
+            return JSONResponse(status_code=500, content={"status": "error"})
 
     @staticmethod
     async def api_payment_status(
@@ -31249,6 +29473,7 @@ class ApiHandlers:
             "platega_sbp",
             "p2p",
             "yoomoney",
+            "lava",
         }:
             return JSONResponse(status_code=404, content=ApiUtils.api_code("payment_not_found"))
         payment_user = ScalarUtils.to_int(payment.get("user_id"), 0)
@@ -31259,43 +29484,50 @@ class ApiHandlers:
             payment_tg and payment_tg != session_tg
         ):
             return JSONResponse(status_code=404, content=ApiUtils.api_code("payment_not_found"))
-        payment_url = Platega.normalize_platega_qr(payment.get("payment_url"))
-        qr_data_url = str(payment.get("qr_data_url") or "")
-        if payment_url and not qr_data_url:
+        return JSONResponse(content=await ApiRuntimeHelpers._build_payment_status_content(payment))
+
+    @staticmethod
+    async def api_platega_get_session(token: str) -> JSONResponse:
+        token = str(token or "").strip()
+        if not token:
+            return JSONResponse(status_code=404, content=ApiUtils.api_code("payment_not_found"))
+        payment = await json_db.find_by_checkout_token(token)
+        if not payment or str(payment.get("payment_method") or "") != "platega_sbp":
+            return JSONResponse(status_code=404, content=ApiUtils.api_code("payment_not_found"))
+        payment_id = str(payment.get("payment_id") or "")
+        if not Payments.has_payment_user(payment):
+            await json_db.expire_checkout_payment(payment_id, token)
+            return JSONResponse(status_code=404, content=ApiUtils.api_code("payment_not_found"))
+        expires_at = str(payment.get("expires_at") or "")
+        if expires_at:
             try:
-                _, qr_data_url = await Platega.render_platega_qr(payment_url)
-            except (
-                ValueError,
-                TypeError,
-                KeyError,
-                IndexError,
-                AttributeError,
-                OSError,
-                TimeoutError,
-                aiohttp.ClientError,
-                aiosqlite.Error,
-                csv.Error,
-                BotError,
-                RuntimeError,
-                HTTPException,
-                WebSocketDisconnect,
-                JWTError,
-                TelegramAPIError,
-            ) as e:
-                logger.warning(f"Не удалось пересоздать QR для {payment_id}: {e}")
-        return JSONResponse(
-            content={
-                "payment_id": payment_id,
-                "status": str(payment.get("status") or ""),
-                "payment_method": str(payment.get("payment_method") or ""),
-                "payment_details": payment.get("payment_details"),
-                "provider_status": str(payment.get("provider_status") or ""),
-                "paid_at": payment.get("paid_at"),
-                "qr_data_url": qr_data_url,
-                "payment_url": payment_url or "",
-                "expires_at": payment.get("expires_at"),
+                exp = datetime.fromisoformat(expires_at)
+                if exp.tzinfo is None:
+                    exp = exp.replace(tzinfo=UTC)
+                if exp <= datetime.now(UTC):
+                    await json_db.expire_checkout_payment(payment_id, token)
+                    return JSONResponse(
+                        status_code=410,
+                        content=ApiUtils.api_code("lava_session_expired"),
+                    )
+            except ValueError:
+                logger.debug("Исключение игнорируется")
+        content = await ApiRuntimeHelpers._build_payment_status_content(payment)
+        amount = ScalarUtils.to_int(payment.get("amount"), 0)
+        content.update(
+            {
+                "token": token,
+                "plan_name": str(payment.get("plan_name") or ""),
+                "amount_rub": amount,
+                "original_amount_rub": ScalarUtils.to_int(
+                    payment.get("original_amount_rub"), amount
+                ),
+                "discount_percent": ScalarUtils.to_int(payment.get("discount_percent"), 0),
+                "payment_status": str(payment.get("status") or ""),
+                "server_time": ApiUtils.server_time(),
             }
         )
+        return JSONResponse(content=content)
 
     @staticmethod
     async def api_platega_callback(
@@ -31358,46 +29590,12 @@ class ApiHandlers:
             try:
                 await Partner._ensure_admin_subscription(user["user_id"])
                 user = await db.find_user_by_any_id(user["user_id"]) or user
-            except (
-                ValueError,
-                TypeError,
-                KeyError,
-                IndexError,
-                AttributeError,
-                OSError,
-                TimeoutError,
-                aiohttp.ClientError,
-                aiosqlite.Error,
-                csv.Error,
-                BotError,
-                RuntimeError,
-                HTTPException,
-                WebSocketDisconnect,
-                JWTError,
-                TelegramAPIError,
-            ) as e:
+            except PANEL_EXCEPTIONS as e:
                 logger.error(f"ApiHandlers.api_get_profile: _ensure_admin_subscription error: {e}")
         try:
             profile = await MaintenanceUtils._build_profile_response(user)
             return JSONResponse(content=profile)
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"ApiHandlers.api_get_profile: {e}")
             return JSONResponse(
                 status_code=500,
@@ -31449,6 +29647,14 @@ class ApiHandlers:
         session_user = await db.get_user_by_session_token(credentials.credentials)
         if not session_user:
             return JSONResponse(status_code=401, content=ApiUtils.api_code("invalid_session"))
+        if await BotServiceHelpers.is_purchase_restricted_user(
+            ScalarUtils.to_int(session_user.get("telegram_id"), 0)
+            or ScalarUtils.to_int(session_user.get("user_id"), 0),
+            session_user,
+        ):
+            return JSONResponse(
+                status_code=403, content=ApiUtils.api_code("purchase_restricted_role")
+            )
         return JSONResponse(status_code=410, content=ApiUtils.api_code("use_checkout_endpoint"))
 
     @staticmethod
@@ -31461,6 +29667,14 @@ class ApiHandlers:
         session_user = await db.get_user_by_session_token(credentials.credentials)
         if not session_user:
             return JSONResponse(status_code=401, content=ApiUtils.api_code("invalid_session"))
+        if await BotServiceHelpers.is_purchase_restricted_user(
+            ScalarUtils.to_int(session_user.get("telegram_id"), 0)
+            or ScalarUtils.to_int(session_user.get("user_id"), 0),
+            session_user,
+        ):
+            return JSONResponse(
+                status_code=403, content=ApiUtils.api_code("purchase_restricted_role")
+            )
         return JSONResponse(status_code=410, content=ApiUtils.api_code("use_checkout_endpoint"))
 
     @staticmethod
@@ -31471,18 +29685,26 @@ class ApiHandlers:
         session_user = await db.get_user_by_session_token(token) if credentials else None
         user_id = ScalarUtils.to_int(session_user.get("user_id"), 0) if session_user else 0
         telegram_id = ScalarUtils.to_int(session_user.get("telegram_id"), 0) if session_user else 0
-        is_admin = bool(telegram_id) and await BotServiceHelpers.is_admin_user(telegram_id)
+        restricted_user = bool(
+            session_user
+        ) and await BotServiceHelpers.is_purchase_restricted_user(
+            telegram_id or user_id, session_user
+        )
         guard = MaintenanceUtils._guard_response(
             [
                 (not credentials, 401, ApiUtils.api_code("unauthorized")),
-                (bool(credentials) and not session_user, 401, ApiUtils.api_code("invalid_session")),
                 (
-                    bool(session_user) and is_admin,
-                    403,
-                    ApiUtils.api_code("trial_for_admins_via_telegram_bot"),
+                    bool(credentials) and not session_user,
+                    401,
+                    ApiUtils.api_code("invalid_session"),
                 ),
                 (
-                    bool(session_user) and not is_admin and not telegram_id,
+                    restricted_user,
+                    403,
+                    ApiUtils.api_code("purchase_restricted_role"),
+                ),
+                (
+                    bool(session_user) and not restricted_user and not telegram_id,
                     403,
                     ApiUtils.api_code("link_telegram_for_trial"),
                 ),
@@ -31560,144 +29782,8 @@ class ApiHandlers:
                 },
                 status_code=201,
             )
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"ApiHandlers.api_trial_subscription: {e}")
-            return JSONResponse(
-                status_code=500,
-                content=ApiUtils.api_code("internal_server_error"),
-            )
-
-    @staticmethod
-    async def api_test_subscription(
-        req: TestSubscriptionRequest,
-        credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
-    ) -> JSONResponse:
-        token = credentials.credentials if credentials else ""
-        session_user = await db.get_user_by_session_token(token) if credentials else None
-        user_id = ScalarUtils.to_int(session_user.get("user_id"), 0) if session_user else 0
-        telegram_id = (
-            ScalarUtils.to_int(session_user.get("telegram_id", 0), 0) or user_id
-            if session_user
-            else 0
-        )
-        is_admin = bool(session_user) and await BotServiceHelpers.is_admin_user(telegram_id)
-        guard = MaintenanceUtils._guard_response(
-            [
-                (not credentials, 401, ApiUtils.api_code("unauthorized")),
-                (bool(credentials) and not session_user, 401, ApiUtils.api_code("invalid_session")),
-                (bool(session_user) and not is_admin, 403, ApiUtils.api_code("admin_only_feature")),
-            ]
-        )
-        if guard is not None:
-            return guard
-        try:
-            plan = None
-            plan_name = ""
-            if req.plan_id == "custom" and req.custom_plan:
-                custom_plan_data = req.custom_plan
-                plan_name = str(custom_plan_data.get("name") or "custom").strip()
-                traffic = ScalarUtils.to_int(custom_plan_data.get("traffic_gb"), 0)
-                ip = ScalarUtils.to_int(custom_plan_data.get("ip_limit"), 0)
-                days = ScalarUtils.to_int(custom_plan_data.get("duration_days"), 0)
-                servers = FormatUtils.normalize_servers(custom_plan_data.get("servers"))
-                custom_error = ""
-                if not TariffUtils.is_valid_custom_limits(traffic, ip, days):
-                    custom_error = "invalid_custom_tariff_limits"
-                elif not TariffUtils.is_valid_custom_servers(servers):
-                    custom_error = "invalid_server_locations"
-                if custom_error:
-                    custom_content = ApiUtils.api_code(custom_error)
-                    if custom_error == "invalid_custom_tariff_limits":
-                        custom_content = {
-                            **ApiUtils.api_code(custom_error),
-                            "gb_bounds": list(TariffUtils.custom_gb_bounds()),
-                            "ip_bounds": list(TariffUtils.custom_ip_bounds()),
-                            "days_bounds": list(TariffUtils.custom_days_bounds()),
-                        }
-                    return JSONResponse(status_code=400, content=custom_content)
-                plan = TariffUtils.build_custom_plan(
-                    traffic,
-                    ip,
-                    days,
-                    servers=servers,
-                    plan_name=plan_name or None,
-                )
-                plan_name = plan_name or "custom"
-            else:
-                plan = TariffUtils.get_by_id(req.plan_id)
-                plan_error_status = 0
-                plan_error_content: dict[str, Any] = {}
-                if not plan or not plan.get("active", True):
-                    plan_error_status = 404
-                    plan_error_content = ApiUtils.api_code(
-                        "tariff_not_found_or_inactive", plan_id=req.plan_id
-                    )
-                elif TariffUtils.is_trial_plan(plan):
-                    plan_error_status = 400
-                    plan_error_content = ApiUtils.api_code("trial_note")
-                if plan_error_status:
-                    return JSONResponse(status_code=plan_error_status, content=plan_error_content)
-                plan_name = str(cast(Any, plan).get("id", req.plan_id))
-
-            sub_id = await Subscription.create_subscription(
-                telegram_id,
-                cast(Any, plan),
-                {"earn_trust": False, "is_admin_test": True},
-            )
-            if not sub_id:
-                return JSONResponse(
-                    status_code=500,
-                    content=ApiUtils.api_code("failed_to_create_trial_subscription"),
-                )
-
-            vpn_url = RefUtils.build_subscription_url(sub_id)
-            json_vpn_url = RefUtils.build_json_subscription_url(sub_id)
-            return JSONResponse(
-                content={
-                    **ApiUtils.api_code("test_subscription_created_short", plan_name=plan_name),
-                    "plan_id": plan_name,
-                    "payment_id": sub_id,
-                    "url": vpn_url,
-                    "json_url": json_vpn_url,
-                },
-                status_code=200,
-            )
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
-            logger.error(f"ApiHandlers.api_test_subscription: {e}")
             return JSONResponse(
                 status_code=500,
                 content=ApiUtils.api_code("internal_server_error"),
@@ -31738,24 +29824,7 @@ class ApiHandlers:
                     "plan_servers": ServerUtils.parse_stored_servers(user.get("plan_servers")),
                 }
             )
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"ApiHandlers.api_get_subscription_link: {e}")
             return JSONResponse(
                 status_code=500,
@@ -31787,8 +29856,16 @@ class ApiHandlers:
                     400,
                     ApiUtils.api_code("user_id_required"),
                 ),
-                (target_uid > 0 and target_user <= 0, 404, ApiUtils.api_code("user_not_found")),
-                (target_user > 0 and extra_gb <= 0, 400, ApiUtils.api_code("gb_must_be_positive")),
+                (
+                    target_uid > 0 and target_user <= 0,
+                    404,
+                    ApiUtils.api_code("user_not_found"),
+                ),
+                (
+                    target_user > 0 and extra_gb <= 0,
+                    400,
+                    ApiUtils.api_code("gb_must_be_positive"),
+                ),
             ]
         )
         if guard is not None:
@@ -31800,24 +29877,7 @@ class ApiHandlers:
             if email:
                 try:
                     clients_ok, _ = await panel.find_clients_full_by_email_safe(email)
-                except (
-                    ValueError,
-                    TypeError,
-                    KeyError,
-                    IndexError,
-                    AttributeError,
-                    OSError,
-                    TimeoutError,
-                    aiohttp.ClientError,
-                    aiosqlite.Error,
-                    csv.Error,
-                    BotError,
-                    RuntimeError,
-                    HTTPException,
-                    WebSocketDisconnect,
-                    JWTError,
-                    TelegramAPIError,
-                ) as e:
+                except PANEL_EXCEPTIONS as e:
                     logger.error(f"ApiHandlers.api_add_traffic: поиск клиента {email}: {e}")
                     clients_ok = False
             if not email or not clients_ok:
@@ -31831,24 +29891,7 @@ class ApiHandlers:
             panel_synced = False
             try:
                 panel_synced = await panel.add_client_traffic(email, extra_gb)
-            except (
-                ValueError,
-                TypeError,
-                KeyError,
-                IndexError,
-                AttributeError,
-                OSError,
-                TimeoutError,
-                aiohttp.ClientError,
-                aiosqlite.Error,
-                csv.Error,
-                BotError,
-                RuntimeError,
-                HTTPException,
-                WebSocketDisconnect,
-                JWTError,
-                TelegramAPIError,
-            ) as e:
+            except PANEL_EXCEPTIONS as e:
                 logger.error(f"ApiHandlers.api_add_traffic: обновление клиента {email}: {e}")
                 panel_synced = False
             if not panel_synced:
@@ -31878,24 +29921,7 @@ class ApiHandlers:
                     "panel_synced": panel_synced,
                 }
             )
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"ApiHandlers.api_add_traffic: {e}")
             return JSONResponse(
                 status_code=500,
@@ -31937,24 +29963,7 @@ class ApiHandlers:
                     "clients_count": len(clients),
                 }
             )
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"ApiHandlers.api_verify_subscription: {e}")
             return JSONResponse(
                 status_code=500,
@@ -31966,24 +29975,7 @@ class ApiHandlers:
         try:
             locations = TariffUtils.get_custom_locations()
             return JSONResponse(content={"locations": locations})
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"ApiHandlers.api_get_locations: {e}")
             return JSONResponse(
                 status_code=500,
@@ -32008,24 +30000,7 @@ class ApiHandlers:
                     "trust_points_max": Config.PARTNER_TRUST_POINTS_MAX,
                 }
             )
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"ApiHandlers.api_partner_public_info: {e}")
             return JSONResponse(
                 status_code=500,
@@ -32060,24 +30035,7 @@ class ApiHandlers:
                     and op.get("op_type") == "partner_new"
                     for op in ops
                 )
-            except (
-                ValueError,
-                TypeError,
-                KeyError,
-                IndexError,
-                AttributeError,
-                OSError,
-                TimeoutError,
-                aiohttp.ClientError,
-                aiosqlite.Error,
-                csv.Error,
-                BotError,
-                RuntimeError,
-                HTTPException,
-                WebSocketDisconnect,
-                JWTError,
-                TelegramAPIError,
-            ):
+            except PANEL_EXCEPTIONS:
                 pending = bool(user.get("pending_partner_application"))
             return JSONResponse(
                 status_code=403,
@@ -32109,24 +30067,7 @@ class ApiHandlers:
                     "ref_link": ref_link,
                 }
             )
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"ApiHandlers.api_partner_profile: {e}")
             return JSONResponse(
                 status_code=500,
@@ -32152,13 +30093,21 @@ class ApiHandlers:
         guard = MaintenanceUtils._guard_response(
             [
                 (not credentials, 401, ApiUtils.api_code("unauthorized")),
-                (bool(credentials) and not session_user, 401, ApiUtils.api_code("invalid_session")),
+                (
+                    bool(credentials) and not session_user,
+                    401,
+                    ApiUtils.api_code("invalid_session"),
+                ),
                 (
                     bool(session_user) and tg_id <= 0,
                     403,
                     ApiUtils.api_code("partner_requires_telegram"),
                 ),
-                (bool(tg_id) and is_admin, 403, ApiUtils.api_code("admins_cannot_apply")),
+                (
+                    bool(tg_id) and is_admin,
+                    403,
+                    ApiUtils.api_code("admins_cannot_apply"),
+                ),
                 (
                     bool(session_user) and not Config.PARTNER_ENABLED,
                     403,
@@ -32240,7 +30189,8 @@ class ApiHandlers:
                             force=True,
                         )
                     logger.warning(
-                        f"ApiHandlers.api_partner_apply: заявка {app_id} без операции (user {tg_id})"
+                        f"ApiHandlers.api_partner_apply: заявка {app_id} "
+                        f"без операции (user {tg_id})"
                     )
                     return JSONResponse(
                         status_code=409,
@@ -32261,24 +30211,7 @@ class ApiHandlers:
                 status_code=500,
                 content=ApiUtils.api_code("failed_to_submit_application"),
             )
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"ApiHandlers.api_partner_apply: {e}")
             return JSONResponse(
                 status_code=500,
@@ -32311,24 +30244,7 @@ class ApiHandlers:
                 for o in ops
             )
             return JSONResponse(content={"has_pending_application": pending})
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"ApiHandlers.api_partner_pending_status: {e}")
             return JSONResponse(
                 status_code=500,
@@ -32346,7 +30262,11 @@ class ApiHandlers:
         guard = MaintenanceUtils._guard_response(
             [
                 (not credentials, 401, ApiUtils.api_code("unauthorized")),
-                (bool(credentials) and not session_user, 401, ApiUtils.api_code("invalid_session")),
+                (
+                    bool(credentials) and not session_user,
+                    401,
+                    ApiUtils.api_code("invalid_session"),
+                ),
                 (
                     bool(session_user) and not tg_id,
                     403,
@@ -32366,7 +30286,8 @@ class ApiHandlers:
                     content=ApiUtils.api_code("not_a_partner"),
                 )
             months = ScalarUtils.to_int(
-                req.get("months", cast(Any, session_user).get("mate_period_months", 1)), 1
+                req.get("months", cast(Any, session_user).get("mate_period_months", 1)),
+                1,
             )
             if months <= 0:
                 months = 1
@@ -32407,24 +30328,7 @@ class ApiHandlers:
                 },
                 status_code=201,
             )
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"ApiHandlers.api_partner_renew: {e}")
             return JSONResponse(
                 status_code=500,
@@ -32441,7 +30345,11 @@ class ApiHandlers:
         guard = MaintenanceUtils._guard_response(
             [
                 (not credentials, 401, ApiUtils.api_code("unauthorized")),
-                (bool(credentials) and not session_user, 401, ApiUtils.api_code("invalid_session")),
+                (
+                    bool(credentials) and not session_user,
+                    401,
+                    ApiUtils.api_code("invalid_session"),
+                ),
                 (
                     bool(session_user) and not bool(cast(Any, session_user).get("is_mate")),
                     403,
@@ -32510,24 +30418,7 @@ class ApiHandlers:
                 status_code=500,
                 content=ApiUtils.api_code("failed_to_create_withdrawal"),
             )
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"ApiHandlers.api_partner_withdraw: {e}")
             if debited:
                 if withdrawal_id:
@@ -32613,24 +30504,7 @@ class ApiHandlers:
                 },
                 status_code=200,
             )
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"ApiHandlers.api_generate_custom_tariff: {e}")
             return JSONResponse(
                 status_code=500,
@@ -32686,24 +30560,7 @@ class ApiHandlers:
                 },
                 status_code=200,
             )
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"ApiHandlers.api_get_custom_tariff_params: {e}")
             return JSONResponse(
                 status_code=500,
@@ -32751,24 +30608,7 @@ class ApiHandlers:
                     ),
                 }
             )
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"ApiHandlers.api_partner_stats: {e}")
             return JSONResponse(
                 status_code=500,
@@ -32800,24 +30640,7 @@ class ApiHandlers:
                     "count": len(safe_channels),
                 }
             )
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"ApiHandlers.api_partner_channels: {e}")
             return JSONResponse(
                 status_code=500,
@@ -32864,24 +30687,7 @@ class ApiHandlers:
                 },
                 status_code=201,
             )
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"ApiHandlers.api_add_partner_channel: {e}")
             return JSONResponse(
                 status_code=500,
@@ -32923,24 +30729,7 @@ class ApiHandlers:
             return JSONResponse(
                 content=ApiUtils.api_code("partner_channel_removed", channel=str(channel_id))
             )
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"ApiHandlers.api_remove_partner_channel: {e}")
             return JSONResponse(
                 status_code=500,
@@ -33003,24 +30792,7 @@ class ApiHandlers:
                         },
                     )
             return JSONResponse(content={"count": verified, "total": total})
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"ApiHandlers.api_verify_partner_channels: {e}")
             return JSONResponse(
                 status_code=500,
@@ -33067,24 +30839,7 @@ class ApiHandlers:
                     for part in TextUtils.split_long_text(text):
                         await cast(Any, bot).send_message(ch_id, part)
                     sent += 1
-                except (
-                    ValueError,
-                    TypeError,
-                    KeyError,
-                    IndexError,
-                    AttributeError,
-                    OSError,
-                    TimeoutError,
-                    aiohttp.ClientError,
-                    aiosqlite.Error,
-                    csv.Error,
-                    BotError,
-                    RuntimeError,
-                    HTTPException,
-                    WebSocketDisconnect,
-                    JWTError,
-                    TelegramAPIError,
-                ) as e:
+                except PANEL_EXCEPTIONS as e:
                     logger.error(f"Autopost to channel {ch_id}: {e}")
                     failed += 1
             return JSONResponse(
@@ -33094,29 +30849,53 @@ class ApiHandlers:
                     "total": len(channels),
                 }
             )
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"ApiHandlers.api_partner_autopost: {e}")
             return JSONResponse(
                 status_code=500,
                 content=ApiUtils.api_code("internal_server_error"),
             )
+
+    @staticmethod
+    async def api_admin_create_payment_link(
+        req: AdminCreatePaymentLinkRequest,
+        admin: Annotated[str, Depends(ApiAuthHelpers._require_admin)],
+    ) -> JSONResponse:
+        try:
+            (
+                data,
+                target_uid,
+                tg_id,
+                error,
+            ) = await AdminPaymentLinks.prepare_admin_request(req)
+            if error:
+                return error
+            return await AdminPaymentLinks.complete_request(req, data, target_uid, tg_id)
+        except PANEL_EXCEPTIONS as e:
+            logger.error(f"ApiHandlers.api_admin_create_payment_link: {e}")
+            return JSONResponse(status_code=500, content=ApiUtils.api_code("internal_server_error"))
+
+    @staticmethod
+    async def api_co_owner_create_payment_link(
+        req: AdminCreatePaymentLinkRequest,
+        credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
+    ) -> JSONResponse:
+        try:
+            actor, error = await ApiAuthHelpers._require_co_owner_user(credentials)
+            if error:
+                return cast(JSONResponse, error)
+            (
+                data,
+                target_uid,
+                tg_id,
+                error,
+            ) = await AdminPaymentLinks.prepare_admin_request(req, actor)
+            if error:
+                return error
+            return await AdminPaymentLinks.complete_request(req, data, target_uid, tg_id)
+        except PANEL_EXCEPTIONS as e:
+            logger.error(f"ApiHandlers.api_co_owner_create_payment_link: {e}")
+            return JSONResponse(status_code=500, content=ApiUtils.api_code("internal_server_error"))
 
     @staticmethod
     async def api_admin_user_detail(
@@ -33127,24 +30906,7 @@ class ApiHandlers:
             if error:
                 return error
             return JSONResponse(content=ApiHelpers._api_user_detail_payload(cast(Any, target)))
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"ApiHandlers.api_admin_user_detail {user_id}: {e}")
             return JSONResponse(status_code=500, content=ApiUtils.api_code("internal_server_error"))
 
@@ -33157,24 +30919,7 @@ class ApiHandlers:
             if error:
                 return error
             return await ApiHelpers._api_do_delete(cast(Any, target), "admin")
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"ApiHandlers.api_admin_user_delete {user_id}: {e}")
             return JSONResponse(status_code=500, content=ApiUtils.api_code("internal_server_error"))
 
@@ -33193,24 +30938,7 @@ class ApiHandlers:
                 str(req.get("reason") or "").strip(),
                 bool(req.get("notify", True)),
             )
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"ApiHandlers.api_admin_user_ban {user_id}: {e}")
             return JSONResponse(status_code=500, content=ApiUtils.api_code("internal_server_error"))
 
@@ -33229,24 +30957,7 @@ class ApiHandlers:
                 str(req.get("reason") or "").strip(),
                 bool(req.get("notify", True)),
             )
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"ApiHandlers.api_admin_user_unban {user_id}: {e}")
             return JSONResponse(status_code=500, content=ApiUtils.api_code("internal_server_error"))
 
@@ -33259,24 +30970,7 @@ class ApiHandlers:
             if error:
                 return error
             return await ApiHelpers._api_do_reset_trial(cast(Any, target))
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"ApiHandlers.api_admin_user_reset_trial {user_id}: {e}")
             return JSONResponse(status_code=500, content=ApiUtils.api_code("internal_server_error"))
 
@@ -33289,24 +30983,7 @@ class ApiHandlers:
             if error:
                 return error
             return await ApiHelpers._api_do_reset_referral(cast(Any, target))
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"ApiHandlers.api_admin_user_reset_referral {user_id}: {e}")
             return JSONResponse(status_code=500, content=ApiUtils.api_code("internal_server_error"))
 
@@ -33323,24 +31000,7 @@ class ApiHandlers:
             return await ApiHelpers._api_do_add_traffic(
                 cast(Any, target), ScalarUtils.to_int(req.get("gb"), 0)
             )
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"ApiHandlers.api_admin_user_add_traffic {user_id}: {e}")
             return JSONResponse(status_code=500, content=ApiUtils.api_code("internal_server_error"))
 
@@ -33353,24 +31013,7 @@ class ApiHandlers:
             if error:
                 return error
             return await ApiHelpers._api_do_delete_subscription(cast(Any, target))
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"ApiHandlers.api_admin_user_delete_subscription {user_id}: {e}")
             return JSONResponse(status_code=500, content=ApiUtils.api_code("internal_server_error"))
 
@@ -33387,24 +31030,7 @@ class ApiHandlers:
             if target_error:
                 return target_error
             return JSONResponse(content=ApiHelpers._api_user_detail_payload(cast(Any, target)))
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"ApiHandlers.api_co_owner_user_detail {user_id}: {e}")
             return JSONResponse(status_code=500, content=ApiUtils.api_code("internal_server_error"))
 
@@ -33421,24 +31047,7 @@ class ApiHandlers:
             if target_error:
                 return target_error
             return await ApiHelpers._api_do_delete(cast(Any, target), "co_owner")
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"ApiHandlers.api_co_owner_user_delete {user_id}: {e}")
             return JSONResponse(status_code=500, content=ApiUtils.api_code("internal_server_error"))
 
@@ -33458,24 +31067,7 @@ class ApiHandlers:
             return await ApiHelpers._api_do_message(
                 cast(Any, target), str(message.get("text") or "")
             )
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"ApiHandlers.api_co_owner_user_message {user_id}: {e}")
             return JSONResponse(status_code=500, content=ApiUtils.api_code("internal_server_error"))
 
@@ -33493,24 +31085,7 @@ class ApiHandlers:
             if target_error:
                 return target_error
             return await ApiHelpers._api_do_ip_limit(cast(Any, target), req)
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"ApiHandlers.api_co_owner_user_ip_limit {user_id}: {e}")
             return JSONResponse(status_code=500, content=ApiUtils.api_code("internal_server_error"))
 
@@ -33532,24 +31107,7 @@ class ApiHandlers:
                 str(req.get("reason") or "").strip(),
                 bool(req.get("notify", True)),
             )
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"ApiHandlers.api_co_owner_user_ban {user_id}: {e}")
             return JSONResponse(status_code=500, content=ApiUtils.api_code("internal_server_error"))
 
@@ -33571,24 +31129,7 @@ class ApiHandlers:
                 str(req.get("reason") or "").strip(),
                 bool(req.get("notify", True)),
             )
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"ApiHandlers.api_co_owner_user_unban {user_id}: {e}")
             return JSONResponse(status_code=500, content=ApiUtils.api_code("internal_server_error"))
 
@@ -33605,24 +31146,7 @@ class ApiHandlers:
             if target_error:
                 return target_error
             return await ApiHelpers._api_do_reset_trial(cast(Any, target))
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"ApiHandlers.api_co_owner_user_reset_trial {user_id}: {e}")
             return JSONResponse(status_code=500, content=ApiUtils.api_code("internal_server_error"))
 
@@ -33639,24 +31163,7 @@ class ApiHandlers:
             if target_error:
                 return target_error
             return await ApiHelpers._api_do_reset_referral(cast(Any, target))
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"ApiHandlers.api_co_owner_user_reset_referral {user_id}: {e}")
             return JSONResponse(status_code=500, content=ApiUtils.api_code("internal_server_error"))
 
@@ -33676,24 +31183,7 @@ class ApiHandlers:
             return await ApiHelpers._api_do_add_traffic(
                 cast(Any, target), ScalarUtils.to_int(req.get("gb"), 0)
             )
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"ApiHandlers.api_co_owner_user_add_traffic {user_id}: {e}")
             return JSONResponse(status_code=500, content=ApiUtils.api_code("internal_server_error"))
 
@@ -33710,24 +31200,7 @@ class ApiHandlers:
             if target_error:
                 return target_error
             return await ApiHelpers._api_do_delete_subscription(cast(Any, target))
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"ApiHandlers.api_co_owner_user_delete_subscription {user_id}: {e}")
             return JSONResponse(status_code=500, content=ApiUtils.api_code("internal_server_error"))
 
@@ -33746,8 +31219,8 @@ class ApiHandlers:
                 "nickname": Partner.co_owner_nickname(owner),
                 "telegram_id": ScalarUtils.to_int(owner.get("telegram_id"), 0),
                 "ref_code": code,
-                "telegram_link": RefUtils.get_ref_link(code),
-                "web_link": RefUtils.get_co_owner_web_link(code),
+                "telegram_link": RefUtils.get_ref_link(code) if code else "",
+                "web_link": RefUtils.get_co_owner_web_link(code) if code else "",
                 "subscription_id": str(owner.get("subscription_id") or ""),
                 "vpn_url": str(owner.get("vpn_url") or ""),
                 "expiry": str(owner.get("expiry_sub_datatime") or ""),
@@ -33842,9 +31315,43 @@ class ApiHandlers:
             content={
                 "payments": items,
                 "total": total,
-                "commission": round(sum(cast(Any, item["commission"]) for item in items), 2),
+                "commission": round(total * percent / 100, 2),
             }
         )
+
+    @staticmethod
+    async def api_co_owner_abuse_users(
+        credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
+    ) -> JSONResponse:
+        owner, error = await ApiAuthHelpers._require_co_owner_user(credentials)
+        if error:
+            return cast(JSONResponse, error)
+        owner = await Partner.resolve_effective_co_owner(owner)
+        owner_uid = ScalarUtils.to_int(owner.get("user_id"), 0)
+        allowed_uids = await CoOwnerHandlers._co_owner_allowed_uids(owner_uid)
+        users = [
+            user
+            for user in await db.get_users_with_abuse()
+            if ScalarUtils.to_int(user.get("user_id"), 0) in allowed_uids
+        ]
+        return JSONResponse(content={"users": users})
+
+    @staticmethod
+    async def api_co_owner_clear_abuse(
+        user_id: int,
+        credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
+    ) -> JSONResponse:
+        try:
+            actor, error = await ApiAuthHelpers._require_co_owner_user(credentials)
+            if error:
+                return cast(JSONResponse, error)
+            target, target_error = await ApiHelpers._api_scoped_target(user_id, actor)
+            if target_error:
+                return target_error
+            return await ApiHelpers._api_do_clear_abuse(cast(Any, target), user_id)
+        except PANEL_EXCEPTIONS as e:
+            logger.error(f"ApiHandlers.api_co_owner_clear_abuse {user_id}: {e}")
+            return JSONResponse(status_code=500, content=ApiUtils.api_code("internal_server_error"))
 
     @staticmethod
     async def api_co_owner_rotate_link(
@@ -34001,24 +31508,7 @@ class ApiHandlers:
                     "commission_percent": Config.CO_OWNERS_COMMISSION_PERCENT,
                 }
             )
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"ApiHandlers.api_admin_reload_co_owners: {e}")
             return JSONResponse(
                 status_code=500,
@@ -34062,24 +31552,7 @@ class ApiHandlers:
                     "bonus_days_per_paid": Config.REF_BONUS_DAYS,
                 }
             )
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"ApiHandlers.api_referral_stats: {e}")
             return JSONResponse(
                 status_code=500,
@@ -34088,7 +31561,8 @@ class ApiHandlers:
 
     @staticmethod
     async def api_admin_debug_cleanup(
-        req: DebugCleanupRequest, admin: Annotated[str, Depends(ApiAuthHelpers._require_admin)]
+        req: DebugCleanupRequest,
+        admin: Annotated[str, Depends(ApiAuthHelpers._require_admin)],
     ) -> JSONResponse:
         logger.info(f"API admin debug cleanup: dry_run={req.dry_run}")
         try:
@@ -34114,24 +31588,7 @@ class ApiHandlers:
                             traffic_exhausted_count += 1
                         elif state.get("status") == "missing_on_panel" and req.cleanup_missing:
                             missing_count += 1
-                    except (
-                        ValueError,
-                        TypeError,
-                        KeyError,
-                        IndexError,
-                        AttributeError,
-                        OSError,
-                        TimeoutError,
-                        aiohttp.ClientError,
-                        aiosqlite.Error,
-                        csv.Error,
-                        BotError,
-                        RuntimeError,
-                        HTTPException,
-                        WebSocketDisconnect,
-                        JWTError,
-                        TelegramAPIError,
-                    ):
+                    except PANEL_EXCEPTIONS:
                         logger.debug("Исключение обработано")
                 return JSONResponse(
                     content={
@@ -34160,24 +31617,7 @@ class ApiHandlers:
                         "report": report,
                     }
                 )
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"ApiHandlers.api_admin_debug_cleanup: {e}")
             return JSONResponse(
                 status_code=500,
@@ -34186,7 +31626,8 @@ class ApiHandlers:
 
     @staticmethod
     async def api_admin_debug_search(
-        admin: Annotated[str, Depends(ApiAuthHelpers._require_admin)], q: str = Query("")
+        admin: Annotated[str, Depends(ApiAuthHelpers._require_admin)],
+        q: str = Query(""),
     ) -> JSONResponse:
         try:
             users = await db.search_users(q)
@@ -34197,24 +31638,7 @@ class ApiHandlers:
                     "users": [MaintenanceUtils.sanitize_user(u) for u in users],
                 }
             )
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"ApiHandlers.api_admin_debug_search: {e}")
             return JSONResponse(
                 status_code=500,
@@ -34273,24 +31697,7 @@ class ApiHandlers:
                     "limit": limit,
                 }
             )
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"ApiHandlers.api_admin_users: {e}")
             return JSONResponse(
                 status_code=500,
@@ -34331,24 +31738,7 @@ class ApiHandlers:
                     "tech_work_mode": tech_work_service.is_enabled(),
                 }
             )
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"ApiHandlers.api_admin_health: {e}")
             return JSONResponse(
                 status_code=500,
@@ -34367,7 +31757,9 @@ class ApiHandlers:
             minimal_panel = {
                 "panel_version": panel_info.get("panel_version", ""),
                 "xray_version": panel_info.get("xray_version", ""),
-                "panel_base": panel_info.get("panel_base", ""),
+                "url": _safe_admin_panel_url(
+                    panel_info.get("url") or panel_info.get("panel_base", "")
+                ),
             }
 
             minimal_status: dict[str, Any] = {}
@@ -34397,39 +31789,27 @@ class ApiHandlers:
                         "uptime": node.get("uptime"),
                         "panel_version": node.get("panel_version", ""),
                         "xray_version": node.get("xray_version", ""),
-                        "address": node.get("address"),
-                        "port": node.get("port"),
-                        "scheme": node.get("scheme"),
-                        "base_path": node.get("base_path") or node.get("basePath"),
-                        "panel_base": node.get("panel_base") or node.get("panelBase"),
+                        "url": _safe_admin_panel_url(
+                            node.get("url") or node.get("panel_base") or node.get("panelBase")
+                        ),
                     }
                 )
 
             return JSONResponse(
                 content={
+                    "status": "ok",
+                    "version": Constants.API_VERSION,
                     "panel": minimal_panel,
                     "server_status": minimal_status,
                     "nodes": minimal_nodes,
-                }
+                },
+                headers={
+                    "Cache-Control": "no-store, private, max-age=0",
+                    "Pragma": "no-cache",
+                    "Vary": "Cookie, Authorization",
+                },
             )
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"ApiHandlers.api_admin_panel_status: {e}")
             return JSONResponse(
                 status_code=500,
@@ -34468,24 +31848,7 @@ class ApiHandlers:
                     "sent": sent,
                 }
             )
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"ApiHandlers.api_admin_send_message {user_id}: {e}")
             return JSONResponse(
                 status_code=500,
@@ -34543,7 +31906,10 @@ class ApiHandlers:
                 if panel_error:
                     return JSONResponse(
                         status_code=502,
-                        content={**ApiUtils.api_code(panel_error), "panel_synced": False},
+                        content={
+                            **ApiUtils.api_code(panel_error),
+                            "panel_synced": False,
+                        },
                     )
 
             success = await db.update_user(internal_uid, ip_limit=new_ip, force=True)
@@ -34559,24 +31925,7 @@ class ApiHandlers:
                     "panel_synced": panel_synced,
                 }
             )
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"ApiHandlers.api_admin_change_ip_limit {user_id}: {e}")
             return JSONResponse(
                 status_code=500,
@@ -34697,6 +32046,36 @@ class BotServiceHelpers:
         return lang if lang in LANGUAGES else Config.DEFAULT_LANGUAGE
 
     @staticmethod
+    async def is_purchase_restricted_user(
+        user_id: int, user_data: dict[str, Any] | None = None
+    ) -> bool:
+        if await BotServiceHelpers.is_admin_user(user_id):
+            return True
+        user = user_data or await db.find_user_by_any_id(user_id)
+        if not user:
+            return False
+        return bool(
+            user.get("is_mate") or user.get("is_coowner") or Partner.is_co_owner_group_member(user)
+        )
+
+    @staticmethod
+    async def ensure_purchase_access(
+        event: Message | CallbackQuery, state: FSMContext | None = None
+    ) -> bool:
+        user_id = BotServiceHelpers.get_event_user_id(event) or 0
+        if not await BotServiceHelpers.is_purchase_restricted_user(user_id):
+            return True
+        if state:
+            await state.clear()
+        lang = await BotServiceHelpers.get_user_language(user_id)
+        message = LanguageUtils.translate(lang, "texts.purchase_restricted_role")
+        if isinstance(event, CallbackQuery):
+            await event.answer(message, show_alert=True)
+        else:
+            await event.answer(message, reply_markup=KeyboardUtils.main_menu_keyboard(lang))
+        return False
+
+    @staticmethod
     async def get_lang(event: object) -> str:
         user_id = BotServiceHelpers.get_event_user_id(event)
         if not user_id:
@@ -34736,6 +32115,8 @@ class BotServiceHelpers:
     async def ensure_custom_tariff_access(
         event: Message | CallbackQuery, state: FSMContext | None = None
     ) -> bool:
+        if not await BotServiceHelpers.ensure_purchase_access(event, state):
+            return False
         if TariffUtils.custom_tariff_enabled():
             return True
         if state:
@@ -34769,24 +32150,7 @@ class BotServiceHelpers:
                 )
                 await event.answer()
                 return
-            except (
-                ValueError,
-                TypeError,
-                KeyError,
-                IndexError,
-                AttributeError,
-                OSError,
-                TimeoutError,
-                aiohttp.ClientError,
-                aiosqlite.Error,
-                csv.Error,
-                BotError,
-                RuntimeError,
-                HTTPException,
-                WebSocketDisconnect,
-                JWTError,
-                TelegramAPIError,
-            ):
+            except PANEL_EXCEPTIONS:
                 logger.debug("Исключение обработано")
         await MessagingUtils.smart_answer(event, text, reply_markup=markup, delete_origin=True)
 
@@ -34832,7 +32196,9 @@ class BotServiceHelpers:
             await MessagingUtils.smart_answer(
                 event,
                 LanguageUtils.translate(
-                    lang, f"texts.{amount_error}", max_amount=Constants.PAYMENT_MAX_AMOUNT_RUB
+                    lang,
+                    f"texts.{amount_error}",
+                    max_amount=Constants.PAYMENT_MAX_AMOUNT_RUB,
                 ),
                 reply_markup=KeyboardUtils.main_menu_keyboard(lang),
                 delete_origin=True,
@@ -34851,7 +32217,11 @@ class BotServiceHelpers:
         ip_part = "IP × D"
         if abs(Config.CUSTOM_TARIFF_IP_DAY_COEF - 1.0) > Constants.FLOAT_EPSILON:
             ip_part = f"IP × D × {ScalarUtils.format_number(Config.CUSTOM_TARIFF_IP_DAY_COEF)}"
-        formula = f"total = {ScalarUtils.format_number(Config.CUSTOM_TARIFF_BASE_PRICE)} + GB × {ScalarUtils.format_number(Config.CUSTOM_TARIFF_GB_COEF)} + {ip_part} + LOC × D"
+        formula = (
+            f"total = {ScalarUtils.format_number(Config.CUSTOM_TARIFF_BASE_PRICE)} + "
+            f"GB × {ScalarUtils.format_number(Config.CUSTOM_TARIFF_GB_COEF)} + "
+            f"{ip_part} + LOC × D"
+        )
         if disc > 0:
             price_line = LanguageUtils.translate(
                 Config.DEFAULT_LANGUAGE,
@@ -34959,24 +32329,7 @@ class BotServiceHelpers:
                 build_text(user_lang),
                 reply_markup=KeyboardUtils.support_keyboard(include_main=True),
             )
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"cleanup_subscription: ошибка уведомления {user_id}: {e}")
 
     @staticmethod
@@ -35013,14 +32366,6 @@ class BotServiceHelpers:
                 ),
             )
             return False, "invalid_user", ""
-        if str(payment.get("plan_type", "catalog")) == "test":
-            return await BotServiceHelpers._issue_test_subscription_for_payment(
-                payment,
-                resolved,
-                event,
-                moderator_id,
-                action,
-            )
         return await BotServiceHelpers._issue_catalog_subscription_for_payment(
             payment,
             resolved,
@@ -35028,95 +32373,6 @@ class BotServiceHelpers:
             moderator_id,
             action,
         )
-
-    @staticmethod
-    async def _issue_test_subscription_for_payment(
-        payment: dict[str, Any],
-        resolved: Any,
-        event: CallbackQuery | None,
-        moderator_id: int,
-        action: str,
-    ) -> tuple[bool, str, str]:
-        payment_id = str(payment.get("payment_id") or "")
-        plan, _ = TariffUtils.build_plan_from_payment(payment)
-        plan_id = str(payment.get("plan_id") or "")
-        internal_uid = resolved.internal_user_id
-        tg_id = resolved.telegram_id
-        user_lang = await BotServiceHelpers.get_user_language(internal_uid)
-        test_sub_id: str | None = None
-        try:
-            test_sub_id = await Subscription.create_subscription(
-                internal_uid,
-                cast(Any, plan),
-                {
-                    "plan_suffix": LanguageUtils.translate(user_lang, "texts.test_plan_suffix"),
-                    "earn_trust": False,
-                    "is_admin_test": True,
-                },
-            )
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ):
-            logger.exception(f"issue_subscription_for_payment: сбой выдачи по платежу {payment_id}")
-        if not test_sub_id:
-            await Payments._rollback_claimed_for_payment(
-                payment_id,
-                event,
-                moderator_id,
-                action,
-                LanguageUtils.translate(
-                    Config.DEFAULT_LANGUAGE, "texts.vpn_subscription_create_failed"
-                ),
-            )
-            return False, "vpn_create_failed", ""
-        await Payments._mark_issued_for_payment(payment_id, event, moderator_id, action)
-        with suppress(Exception):
-            await BotServiceHelpers.notify_user(
-                tg_id,
-                LanguageUtils.translate(
-                    user_lang,
-                    "texts.test_subscription_created",
-                    plan_name=cast(Any, plan).get("name", plan_id),
-                    ip_limit=cast(Any, plan).get("ip_limit", 0),
-                    traffic=FormatUtils.format_traffic(
-                        cast(Any, plan).get("traffic_gb", 0), user_lang
-                    ),
-                    servers=FormatUtils.format_servers(cast(Any, plan).get("servers")),
-                    duration=FormatUtils.format_duration(
-                        int(cast(Any, plan).get("duration_days", 30)), user_lang
-                    ),
-                    subscription_links=RefUtils.build_subscription_link_blocks(
-                        test_sub_id, user_lang
-                    ),
-                    subscription_setup_required=LanguageUtils.translate(
-                        user_lang, "texts.subscription_setup_required"
-                    ),
-                ),
-                reply_markup=KeyboardUtils.build_setup_keyboard(user_lang),
-            )
-        if not await Payments._finalize_claimed_for_payment(
-            payment_id, event, moderator_id, action
-        ):
-            return False, "finalize_changed", ""
-        if not await Payments.verify_payment_final_status(payment_id, "accepted"):
-            logger.error(f"Платёж {payment_id} не в 'accepted' после финализации")
-            return False, "final_status_mismatch", ""
-        return True, "ok", payment_id
 
     @staticmethod
     async def _issue_catalog_subscription_for_payment(
@@ -35155,24 +32411,7 @@ class BotServiceHelpers:
                     cast(Any, plan),
                     {"extra_days": bonus_for_user, "paid_amount": paid_amount},
                 )
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ):
+        except PANEL_EXCEPTIONS:
             logger.exception(f"issue_subscription_for_payment: сбой выдачи по платежу {payment_id}")
             await Payments._rollback_claimed_for_payment(
                 payment_id,
@@ -35230,7 +32469,8 @@ class BotServiceHelpers:
                     ),
                     servers=FormatUtils.format_servers(cast(Any, plan).get("servers")),
                     duration=FormatUtils.format_duration(
-                        int(cast(Any, plan).get("duration_days", 30)) + bonus_for_user, user_lang
+                        int(cast(Any, plan).get("duration_days", 30)) + bonus_for_user,
+                        user_lang,
                     ),
                     bonus_text=bonus_text,
                     trust_change_line=trust_line,
@@ -35284,24 +32524,7 @@ class BotServiceHelpers:
                                 f"platega: сверка {payment_id} неуспешна: code={e.error_code}"
                             )
                             continue
-                        except (
-                            ValueError,
-                            TypeError,
-                            KeyError,
-                            IndexError,
-                            AttributeError,
-                            OSError,
-                            TimeoutError,
-                            aiohttp.ClientError,
-                            aiosqlite.Error,
-                            csv.Error,
-                            BotError,
-                            RuntimeError,
-                            HTTPException,
-                            WebSocketDisconnect,
-                            JWTError,
-                            TelegramAPIError,
-                        ) as e:
+                        except PANEL_EXCEPTIONS as e:
                             logger.warning(f"platega: сверка {payment_id} выбросила ошибку: {e}")
                             continue
                         provider_status = str(status_data.get("status") or "").strip().upper()
@@ -35333,24 +32556,7 @@ class BotServiceHelpers:
                                 BotServiceHelpers.issue_platega_subscription(claimed)
                             )
                 await asyncio.sleep(Config.PLATEGA_RECONCILE_INTERVAL_SEC)
-            except (
-                ValueError,
-                TypeError,
-                KeyError,
-                IndexError,
-                AttributeError,
-                OSError,
-                TimeoutError,
-                aiohttp.ClientError,
-                aiosqlite.Error,
-                csv.Error,
-                BotError,
-                RuntimeError,
-                HTTPException,
-                WebSocketDisconnect,
-                JWTError,
-                TelegramAPIError,
-            ) as e:
+            except PANEL_EXCEPTIONS as e:
                 logger.error(f"platega: ошибка фоновой сверки: {e}")
                 await asyncio.sleep(Config.PLATEGA_RECONCILE_INTERVAL_SEC)
 
@@ -35403,8 +32609,6 @@ class BotServiceHelpers:
     @staticmethod
     async def get_visible_plans(user_id: int, *, for_admin: bool) -> list[dict[str, Any]]:
         plans = TariffUtils.get_all_active()
-        if for_admin:
-            return list(plans)
         user = await db.find_user_by_any_id(user_id)
         trial_used = bool(ScalarUtils.to_int(user.get("trial_used"), 0)) if user else False
         has_sub = bool(ScalarUtils.to_int(user.get("has_subscription"), 0)) if user else False
@@ -35456,24 +32660,7 @@ class BotServiceHelpers:
                     context=BotServiceHelpers._describe_error_event(event),
                 )
             )
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"Не удалось уведомить админов об ошибке {type(error).__name__}: {e}")
 
     @staticmethod
@@ -35493,10 +32680,6 @@ class BotServiceHelpers:
             or await BotServiceHelpers.is_admin_user(internal_uid)
             or await BotServiceHelpers.is_admin_user(referrer_uid)
         ):
-            return False
-        user_tid = ScalarUtils.to_int(user.get("telegram_id"), 0)
-        if user_tid and user_tid == ScalarUtils.to_int(referrer.get("telegram_id"), -1):
-            logger.warning(f"Попытка self-referral для user_id={internal_uid}")
             return False
         current_id = ScalarUtils.to_int(user.get("ref_by"), 0)
         if current_id:
@@ -35525,24 +32708,7 @@ class BotServiceHelpers:
         base_email = RefUtils.build_base_email(internal_uid)
         try:
             panel_ok = await panel.add_client_traffic(base_email, gb)
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"Ошибка синхронизации трафика с панелью для {internal_uid}: {e}")
             panel_ok = False
         if not panel_ok:
@@ -35667,6 +32833,18 @@ class BotServiceHelpers:
         is_renewal: bool,
     ) -> None:
         all_plans = TariffUtils.get_all_active()
+        if await BotServiceHelpers.is_purchase_restricted_user(user_id):
+            text = KeyboardUtils.build_fixed_tariffs_text(all_plans, lang=lang)
+            if TariffUtils.custom_tariff_enabled():
+                text += "\n\n" + TariffUtils.build_custom_tariff_info_block(lang)
+            text += "\n\n" + LanguageUtils.translate(lang, "texts.purchase_restricted_view_only")
+            await MessagingUtils.smart_answer(
+                event,
+                TextUtils.truncate(text),
+                reply_markup=KeyboardUtils.main_menu_keyboard(lang),
+                delete_origin=True,
+            )
+            return
         purchasable_plans = [p for p in all_plans if not TariffUtils.is_trial_plan(p)]
         has_fixed_plans = len(purchasable_plans) > 0
         has_custom = TariffUtils.custom_tariff_enabled()
@@ -35687,7 +32865,12 @@ class BotServiceHelpers:
                         "callback_data": f"{prefix}:choose_fixed",
                     }
                 ],
-                [{"text": LanguageUtils.translate(lang, "buttons.main"), "callback_data": "start"}],
+                [
+                    {
+                        "text": LanguageUtils.translate(lang, "buttons.main"),
+                        "callback_data": "start",
+                    }
+                ],
             ]
             await MessagingUtils.smart_answer(
                 event, text, reply_markup=KeyboardUtils.kb(keyboard), delete_origin=True
@@ -35710,7 +32893,10 @@ class BotServiceHelpers:
 
         text = LanguageUtils.translate(lang, "texts.buy_unavailable")
         await MessagingUtils.smart_answer(
-            event, text, reply_markup=KeyboardUtils.support_keyboard(), delete_origin=True
+            event,
+            text,
+            reply_markup=KeyboardUtils.support_keyboard(),
+            delete_origin=True,
         )
 
     @staticmethod
@@ -35722,141 +32908,54 @@ class BotServiceHelpers:
         is_admin: bool,
         plan_prefix: str,
     ) -> None:
+        if await BotServiceHelpers.is_purchase_restricted_user(user_id):
+            plans = TariffUtils.get_all_active()
+            text = KeyboardUtils.build_fixed_tariffs_text(plans, lang=lang)
+            if TariffUtils.custom_tariff_enabled():
+                text += "\n\n" + TariffUtils.build_custom_tariff_info_block(lang)
+            text += "\n\n" + LanguageUtils.translate(lang, "texts.purchase_restricted_view_only")
+            await MessagingUtils.smart_answer(
+                event,
+                TextUtils.truncate(text),
+                reply_markup=KeyboardUtils.main_menu_keyboard(lang),
+                delete_origin=True,
+            )
+            return
         plans = await BotServiceHelpers.get_visible_plans(user_id, for_admin=is_admin)
         text = KeyboardUtils.build_fixed_tariffs_text(plans, lang=lang)
         text += "\n\n" + LanguageUtils.translate(lang, "texts.buy_fixed_hint")
-        if is_admin:
-            text += LanguageUtils.translate(lang, "texts.buy_admin_custom_hint")
         text = TextUtils.truncate(text)
         keyboard: list[list[dict[str, str]]] = []
-        if is_admin:
-            keyboard.extend(
+        for p in plans:
+            use_trial = TariffUtils.is_trial_plan(p) and plan_prefix == "buy"
+            keyboard.append(
                 [
-                    [
-                        {
-                            "text": LanguageUtils.translate(
-                                lang,
-                                "buttons.test_plan",
-                                plan_name=p.get("name", p.get("id")),
-                            ),
-                            "callback_data": (
-                                f"trial:{p.get('id')}"
-                                if TariffUtils.is_trial_plan(p)
-                                else f"test:{p.get('id')}"
-                            ),
-                        }
-                    ]
-                    for p in plans
+                    {
+                        "text": str(p.get("name", p.get("id"))),
+                        "callback_data": (
+                            f"trial:{p.get('id')}" if use_trial else f"{plan_prefix}:{p.get('id')}"
+                        ),
+                    }
                 ]
             )
-        else:
-            for p in plans:
-                use_trial = TariffUtils.is_trial_plan(p) and plan_prefix == "buy"
-                keyboard.append(
-                    [
-                        {
-                            "text": str(p.get("name", p.get("id"))),
-                            "callback_data": (
-                                f"trial:{p.get('id')}"
-                                if use_trial
-                                else f"{plan_prefix}:{p.get('id')}"
-                            ),
-                        }
-                    ]
-                )
         keyboard.append(
-            [{"text": LanguageUtils.translate(lang, "buttons.main"), "callback_data": "start"}]
+            [
+                {
+                    "text": LanguageUtils.translate(lang, "buttons.main"),
+                    "callback_data": "start",
+                }
+            ]
         )
         await MessagingUtils.smart_answer(
             event, text, reply_markup=KeyboardUtils.kb(keyboard), delete_origin=True
         )
 
     @staticmethod
-    async def cmd_custom_confirm_test(
-        event: CallbackQuery, state: FSMContext, **kwargs: object
-    ) -> None:
-        user_id = await BotHandlers._custom_confirm_test_user_id(event, state)
-        if user_id is None:
-            return
-        data = await state.get_data()
-        traffic = ScalarUtils.to_int(data.get("custom_traffic_gb"), 0)
-        ip = ScalarUtils.to_int(data.get("custom_ip_limit"), 0)
-        days = ScalarUtils.to_int(data.get("custom_duration_days"), 0)
-        servers = FormatUtils.normalize_servers(data.get("custom_servers"))
-        plan_name = str(data.get("custom_plan_name") or " ").strip()
-        await state.clear()
-        if not TariffUtils.is_valid_custom_limits(
-            traffic, ip, days
-        ) or not TariffUtils.is_valid_custom_servers(servers):
-            await MessagingUtils.smart_answer(
-                event,
-                LanguageUtils.translate(
-                    await BotServiceHelpers.get_lang(event),
-                    "texts.custom_tariff_payment_prepare_failed",
-                ),
-                reply_markup=KeyboardUtils.main_menu_keyboard(
-                    await BotServiceHelpers.get_lang(event)
-                ),
-                delete_origin=True,
-            )
-            return
-        if not plan_name:
-            plan_name = TariffUtils.build_custom_plan_name(traffic, ip, days, servers)
-        plan, error = TariffUtils.build_plan_from_payment(
-            {
-                "plan_id": "custom",
-                "plan_type": "custom",
-                "custom_plan": {
-                    "traffic_gb": traffic,
-                    "ip_limit": ip,
-                    "duration_days": days,
-                    "servers": servers,
-                    "plan_name": plan_name,
-                },
-            }
-        )
-        if not plan:
-            await event.answer(error, show_alert=True)
-            return
-        user_lang = await BotServiceHelpers.get_user_language(user_id)
-        vpn_url = await Subscription.create_subscription(
-            user_id,
-            plan,
-            {
-                "plan_suffix": LanguageUtils.translate(user_lang, "texts.test_plan_suffix"),
-                "earn_trust": False,
-                "is_admin_test": True,
-            },
-        )
-        if not vpn_url:
-            await event.answer(
-                LanguageUtils.translate(user_lang, "texts.test_subscription_failed"),
-                show_alert=True,
-            )
-            return
-        await MessagingUtils.smart_answer(
-            event,
-            LanguageUtils.translate(
-                user_lang,
-                "texts.test_subscription_created",
-                plan_name=plan_name,
-                ip_limit=plan.get("ip_limit", 0),
-                traffic=FormatUtils.format_traffic(plan.get("traffic_gb", 0), user_lang),
-                servers=FormatUtils.format_servers(plan.get("servers")),
-                duration=FormatUtils.format_duration(int(plan.get("duration_days", 30)), user_lang),
-                subscription_links=RefUtils.build_subscription_link_blocks(vpn_url, user_lang),
-                subscription_setup_required=LanguageUtils.translate(
-                    user_lang, "texts.subscription_setup_required"
-                ),
-            ),
-            reply_markup=KeyboardUtils.build_setup_keyboard(user_lang),
-            delete_origin=True,
-        )
-
-    @staticmethod
     async def open_plan_offer(event: CallbackQuery) -> None:
         user_id = BotServiceHelpers.get_event_user_id(event) or 0
         lang = await BotServiceHelpers.get_user_language(user_id)
+        if not await BotServiceHelpers.ensure_purchase_access(event):
+            return
         if not await BotServiceHelpers.is_admin_user(
             user_id
         ) and await Payments.block_if_pending_partner_application(event, user_id):
@@ -35875,9 +32974,12 @@ class BotServiceHelpers:
         )
 
     @staticmethod
+    @router.callback_query(F.data.startswith("trial:"))
     async def cmd_trial_plan(event: CallbackQuery, **kwargs: object) -> None:
         user_id = BotServiceHelpers.get_event_user_id(event) or 0
         user_lang = await BotServiceHelpers.get_user_language(user_id)
+        if not await BotServiceHelpers.ensure_purchase_access(event):
+            return
         default_trial = TariffUtils.get_trial_plan()
         plan_id = (
             cast(Any, event.data).split(":", 1)[1]
@@ -35894,66 +32996,47 @@ class BotServiceHelpers:
             )
             return
 
-        is_admin = await BotServiceHelpers.is_admin_user(user_id)
         plan_suffix = LanguageUtils.translate(user_lang, "texts.trial_plan_suffix")
-
-        rollback_ok = True
-        if is_admin:
-            if await BotHandlers._admin_trial_blocked(event, user_id):
-                return
-            vpn_url = await Subscription.create_subscription(
-                user_id,
-                plan,
-                {
-                    "plan_suffix": plan_suffix,
-                    "earn_trust": False,
-                    "include_bonus_days": False,
-                    "is_admin_test": True,
-                },
+        if await Payments.block_if_pending_payment(event, user_id):
+            return
+        if await Subscription.is_active_subscription(user_id, notify_user_about_cleanup=True):
+            await BotServiceHelpers.show_active_subscription_guard(event)
+            return
+        await db.add_user(user_id)
+        user = await db.find_user_by_any_id(user_id) or {}
+        if user.get("trial_used") or user.get("has_subscription"):
+            text = LanguageUtils.translate(
+                user_lang, "texts.trial_already_used_or_has_subscription"
             )
-        else:
-            if await Payments.block_if_pending_payment(event, user_id):
-                return
-            if await Subscription.is_active_subscription(user_id, notify_user_about_cleanup=True):
-                await BotServiceHelpers.show_active_subscription_guard(event)
-                return
-            await db.add_user(user_id)
-            user = await db.find_user_by_any_id(user_id) or {}
-            if user.get("trial_used") or user.get("has_subscription"):
-                text = LanguageUtils.translate(
-                    user_lang, "texts.trial_already_used_or_has_subscription"
-                )
-                keyboard = KeyboardUtils.kb(
+            keyboard = KeyboardUtils.kb(
+                [
                     [
-                        [
-                            {
-                                "text": LanguageUtils.translate(
-                                    user_lang, "buttons.my_subscription"
-                                ),
-                                "callback_data": "mysub",
-                            }
-                        ],
-                        [
-                            {
-                                "text": LanguageUtils.translate(user_lang, "buttons.main"),
-                                "callback_data": "start",
-                            }
-                        ],
-                    ]
-                )
-                await MessagingUtils.smart_answer(
-                    event, text, reply_markup=keyboard, delete_origin=True
-                )
-                return
-            claimed, vpn_url, rollback_ok = await Subscription.issue_trial_subscription(
-                user_id, plan, plan_suffix=plan_suffix
+                        {
+                            "text": LanguageUtils.translate(user_lang, "buttons.my_subscription"),
+                            "callback_data": "mysub",
+                        }
+                    ],
+                    [
+                        {
+                            "text": LanguageUtils.translate(user_lang, "buttons.main"),
+                            "callback_data": "start",
+                        }
+                    ],
+                ]
             )
-            if not claimed:
-                text = LanguageUtils.translate(
-                    user_lang, "texts.trial_already_used_or_has_subscription"
-                )
-                await MessagingUtils.smart_answer(event, text, delete_origin=True)
-                return
+            await MessagingUtils.smart_answer(
+                event, text, reply_markup=keyboard, delete_origin=True
+            )
+            return
+        claimed, vpn_url, rollback_ok = await Subscription.issue_trial_subscription(
+            user_id, plan, plan_suffix=plan_suffix
+        )
+        if not claimed:
+            text = LanguageUtils.translate(
+                user_lang, "texts.trial_already_used_or_has_subscription"
+            )
+            await MessagingUtils.smart_answer(event, text, delete_origin=True)
+            return
 
         if vpn_url:
             text = LanguageUtils.translate(
@@ -35984,8 +33067,6 @@ class BotServiceHelpers:
         methods: list[str],
         callback_prefix: str,
         callback_suffix: str,
-        *,
-        include_test: bool = False,
     ) -> list[list[dict[str, str]]]:
         keyboard: list[list[dict[str, str]]] = []
         for method in methods:
@@ -36000,22 +33081,20 @@ class BotServiceHelpers:
                     }
                 ]
             )
-        if include_test:
-            keyboard.append(
-                [
-                    {
-                        "text": LanguageUtils.translate(lang, "buttons.payment_method_test"),
-                        "callback_data": f"custom:confirm_payment:test:{callback_suffix}",
-                    }
-                ]
-            )
         keyboard.append(
-            [{"text": LanguageUtils.translate(lang, "buttons.cancel"), "callback_data": "cancel"}]
+            [
+                {
+                    "text": LanguageUtils.translate(lang, "buttons.cancel"),
+                    "callback_data": "cancel",
+                }
+            ]
         )
         return keyboard
 
     @staticmethod
     async def cmd_pay_manual_catalog(event: CallbackQuery, **kwargs: object) -> None:
+        if not await BotServiceHelpers.ensure_purchase_access(event):
+            return
         lang = await BotServiceHelpers.get_lang(event)
         target = await BotHandlers._pay_manual_catalog_target(event, lang)
         if target is None:
@@ -36033,7 +33112,9 @@ class BotServiceHelpers:
         if amount_error:
             await event.answer(
                 LanguageUtils.translate(
-                    lang, f"texts.{amount_error}", max_amount=Constants.PAYMENT_MAX_AMOUNT_RUB
+                    lang,
+                    f"texts.{amount_error}",
+                    max_amount=Constants.PAYMENT_MAX_AMOUNT_RUB,
                 ),
                 show_alert=True,
             )
@@ -36065,7 +33146,12 @@ class BotServiceHelpers:
                     "callback_data": f"confirm_payment:p2p:{plan_id}:{uid}",
                 }
             ],
-            [{"text": LanguageUtils.translate(lang, "buttons.cancel"), "callback_data": "cancel"}],
+            [
+                {
+                    "text": LanguageUtils.translate(lang, "buttons.cancel"),
+                    "callback_data": "cancel",
+                }
+            ],
         ]
         await MessagingUtils.smart_answer(
             event, text, reply_markup=KeyboardUtils.kb(keyboard), delete_origin=True
@@ -36073,6 +33159,8 @@ class BotServiceHelpers:
 
     @staticmethod
     async def cmd_confirm_payment(event: CallbackQuery, **kwargs: object) -> None:
+        if not await BotServiceHelpers.ensure_purchase_access(event):
+            return
         lang = await BotServiceHelpers.get_lang(event)
         target = await BotHandlers._pay_confirm_target(event, lang)
         if target is None:
@@ -36095,7 +33183,9 @@ class BotServiceHelpers:
         if amount_error:
             await event.answer(
                 LanguageUtils.translate(
-                    lang, f"texts.{amount_error}", max_amount=Constants.PAYMENT_MAX_AMOUNT_RUB
+                    lang,
+                    f"texts.{amount_error}",
+                    max_amount=Constants.PAYMENT_MAX_AMOUNT_RUB,
                 ),
                 show_alert=True,
             )
@@ -36103,7 +33193,8 @@ class BotServiceHelpers:
         internal_uid, tg_id = await Payments.resolve_payment_identity(uid)
         if internal_uid <= 0:
             await event.answer(
-                LanguageUtils.translate(lang, "texts.payment_processing_error"), show_alert=True
+                LanguageUtils.translate(lang, "texts.payment_processing_error"),
+                show_alert=True,
             )
             return
         payment, payment_error = await P2P.create_manual_payment(
@@ -36157,7 +33248,9 @@ class BotServiceHelpers:
             await MessagingUtils.smart_answer(
                 event,
                 LanguageUtils.translate(
-                    lang, f"texts.{amount_error}", max_amount=Constants.PAYMENT_MAX_AMOUNT_RUB
+                    lang,
+                    f"texts.{amount_error}",
+                    max_amount=Constants.PAYMENT_MAX_AMOUNT_RUB,
                 ),
                 reply_markup=KeyboardUtils.main_menu_keyboard(lang),
                 delete_origin=True,
@@ -36208,7 +33301,87 @@ class BotServiceHelpers:
         )
         await MessagingUtils.smart_answer(
             event,
-            LanguageUtils.translate(lang, "texts.platega_email_request"),
+            LanguageUtils.translate(lang, "texts.payment_email_request"),
+            delete_origin=True,
+        )
+
+    @staticmethod
+    async def cmd_custom_pay_lava(
+        event: CallbackQuery, state: FSMContext, **kwargs: object
+    ) -> None:
+        if not await BotServiceHelpers.ensure_custom_tariff_access(event, state):
+            return
+        lang = await BotServiceHelpers.get_lang(event)
+        uid = await BotHandlers._custom_pay_event_uid(event, lang)
+        if uid is None:
+            return
+        if not Config.lava_available():
+            await event.answer(
+                LanguageUtils.translate(lang, "texts.no_payment_methods"),
+                show_alert=True,
+            )
+            return
+        data = await state.get_data()
+        amount = ScalarUtils.to_int(data.get("custom_final_amount"), -1)
+        traffic = ScalarUtils.to_int(data.get("custom_traffic_gb"), 0)
+        ip = ScalarUtils.to_int(data.get("custom_ip_limit"), 0)
+        days = ScalarUtils.to_int(data.get("custom_duration_days"), 0)
+        servers = FormatUtils.normalize_servers(data.get("custom_servers"))
+        plan_name = str(data.get("custom_plan_name") or "").strip()
+        if (
+            amount < 0
+            or not TariffUtils.is_valid_custom_limits(traffic, ip, days)
+            or not TariffUtils.is_valid_custom_servers(servers)
+        ):
+            await state.clear()
+            await MessagingUtils.smart_answer(
+                event,
+                LanguageUtils.translate(lang, "texts.custom_tariff_payment_prepare_failed"),
+                reply_markup=KeyboardUtils.main_menu_keyboard(lang),
+                delete_origin=True,
+            )
+            return
+        if await Payments.block_active_subscription_purchase(event, uid, lang) or (
+            await Payments.block_if_pending_payment(event, uid)
+        ):
+            return
+        internal_uid, tg_id = await Payments.resolve_payment_identity(uid)
+        session = await Lava.create_checkout_session(
+            {
+                "internal_uid": internal_uid,
+                "telegram_id": tg_id,
+                "plan_id": "custom",
+                "plan_type": "custom",
+                "plan_name": plan_name
+                or TariffUtils.build_custom_plan_name(traffic, ip, days, servers),
+                "amount": amount,
+                "original_amount": ScalarUtils.to_float(
+                    data.get("custom_base_amount"), float(amount)
+                ),
+                "discount_percent": ScalarUtils.to_int(data.get("custom_discount_percent"), 0),
+                "custom_plan": {
+                    "traffic_gb": traffic,
+                    "ip_limit": ip,
+                    "duration_days": days,
+                    "servers": servers,
+                    "plan_name": plan_name,
+                },
+            }
+        )
+        checkout_url = str((session or {}).get("checkout_url") or "")
+        if not session or not checkout_url:
+            await MessagingUtils.smart_answer(
+                event,
+                LanguageUtils.translate(lang, "texts.lava_session_failed"),
+                reply_markup=KeyboardUtils.main_menu_keyboard(lang),
+                delete_origin=True,
+            )
+            return
+        await state.clear()
+        await MessagingUtils.smart_answer(
+            event,
+            LanguageUtils.translate(lang, "texts.lava_checkout_link", checkout_url=checkout_url),
+            reply_markup=KeyboardUtils.main_menu_keyboard(lang),
             delete_origin=True,
         )
 
@@ -36226,7 +33399,9 @@ class BotServiceHelpers:
             await MessagingUtils.smart_answer(
                 event,
                 LanguageUtils.translate(
-                    lang, f"texts.{amount_error}", max_amount=Constants.PAYMENT_MAX_AMOUNT_RUB
+                    lang,
+                    f"texts.{amount_error}",
+                    max_amount=Constants.PAYMENT_MAX_AMOUNT_RUB,
                 ),
                 reply_markup=KeyboardUtils.main_menu_keyboard(lang),
                 delete_origin=True,
@@ -36293,7 +33468,12 @@ class BotServiceHelpers:
                     "callback_data": f"custom:confirm_payment:p2p:{uid}",
                 }
             ],
-            [{"text": LanguageUtils.translate(lang, "buttons.cancel"), "callback_data": "cancel"}],
+            [
+                {
+                    "text": LanguageUtils.translate(lang, "buttons.cancel"),
+                    "callback_data": "cancel",
+                }
+            ],
         ]
         await MessagingUtils.smart_answer(
             event, text, reply_markup=KeyboardUtils.kb(keyboard), delete_origin=True
@@ -36321,7 +33501,8 @@ class BotServiceHelpers:
         internal_uid, tg_id = await Payments.resolve_payment_identity(uid)
         if internal_uid <= 0:
             await event.answer(
-                LanguageUtils.translate(lang, "texts.payment_processing_error"), show_alert=True
+                LanguageUtils.translate(lang, "texts.payment_processing_error"),
+                show_alert=True,
             )
             return
         await state.clear()
@@ -36490,6 +33671,21 @@ class BotServiceHelpers:
         )
 
     @staticmethod
+    async def can_show_mysub(user_id: int) -> bool:
+        if await BotServiceHelpers.is_admin_user(user_id):
+            return True
+        user_data = await db.find_user_by_any_id(user_id)
+        if user_data and (user_data.get("is_mate") or user_data.get("is_coowner")):
+            return True
+        try:
+            return await Subscription.is_active_subscription(
+                user_id, notify_user_about_cleanup=False
+            )
+        except Constants._HANDLED_ERRORS as e:
+            logger.error(f"can_show_mysub: ошибка проверки подписки {user_id}: {e}")
+            return False
+
+    @staticmethod
     async def cmd_mysub(event: CallbackQuery, **kwargs: object) -> None:
         user_id = BotServiceHelpers.get_event_user_id(event) or 0
         lang = await BotServiceHelpers.get_user_language(user_id)
@@ -36524,7 +33720,8 @@ class BotServiceHelpers:
             ):
                 cleanup_text = Subscription.build_subscription_traffic_suspend_message(
                     Subscription._next_traffic_reset_date(
-                        cast(Any, user_data), TariffUtils.resolve_user_plan(cast(Any, user_data))
+                        cast(Any, user_data),
+                        TariffUtils.resolve_user_plan(cast(Any, user_data)),
                     ),
                     lang=lang,
                     **cast(Any, trust_kwargs),
@@ -36655,11 +33852,20 @@ class BotServiceHelpers:
         return 0
 
     @staticmethod
-    async def _broadcast_target_ids(broadcast_type: object) -> list[int] | None:
+    async def _broadcast_target_ids(
+        broadcast_type: object, target_uid: object = None
+    ) -> list[int] | None:
         if broadcast_type == "broadcast_all":
             return cast(list[int] | None, await db.get_all_non_banned_user_ids())
         if broadcast_type == "broadcast_active":
             return cast(list[int] | None, await db.get_subscribed_telegram_ids())
+        if broadcast_type == "broadcast_user":
+            if target_uid is not None:
+                user = await db.find_user_by_any_id(ScalarUtils.to_int(target_uid, 0))
+                tg_id = ScalarUtils.to_int((user or {}).get("telegram_id"), 0)
+                if tg_id > 0:
+                    return [tg_id]
+            return None
         return None
 
     @staticmethod
@@ -36680,70 +33886,66 @@ class BotServiceHelpers:
                     failed += 1
                     if Config.BROADCAST_DELETE_DEAD_USERS and blocked:
                         deleted += await BotServiceHelpers._broadcast_cleanup_dead_user(tg_id)
-            except (
-                ValueError,
-                TypeError,
-                KeyError,
-                IndexError,
-                AttributeError,
-                OSError,
-                TimeoutError,
-                aiohttp.ClientError,
-                aiosqlite.Error,
-                csv.Error,
-                BotError,
-                RuntimeError,
-                HTTPException,
-                WebSocketDisconnect,
-                JWTError,
-                TelegramAPIError,
-            ):
+            except PANEL_EXCEPTIONS:
                 failed += 1
             if (sent + failed) % 10 == 0:
                 await asyncio.sleep(1.0)
         return sent, failed, deleted
 
     @staticmethod
+    @router.callback_query(F.data == "broadcast_confirm_send")
     async def process_broadcast_confirm(
         event: CallbackQuery, state: FSMContext, **kwargs: object
     ) -> None:
         if not await BotServiceHelpers.ensure_admin_access(event):
             return
-        with suppress(Exception):
-            await event.answer()
-        lang = await BotServiceHelpers.get_lang(event)
-        data = await state.get_data()
-        broadcast_type = data.get("broadcast_type")
-        content = {
-            "content_type": data.get("content_type"),
-            "message_text": data.get("message_text"),
-            "caption": data.get("caption"),
-            "file_id": data.get("file_id"),
-            "file_name": data.get("file_name"),
-        }
-        user_ids = await BotServiceHelpers._broadcast_target_ids(broadcast_type)
-        if user_ids is None:
-            await event.answer(LanguageUtils.translate(lang, "texts.broadcast_invalid_type"))
+        async with BotHandlers._broadcast_lock:
+            if await state.get_state() != BroadcastState.waiting_for_confirm.state:
+                lang = await BotServiceHelpers.get_lang(event)
+                await event.answer(
+                    LanguageUtils.translate(lang, "texts.action_already_processed"),
+                    show_alert=True,
+                )
+                return
+            lang = await BotServiceHelpers.get_lang(event)
+            data = await state.get_data()
+            broadcast_type = data.get("broadcast_type")
+            content = {
+                "content_type": data.get("content_type"),
+                "message_text": data.get("message_text"),
+                "caption": data.get("caption"),
+                "file_id": data.get("file_id"),
+                "file_name": data.get("file_name"),
+            }
+            target_uid = (
+                data.get("broadcast_target_uid") if broadcast_type == "broadcast_user" else None
+            )
+            user_ids = await BotServiceHelpers._broadcast_target_ids(broadcast_type, target_uid)
+            if user_ids is None:
+                await event.answer(LanguageUtils.translate(lang, "texts.broadcast_invalid_type"))
+                await state.clear()
+                return
             await state.clear()
-            return
-        await state.clear()
-        sent, failed, deleted = await BotServiceHelpers._broadcast_run(event, user_ids, content)
-        type_text = (
-            LanguageUtils.translate(lang, "texts.broadcast_target_all")
-            if broadcast_type == "broadcast_all"
-            else LanguageUtils.translate(lang, "texts.broadcast_target_active")
-        )
-        text = LanguageUtils.translate(
-            lang,
-            "texts.broadcast_completed",
-            type_text=type_text,
-            sent_count=sent,
-            failed_count=failed,
-            deleted_count=deleted,
-        )
-        await MessagingUtils.smart_answer(
-            event, text, reply_markup=KeyboardUtils.main_menu_keyboard(lang), delete_origin=True
-        )
+            sent, failed, deleted = await BotServiceHelpers._broadcast_run(event, user_ids, content)
+            type_text = (
+                LanguageUtils.translate(lang, "texts.broadcast_target_all")
+                if broadcast_type == "broadcast_all"
+                else LanguageUtils.translate(lang, "texts.broadcast_target_active")
+            )
+            text = LanguageUtils.translate(
+                lang,
+                "texts.broadcast_completed",
+                type_text=type_text,
+                sent_count=sent,
+                failed_count=failed,
+                deleted_count=deleted,
+            )
+            await MessagingUtils.smart_answer(
+                event,
+                text,
+                reply_markup=KeyboardUtils.main_menu_keyboard(lang),
+                delete_origin=True,
+            )
 
     @staticmethod
     async def _end_tech_work_with_compensation(
@@ -36813,10 +34015,15 @@ class BotServiceHelpers:
         current = await db.get_trust_score(uid)
         future = current + (amount if action == "add" else -amount)
         if future < Constants.TRUST_SCORE_MIN:
+            key = (
+                "texts.trust_operation_below_minimum"
+                if action == "remove"
+                else "texts.trust_operation_negative_balance"
+            )
             await event.answer(
                 LanguageUtils.translate(
                     lang,
-                    "texts.trust_operation_negative_balance",
+                    key,
                     current_score=current,
                 )
             )
@@ -36880,7 +34087,10 @@ class BotServiceHelpers:
         else:
             text = LanguageUtils.translate(lang, "texts.trust_update_failed")
         await MessagingUtils.smart_answer(
-            event, text, reply_markup=KeyboardUtils.main_menu_keyboard(lang), delete_origin=True
+            event,
+            text,
+            reply_markup=KeyboardUtils.main_menu_keyboard(lang),
+            delete_origin=True,
         )
 
     @staticmethod
@@ -36907,7 +34117,10 @@ class BotServiceHelpers:
             total_changes=total_changes,
         )
         await MessagingUtils.smart_answer(
-            event, text, reply_markup=KeyboardUtils.main_menu_keyboard(lang), delete_origin=True
+            event,
+            text,
+            reply_markup=KeyboardUtils.main_menu_keyboard(lang),
+            delete_origin=True,
         )
 
     @staticmethod
@@ -36919,12 +34132,13 @@ class BotServiceHelpers:
     ) -> None:
         uid: int = int(data.get("compensate_user_id", 0))
         if uid <= 0:
-            user_data = await db.find_user_by_any_id(uid)
-            tg_id = ScalarUtils.to_int(user_data.get("telegram_id", 0), 0) if user_data else 0
+            tg_id = 0
             await MessagingUtils.smart_answer(
                 event,
                 LanguageUtils.translate(
-                    lang, "texts.compensate_days_fail", **IdentityUtils.user_kw(uid, tg_id)
+                    lang,
+                    "texts.compensate_days_fail",
+                    **IdentityUtils.user_kw(uid, tg_id),
                 ),
                 reply_markup=KeyboardUtils.main_menu_keyboard(lang),
                 delete_origin=True,
@@ -36944,7 +34158,9 @@ class BotServiceHelpers:
             await MessagingUtils.smart_answer(
                 event,
                 LanguageUtils.translate(
-                    lang, "texts.compensate_days_fail", **IdentityUtils.user_kw(uid, tg_id)
+                    lang,
+                    "texts.compensate_days_fail",
+                    **IdentityUtils.user_kw(uid, tg_id),
                 ),
                 reply_markup=KeyboardUtils.main_menu_keyboard(lang),
                 delete_origin=True,
@@ -36971,7 +34187,10 @@ class BotServiceHelpers:
             total_changes=total_changes,
         )
         await MessagingUtils.smart_answer(
-            event, text, reply_markup=KeyboardUtils.main_menu_keyboard(lang), delete_origin=True
+            event,
+            text,
+            reply_markup=KeyboardUtils.main_menu_keyboard(lang),
+            delete_origin=True,
         )
 
     @staticmethod
@@ -37067,9 +34286,13 @@ class BotServiceHelpers:
     ) -> str:
         patch: dict[str, Any] = {}
         raw_uuid = str(client.get("uuid") or "").strip()
-        canonical = CodegenUtils.canonical_client_uuid(raw_uuid)
-        if not raw_uuid or canonical != raw_uuid:
-            patch["uuid"] = canonical or CodegenUtils.generate_client_uuid()
+        if not raw_uuid:
+            full = await panel.get_client_by_email(email)
+            if isinstance(full, dict) and full.get("uuid"):
+                client["uuid"] = str(full["uuid"])
+                raw_uuid = str(client.get("uuid") or "").strip()
+        if not raw_uuid:
+            patch["uuid"] = CodegenUtils.generate_client_uuid()
         if not ValidationUtils.is_valid_client_password(client.get("password")):
             patch["password"] = CodegenUtils.generate_client_password()
         if not ValidationUtils.is_valid_client_auth(client.get("auth")):
@@ -37084,7 +34307,6 @@ class BotServiceHelpers:
             ("flow", ""),
             ("security", "auto"),
             ("group", ""),
-            ("reverse", False),
             ("reset", 0),
         ):
             if key not in client or client.get(key) is None:
@@ -37112,7 +34334,9 @@ class BotServiceHelpers:
             await MessagingUtils.smart_answer(
                 event,
                 LanguageUtils.translate(
-                    lang, f"texts.{amount_error}", max_amount=Constants.PAYMENT_MAX_AMOUNT_RUB
+                    lang,
+                    f"texts.{amount_error}",
+                    max_amount=Constants.PAYMENT_MAX_AMOUNT_RUB,
                 ),
                 reply_markup=KeyboardUtils.main_menu_keyboard(lang),
                 delete_origin=True,
@@ -37241,24 +34465,7 @@ class PartnerFlowHelpers:
                 return
             logger.error(f"Ошибка отправки операции {op_id}: {e}")
             return
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"Ошибка отправки операции {op_id}: {e}")
             return
 
@@ -37285,24 +34492,7 @@ class PartnerFlowHelpers:
                     reason=reason or "-",
                 )
             )
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            OSError,
-            TimeoutError,
-            aiohttp.ClientError,
-            aiosqlite.Error,
-            csv.Error,
-            BotError,
-            RuntimeError,
-            HTTPException,
-            WebSocketDisconnect,
-            JWTError,
-            TelegramAPIError,
-        ) as e:
+        except PANEL_EXCEPTIONS as e:
             logger.error(f"Не удалось уведомить админов о сбое VPN партнёра {uid}: {e}")
 
     @staticmethod
@@ -37414,48 +34604,14 @@ class PartnerFlowHelpers:
                         ]
                         if active_ch:
                             return
-                    except (
-                        ValueError,
-                        TypeError,
-                        KeyError,
-                        IndexError,
-                        AttributeError,
-                        OSError,
-                        TimeoutError,
-                        aiohttp.ClientError,
-                        aiosqlite.Error,
-                        csv.Error,
-                        BotError,
-                        RuntimeError,
-                        HTTPException,
-                        WebSocketDisconnect,
-                        JWTError,
-                        TelegramAPIError,
-                    ):
+                    except PANEL_EXCEPTIONS:
                         logger.debug("Исключение обработано")
                 expiry = user_data.get("mate_expiry", "")
                 if not expiry:
                     return
                 try:
                     expiry_dt = datetime.strptime(expiry, "%d.%m.%Y").replace(tzinfo=UTC)
-                except (
-                    ValueError,
-                    TypeError,
-                    KeyError,
-                    IndexError,
-                    AttributeError,
-                    OSError,
-                    TimeoutError,
-                    aiohttp.ClientError,
-                    aiosqlite.Error,
-                    csv.Error,
-                    BotError,
-                    RuntimeError,
-                    HTTPException,
-                    WebSocketDisconnect,
-                    JWTError,
-                    TelegramAPIError,
-                ):
+                except PANEL_EXCEPTIONS:
                     return
                 now = datetime.now(UTC)
                 grace_days = Config.PARTNER_EXPIRY_GRACE_DAYS
@@ -37474,46 +34630,12 @@ class PartnerFlowHelpers:
                             ),
                         )
                         await db.set_expiry_notification_sent(uid, True)
-                    except (
-                        ValueError,
-                        TypeError,
-                        KeyError,
-                        IndexError,
-                        AttributeError,
-                        OSError,
-                        TimeoutError,
-                        aiohttp.ClientError,
-                        aiosqlite.Error,
-                        csv.Error,
-                        BotError,
-                        RuntimeError,
-                        HTTPException,
-                        WebSocketDisconnect,
-                        JWTError,
-                        TelegramAPIError,
-                    ):
+                    except PANEL_EXCEPTIONS:
                         logger.debug("Исключение обработано")
                 elif expiry_dt <= now:
                     try:
                         await PartnerFlowHelpers._deactivate_partner(uid, "expired")
-                    except (
-                        ValueError,
-                        TypeError,
-                        KeyError,
-                        IndexError,
-                        AttributeError,
-                        OSError,
-                        TimeoutError,
-                        aiohttp.ClientError,
-                        aiosqlite.Error,
-                        csv.Error,
-                        BotError,
-                        RuntimeError,
-                        HTTPException,
-                        WebSocketDisconnect,
-                        JWTError,
-                        TelegramAPIError,
-                    ) as e:
+                    except PANEL_EXCEPTIONS as e:
                         logger.error(f"Ошибка деактивации партнёра {uid}: {e}")
 
         while True:
@@ -37522,24 +34644,7 @@ class PartnerFlowHelpers:
                 await asyncio.gather(*(process_partner(uid) for uid in partner_ids))
             except asyncio.CancelledError:
                 raise
-            except (
-                ValueError,
-                TypeError,
-                KeyError,
-                IndexError,
-                AttributeError,
-                OSError,
-                TimeoutError,
-                aiohttp.ClientError,
-                aiosqlite.Error,
-                csv.Error,
-                BotError,
-                RuntimeError,
-                HTTPException,
-                WebSocketDisconnect,
-                JWTError,
-                TelegramAPIError,
-            ) as e:
+            except PANEL_EXCEPTIONS as e:
                 logger.error(f"check_partner_expiry_notifications: {e}")
             await asyncio.sleep(Constants.SECONDS_IN_DAY)
 
@@ -37568,24 +34673,7 @@ class PartnerFlowHelpers:
         if vpn_url and IdentityUtils.normalize_sub_id(vpn_url):
             try:
                 await panel.delete_client(RefUtils.get_user_panel_email(db_uid, user_data))
-            except (
-                ValueError,
-                TypeError,
-                KeyError,
-                IndexError,
-                AttributeError,
-                OSError,
-                TimeoutError,
-                aiohttp.ClientError,
-                aiosqlite.Error,
-                csv.Error,
-                BotError,
-                RuntimeError,
-                HTTPException,
-                WebSocketDisconnect,
-                JWTError,
-                TelegramAPIError,
-            ) as e:
+            except PANEL_EXCEPTIONS as e:
                 logger.warning(
                     f"Не удалось удалить VPN для деактивированного партнёра {ident}: {e}"
                 )
@@ -37604,24 +34692,7 @@ class PartnerFlowHelpers:
                         balance=ScalarUtils.format_number(balance),
                     )
                 )
-            except (
-                ValueError,
-                TypeError,
-                KeyError,
-                IndexError,
-                AttributeError,
-                OSError,
-                TimeoutError,
-                aiohttp.ClientError,
-                aiosqlite.Error,
-                csv.Error,
-                BotError,
-                RuntimeError,
-                HTTPException,
-                WebSocketDisconnect,
-                JWTError,
-                TelegramAPIError,
-            ) as e:
+            except PANEL_EXCEPTIONS as e:
                 logger.error(f"Не удалось уведомить админов о балансе партнёра {ident}: {e}")
         await Partner.reject_pending_partner_operations(tg_id, "Партнёрство деактивировано")
         if db_uid != tg_id:
@@ -37675,12 +34746,16 @@ class PartnerFlowHelpers:
         count = len(user_ids)
 
         preview_parts = [f"{LanguageUtils.translate(lang, 'texts.broadcast_preview')}\n"]
-        preview_parts.append(
-            f"<b>{LanguageUtils.translate(lang, 'texts.broadcast_target_all') if broadcast_type == 'broadcast_all' else LanguageUtils.translate(lang, 'texts.broadcast_target_active')}</b>\n"
+        target_key = (
+            "texts.broadcast_target_all"
+            if broadcast_type == "broadcast_all"
+            else "texts.broadcast_target_active"
         )
+        preview_parts.append(f"<b>{LanguageUtils.translate(lang, target_key)}</b>\n")
         if content_type == "text":
             preview_parts.append(
-                f"<b>{LanguageUtils.translate(lang, 'texts.broadcast_content_text')}</b>:\n{message_text or ''}\n"
+                f"<b>{LanguageUtils.translate(lang, 'texts.broadcast_content_text')}</b>:"
+                f"\n{message_text or ''}\n"
             )
         elif content_type == "photo":
             preview_parts.append(
@@ -37688,7 +34763,8 @@ class PartnerFlowHelpers:
             )
             if caption:
                 preview_parts.append(
-                    f"{LanguageUtils.translate(lang, 'texts.broadcast_caption_label', caption=caption)}\n"
+                    LanguageUtils.translate(lang, "texts.broadcast_caption_label", caption=caption)
+                    + "\n"
                 )
         elif content_type == "document":
             preview_parts.append(
@@ -37696,11 +34772,13 @@ class PartnerFlowHelpers:
             )
             if file_name:
                 preview_parts.append(
-                    f"{LanguageUtils.translate(lang, 'texts.broadcast_file_label', file_name=file_name)}\n"
+                    LanguageUtils.translate(lang, "texts.broadcast_file_label", file_name=file_name)
+                    + "\n"
                 )
             if caption:
                 preview_parts.append(
-                    f"{LanguageUtils.translate(lang, 'texts.broadcast_caption_label', caption=caption)}\n"
+                    LanguageUtils.translate(lang, "texts.broadcast_caption_label", caption=caption)
+                    + "\n"
                 )
 
         preview_parts.append(
@@ -37779,10 +34857,6 @@ class MaintenanceUtils:
                     "text": LanguageUtils.translate(lang, "buttons.subscription_menu"),
                     "callback_data": "debug_subscription",
                 },
-                {
-                    "text": LanguageUtils.translate(lang, "buttons.partner_menu"),
-                    "callback_data": "debug_partner",
-                },
             ],
             [
                 {
@@ -37801,7 +34875,7 @@ class MaintenanceUtils:
                 },
             ],
         ]
-        if Config.platega_available():
+        if AdminPaymentLinks.available_methods():
             rows.append(
                 [
                     {
@@ -37972,40 +35046,6 @@ class MaintenanceUtils:
         return matches[: Constants.CO_OWNER_SEARCH_RESULTS_LIMIT]
 
     @staticmethod
-    @LoggingUtils.log_error
-    async def cleanup_admin_test_subscriptions_periodic() -> None:
-        while True:
-            try:
-                await asyncio.sleep(Constants.SECONDS_IN_HOUR)
-                result = await Subscription.cleanup_admin_test_subscriptions()
-                if result["removed"] > 0:
-                    logger.info(f"🧹 Очищено {result['removed']} тестовых подписок админов")
-                if result["errors"] > 0:
-                    logger.warning(f"⚠️ Ошибки при очистке тестовых: {result['errors']}")
-                else:
-                    logger.info("✅ Тестовые подписки админов в порядке")
-            except (
-                ValueError,
-                TypeError,
-                KeyError,
-                IndexError,
-                AttributeError,
-                OSError,
-                TimeoutError,
-                aiohttp.ClientError,
-                aiosqlite.Error,
-                csv.Error,
-                BotError,
-                RuntimeError,
-                HTTPException,
-                WebSocketDisconnect,
-                JWTError,
-                TelegramAPIError,
-            ) as e:
-                logger.error(f"Ошибка задачи очистки тестовых подписок: {type(e).__name__}: {e}")
-                await asyncio.sleep(Constants.SECONDS_IN_HOUR)
-
-    @staticmethod
     def sanitize_user(user: dict[str, Any]) -> dict[str, Any]:
         if not isinstance(user, dict):
             return user
@@ -38039,7 +35079,7 @@ class MaintenanceUtils:
         is_admin = await BotServiceHelpers.is_admin_user(
             ScalarUtils.to_int(user.get("telegram_id"), 0)
         )
-        admin_sub_data, admin_test_sub_data = ProfileHandlers._profile_admin_subscriptions(
+        admin_sub_data, _ = ProfileHandlers._profile_admin_subscriptions(
             user, panel_types, is_admin
         )
         partner_sub_data = None
@@ -38088,7 +35128,6 @@ class MaintenanceUtils:
             "mate_subscription_id": str(user.get("mate_subscription_id", "") or ""),
             "mate_expiry": str(user.get("mate_expiry", "") or ""),
             "admin_subscription": admin_sub_data,
-            "admin_test_subscription": admin_test_sub_data,
             "has_pending_payment": has_pending_payment,
             "partner_subscription": partner_sub_data,
             "has_password": bool(user.get("password_hash", "")),
@@ -38220,7 +35259,7 @@ class AppLifecycle:
         try:
             await dp.stop_polling()
         except RuntimeError:
-            pass
+            logger.debug("Исключение игнорируется")
         except Constants._HANDLED_ERRORS as e:
             logger.warning(f"Ошибка остановки polling: {type(e).__name__}: {e}")
 
@@ -38398,11 +35437,6 @@ class AppLifecycle:
                 logger.info("Фоновая проверка ТГК партнёров запущена (авто-партнёрка)")
             background_tasks.append(
                 MaintenanceUtils.spawn_tracked_task(
-                    MaintenanceUtils.cleanup_admin_test_subscriptions_periodic()
-                )
-            )
-            background_tasks.append(
-                MaintenanceUtils.spawn_tracked_task(
                     AuthStateStore.cleanup_bot_auth_states_periodic()
                 )
             )
@@ -38567,10 +35601,13 @@ class PanelClientUtils:
             )
         except Constants._HANDLED_ERRORS as e:
             logger.error(
-                f"create_subscription: ошибка при повторном создании клиента для user {user_id}: {e}"
+                "create_subscription: ошибка при повторном создании клиента "
+                f"для user {user_id}: {e}"
             )
             await PanelClientUtils._restore_client_backup(
-                ctx.get("old_client_backup"), user_id, "попытка восстановления старого клиента"
+                ctx.get("old_client_backup"),
+                user_id,
+                "попытка восстановления старого клиента",
             )
             await Subscription._notify_subscription_creation_failed(
                 user_id, str(ctx["plan_name"]), error=str(e)
@@ -38627,17 +35664,18 @@ class PanelClientUtils:
 class RepairUtils:
     @staticmethod
     async def _try_rewrite_panel_sub_id(email: str, client: dict[str, Any], db_sub_id: str) -> str:
-        client["subId"] = db_sub_id
         if not ValidationUtils.is_valid_client_password(client.get("password")):
             client["password"] = CodegenUtils.generate_client_password()
         if not ValidationUtils.is_valid_client_auth(client.get("auth")):
             client["auth"] = CodegenUtils.generate_client_auth()
-        updated, msg = await panel.update_client_detailed(email, client)
+        updated, msg = await panel.update_client_detailed(email, {**client, "subId": db_sub_id})
         if updated:
+            client["subId"] = db_sub_id
             return "updated"
         if "duplicate subid" in msg.lower():
             logger.info(
-                f"  ℹ️ subId '{IdentityUtils.mask_sub_id(db_sub_id)}' занят другим клиентом на панели, "
+                f"  ℹ️ subId '{IdentityUtils.mask_sub_id(db_sub_id)}' "
+                "занят другим клиентом на панели, "
                 f"переписывание для {email} пропущено"
             )
             return "skipped"
@@ -38655,7 +35693,8 @@ class RepairUtils:
             return False
         if await db.find_csv_conflict({"vpn_url": sub_id}, exclude_uid=internal_uid):
             logger.info(
-                f"  ℹ️ subId '{IdentityUtils.mask_sub_id(sub_id)}' закреплён за другим пользователем БД, сироту не трогаем"
+                f"  ℹ️ subId '{IdentityUtils.mask_sub_id(sub_id)}' "
+                "закреплён за другим пользователем БД, сироту не трогаем"
             )
             return False
         removed = False
@@ -38666,7 +35705,8 @@ class RepairUtils:
             if await panel.delete_client(email):
                 removed = True
                 logger.info(
-                    f"  🗑 Удалён сиротский клиент панели {email} с subId '{IdentityUtils.mask_sub_id(sub_id)}'"
+                    f"  🗑 Удалён сиротский клиент панели {email} с subId "
+                    f"'{IdentityUtils.mask_sub_id(sub_id)}'"
                 )
         return removed
 
@@ -38680,38 +35720,63 @@ class RepairUtils:
         return await db.update_user_by_telegram_id(identifier, force=force, **fields)
 
     @staticmethod
+    def _client_secret_patch(client: dict[str, Any]) -> dict[str, Any]:
+        patch: dict[str, Any] = {}
+        if not ValidationUtils.is_valid_client_password(client.get("password")):
+            patch["password"] = CodegenUtils.generate_client_password()
+        if not ValidationUtils.is_valid_client_auth(client.get("auth")):
+            patch["auth"] = CodegenUtils.generate_client_auth()
+        return patch
+
+    @staticmethod
+    async def _fix_client_secrets(email: str, client: dict[str, Any], verbose: bool) -> bool:
+        patch = RepairUtils._client_secret_patch(client)
+        if not patch:
+            return False
+        ok, msg = await panel.update_client_detailed(email, {**client, **patch})
+        if not ok:
+            logger.error(f"  ❌ Не удалось заполнить секреты клиента {email}: {msg}")
+            return False
+        client.update(patch)
+        if verbose:
+            logger.info(f"  ✅ Заполнены секреты клиента {email}: {sorted(patch)}")
+        return True
+
+    @staticmethod
     async def _fix_all_panel_client_secrets(verbose: bool = True) -> int:
         clients = await panel.get_all_clients()
-        fixed = 0
-        seen: set[str] = set()
-        for row in cast(Any, clients):
+        if not clients:
+            return 0
+        rows: dict[str, dict[str, Any]] = {}
+        for row in clients:
             email = str(row.get("email") or "").strip()
-            if not email or email in seen:
-                continue
-            seen.add(email)
-            client = await panel.get_client_by_email(email) or row.get("clientObj") or row
-            if not isinstance(client, dict):
-                continue
-            password = client.get("password")
-            auth = client.get("auth")
-            if ValidationUtils.is_valid_client_password(
-                password
-            ) and ValidationUtils.is_valid_client_auth(auth):
-                continue
-            patch: dict[str, Any] = {}
-            if not ValidationUtils.is_valid_client_password(password):
-                patch["password"] = CodegenUtils.generate_client_password()
-            if not ValidationUtils.is_valid_client_auth(auth):
-                patch["auth"] = CodegenUtils.generate_client_auth()
-            ok, msg = await panel.update_client_detailed(email, {**client, **patch})
-            if ok:
-                fixed += 1
-                client.update(patch)
-                if verbose:
-                    logger.info(f"  ✅ Заполнены секреты клиента {email}: {sorted(patch)}")
-            else:
-                logger.error(f"  ❌ Не удалось заполнить секреты клиента {email}: {msg}")
-        return fixed
+            if email and email not in rows:
+                rows[email] = row
+
+        semaphore = asyncio.Semaphore(3)
+
+        async def _fix_one(email: str) -> bool:
+            async with semaphore:
+                row = rows[email]
+                client = row.get("clientObj") or row
+                if (
+                    not isinstance(client, dict)
+                    or not ValidationUtils.is_valid_client_password(client.get("password"))
+                    or not ValidationUtils.is_valid_client_auth(client.get("auth"))
+                ):
+                    fetched = await panel.get_client_by_email(email)
+                    if isinstance(fetched, dict):
+                        client = fetched
+                if not isinstance(client, dict):
+                    return False
+                if ValidationUtils.is_valid_client_password(client.get("password")) and (
+                    ValidationUtils.is_valid_client_auth(client.get("auth"))
+                ):
+                    return False
+                return await RepairUtils._fix_client_secrets(email, client, verbose)
+
+        results = await asyncio.gather(*(_fix_one(email) for email in rows))
+        return sum(1 for ok in results if ok)
 
     @staticmethod
     async def _normalize_iteration(
@@ -38740,10 +35805,13 @@ class RepairUtils:
         options: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         opts = options or {}
-        max_iterations = ScalarUtils.to_int(opts.get("max_iterations"), 5)
-        delay_between_iterations = ScalarUtils.to_int(opts.get("delay_between_iterations"), 2)
+        max_iterations = max(1, min(10, ScalarUtils.to_int(opts.get("max_iterations"), 5)))
+        delay_between_iterations = max(
+            0, min(30, ScalarUtils.to_int(opts.get("delay_between_iterations"), 2))
+        )
         report: dict[str, Any] = {
             "iterations": 0,
+            "iteration_counts": [],
             "expired_cleaned": 0,
             "traffic_exceeded_cleaned": 0,
             "missing_recovered": 0,
@@ -38766,16 +35834,26 @@ class RepairUtils:
             "cleanup_missing": bool(opts.get("cleanup_missing", True)),
         }
         logger.info("🔧 === НАЧАЛО НОРМАЛИЗАЦИИ ===")
+        failure_keys = (
+            "errors",
+            "panel_errors",
+            "subid_conflicts",
+            "fields_patch_failed",
+        )
         for iteration in range(max_iterations):
             await RepairUtils._normalize_iteration(ctx, iteration, max_iterations)
             report["total_changes"] += ctx["iter_changes"]
+            report["iteration_counts"].append(ctx["iter_changes"])
             logger.info(f"Итерация {iteration + 1} завершена: {ctx['iter_changes']} изменений")
-            if ctx["iter_changes"] == 0:
+            has_failures = any(report[key] > 0 for key in failure_keys)
+            if ctx["iter_changes"] == 0 and not has_failures:
                 report["all_normalized"] = True
                 logger.info("✅ Изменений не найдено, нормализация завершена")
                 break
             if iteration < max_iterations - 1:
                 await asyncio.sleep(delay_between_iterations)
+        if not report["all_normalized"] and any(report[key] > 0 for key in failure_keys):
+            logger.warning("Нормализация завершена с ошибками; требуется повторная проверка панели")
         logger.info(f"🔧 === КОНЕЦ НОРМАЛИЗАЦИИ: {report} ===")
         return report
 
@@ -38786,24 +35864,7 @@ class RepairUtils:
         while True:
             try:
                 await Subscription._run_traffic_abuse_check()
-            except (
-                ValueError,
-                TypeError,
-                KeyError,
-                IndexError,
-                AttributeError,
-                OSError,
-                TimeoutError,
-                aiohttp.ClientError,
-                aiosqlite.Error,
-                csv.Error,
-                BotError,
-                RuntimeError,
-                HTTPException,
-                WebSocketDisconnect,
-                JWTError,
-                TelegramAPIError,
-            ) as e:
+            except PANEL_EXCEPTIONS as e:
                 logger.error(f"Ошибка в check_traffic_abuse: {type(e).__name__}: {e}")
             await asyncio.sleep(Config.TRAFFIC_ABUSE_CHECK_INTERVAL_SEC)
 
@@ -38821,23 +35882,6 @@ if __name__ == "__main__":
         asyncio.run(AppLifecycle.main())
     except KeyboardInterrupt:
         logger.info("Принудительная остановка")
-    except (
-        ValueError,
-        TypeError,
-        KeyError,
-        IndexError,
-        AttributeError,
-        OSError,
-        TimeoutError,
-        aiohttp.ClientError,
-        aiosqlite.Error,
-        csv.Error,
-        BotError,
-        RuntimeError,
-        HTTPException,
-        WebSocketDisconnect,
-        JWTError,
-        TelegramAPIError,
-    ) as e:
+    except PANEL_EXCEPTIONS as e:
         logger.critical(f"Фатальная ошибка: {e}", exc_info=True)
         sys.exit(1)

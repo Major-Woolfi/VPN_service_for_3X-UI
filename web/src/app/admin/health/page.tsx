@@ -6,6 +6,7 @@ import { getAdminHealth } from "@/lib/api";
 import { getErrorMessage } from "@/lib/error";
 import type { AdminHealthResponse } from "@/lib/types";
 import { useLanguage } from "@/contexts/LanguageContext";
+import { useFeatures } from "@/contexts/FeaturesContext";
 import { useAdminAuth } from "@/app/hooks/useAdminAuth";
 import NodeStatus from "@/components/NodeStatus";
 import { StatGrid } from "@/components/StatGrid";
@@ -16,6 +17,7 @@ export default function AdminHealthPage() {
   const [Error, setError] = useState("");
   const { authLoading, isAuthed } = useAdminAuth("health");
   const { t } = useLanguage();
+  const { features } = useFeatures();
   const loading = authLoading || !isAuthed || dataLoading;
 
   useEffect(() => {
@@ -152,20 +154,22 @@ export default function AdminHealthPage() {
             </div>
           </div>
 
-          <div className="pinned-section fade-in delay-2">
-            <h2>{t("texts.partner_ops")}</h2>
-            <div className="pinned-content">
-              <StatGrid
-                cards={[
-                  {
-                    label: t("texts.pending"),
-                    value: health?.partner_operations?.pending || 0,
-                    color: "var(--warning)",
-                  },
-                ]}
-              />
+          {Boolean(features?.features?.partner) && (
+            <div className="pinned-section fade-in delay-2">
+              <h2>{t("texts.partner_ops")}</h2>
+              <div className="pinned-content">
+                <StatGrid
+                  cards={[
+                    {
+                      label: t("texts.pending"),
+                      value: health?.partner_operations?.pending || 0,
+                      color: "var(--warning)",
+                    },
+                  ]}
+                />
+              </div>
             </div>
-          </div>
+          )}
 
           <div className="pinned-section fade-in delay-3">
             <h2>{t("texts.tech_mode")}</h2>
@@ -175,7 +179,9 @@ export default function AdminHealthPage() {
                   style={{
                     padding: "16px",
                     background: health?.tech_work_mode ? "rgba(255,0,0,0.1)" : "rgba(0,255,0,0.1)",
-                    border: `1px solid ${health?.tech_work_mode ? "var(--danger)" : "var(--success)"}`,
+                    border: `1px solid ${
+                      health?.tech_work_mode ? "var(--danger)" : "var(--success)"
+                    }`,
                     borderRadius: "var(--radius-sm)",
                     textAlign: "center",
                   }}

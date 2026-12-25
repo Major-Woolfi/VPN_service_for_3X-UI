@@ -5,6 +5,7 @@ import Header from "@/components/Header";
 import { StatGrid } from "@/components/StatGrid";
 import { useState, useEffect, useRef } from "react";
 import { useAuth } from "@/contexts/AuthContext";
+import { useFeatures } from "@/contexts/FeaturesContext";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { safeHref } from "@/lib/safe-next";
 import {
@@ -24,6 +25,7 @@ import type {
 
 export default function PartnerPage() {
   const { user, loading: authLoading, refreshUser } = useAuth();
+  const { features } = useFeatures();
   const { t } = useLanguage();
   const router = useRouter();
 
@@ -91,6 +93,24 @@ export default function PartnerPage() {
   }, [user?.is_partner]);
 
   const isPartner = Boolean(user?.is_partner);
+  const partnerEnabled = features ? features.features.partner === true : true;
+  if (features && !partnerEnabled) {
+    return (
+      <>
+        <Header currentPage="/partner" />
+        <main>
+          <div className="profile">
+            <div className="profile-header no-avatar">
+              <div className="profile-info">
+                <h1 className="profile-name">{t("texts.partner_program")}</h1>
+                <p className="profile-username">{t("texts.api_partner_disabled")}</p>
+              </div>
+            </div>
+          </div>
+        </main>
+      </>
+    );
+  }
   const profile = isPartner ? partnerProfile : null;
   const stats = isPartner ? partnerStats : null;
   const isPending = Boolean(user?.pending_partner_application);
@@ -392,6 +412,7 @@ export default function PartnerPage() {
                           required
                           min={minPeriod}
                           max={maxPeriod}
+                          placeholder={String(minPeriod)}
                         />
                         <button
                           type="button"
@@ -405,17 +426,9 @@ export default function PartnerPage() {
                       </span>
                     </div>
                     <div className="field-label">
-                      <span>
-                        {t("texts.partner_bonus_days", {
-                          min: publicInfo?.bonus_days_min || 0,
-                          max: publicInfo?.bonus_days_max || 0,
-                        })}
-                      </span>
+                      <span>{t("texts.partner_bonus_days")}</span>
                       <select
-                        aria-label={t("texts.partner_bonus_days", {
-                          min: publicInfo?.bonus_days_min || 0,
-                          max: publicInfo?.bonus_days_max || 0,
-                        })}
+                        aria-label={t("texts.partner_bonus_days")}
                         value={bonusType}
                         onChange={(e) => {
                           setBonusType(e.target.value);
@@ -423,18 +436,8 @@ export default function PartnerPage() {
                         }}
                         className="form-input"
                       >
-                        <option value="days">
-                          {t("texts.partner_bonus_days", {
-                            min: publicInfo?.bonus_days_min || 0,
-                            max: publicInfo?.bonus_days_max || 0,
-                          })}
-                        </option>
-                        <option value="trust">
-                          {t("texts.partner_trust_points", {
-                            min: publicInfo?.trust_points_min || 0,
-                            max: publicInfo?.trust_points_max || 0,
-                          })}
-                        </option>
+                        <option value="days">{t("texts.bonus_days")}</option>
+                        <option value="trust">{t("texts.trust_score")}</option>
                       </select>
                     </div>
                     <div className="field-label">
@@ -462,6 +465,7 @@ export default function PartnerPage() {
                           required
                           min={bonusMin}
                           max={bonusMax}
+                          placeholder={String(bonusMin)}
                         />
                         <button
                           type="button"
@@ -475,7 +479,7 @@ export default function PartnerPage() {
                       </span>
                     </div>
                     <div className="field-label form-grid-wide">
-                      <span>{t("texts.partner_apply_socials_placeholder")}</span>
+                      <span>{t("texts.partner_socials")}</span>
                       <input
                         type="text"
                         aria-label={t("texts.partner_apply_socials_placeholder")}

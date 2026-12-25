@@ -19,11 +19,11 @@ export default function Header({ currentPage = "" }: { currentPage?: string }) {
 
   useEffect(() => {
     if (menuOpen) {
-      closeRef.current?.focus();
+      closeRef.current?.focus({ preventScroll: true });
       wasOpenRef.current = true;
     } else if (wasOpenRef.current) {
       wasOpenRef.current = false;
-      logoRef.current?.focus();
+      logoRef.current?.focus({ preventScroll: true });
     }
   }, [menuOpen]);
 

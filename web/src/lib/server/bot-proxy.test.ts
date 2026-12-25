@@ -101,6 +101,70 @@ test("proxyBotRequest returns a valid upstream JSON response", async () => {
   }
 });
 
+test("proxyBotRequest blocks partner checkout before reaching the payment endpoint", async () => {
+  const restoreEnv = installBotApiUrl(PROXY_BASE);
+  const requestedUrls: string[] = [];
+  const restoreFetch = installFetch((input) => {
+    const url = String(input);
+    requestedUrls.push(url);
+    return jsonResponse({
+      user_id: 7,
+      telegram_id: 70,
+      is_admin: false,
+      is_partner: true,
+      is_coowner: false,
+      has_subscription: false,
+    });
+  });
+
+  try {
+    const { response } = await proxyBotRequest(botRequest("partner-session"), {
+      ...proxyOptions,
+      segments: ["payments", "create-checkout"],
+      method: "POST",
+    });
+    assert.equal(response.status, 403);
+    assert.deepEqual(await response.json(), { code: "partners_cannot_purchase" });
+    assert.equal(requestedUrls.length, 1);
+    assert.ok(requestedUrls[0].endsWith("/api/v1/profile"));
+  } finally {
+    restoreFetch();
+    restoreEnv();
+  }
+});
+
+test("proxyBotRequest blocks co-owner trial requests", async () => {
+  const restoreEnv = installBotApiUrl(PROXY_BASE);
+  const requestedUrls: string[] = [];
+  const restoreFetch = installFetch((input) => {
+    const url = String(input);
+    requestedUrls.push(url);
+    return jsonResponse({
+      user_id: 8,
+      telegram_id: 80,
+      is_admin: false,
+      is_partner: false,
+      is_coowner: true,
+      has_subscription: false,
+    });
+  });
+
+  try {
+    const { response } = await proxyBotRequest(botRequest("coowner-session"), {
+      ...proxyOptions,
+      segments: ["subscription", "trial"],
+      method: "POST",
+    });
+    assert.equal(response.status, 403);
+    assert.deepEqual(await response.json(), { code: "co_owners_cannot_purchase" });
+    assert.equal(requestedUrls.length, 1);
+    assert.ok(requestedUrls[0].endsWith("/api/v1/profile"));
+  } finally {
+    restoreFetch();
+    restoreEnv();
+  }
+});
+
 test("proxyBotRequest rejects a non-JSON upstream response", async () => {
   const restoreEnv = installBotApiUrl(PROXY_BASE);
   let requestedUrl = "";

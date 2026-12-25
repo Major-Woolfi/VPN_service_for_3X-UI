@@ -13,6 +13,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useTheme } from "@/contexts/ThemeContext";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useNavigation } from "@/lib/navigation";
+import { useFeatures } from "@/contexts/FeaturesContext";
 import { getAvailableLanguages, getLanguageDisplayName, setCurrentLang } from "@/lib/i18n";
 import { changeLanguage } from "@/lib/api";
 import { getErrorMessage } from "@/lib/error";
@@ -70,7 +71,9 @@ function LanguageSwitcher() {
                 type="button"
                 key={code}
                 role="menuitem"
-                className={`user-menu-link user-menu-lang-btn ${lang === code ? "nav-lang-active" : ""}`}
+                className={`user-menu-link user-menu-lang-btn ${
+                  lang === code ? "nav-lang-active" : ""
+                }`}
                 disabled={changingLang}
                 onClick={() => handleSelect(code)}
               >
@@ -122,6 +125,7 @@ function ThemeToggle() {
 export default function UserMenu() {
   const { user, logout } = useAuth();
   const { authorizedlinks, adminlinks } = useNavigation();
+  const { features } = useFeatures();
   const { t } = useLanguage();
   const [open, setOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -178,7 +182,8 @@ export default function UserMenu() {
     await logout();
   };
 
-  const isPartner = Boolean(user?.is_partner && !user?.is_admin);
+  const partnerEnabled = Boolean(features?.features?.partner);
+  const isPartner = Boolean(user?.is_partner && !user?.is_admin) && partnerEnabled;
 
   return (
     <div ref={menuRef} className="user-menu">
@@ -228,14 +233,14 @@ export default function UserMenu() {
           {user ? (
             <>
               <div className="user-menu-summary">
-                <strong>{user.username || `${t("texts.user_id")}:${user.user_id}`}</strong>
+                <strong>{user.username || user.login || t("texts.account")}</strong>
                 <span>
                   {t("texts.user_id")}: {user.user_id}
-                  {user.telegram_id && (
+                  {user.telegram_id ? (
                     <span style={{ marginLeft: "12px" }}>
                       {t("texts.telegram_id_label")}: {user.telegram_id}
                     </span>
-                  )}
+                  ) : null}
                 </span>
               </div>
               {authorizedlinks.map((link) => (

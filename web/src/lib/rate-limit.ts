@@ -29,6 +29,7 @@ export interface ApiRateLimit {
 }
 
 const API_RULES: Array<{ prefix: string; scope: string; rule: RateLimitRule }> = [
+  { prefix: "/api/sbp/", scope: "sbp", rule: { limit: 30, windowMs: 60_000 } },
   { prefix: Constants.API_ADMIN_PREFIX, scope: "admin", rule: { limit: 120, windowMs: 60_000 } },
   {
     prefix: `${Constants.API_BOT_PREFIX}/auth/`,
@@ -52,7 +53,7 @@ const DEFAULT_API_RULE: ApiRateLimit = {
   scope: "default",
   rule: { limit: 240, windowMs: 60_000 },
 };
-const BYPASS_PATHS = new Set<string>([Constants.API_HEALTH_PATH]);
+const BYPASS_PATHS = new Set<string>([Constants.API_HEALTH_PATH, Constants.API_BOT_HEALTH_PATH]);
 
 const windows = new Map<string, RateLimitWindow>();
 
@@ -126,9 +127,6 @@ export function getTrustProxyCount(): number {
 export function getClientIp(headers: Headers, trustProxyCount = getTrustProxyCount()): string {
   if (trustProxyCount <= 0) return "unknown";
 
-  const realIp = normalizeIp(headers.get(HttpHeaders.X_REAL_IP.toLowerCase()) || "");
-  if (realIp) return realIp;
-
   const forwarded = (headers.get(HttpHeaders.X_FORWARDED_FOR.toLowerCase()) || "")
     .split(",")
     .map((part) => normalizeIp(part))
@@ -136,6 +134,9 @@ export function getClientIp(headers: Headers, trustProxyCount = getTrustProxyCou
   if (forwarded.length >= trustProxyCount) {
     return forwarded[forwarded.length - trustProxyCount];
   }
+
+  const realIp = normalizeIp(headers.get(HttpHeaders.X_REAL_IP.toLowerCase()) || "");
+  if (realIp) return realIp;
 
   return normalizeIp(headers.get("cf-connecting-ip") || "") || "unknown";
 }

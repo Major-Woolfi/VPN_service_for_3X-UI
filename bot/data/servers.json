@@ -62,6 +62,20 @@
       "name": "Poland WhiteList",
       "label": "🇵🇱 📄 PL WL",
       "price_per_day_rub": 0.2
+    },
+    {
+      "code": "IT",
+      "flag": "🇮🇹",
+      "name": "Italy",
+      "label": "🇮🇹 IT",
+      "price_per_day_rub": 0.2
+    },
+    {
+      "code": "IT_WL",
+      "flag": "🇮🇹 📄",
+      "name": "Italy WhiteList",
+      "label": "🇮🇹 📄 IT WL",
+      "price_per_day_rub": 0.2
     }
   ]
 }

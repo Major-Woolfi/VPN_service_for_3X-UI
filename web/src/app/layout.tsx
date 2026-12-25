@@ -107,6 +107,7 @@ const PUBLIC_PATHS = new Set<string>([
   Routes.PRIVACY,
   Routes.OFFER,
   Routes.PARTNER,
+  Routes.PLATEGA,
   Routes.ROBOTS,
   Routes.SITEMAP,
   Routes.MANIFEST,
@@ -140,6 +141,8 @@ function redirectToSessionExpired(pathname: string): never {
 
 function guardRouteAccess(session: ServerSessionState, pathname: string): void {
   if (pathname === SESSION_EXPIRED_REDIRECT_PATH) return;
+  if (pathname === Routes.LAVA) return;
+  if (pathname === Routes.PLATEGA) return;
 
   if (session.kind === "banned") {
     if (pathname !== Routes.BANNED) {

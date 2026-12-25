@@ -8,7 +8,7 @@
       "ip_limit": 2,
       "traffic_gb": 20,
       "duration_days": 5,
-      "servers": [ "CH", "IS", "IS_WL", "FI", "FI_WL", "NL", "NL_WL", "PL", "PL_WL" ],
+      "servers": [ "CH", "IS", "IS_WL", "FI", "FI_WL", "NL", "NL_WL", "PL", "PL_WL", "IT", "IT_WL" ],
       "active": true,
       "sort": 1
     },
@@ -19,7 +19,7 @@
       "ip_limit": 3,
       "traffic_gb": 100,
       "duration_days": 30,
-      "servers": [ "CH", "IS", "IS_WL", "FI", "FI_WL", "NL", "NL_WL", "PL", "PL_WL" ],
+      "servers": [ "CH", "IS", "IS_WL", "FI", "FI_WL", "NL", "NL_WL", "PL", "PL_WL", "IT", "IT_WL" ],
       "active": true,
       "sort": 2
     },
@@ -30,7 +30,7 @@
       "ip_limit": 5,
       "traffic_gb": 200,
       "duration_days": 30,
-      "servers": [ "CH", "IS", "IS_WL", "FI", "FI_WL", "NL", "NL_WL", "PL", "PL_WL" ],
+      "servers": [ "CH", "IS", "IS_WL", "FI", "FI_WL", "NL", "NL_WL", "PL", "PL_WL", "IT", "IT_WL" ],
       "active": true,
       "sort": 3
     },
@@ -41,7 +41,7 @@
       "ip_limit": 10,
       "traffic_gb": 0,
       "duration_days": 30,
-      "servers": [ "CH", "IS", "IS_WL", "FI", "FI_WL", "NL", "NL_WL", "PL", "PL_WL" ],
+      "servers": [ "CH", "IS", "IS_WL", "FI", "FI_WL", "NL", "NL_WL", "PL", "PL_WL", "IT", "IT_WL" ],
       "active": true,
       "sort": 4
     }

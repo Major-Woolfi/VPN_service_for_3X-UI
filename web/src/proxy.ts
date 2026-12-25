@@ -36,7 +36,7 @@ function buildContentSecurityPolicy(nonce: string): string {
     "default-src 'self'",
     `script-src ${scriptSrc}`,
     "style-src 'self' 'unsafe-inline'",
-    "img-src 'self' data: blob:",
+    "img-src 'self' data: blob: https://qr.nspk.ru:",
     "font-src 'self' data:",
     `connect-src ${connectSrc}`,
     "media-src 'self'",
@@ -159,7 +159,5 @@ export function proxy(request: NextRequest): NextResponse {
 }
 
 export const config = {
-  matcher: [
-    "/((?!_next/static|_next/image|_next/data|favicon.ico|icon.jpg|icon-512.jpg|robots.txt|sitemap.xml|manifest.json|translations).*)",
-  ],
+  matcher: ["/((?!_next|favicon|icon|robots|sitemap|manifest|translations).*)"],
 };

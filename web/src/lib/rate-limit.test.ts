@@ -44,6 +44,7 @@ test("getApiRateLimit applies stricter limits to sensitive routes", () => {
   assert.equal(getApiRateLimit("/api/bot/auth/login")?.scope, "auth");
   assert.equal(getApiRateLimit("/api/bot/payments/create-checkout")?.scope, "payments");
   assert.equal(getApiRateLimit("/api/admin/users")?.scope, "admin");
+  assert.equal(getApiRateLimit("/api/sbp/banks")?.scope, "sbp");
   assert.equal(getApiRateLimit("/api/bot/profile")?.scope, "default");
 });
 

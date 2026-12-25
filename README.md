@@ -74,7 +74,10 @@
 
 #### Подписки
 
-- **Бесплатный trial** - тестовая подписка автоматически создаётся при первом взаимодействии
+- **Бесплатный trial** - тариф с ценой 0 (определяется автоматически по `price_rub == 0`).
+ Доступен один раз для новых пользователей с привязанным Telegram.
+ Администраторы, партнёры и совладельцы не могут оформлять тарифы и брать тестовые
+ подписки - только просматривать актуальный список |
 - **Готовые тарифы**: Try!, Simple, Medium, Unlimited; каталог выбирается через `TARIFF_MODE` в
   `bot/.env`: `old` - `bot/data/tarifs.json` (по умолчанию), `new` - `bot/data/tarifs_new.json`
 - **Кастомный тариф** - пошаговый мастер (4 шага): трафик (1-36500 ГБ), IP-лимит (1-30), срок (1-365
@@ -84,6 +87,10 @@
 - **Удаление подписки** - очистка истекших/неактивных подписок (cleanup). В режиме `new` при
   исчерпании трафика подписка НЕ удаляется: клиент отключается на панели, штраф начисляется один
   раз, включение происходит только после сброса трафика
+- **Вечные подписки** - каноничная админ-подписка и подписки совладельцев не истекают и не очищаются
+  авто-нормализатором/cleanup по сроку или трафику
+- **Согласованность партнёрки** - партнёрская подписка и статус партнёра очищаются только вместе
+  (через деактивацию партнёрства); заявка на вывод средств не снимает партнёрку
 - **Общий список локаций** - `bot/data/servers.json`, используется обоими режимами тарифов
 - **Режим `new`** - все сервера доступны в каждом тарифе, трафик сбрасывается раз в 30 дней,
   при остатке меньше 10 ГБ отправляется уведомление с датой следующего сброса. Точка отсчёта цикла
@@ -93,23 +100,6 @@
   ID тарифов в двух каталогах не должны пересекаться, проверка выполняется при старте. Если во всех
   платных тарифах `new` совпадают устройства или трафик, ограничение выводится одной строкой ниже
   карточек перед списком доступных стран.
-
-#### VPN-конфиги
-
-- **Протоколы**: VLESS/REALITY (XRay 26.11.9+ с XHTTP-транспортом и REALITY-плагином)
-- **Файлы конфигураций**: все популярные клиенты собраны в
-  [посте Telegram-канала](https://t.me/off_PhantomVPN/436)
-- **Настройка клиентов**:
-  - **INCY (рекомендуется)**: скачайте файл INCY для вашей ОС, откройте INCY, выберите \"Настройки\"
-    -> \"Резервное копирование\" -> \"Выбрать файл\", укажите конфиг из поста, выберите \"Заменить\"
-    и нажмите \"Применить\". Затем откройте \"Настройки\" -> \"Прокси по приложениям\", выберите все
-    пророссийские приложения и вставьте подписку из бота @off_PhantomVPN_bot.
-  - **v2RayTun (устаревшее ядро, возможны проблемы)**: скачайте файл v2RayTun, откройте
-    \"Настройки\" -> \"Настройки приложения\" -> \"Восстановление настроек\", выберите конфиг из
-    поста. Затем откройте \"Настройки\" -> \"Маршрутизация\", выберите все пророссийские приложения
-    и вставьте подписку из бота @off_PhantomVPN_bot.
-  - Для помощи с другим клиентом или дополнительной помощи по INCY и v2RayTun обращайтесь в
-    поддержку @Phantom_OFFNET.
 
 #### Статистика трафика
 
@@ -174,11 +164,28 @@
 - **Фоновые задачи**: проверка подписок (`SUBSCRIPTION_CHECK_INTERVAL_SEC`, по умолчанию 3600 с),
   ежедневный ABUSE-скан (`TRAFFIC_ABUSE_CHECK_INTERVAL_SEC`, 86400 с), очистка старых платежей
   (`PAYMENT_CLEANUP_INTERVAL_SEC`, 259200 с), sync панелей 3X-UI, бэкапы БД, daily-статистика.
-  Обработка платежа ограничена `PAYMENT_PROCESSING_TIMEOUT_SEC` (по умолчанию 900 с).
+  Обработка платежа ограничена `PAYMENT_PROCESSING_TIMEOUT_SEC` (по умолчанию 900 с, 15 минут).
+- **Lava H2H SBP** - платёжные данные приходят webhook'ом на
+  `/api/v1/payments/lava/callback`; подпись проверяется по `LAVA_WEBHOOK_SECRET`. Пока Lava не
+  отправила данные, API возвращает `awaiting_provider` без QR; после webhook'а с `type=qr` и `url`
+  общий рендер формирует `qr_data_url` в стиле из `bot/data/qr_settings.json`, и веб получает его
+  из `/api/v1/payments/lava/session/{token}`. Итог оплаты подтверждается только webhook'ом
+  `success`.
+- **Одноразовые страницы оплаты**: `checkout_url` для Platega и Lava ведёт на страницу сайта
+  (`/platega` или `/lava`) с токеном; оба экрана используют общий UI, отличается только сбор
+  данных. Статус опрашивается публично через `/api/v1/payments/platega/session/{token}` или
+  `/api/v1/payments/lava/session/{token}`; ответ содержит `expires_at` и `server_time` для таймера.
+- **Таймер оплаты**: обратный отсчёт идёт над QR от серверного TTL с учётом `server_time`; по
+  истечении сервер удаляет сессию и токен, снимает платёж с ожидающих операций, а страница
+  показывает ошибку "Оплата не была произведена вовремя или токен операции не верный.
+  Попробуйте заново.". Та же ошибка показывается для токена, не привязанного к пользователю.
+- **Выбор банка СБП**: кнопка под QR на одноразовой странице обычным событием раскрывает список
+  банков из реестра НСПК внутри экрана оплаты; ссылка банка открывает приложение по его схеме
+  `bank<schema>://qr.nspk.ru/...`, универсальная ссылка и копирование работают на всех ОС.
 - **3X-UI интеграция** - синхронизация клиентов/трафика, управление inbounds, health check панелей
 - **Отладочное меню** - cleanup подписок, удаление подписок пользователей, поиск по UID/TID, скан
   ABUSE, управление trust points, нормализация подписок, техработы, компенсация днями, добавление
-  трафика
+  трафика, ручное создание платёжной ссылки по UID/TID или на себя
 
 #### API
 
@@ -189,6 +196,15 @@
   (`/api/v1/partner/*`), админ (`/api/v1/admin/*`), статистика (`/api/v1/stats/*`).
 - API принимает session token, `BOT_API_KEY`, `BOT_ADMIN_KEY` или admin JWT в заголовке
   `Authorization: Bearer <token>`; session token действует 6 часов.
+- **Ручная платёжная ссылка**: `POST /api/v1/admin/payments/create-link` принимает `target_id`
+  (UID или TID), `plan_id`, `method` (`platega_sbp` или `lava`), `email` и `notify_target`.
+  При одном доступном способе `method` можно не передавать, при двух - он обязателен. Email нужен
+  только для Platega. Ответ содержит `checkout_url`, `payment_url`, `qr_data_url`, сумму, срок
+  действия и статус провайдера; чек или ссылка уходит создателю и целевому пользователю.
+- **API со-владельцев**: `/api/v1/co-owners/*` работает только с клиентами из дерева со-владельца.
+  Дополнительно доступны `POST /api/v1/co-owners/payments/create-link`,
+  `GET /api/v1/co-owners/abuse-users` и `POST /api/v1/co-owners/users/{user_id}/clear-abuse`.
+  Попытка обратиться к чужому пользователю, администратору или другому со-владельцу возвращает 403.
 
 ### 🌐 Web
 
@@ -209,7 +225,7 @@
 | `/`             | Главная: статистика сервиса, живой статус серверов (LiveStatusBar, NodeGrid), сетка тарифов (TariffGrid), список фич                                                     |
 | `/login`        | Авторизация: логин/пароль или через Telegram (deep-link `start=web_login_<state>`)                                                                                       |
 | `/register`     | Регистрация аккаунта                                                                                                                                                     |
-| `/subscribe`    | Покупка/продление: выбор тарифа (4 готовых + кастомный), динамический расчёт цены, P2P на карту или ЮMoney (YooMoney), ссылка на оплату создаётся кнопкой способа оплаты |
+| `/subscribe`    | Покупка/продление: выбор тарифа (4 готовых + кастомный), динамический расчёт цены, P2P на карту или ЮMoney (YooMoney), ссылка на оплату создаётся кнопкой способа оплаты. Администраторы, партнёры и совладельцы видят только список тарифов без возможности оформления; обычные пользователи могут оформить подписку. Пробный тариф (цена 0) доступен один раз для новых пользователей с привязанным Telegram |
 | `/profile`      | Личный кабинет: статус подписки, план, срок, трафик с прогресс-баром, очки доверия + скидка, VPN-ссылки (VLESS и JSON), кнопка "Настроить клиента"                       |
 | `/client`       | Инструкции по настройке: VPN-ссылки и QR-коды для Android, iOS, Windows, macOS, Linux, Android TV, Router                                                                |
 | `/settings`     | Настройки: язык (7 языков), тема (localStorage + auto-detected), смена пароля, привязка Telegram (через deep-link бота и API)                                            |
@@ -352,6 +368,10 @@ npm run start
 ```plaintext
 ├── bot/
 │  ├── data/
+│  │  ├── qr-assets/
+│  │  │  ├── background.jpg
+│  │  │  └── qr-logo.png
+│  │  ├── qr_settings.json
 │  │  ├── servers.json
 │  │  ├── tarifs.json
 │  │  └── tarifs_new.json
@@ -371,9 +391,10 @@ npm run start
 │  ├── BOT_API-doc.json
 │  ├── deploy_bot.sh
 │  ├── Dockerfile
+│  ├── LAVA_API-doc.json
 │  ├── main.py
-│  ├── requirements.txt
-│  ├── ruff.toml
+│  ├── PLATEGA_API-doc.json
+│  └── requirements.txt
 ├── web/
 │  ├── public/
 │  │  ├── translations/
@@ -384,7 +405,11 @@ npm run start
 │  │  │  ├── pl.json
 │  │  │  ├── ru.json
 │  │  │  └── zh.json
-│  │  └── icon.jpg
+│  │  ├── apple-touch-icon.png
+│  │  ├── icon-192.jpg
+│  │  ├── icon-512.jpg
+│  │  ├── icon.jpg
+│  │  └── sbp-banks.json
 │  ├── scripts/
 │  │  └── generate-i18n.ts
 │  ├── src/
@@ -394,6 +419,7 @@ npm run start
 │  │  │  │  │  └── page.tsx
 │  │  │  │  ├── users/
 │  │  │  │  │  └── page.tsx
+│  │  │  │  ├── layout.tsx
 │  │  │  │  └── page.tsx
 │  │  │  ├── api/
 │  │  │  │  ├── admin/
@@ -403,8 +429,13 @@ npm run start
 │  │  │  │  │  │  └── route.ts
 │  │  │  │  │  ├── panel-status/
 │  │  │  │  │  │  └── route.ts
+│  │  │  │  │  ├── payments/
+│  │  │  │  │  │  └── create-link/
+│  │  │  │  │  │     └── route.ts
 │  │  │  │  │  └── users/
 │  │  │  │  │     ├── [user_id]/
+│  │  │  │  │     │  ├── [action]/
+│  │  │  │  │     │  │  └── route.ts
 │  │  │  │  │     │  ├── clear-abuse/
 │  │  │  │  │     │  │  └── route.ts
 │  │  │  │  │     │  ├── ip-limit/
@@ -421,15 +452,24 @@ npm run start
 │  │  │  │     └── expired/
 │  │  │  │        └── route.ts
 │  │  │  ├── banned/
+│  │  │  │  ├── layout.tsx
 │  │  │  │  └── page.tsx
 │  │  │  ├── client/
 │  │  │  │  ├── layout.tsx
+│  │  │  │  ├── link-state.test.ts
+│  │  │  │  ├── link-state.ts
+│  │  │  │  └── page.tsx
+│  │  │  ├── co-owners/
+│  │  │  │  ├── stats/
+│  │  │  │  │  └── page.tsx
 │  │  │  │  └── page.tsx
 │  │  │  ├── components/
 │  │  │  │  └── LegalDocumentPage.tsx
 │  │  │  ├── hooks/
 │  │  │  │  ├── useAdminAuth.ts
 │  │  │  │  └── useCopyToClipboard.ts
+│  │  │  ├── lava/
+│  │  │  │  └── page.tsx
 │  │  │  ├── login/
 │  │  │  │  ├── layout.tsx
 │  │  │  │  └── page.tsx
@@ -443,6 +483,8 @@ npm run start
 │  │  │  │  └── page.tsx
 │  │  │  ├── payment/
 │  │  │  │  ├── layout.tsx
+│  │  │  │  └── page.tsx
+│  │  │  ├── platega/
 │  │  │  │  └── page.tsx
 │  │  │  ├── privacy/
 │  │  │  │  ├── layout.tsx
@@ -462,16 +504,18 @@ npm run start
 │  │  │  ├── settings/
 │  │  │  │  ├── layout.tsx
 │  │  │  │  └── page.tsx
-│  │  │  ├── subscription/
+│  │  │  ├── subscribe/
 │  │  │  │  ├── layout.tsx
 │  │  │  │  └── page.tsx
-│  │  │  ├── subscribe/
+│  │  │  ├── subscription/
+│  │  │  │  ├── layout.tsx
 │  │  │  │  └── page.tsx
 │  │  │  ├── tos/
 │  │  │  │  ├── layout.tsx
 │  │  │  │  └── page.tsx
 │  │  │  ├── error.tsx
 │  │  │  ├── favicon.ico
+│  │  │  ├── global-error.tsx
 │  │  │  ├── globals.css
 │  │  │  ├── layout.tsx
 │  │  │  ├── not-found.tsx
@@ -481,45 +525,74 @@ npm run start
 │  │  ├── components/
 │  │  │  ├── AuthCallback.tsx
 │  │  │  ├── BackToTop.tsx
+│  │  │  ├── CheckoutPage.tsx
 │  │  │  ├── CopyableUrl.tsx
+│  │  │  ├── DynamicGrid.tsx
 │  │  │  ├── FaqList.tsx
 │  │  │  ├── Header.tsx
 │  │  │  ├── LiveStatusBar.tsx
 │  │  │  ├── NodeGrid.tsx
 │  │  │  ├── NodeStatus.tsx
+│  │  │  ├── NoIndexLayout.tsx
+│  │  │  ├── PaymentDetails.tsx
+│  │  │  ├── PaymentEmailField.tsx
+│  │  │  ├── PaymentQr.tsx
+│  │  │  ├── PaymentTimer.tsx
 │  │  │  ├── SafeHTML.test.tsx
 │  │  │  ├── SafeHTML.tsx
-│  │  │  ├── ScrollAnimations.tsx
+│  │  │  ├── SbpBankPicker.tsx
 │  │  │  ├── StatGrid.tsx
 │  │  │  ├── TariffGrid.tsx
 │  │  │  ├── TariffGridClient.tsx
 │  │  │  ├── ThemeInit.tsx
+│  │  │  ├── TrialAvailableNotice.tsx
 │  │  │  └── UserMenu.tsx
 │  │  ├── contexts/
 │  │  │  ├── AuthContext.tsx
 │  │  │  ├── FeaturesContext.tsx
 │  │  │  ├── LanguageContext.tsx
+│  │  │  ├── TariffsContext.tsx
 │  │  │  └── ThemeContext.tsx
 │  │  ├── lib/
 │  │  │  ├── server/
+│  │  │  │  ├── admin-proxy.test.ts
 │  │  │  │  ├── admin-proxy.ts
 │  │  │  │  ├── bot-data.ts
+│  │  │  │  ├── bot-proxy.test.ts
 │  │  │  │  ├── bot-proxy.ts
 │  │  │  │  ├── json-body.ts
+│  │  │  │  ├── request-origin.ts
 │  │  │  │  └── session.ts
+│  │  │  ├── api.test.ts
 │  │  │  ├── api.ts
 │  │  │  ├── constants.ts
+│  │  │  ├── csv.ts
 │  │  │  ├── error.ts
+│  │  │  ├── i18n-format.ts
 │  │  │  ├── i18n-generated.ts
 │  │  │  ├── i18n-server.test.ts
 │  │  │  ├── i18n-server.ts
 │  │  │  ├── i18n-types.ts
 │  │  │  ├── i18n.ts
+│  │  │  ├── legal-contact-links.ts
 │  │  │  ├── locale.ts
+│  │  │  ├── middleware.test.ts
 │  │  │  ├── navigation.ts
+│  │  │  ├── page-metadata.ts
+│  │  │  ├── payment.test.ts
+│  │  │  ├── payment.ts
+│  │  │  ├── rate-limit.test.ts
 │  │  │  ├── rate-limit.ts
+│  │  │  ├── safe-next.test.ts
+│  │  │  ├── safe-next.ts
+│  │  │  ├── sbp-banks.ts
+│  │  │  ├── session-expired.ts
+│  │  │  ├── site-url.ts
+│  │  │  ├── storage.ts
 │  │  │  ├── structured-data.ts
-│  │  │  └── types.ts
+│  │  │  ├── types.ts
+│  │  │  ├── useGridColumns.test.ts
+│  │  │  └── useGridColumns.ts
 │  │  └── proxy.ts
 │  ├── .env
 │  ├── .env.example
@@ -527,13 +600,13 @@ npm run start
 │  ├── .prettierrc
 │  ├── eslint.config.mjs
 │  ├── next.config.ts
+│  ├── nginx.conf
 │  ├── package-lock.json
 │  ├── package.json
 │  ├── postcss.config.mjs
 │  └── tsconfig.json
 ├── .gitignore
 ├── LICENSE
-├── qr-example.png
 └── README.md
 ```
 
