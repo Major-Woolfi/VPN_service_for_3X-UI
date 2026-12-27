@@ -69,17 +69,17 @@ export function NodeGrid({ nodes, mainNode, admin = false }: NodeGridProps) {
     );
 
     return admin && node.panel_url ? (
-      <a
+      <button
         key={node.name}
+        type="button"
         className={`${className} node-card--link`}
-        href={node.panel_url}
-        target="_blank"
-        rel="noopener noreferrer"
-        draggable={false}
+        onClick={() => {
+          window.open(node.panel_url, "_blank", "noopener,noreferrer");
+        }}
         aria-label={`${node.name} - ${t("texts.3x_ui")}`}
       >
         {content}
-      </a>
+      </button>
     ) : (
       <div key={node.name} className={className}>
         {content}

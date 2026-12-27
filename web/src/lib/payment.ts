@@ -1,9 +1,9 @@
 import { Constants, Routes } from "./constants";
 import { safePaymentUrl } from "./safe-next";
 
-const INLINE_EMAIL_METHODS: ReadonlySet<string> = new Set(["platega_sbp"]);
-const POLLING_METHODS: ReadonlySet<string> = new Set(["platega_sbp"]);
-const AUTO_CONFIRM_METHODS: ReadonlySet<string> = new Set(["platega_sbp", "lava"]);
+const INLINE_EMAIL_METHODS: ReadonlySet<string> = new Set(["platega_sfp"]);
+const POLLING_METHODS: ReadonlySet<string> = new Set(["platega_sfp"]);
+const AUTO_CONFIRM_METHODS: ReadonlySet<string> = new Set(["platega_sfp", "lava"]);
 const SUCCESS_STATUSES: ReadonlySet<string> = new Set([
   "accepted",
   "paid",
@@ -23,7 +23,7 @@ const FINAL_STATUSES: ReadonlySet<string> = new Set([
 ]);
 const INTERNAL_CHECKOUT_PATHS: ReadonlySet<string> = new Set([Routes.LAVA, Routes.PLATEGA]);
 const METHOD_LABEL_KEYS: Readonly<Record<string, string>> = {
-  platega_sbp: "buttons.platega_sbp",
+  platega_sfp: "buttons.platega_sfp",
   lava: "buttons.lava",
   p2p: "texts.p2p",
   yoomoney: "buttons.payment_method_yoomoney",

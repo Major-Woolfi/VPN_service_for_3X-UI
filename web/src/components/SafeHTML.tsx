@@ -41,7 +41,7 @@ function nodeText(node: ReactNode): string {
 
 function isSafeHref(href: string): boolean {
   const value = href.replace(/[\u0000-\u0020]/g, "").trim();
-  return SAFE_HREF.test(value) && !value.startsWith("//") && !value.includes("\\");
+  return SAFE_HREF.test(value) && !value.startsWith("javascript:") && !value.startsWith("data:");
 }
 
 function parseAttributes(raw: string, tagName: string): Record<string, string> {

@@ -125,7 +125,7 @@ function getCurrentPath(headerStore: Headers): string {
   const pathOnly = rawPath.split("?")[0]?.split("#")[0] || "/";
 
   try {
-    return pathOnly.startsWith("/") ? pathOnly : new URL(pathOnly, "http://localhost").pathname;
+    return pathOnly.startsWith("/") ? pathOnly : new URL(pathOnly, Constants.SAFE_NEXT_BASE).pathname;
   } catch {
     return "/";
   }

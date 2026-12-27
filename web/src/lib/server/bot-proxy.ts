@@ -17,9 +17,9 @@ const MAX_UPSTREAM_RESPONSE_BYTES = Constants.MAX_UPSTREAM_RESPONSE_BYTES;
 const PROFILE_CACHE_TTL_MS = Constants.PROFILE_CACHE_TTL_MS;
 const PROFILE_CACHE_MAX_ENTRIES = Constants.PROFILE_CACHE_MAX_ENTRIES;
 const LOCAL_BOT_HOSTS = new Set<string>(Constants.LOCAL_BOT_HOSTS);
-// Только создание платежей и сессий зависит от роли.
-// Оплата по одноразовому токену (/payments/lava/fingerprint, /payments/lava/checkout)
-// работает без авторизации и вне зависимости от роли текущего пользователя.
+
+
+
 const RESTRICTED_PURCHASE_PATHS = new Set([
   "/payments/create-checkout",
   "/payments/lava/session",

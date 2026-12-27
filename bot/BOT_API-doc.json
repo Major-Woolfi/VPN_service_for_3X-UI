@@ -178,13 +178,13 @@
             "description": "Способ оплаты. Если не передан, используется первый доступный из payment_methods.",
             "type": "string",
             "enum": [
-              "platega_sbp",
+              "platega_sfp",
               "p2p",
               "yoomoney"
             ]
           },
           "email": {
-            "description": "Email покупателя. Обязателен и валидируется только для platega_sbp, передаётся в Platega как metadata.user_email и не сохраняется на сервере. Для ручных способов игнорируется.",
+            "description": "Email покупателя. Обязателен и валидируется только для platega_sfp, передаётся в Platega как metadata.user_email и не сохраняется на сервере. Для ручных способов игнорируется.",
             "type": "string",
             "format": "email"
           },
@@ -1011,7 +1011,7 @@
           "method": {
             "type": "string",
             "enum": [
-              "platega_sbp",
+              "platega_sfp",
               "lava"
             ],
             "description": "Способ оплаты; если доступен только один способ, выбирается автоматически, при нескольких способах поле обязательно"
@@ -1019,7 +1019,7 @@
           "email": {
             "type": "string",
             "format": "email",
-            "description": "Обязателен только для platega_sbp, не сохраняется в профиле"
+            "description": "Обязателен только для platega_sfp, не сохраняется в профиле"
           },
           "notify_target": {
             "type": "boolean",
@@ -2180,7 +2180,7 @@
           "System"
         ],
         "summary": "Получить флаги функций и публичную конфигурацию",
-        "description": "Возвращает публичные флаги функций (включая tariff_mode: old|new), доступные способы оплаты и публичные ссылки. P2P появляется в payment_methods и выставляет card_payment при непустом PAYMENT_CARD_NUMBER, ЮMoney появляется и выставляет yoomoney_payment при непустом YOOMONEY_WALLET. Platega (СБП) появляется и выставляет platega_sbp_payment только при полной конфигурации: корректные merchant/secret, URL-ы и пути QR. При пустой конфигурации способ скрывается, а бот продолжает работать.",
+        "description": "Возвращает публичные флаги функций (включая tariff_mode: old|new), доступные способы оплаты и публичные ссылки. P2P появляется в payment_methods и выставляет card_payment при непустом PAYMENT_CARD_NUMBER, ЮMoney появляется и выставляет yoomoney_payment при непустом YOOMONEY_WALLET. Platega (СФП) появляется и выставляет platega_sfp_payment только при полной конфигурации: корректные merchant/secret, URL-ы и пути QR. При пустой конфигурации способ скрывается, а бот продолжает работать.",
         "operationId": "get_config_features",
         "security": [],
         "responses": {
@@ -2331,7 +2331,7 @@
           "Payments"
         ],
         "summary": "Создать оформление оплаты",
-        "description": "Создать платёжную сессию одним из доступных способов: p2p, yoomoney или platega_sbp. Генерирует payment_id и возвращает суммы, payment_method и payment_details. Для platega_sbp поле email обязательно, валидируется на сервере, передаётся в Platega как metadata.user_email и не сохраняется на сервере; ответ дополнительно содержит checkout_url, payment_url, qr_data_url (data:image/png;base64,...), provider_transaction_id, provider_status и expires_at. Для platega_sbp checkout_url указывает на одноразовую страницу оплаты на сайте с токеном сессии, а payment_url остаётся универсальной ссылкой СБП. Для p2p и yoomoney создаётся платёж со статусом pending, provider=manual и реквизитами в payment_details; для yoomoney checkout_url содержит ссылку быстрой оплаты ЮMoney; QR и провайдерские поля отсутствуют. Стоимость пересчитывается на сервере (применяется скидка за очки доверия, стоимость пользовательского тарифа рассчитывается по параметрам). Если доступных способов нет, запрос возвращает 404 с кодом no_payment_methods; недоступный запрошенный способ - 404 payment_method_unavailable. Повторный запрос при активном платеже возвращает 409 с кодом payment_pending_block и данными уже созданного платежа вместо создания второй транзакции. Требуется токен сессии пользователя; админский токен не принимается. Пользователи с ролью администратора, совладельца или партнёра могут просматривать тарифы, но создание платёжной сессии запрещено (403 purchase_restricted_role).",
+        "description": "Создать платёжную сессию одним из доступных способов: p2p, yoomoney или platega_sfp. Генерирует payment_id и возвращает суммы, payment_method и payment_details. Для platega_sfp поле email обязательно, валидируется на сервере, передаётся в Platega как metadata.user_email и не сохраняется на сервере; ответ дополнительно содержит checkout_url, payment_url, qr_data_url (data:image/png;base64,...), provider_transaction_id, provider_status и expires_at. Для platega_sfp checkout_url указывает на одноразовую страницу оплаты на сайте с токеном сессии, а payment_url остаётся универсальной ссылкой СФП. Для p2p и yoomoney создаётся платёж со статусом pending, provider=manual и реквизитами в payment_details; для yoomoney checkout_url содержит ссылку быстрой оплаты ЮMoney; QR и провайдерские поля отсутствуют. Стоимость пересчитывается на сервере (применяется скидка за очки доверия, стоимость пользовательского тарифа рассчитывается по параметрам). Если доступных способов нет, запрос возвращает 404 с кодом no_payment_methods; недоступный запрошенный способ - 404 payment_method_unavailable. Повторный запрос при активном платеже возвращает 409 с кодом payment_pending_block и данными уже созданного платежа вместо создания второй транзакции. Требуется токен сессии пользователя; админский токен не принимается. Пользователи с ролью администратора, совладельца или партнёра могут просматривать тарифы, но создание платёжной сессии запрещено (403 purchase_restricted_role).",
         "operationId": "create_checkout",
         "security": [
           {
@@ -2401,7 +2401,7 @@
           "Payments"
         ],
         "summary": "Получить статус платежа",
-        "description": "Возвращает статус платежа для текущего пользователя. Поддерживаются Platega (СБП), p2p и yoomoney. Требуется Bearer-сессия. Чужой платёж возвращает 404 payment_not_found. Ответ содержит payment_id, status, payment_method, payment_details, provider_status, paid_at, qr_data_url, payment_url и expires_at; для ручных платежей статус остаётся pending до подтверждения администратором в боте.",
+        "description": "Возвращает статус платежа для текущего пользователя. Поддерживаются Platega (СФП), p2p и yoomoney. Требуется Bearer-сессия. Чужой платёж возвращает 404 payment_not_found. Ответ содержит payment_id, status, payment_method, payment_details, provider_status, paid_at, qr_data_url, payment_url и expires_at; для ручных платежей статус остаётся pending до подтверждения администратором в боте.",
         "operationId": "get_payment_status",
         "security": [
           {
@@ -2734,7 +2734,7 @@
           "Subscriptions"
         ],
         "summary": "Запросить покупку подписки",
-        "description": "Устаревший endpoint. Возвращает 410: создание подписки и продление выполняются только через /api/v1/payments/create-checkout после оплаты через Platega (СБП). Для администраторов, совладельцев и партнёров возвращается 403 purchase_restricted_role.",
+        "description": "Устаревший endpoint. Возвращает 410: создание подписки и продление выполняются только через /api/v1/payments/create-checkout после оплаты через Platega (СФП). Для администраторов, совладельцев и партнёров возвращается 403 purchase_restricted_role.",
         "operationId": "create_subscription",
         "security": [
           {
@@ -2782,7 +2782,7 @@
           "Subscriptions"
         ],
         "summary": "Запросить продление подписки",
-        "description": "Устаревший endpoint. Возвращает 410: создание подписки и продление выполняются только через /api/v1/payments/create-checkout после оплаты через Platega (СБП). Для администраторов, совладельцев и партнёров возвращается 403 purchase_restricted_role.",
+        "description": "Устаревший endpoint. Возвращает 410: создание подписки и продление выполняются только через /api/v1/payments/create-checkout после оплаты через Platega (СФП). Для администраторов, совладельцев и партнёров возвращается 403 purchase_restricted_role.",
         "operationId": "renew_subscription",
         "security": [
           {
@@ -4547,7 +4547,7 @@
           "Co-Owners"
         ],
         "summary": "Создать платёжную ссылку для клиента со-владельца",
-        "description": "Создаёт платёж или одноразовую ссылку оплаты только для пользователя из дерева со-владельца. Доступны автоматические способы: platega_sbp и lava. Если доступен только один способ, он выбирается автоматически; при нескольких способах поле method обязательно. Email обязателен только для platega_sbp. Целевой пользователь получает уведомление, если notify_target=true. Платёжная ссылка не создаётся для пользователей с ролью администратора, совладельца или партнёра (403 purchase_restricted_role).",
+        "description": "Создаёт платёж или одноразовую ссылку оплаты только для пользователя из дерева со-владельца. Доступны автоматические способы: platega_sfp и lava. Если доступен только один способ, он выбирается автоматически; при нескольких способах поле method обязательно. Email обязателен только для platega_sfp. Целевой пользователь получает уведомление, если notify_target=true. Платёжная ссылка не создаётся для пользователей с ролью администратора, совладельца или партнёра (403 purchase_restricted_role).",
         "operationId": "co_owner_create_payment_link",
         "security": [
           {
@@ -6151,7 +6151,7 @@
           "Admin"
         ],
         "summary": "Создать платёжную ссылку для пользователя",
-        "description": "Создаёт платёж или одноразовую ссылку оплаты для указанного UID или TID. Доступны автоматические способы: platega_sbp и lava. Если доступен только один способ, он выбирается автоматически; при нескольких способах поле method обязательно. Email обязателен только для platega_sbp. Чек или ссылка отправляется администратору и целевому пользователю; notify_target=false отключает отправку пользователю. Платёжная ссылка не создаётся для пользователей с ролью администратора, совладельца или партнёра (403 purchase_restricted_role).",
+        "description": "Создаёт платёж или одноразовую ссылку оплаты для указанного UID или TID. Доступны автоматические способы: platega_sfp и lava. Если доступен только один способ, он выбирается автоматически; при нескольких способах поле method обязательно. Email обязателен только для platega_sfp. Чек или ссылка отправляется администратору и целевому пользователю; notify_target=false отключает отправку пользователю. Платёжная ссылка не создаётся для пользователей с ролью администратора, совладельца или партнёра (403 purchase_restricted_role).",
         "operationId": "admin_create_payment_link",
         "security": [
           {
@@ -6608,7 +6608,7 @@
         }
       }
     },
-    "/api/sbp/banks": {
+    "/api/sfp/banks": {
       "post": {
         "tags": [
           "System"
@@ -6898,7 +6898,7 @@
     },
     {
       "name": "Payments",
-      "description": "Оформление платежей через Platega (СБП)"
+      "description": "Оформление платежей через Platega (СФП)"
     },
     {
       "name": "Partners",

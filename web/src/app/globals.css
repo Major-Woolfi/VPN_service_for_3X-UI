@@ -114,7 +114,7 @@ a:hover {
   color: var(--accent-hover);
 }
 
-main a:not(.nav-link):not(.button):not(.social-link):not(.sub-link-btn):not(.sbp-bank) {
+main a:not(.nav-link):not(.button):not(.social-link):not(.sub-link-btn):not(.sfp-bank) {
   text-decoration: underline;
   text-decoration-color: rgba(88, 166, 255, 0.3);
   text-decoration-thickness: 1px;
@@ -2128,11 +2128,17 @@ button.node-card--link {
 }
 
 .node-card--link {
+  display: block;
   text-decoration: none;
   user-select: none;
   -webkit-user-select: none;
   -webkit-user-drag: none;
   cursor: pointer;
+  background: transparent;
+  border: none;
+  padding: 0;
+  font: inherit;
+  color: inherit;
   transition:
     border-color 0.2s ease,
     transform 0.2s ease,
@@ -2142,6 +2148,7 @@ button.node-card--link {
 .node-card--link * {
   user-select: none;
   -webkit-user-select: none;
+  pointer-events: none;
 }
 
 .node-card--link:hover {
@@ -2401,14 +2408,14 @@ button.node-card--link {
   line-height: 1.5;
 }
 
-.sbp-banks__search {
+.sfp-banks__search {
   display: flex;
   flex-direction: column;
   gap: 8px;
   margin-bottom: 16px;
 }
 
-.sbp-banks__search input {
+.sfp-banks__search input {
   width: 100%;
   min-height: 44px;
   padding: 10px 12px;
@@ -2419,7 +2426,7 @@ button.node-card--link {
   font-size: 15px;
 }
 
-.sbp-banks {
+.sfp-banks {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
   gap: 8px;
@@ -2427,24 +2434,24 @@ button.node-card--link {
   overflow-y: auto;
 }
 
-main a.sbp-bank,
-main a.sbp-bank:hover,
-main a.sbp-bank:focus-visible {
+main a.sfp-bank,
+main a.sfp-bank:hover,
+main a.sfp-bank:focus-visible {
   text-decoration: none;
   color: inherit;
 }
 
-main a.sbp-bank * {
+main a.sfp-bank * {
   text-decoration: none;
   color: inherit;
 }
 
-.sbp-bank__body {
+.sfp-bank__body {
   align-items: center;
   text-align: center;
 }
 
-.sbp-bank__logo {
+.sfp-bank__logo {
   width: 40px;
   height: 40px;
   border-radius: 10px;
@@ -2452,7 +2459,7 @@ main a.sbp-bank * {
   flex: 0 0 auto;
 }
 
-.sbp-bank__name {
+.sfp-bank__name {
   font-size: 13px;
   line-height: 1.35;
   text-decoration: none;

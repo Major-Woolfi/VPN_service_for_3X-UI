@@ -178,7 +178,7 @@ export function generateJsonLd(
   ];
 
   if (!hasSiteUrl || isPrivatePage) {
-    return { "@context": "https://schema.org", "@graph": baseGraph };
+    return { "@context": "https://schema.org" };
   }
 
   const pageSpecificGraph = [];
@@ -226,7 +226,7 @@ export function generateJsonLd(
           "@type": "Offer",
           price: "0",
           priceCurrency: "RUB",
-          availability: "https://schema.org/InStock",
+          availability: "https://schema.org/InStock"
         },
       });
       break;

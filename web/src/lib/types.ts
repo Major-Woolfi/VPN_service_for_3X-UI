@@ -1,4 +1,4 @@
-export type CheckoutMethod = "platega_sbp" | "p2p" | "yoomoney" | "lava";
+export type CheckoutMethod = "platega_sfp" | "p2p" | "yoomoney" | "lava";
 
 export interface UserSubscription {
   status: "active" | "expired" | "none" | "no_user" | "no_subscription";
@@ -249,7 +249,7 @@ export interface ConfigFeatures {
   tariff_mode: "old" | "new";
   card_payment: boolean;
   yoomoney_payment: boolean;
-  platega_sbp_payment: boolean;
+  platega_sfp_payment: boolean;
   lava_payment: boolean;
   trust_score: boolean;
 }

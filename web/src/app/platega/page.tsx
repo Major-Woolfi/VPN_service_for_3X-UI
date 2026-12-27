@@ -75,7 +75,7 @@ export default function PlategaCheckoutPage() {
       currentPage={Routes.PLATEGA}
       title={t("texts.checkout_title")}
       subtitle={t("texts.checkout_subtitle")}
-      method="platega_sbp"
+      method="platega_sfp"
       session={session}
       loading={loading}
       error={error}

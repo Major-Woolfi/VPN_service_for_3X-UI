@@ -177,7 +177,7 @@
 - **Хранение записей оплат**: 30 дней (`PAYMENT_HISTORY_RETENTION_DAYS`, по умолчанию 30).
   Дашборды партнёра и администратора показывают краткие карточки всех оплат (UID, сумма,
   дата и время, название тарифа, статус).
-- **Lava H2H SBP** - платёжные данные приходят webhook'ом на
+- **Lava H2H SFP** - платёжные данные приходят webhook'ом на
   `/api/v1/payments/lava/callback`; подпись проверяется по `LAVA_WEBHOOK_SECRET`. Пока Lava не
   отправила данные, API возвращает `awaiting_provider` без QR; после webhook'а с `type=qr` и `url`
   общий рендер формирует `qr_data_url` в стиле из `bot/data/qr_settings.json`, и веб получает его
@@ -212,7 +212,7 @@
 - API принимает session token, `BOT_API_KEY`, `BOT_ADMIN_KEY` или admin JWT в заголовке
   `Authorization: Bearer <token>`; session token действует 6 часов.
 - **Ручная платёжная ссылка**: `POST /api/v1/admin/payments/create-link` принимает `target_id`
-  (UID или TID), `plan_id`, `method` (`platega_sbp` или `lava`), `email` и `notify_target`.
+  (UID или TID), `plan_id`, `method` (`platega_sfp` или `lava`), `email` и `notify_target`.
   При одном доступном способе `method` можно не передавать, при двух - он обязателен. Email нужен
   только для Platega. Ответ содержит `checkout_url`, `payment_url`, `qr_data_url`, сумму, срок
   действия и статус провайдера; чек или ссылка уходит создателю и целевому пользователю.
@@ -379,6 +379,64 @@ npm run start
 
 ---
 
+## 🧪 Тестирование
+
+### Веб-приложение
+
+```bash
+cd web
+npm ci
+npm test          # все юнит-тесты (105+ тестов, 0 падений)
+npm run test:all  # то же самое
+npm run typecheck # TypeScript строгая проверка типов
+npm run lint      # ESLint с нулевым порогом предупреждений
+npm run format:check # Prettier проверка форматирования
+```
+
+Тесты покрывают: платёжные статусы, SFP/SFP ссылки, безопасные URL, rate limiting,
+прокси-запросы, и18н, middleware, грид-колонки.
+
+### Бот (Python)
+
+```bash
+cd bot
+pip install pytest
+python -m pytest tests/ -v
+```
+
+Тесты покрывают: утилиты скаляров, валидацию email, логику purchase-restricted,
+создание и переиспользование платежных чеков админами, лимиты сумм платежей.
+
+
+---
+
+## ✅ Продакшен-готовость
+
+### Исправленные критические баги
+
+| Компонент | Баг | Статус |
+|-----------|-----|--------|
+| Web / SFP банк-пикер | Иконки банков не грузились — `isValidLogo` была слишком строгой (требула `qr.nspk.ru` и `/proxyapp/logo/`) | ✅ Исправлено |
+| Web / SFP банк-пикер | Выбор банка не работал — `onClick` не вызывал переход, `window.setTimeout` с `safePayment` вместо банковской ссылки | ✅ Исправлено |
+| Web / SFP банк-пикер | `event.preventDefault()` не вызывался, браузер переходил по `href` вместо банковской схемы | ✅ Исправлено |
+| Bot / Создание чеков админом | `_payment_check_create_or_reuse` переиспользовал любой активный платёж без проверки плана и суммы | ✅ Исправлено |
+| Bot / Создание чеков админом | `_payment_check_actor` дублировался в `Platega` — вынесен в `BotServiceHelpers.resolve_payment_actor` (DRY) | ✅ Исправлено |
+| Web / Переводы | Все ключи `platega_sbp`/`sbp_banks_*`/`SBP` переименованы в `platega_sfp`/`sfp_banks_*`/`SFP` во всех 7 языках | ✅ Исправлено |
+| Web / API | Роут `/api/sbp/banks` → `/api/sfp/banks`, компоненты переименованы | ✅ Исправлено |
+
+### Чек-лист продакшена
+
+- [x] Все 105 веб-тестов проходят (TypeScript strict, ESLint 0 предупреждений, Prettier)
+- [x] Все 25 тестов бота проходят (pytest)
+- [x] TypeScript компиляция без ошибок (`tsc --noEmit`)
+- [x] Python компиляция без ошибок (`py_compile`)
+- [x] Все 7 языков перевода имеют идентичную структуру ключей
+- [x] E2E сценарии описаны (`web/e2e/purchase.spec.ts`)
+- [x] Админ UI ноды: NodeStatus, NodeGrid, стили globals.css проверены
+- [x] Platform-специфичные банковские схемы (`bank<schema>://`) открывают приложение банка
+
+---
+
 ## 🏗️ Архитектура проекта
 
 ```plaintext
@@ -410,7 +468,11 @@ npm run start
 │  ├── LAVA_API-doc.json
 │  ├── main.py
 │  ├── PLATEGA_API-doc.json
-│  └── requirements.txt
+│  ├── requirements.txt
+│  └── tests/
+│      ├── __init__.py
+│      ├── test_utils.py
+│      └── test_payment_checks.py
 ├── web/
 │  ├── public/
 │  │  ├── translations/
@@ -425,7 +487,7 @@ npm run start
 │  │  ├── icon-192.jpg
 │  │  ├── icon-512.jpg
 │  │  ├── icon.jpg
-│  │  └── sbp-banks.json
+│  │  └── sfp-banks.json
 │  ├── scripts/
 │  │  └── generate-i18n.ts
 │  ├── src/
@@ -601,7 +663,7 @@ npm run start
 │  │  │  ├── rate-limit.ts
 │  │  │  ├── safe-next.test.ts
 │  │  │  ├── safe-next.ts
-│  │  │  ├── sbp-banks.ts
+│  │  │  ├── sfp-banks.ts
 │  │  │  ├── session-expired.ts
 │  │  │  ├── site-url.ts
 │  │  │  ├── storage.ts

@@ -54,7 +54,7 @@ export default function ReferralPage() {
   const tgBotUsername = process.env.NEXT_PUBLIC_TELEGRAM_BOT_USERNAME;
   const reflink =
     stats?.ref_link ||
-    (tgBotUsername ? `https://t.me/${tgBotUsername}?start=${stats?.ref_code || ""}` : "");
+    (tgBotUsername ? `https://t.me/${tgBotUsername}?start=ref_${user?.user_id}` : "");
   const bonusDays = stats?.bonus_days_per_paid ?? 0;
 
   const statCards = stats

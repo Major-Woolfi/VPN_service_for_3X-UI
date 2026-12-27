@@ -1,9 +1,9 @@
 import { Constants } from "./constants";
 
 const SAFE_NEXT_BASE = Constants.SAFE_NEXT_BASE;
-const SBP_PAYMENT_HOST = Constants.SBP_PAYMENT_HOST;
-const SBP_PAYMENT_QUERY_KEYS = new Set<string>(Constants.SBP_PAYMENT_QUERY_KEYS);
-const SBP_PAYMENT_QUERY_VALUE = Constants.SBP_PAYMENT_QUERY_VALUE;
+const SFP_PAYMENT_HOST = Constants.SFP_PAYMENT_HOST;
+const SFP_PAYMENT_QUERY_KEYS = new Set<string>(Constants.SFP_PAYMENT_QUERY_KEYS);
+const SFP_PAYMENT_QUERY_VALUE = Constants.SFP_PAYMENT_QUERY_VALUE;
 const MAX_RAW_INPUT_LENGTH = 2048;
 
 function isUnsafeRawInput(value: string): boolean {
@@ -34,18 +34,18 @@ export function safePaymentUrl(value: string | null | undefined): string {
   } catch {
     return "#";
   }
-  if (url.protocol !== "https:" || url.hostname !== SBP_PAYMENT_HOST) return "#";
+  if (url.protocol !== "https:" || url.hostname !== SFP_PAYMENT_HOST) return "#";
   if (url.username || url.password || url.port || url.hash) return "#";
 
   const authority = value.slice(value.indexOf("//") + 2).split(/[/?#]/, 1)[0] ?? "";
   if (authority.includes(":")) return "#";
 
   for (const [key, paramValue] of url.searchParams) {
-    if (!SBP_PAYMENT_QUERY_KEYS.has(key) || !SBP_PAYMENT_QUERY_VALUE.test(paramValue)) {
+    if (!SFP_PAYMENT_QUERY_KEYS.has(key) || !SFP_PAYMENT_QUERY_VALUE.test(paramValue)) {
       return "#";
     }
   }
-  for (const key of SBP_PAYMENT_QUERY_KEYS) {
+  for (const key of SFP_PAYMENT_QUERY_KEYS) {
     if (!url.searchParams.has(key)) return "#";
   }
   return value;

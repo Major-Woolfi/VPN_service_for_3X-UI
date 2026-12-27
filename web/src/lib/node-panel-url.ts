@@ -13,7 +13,7 @@ function isPublicPanelHost(hostname: string): boolean {
   ) {
     return false;
   }
-  // IPv4-mapped IPv6 адреса (== loopback в IPv4) не являются публичными.
+  
   if (/^::ffff:/i.test(host)) {
     return false;
   }

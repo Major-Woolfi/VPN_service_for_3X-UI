@@ -29,7 +29,7 @@ export interface ApiRateLimit {
 }
 
 const API_RULES: Array<{ prefix: string; scope: string; rule: RateLimitRule }> = [
-  { prefix: "/api/sbp/", scope: "sbp", rule: { limit: 30, windowMs: 60_000 } },
+  { prefix: "/api/sfp/", scope: "sfp", rule: { limit: 30, windowMs: 60_000 } },
   { prefix: Constants.API_ADMIN_PREFIX, scope: "admin", rule: { limit: 120, windowMs: 60_000 } },
   {
     prefix: `${Constants.API_BOT_PREFIX}/auth/`,

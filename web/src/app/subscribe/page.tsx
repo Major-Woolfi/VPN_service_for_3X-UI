@@ -69,7 +69,7 @@ function isPaymentAmountOverLimit(priceRub: number, discountPercent: number): bo
 }
 
 const CHECKOUT_METHOD_VALUES: readonly CheckoutMethod[] = [
-  "platega_sbp",
+  "platega_sfp",
   "p2p",
   "yoomoney",
   "lava",

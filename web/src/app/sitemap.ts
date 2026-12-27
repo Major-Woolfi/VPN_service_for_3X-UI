@@ -19,13 +19,20 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     changeFrequency: MetadataRoute.Sitemap[number]["changeFrequency"];
   }> = [
     { url: Routes.HOME, priority: 1.0, changeFrequency: "weekly" },
-    ...(features?.features.partner === true
-      ? [{ url: Routes.PARTNER, priority: 0.8, changeFrequency: "monthly" as const }]
-      : []),
     { url: Routes.QA, priority: 0.8, changeFrequency: "monthly" },
     { url: Routes.TOS, priority: 0.5, changeFrequency: "monthly" },
     { url: Routes.PRIVACY, priority: 0.5, changeFrequency: "monthly" },
     { url: Routes.OFFER, priority: 0.4, changeFrequency: "monthly" },
+    ...(features?.features.partner === true
+      ? [{ url: Routes.PARTNER, priority: 0.8, changeFrequency: "monthly" as const }]
+      : []),
+    { url: Routes.LOGIN, priority: 0.3, changeFrequency: "monthly" },
+    { url: Routes.REGISTER, priority: 0.3, changeFrequency: "monthly" },
+    { url: Routes.SUBSCRIBE, priority: 0.6, changeFrequency: "monthly" },
+    { url: Routes.CLIENT, priority: 0.4, changeFrequency: "monthly" },
+    { url: Routes.SETTINGS, priority: 0.3, changeFrequency: "monthly" },
+    { url: Routes.PROFILE, priority: 0.4, changeFrequency: "monthly" },
+    { url: Routes.REFERRAL, priority: 0.4, changeFrequency: "monthly" },
   ];
 
   return routes.map((route) => ({

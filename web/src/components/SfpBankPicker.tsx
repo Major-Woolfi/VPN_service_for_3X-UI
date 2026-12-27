@@ -3,25 +3,25 @@
 import Image from "next/image";
 import { useEffect, useMemo, useState } from "react";
 import { useLanguage } from "@/contexts/LanguageContext";
-import type { SbpBank } from "@/lib/sbp-banks";
+import type { SfpBank } from "@/lib/sfp-banks";
 import { safePaymentUrl } from "@/lib/safe-next";
 
-interface SbpBankPickerProps {
+interface SfpBankPickerProps {
   paymentUrl: string;
   onBack?: () => void;
 }
 
-type SbpPlatform = "android" | "ios" | "desktop";
+type SfpPlatform = "android" | "ios" | "desktop";
 
-const EMPTY_BANKS: SbpBank[] = [];
+const EMPTY_BANKS: SfpBank[] = [];
 
 type BankListState = {
   payment: string;
-  banks: SbpBank[];
+  banks: SfpBank[];
   failed: boolean;
 };
 
-function getPlatform(): SbpPlatform {
+function getPlatform(): SfpPlatform {
   const userAgent = navigator.userAgent;
   const isIPad = navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1;
 
@@ -30,16 +30,16 @@ function getPlatform(): SbpPlatform {
   return "desktop";
 }
 
-function isSbpBank(value: unknown): value is SbpBank {
+function isSfpBank(value: unknown): value is SfpBank {
   if (typeof value !== "object" || value === null) return false;
   const bank = value as Record<string, unknown>;
   if (typeof bank.name !== "string" || !bank.name.trim()) return false;
-  if (typeof bank.logo !== "string" || typeof bank.url !== "string") return false;
-  if (!/^https:\/\//i.test(bank.url) && !/^bank\d{12}:/i.test(bank.url)) return false;
+  if (typeof bank.logo !== "string" || !bank.logo.trim()) return false;
+  if (typeof bank.url !== "string" || !bank.url.trim()) return false;
   return true;
 }
 
-export default function SbpBankPicker({ paymentUrl, onBack }: SbpBankPickerProps) {
+export default function SfpBankPicker({ paymentUrl, onBack }: SfpBankPickerProps) {
   const { t } = useLanguage();
   const [query, setQuery] = useState("");
   const [loaded, setLoaded] = useState<BankListState | null>(null);
@@ -48,7 +48,7 @@ export default function SbpBankPicker({ paymentUrl, onBack }: SbpBankPickerProps
   const current = loaded !== null && loaded.payment === safePayment ? loaded : null;
   const loading = current === null;
   const failed = current !== null && current.failed;
-  const sourceBanks: SbpBank[] = current !== null ? current.banks : EMPTY_BANKS;
+  const sourceBanks: SfpBank[] = current !== null ? current.banks : EMPTY_BANKS;
   const filteredBanks = useMemo(
     () =>
       normalizedQuery
@@ -62,7 +62,7 @@ export default function SbpBankPicker({ paymentUrl, onBack }: SbpBankPickerProps
 
     const controller = new AbortController();
 
-    void fetch("/api/sbp/banks", {
+    void fetch("/api/sfp/banks", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ paymentUrl: safePayment, platform: getPlatform() }),
@@ -70,14 +70,14 @@ export default function SbpBankPicker({ paymentUrl, onBack }: SbpBankPickerProps
       signal: controller.signal,
     })
       .then(async (response) => {
-        if (!response.ok) throw new Error("SBP bank list is unavailable");
+        if (!response.ok) throw new Error("SFP bank list is unavailable");
         const result: unknown = await response.json();
         if (typeof result !== "object" || result === null) {
-          throw new Error("Invalid SBP bank list");
+          throw new Error("Invalid SFP bank list");
         }
         const values = (result as Record<string, unknown>).banks;
-        if (!Array.isArray(values)) throw new Error("Invalid SBP bank list");
-        const loadedBanks = values.filter(isSbpBank);
+        if (!Array.isArray(values)) throw new Error("Invalid SFP bank list");
+        const loadedBanks = values.filter(isSfpBank);
         setLoaded({ payment: safePayment, banks: loadedBanks, failed: false });
       })
       .catch((error: unknown) => {
@@ -89,21 +89,21 @@ export default function SbpBankPicker({ paymentUrl, onBack }: SbpBankPickerProps
   }, [safePayment]);
 
   if (safePayment === "#") {
-    return <p className="text-secondary">{t("texts.sbp_banks_invalid")}</p>;
+    return <p className="text-secondary">{t("texts.sfp_banks_invalid")}</p>;
   }
 
   return (
     <div className="payment-qr__banks">
-      <h3 className="text-center">{t("texts.sbp_banks_title")}</h3>
-      <p className="text-secondary text-center">{t("texts.sbp_banks_subtitle")}</p>
+      <h3 className="text-center">{t("texts.sfp_banks_title")}</h3>
+      <p className="text-secondary text-center">{t("texts.sfp_banks_subtitle")}</p>
       {!loading && !failed && (
-        <label className="sbp-banks__search">
-          <span className="text-secondary">{t("texts.sbp_banks_search")}</span>
+        <label className="sfp-banks__search">
+          <span className="text-secondary">{t("texts.sfp_banks_search")}</span>
           <input
             type="search"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder={t("texts.sbp_banks_search")}
+            placeholder={t("texts.sfp_banks_search")}
             autoComplete="off"
           />
         </label>
@@ -114,46 +114,40 @@ export default function SbpBankPicker({ paymentUrl, onBack }: SbpBankPickerProps
         </p>
       ) : failed ? (
         <p className="text-secondary text-center" role="status">
-          {t("texts.sbp_banks_unavailable")}
+          {t("texts.sfp_banks_unavailable")}
         </p>
       ) : filteredBanks.length ? (
-        <div className="sbp-banks">
+        <div className="sfp-banks">
           {filteredBanks.map((bank) => (
             <a
               key={bank.url}
               href={bank.url}
-              className="card tariff-card sbp-bank"
-              onClick={() => {
-                if (!/^bank\d{12}:/i.test(bank.url)) return;
-                window.setTimeout(() => {
-                  if (document.visibilityState === "visible") {
-                    window.location.assign(safePayment);
-                  }
-                }, 1800);
-              }}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="card tariff-card sfp-bank"
             >
-              <div className="tariff-card__body sbp-bank__body">
+              <div className="tariff-card__body sfp-bank__body">
                 <Image
                   unoptimized
                   src={bank.logo}
                   alt={bank.name}
                   width={40}
                   height={40}
-                  className="sbp-bank__logo"
+                  className="sfp-bank__logo"
                 />
-                <div className="tariff-card__name sbp-bank__name">{bank.name}</div>
+                <div className="tariff-card__name sfp-bank__name">{bank.name}</div>
               </div>
             </a>
           ))}
         </div>
       ) : (
         <p className="text-secondary text-center" role="status">
-          {t("texts.sbp_banks_empty")}
+          {t("texts.sfp_banks_empty")}
         </p>
       )}
-      <p className="payment-qr__hint">{t("texts.sbp_banks_hint")}</p>
+      <p className="payment-qr__hint">{t("texts.sfp_banks_hint")}</p>
       <a className="button" href={safePayment} target="_blank" rel="noopener noreferrer">
-        {t("texts.sbp_banks_open_fallback")}
+        {t("texts.sfp_banks_open_fallback")}
       </a>
       <button type="button" className="button" onClick={() => onBack?.()}>
         {t("buttons.back")}

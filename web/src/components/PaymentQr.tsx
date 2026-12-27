@@ -6,7 +6,7 @@ import { useLanguage } from "@/contexts/LanguageContext";
 import { isSbpPaymentLink } from "@/lib/payment";
 import { safePaymentLink } from "@/lib/safe-next";
 import PaymentTimer from "./PaymentTimer";
-import SbpBankPicker from "./SbpBankPicker";
+import SfpBankPicker from "./SfpBankPicker";
 
 interface PaymentQrProps {
   qrDataUrl?: string | null;
@@ -25,8 +25,8 @@ export default function PaymentQr({
 }: PaymentQrProps) {
   const { t } = useLanguage();
   const [showBanks, setShowBanks] = useState(false);
-  const sbp = isSbpPaymentLink(paymentUrl);
-  const href = sbp ? String(paymentUrl) : safePaymentLink(paymentUrl);
+  const sfp = isSbpPaymentLink(paymentUrl);
+  const href = sfp ? String(paymentUrl) : safePaymentLink(paymentUrl);
   if (!qrDataUrl && !href) return null;
 
   return (
@@ -37,8 +37,8 @@ export default function PaymentQr({
         onExpire={onExpired}
       />
       {showBanks ? (
-        sbp ? (
-          <SbpBankPicker paymentUrl={String(paymentUrl)} onBack={() => setShowBanks(false)} />
+        sfp ? (
+          <SfpBankPicker paymentUrl={String(paymentUrl)} onBack={() => setShowBanks(false)} />
         ) : null
       ) : (
         <>
@@ -58,7 +58,7 @@ export default function PaymentQr({
             </>
           )}
           {href &&
-            (sbp ? (
+            (sfp ? (
               <button
                 type="button"
                 className="button payment-qr__link"
