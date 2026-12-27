@@ -86,7 +86,7 @@ export default function CheckoutPage({
           ) : error && !session ? (
             <div className="pinned-section fade-in">
               <div className="pinned-content">
-                <p style={{ color: "var(--danger)" }}>{error}</p>
+                <p style={{ color: "var(--danger)" }}>{t("texts.unexpected_error")}</p>
               </div>
             </div>
           ) : session ? (

@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import Header from "@/components/Header";
 import { StatGrid } from "@/components/StatGrid";
+import { PaymentCards } from "@/components/PaymentCards";
 import { useState, useEffect, useRef } from "react";
 import { useAuth } from "@/contexts/AuthContext";
 import { useFeatures } from "@/contexts/FeaturesContext";
@@ -10,6 +11,7 @@ import { useLanguage } from "@/contexts/LanguageContext";
 import { safeHref } from "@/lib/safe-next";
 import {
   getPartnerProfile,
+  getPartnerPaymentCards,
   getPartnerStats,
   getPartnerPublicInfo,
   partnerApply,
@@ -21,6 +23,7 @@ import type {
   PartnerProfileResponse,
   PartnerStatsResponse,
   PartnerPublicInfoResponse,
+  PaymentCardItem,
 } from "@/lib/types";
 
 export default function PartnerPage() {
@@ -31,6 +34,7 @@ export default function PartnerPage() {
 
   const [partnerProfile, setPartnerProfile] = useState<PartnerProfileResponse | null>(null);
   const [partnerStats, setPartnerStats] = useState<PartnerStatsResponse | null>(null);
+  const [paymentCards, setPaymentCards] = useState<PaymentCardItem[]>([]);
   const [publicInfo, setPublicInfo] = useState<PartnerPublicInfoResponse | null>(null);
   const [message, setMessage] = useState("");
   const [isError, setIsError] = useState(false);
@@ -91,6 +95,21 @@ export default function PartnerPage() {
       cancelled = true;
     };
   }, [user?.is_partner]);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const data = await getPartnerPaymentCards();
+        if (!cancelled) setPaymentCards(data.payments);
+      } catch {
+        if (!cancelled) setPaymentCards([]);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const isPartner = Boolean(user?.is_partner);
   const partnerEnabled = features ? features.features.partner === true : true;
@@ -238,15 +257,22 @@ export default function PartnerPage() {
     setWithdrawing(true);
     setMessage("");
     try {
-      const payload = (await partnerWithdraw({
+      const payload = await partnerWithdraw({
         amount,
         fio: withdrawFio.trim(),
         phone: withdrawPhone.trim(),
         bank: withdrawBank.trim(),
-      })) as { code?: string; params?: Record<string, string | number> };
-      const rawCode = payload.code || "withdrawal_request_submitted";
+      });
+      const rawCode =
+        typeof payload.code === "string" && payload.code
+          ? payload.code
+          : "withdrawal_request_submitted";
       const code = /^[a-z0-9_]+$/.test(rawCode) ? rawCode : "withdrawal_request_submitted";
-      setMessage(t(`texts.api_${code}`, payload.params ?? {}));
+      const params =
+        payload.params && typeof payload.params === "object"
+          ? (payload.params as Record<string, string | number>)
+          : {};
+      setMessage(t(`texts.api_${code}`, params));
       setIsError(false);
       setWithdrawAmount("");
       setWithdrawFio("");
@@ -340,7 +366,7 @@ export default function PartnerPage() {
             </div>
 
             <div className="pinned-section fade-in delay-1">
-              <h2>{t("texts.partner_apply_submit")}</h2>
+              <h2>{t("buttons.partner_apply_submit")}</h2>
               <div className="pinned-content">
                 {isPending ? (
                   <p className="text-secondary" style={{ marginTop: "16px" }}>
@@ -491,13 +517,13 @@ export default function PartnerPage() {
                       />
                     </div>
                     <div className="field-label form-grid-wide">
-                      <span>{t("texts.partner_nickname")}</span>
+                      <span>{t("texts.co_owner_nickname")}</span>
                       <input
                         type="text"
-                        aria-label={t("texts.partner_nickname")}
+                        aria-label={t("texts.co_owner_nickname")}
                         value={nickname}
                         onChange={(e) => setNickname(e.target.value)}
-                        placeholder={t("texts.partner_nickname")}
+                        placeholder={t("texts.co_owner_nickname")}
                         className="form-input"
                         required
                         pattern="[a-zA-Z0-9_]+"
@@ -619,6 +645,8 @@ export default function PartnerPage() {
             </div>
           ) : null}
 
+          <PaymentCards payments={paymentCards} />
+
           <div className="pinned-section fade-in delay-2">
             <h2>{t("texts.actions")}</h2>
             <div className="pinned-content">
@@ -635,7 +663,7 @@ export default function PartnerPage() {
                   style={{ marginTop: "16px" }}
                 >
                   <div className="field-label form-grid-wide">
-                    <strong>{t("texts.partner_withdraw_title")}</strong>
+                    <strong>{t("buttons.withdraw")}</strong>
                   </div>
                   <div className="field-label">
                     <span>{`${t("texts.amount")} (${t("texts.currency_rub")})`}</span>
@@ -735,7 +763,7 @@ export default function PartnerPage() {
                   disabled={!telegramLinked || renewing}
                   onClick={handleRenew}
                 >
-                  {t("buttons.renew_partner")}
+                  {t("buttons.partner_renew")}
                 </button>
                 {!telegramLinked && (
                   <div className="error-message" style={{ margin: 0 }}>

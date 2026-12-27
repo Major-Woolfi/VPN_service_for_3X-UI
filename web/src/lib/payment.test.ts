@@ -43,7 +43,7 @@ test("payment statuses are normalized before classification", () => {
 });
 
 test("SBP payment links are detected for the inline bank picker", () => {
-  const url = "https://qr.nspk.ru/AB?type=1";
+  const url = "https://qr.nspk.ru/AB?type=1&bank=x&sum=100.50&cur=RUB&crc=F3D0";
   assert.equal(isSbpPaymentLink(url), true);
   assert.equal(isSbpPaymentLink("https://checkout.example.com/pay"), false);
   assert.equal(isSbpPaymentLink(null), false);

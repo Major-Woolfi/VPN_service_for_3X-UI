@@ -150,7 +150,7 @@ export default function Header({ currentPage = "" }: { currentPage?: string }) {
           <li className="nav-divider" aria-hidden="true" />
           {adminlinks.length > 0 && (
             <>
-              <li className="nav-section-header">{t("texts.admin_section")}</li>
+              <li className="nav-section-header">{t("texts.admin_plan")}</li>
               {adminlinks.map((link) => (
                 <li key={link.href}>
                   <Link

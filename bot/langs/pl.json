@@ -6,8 +6,6 @@
   "buttons": {
     "abuse_user": "🚨 {user} - {abuse_status}",
     "abuse_users": "Użytkownicy z ABUSE",
-    "account_menu": "Konto",
-    "active_subscribers": "Aktywni subskrybenci",
     "add_traffic": "Dodaj ruch",
     "back": "Wstecz",
     "back_to_list": "Do listy",
@@ -15,7 +13,6 @@
     "ban_user": "Zbanuj użytkownika",
     "become_partner": "Zostań partnerem",
     "broadcast": "Wyślij powiadomienie",
-    "broadcast_all_users": "Wszyscy użytkownicy",
     "broadcast_confirm": "Potwierdź wysyłkę",
     "buy": "Kup subskrypcję",
     "buy_choose_fixed": "Gotowe taryfy",
@@ -35,7 +32,6 @@
     "csv_db_download": "Pobierz bazę jako CSV",
     "csv_editor": "Edytor bazy (CSV)",
     "custom_location_option": "{mark} {label} +{price} ₽/dzień",
-    "custom_tariff": "Taryfa niestandardowa",
     "debug_tools": "Narzędzia debugowania",
     "delete_account": "Usuń konto",
     "delete_subscription": "Usuń subskrypcję",
@@ -54,22 +50,16 @@
     "no": "Nie",
     "normalize_subscriptions": "Normalizuj subskrypcje",
     "partner_accept_btn": "Akceptuj",
-    "partner_bonus_days": "Dni bonusowe",
-    "partner_bonus_trust": "Punkty zaufania",
     "partner_channel_add": "Dodaj kanał Telegram",
     "partner_channel_remove": "Usuń {channel}",
     "partner_channel_verify_all": "Zweryfikuj wszystkie kanały",
-    "partner_menu": "Program partnerski",
     "partner_operations": "Wnioski",
     "partner_renew": "Przedłuż partnerstwo",
-    "partner_withdraw_accept_btn": "Wypłać",
     "payment_check_test": "Płatność testowa",
-    "payment_method_test": "Zapłać testowo",
     "pay_now": "Zapłać teraz",
     "platega_sbp": "Płatność (SBP/QR)",
     "privacy_policy": "Polityka prywatności",
     "public_offer": "Oferta publiczna",
-    "qna": "Q&A",
     "referral_system": "System poleceń",
     "reject_payment": "Odrzuć",
     "remove_partner": "Odwołaj partnerstwo",
@@ -84,9 +74,7 @@
     "search_user": "Znajdź użytkownika",
     "site": "Nasza strona",
     "skip": "Pomiń",
-    "subscription_menu": "Subskrypcja",
     "subtract_days": "Skróć dni",
-    "support": "Wsparcie",
     "terms_of_service": "Warunki korzystania",
     "test_plan": "Test {plan_name}",
     "trust_add": "Dodaj zaufanie",
@@ -99,7 +87,55 @@
     "payment_method_p2p": "Przelew P2P na kartę",
     "payment_method_yoomoney": "YooMoney",
     "regen_sub_link": "Nowa linka",
-    "lava": "Lava (SBP)"
+    "lava": "Lava (SBP)",
+    "account": "Profil",
+    "activate_trial": "Aktywuj okres próbny",
+    "back_to_top": "Na górę",
+    "calculate_price": "Oblicz cenę",
+    "client": "Klient",
+    "contact_support": "Wsparcie",
+    "copied": "Skopiowano",
+    "copy": "Kopiuj",
+    "copy_payment_link": "Kopiuj link płatności",
+    "csv_clear_all": "Odznacz wszystko",
+    "csv_import_busy": "Importowanie...",
+    "csv_import_choose": "Wybierz plik CSV",
+    "csv_select_all": "Zaznacz wszystko",
+    "dark_theme": "Ciemny motyw",
+    "download_app": "Pobierz INCY",
+    "download_csv": "Pobierz CSV",
+    "forward": "Dalej",
+    "light_theme": "Jasny motyw",
+    "link_telegram": "Połącz Telegram",
+    "login": "Zaloguj się",
+    "logout": "Wyloguj się",
+    "open_bot": "Otwórz bota",
+    "open_payment": "Otwórz stronę płatności",
+    "partner_apply_submit": "Wyślij zgłoszenie",
+    "password_login": "Przez login",
+    "referral_copy": "Kopiuj link",
+    "register": "Zarejestruj się",
+    "retry": "Spróbuj ponownie",
+    "rotating_link": "Zmienianie...",
+    "select_custom_tariff": "Wybierz",
+    "skip_to_content": "Przejdź do treści",
+    "telegram_chat": "Czat Telegram",
+    "telegram_login": "Przez Telegram",
+    "tiktok": "TikTok",
+    "waiting": "Oczekiwanie...",
+    "youtube": "YouTube",
+    "account_menu": "Konto",
+    "active_subscribers": "Do aktywnych subskrypcji",
+    "broadcast_all_users": "Do wszystkich użytkowników",
+    "custom_tariff": "Niestandaryzowany taryf",
+    "partner_bonus_days": "Bonusowe dni",
+    "partner_bonus_trust": "Punkty zaufania",
+    "partner_menu": "Partnerstwo",
+    "partner_withdraw_accept_btn": "Wypłać",
+    "payment_method_test": "Zapłać test",
+    "qna": "Q&A",
+    "subscription_menu": "Subskrypcja",
+    "support": "Wsparcie"
   },
   "texts": {
     "abuse_admin_clear_fail": "❌ Nie udało się usunąć ABUSE z <b>{user}</b>.",
@@ -229,7 +265,6 @@
     "csv_error_rows_limit": "❌ Zbyt wiele wierszy (maksymalnie {limit}).",
     "csv_error_subscription_extra": "has_subscription=0, ale subscription_id, vpn_url lub expiry_sub_datatime są wypełnione.",
     "csv_error_subscription_missing": "has_subscription=1, ale brakuje subscription_id, vpn_url lub expiry_sub_datatime.",
-    "csv_error_uid_deleted": "{user} nie znaleziony. Usuniętych UID nie można edytować; dla nowego użytkownika pozostaw UID puste lub podaj new.",
     "csv_error_uid_invalid": "nieprawidłowy UID: {value}.",
     "csv_error_web_file_size": "Plik musi być niepusty i nie większy niż 1 MiB.",
     "csv_error_web_header_uid": "W nagłówku wymagane jest user_id bez duplikatów.",
@@ -270,7 +305,6 @@
     "custom_tariff_step_ip": "⚙️ <b>Taryfa niestandardowa</b>\n\nKrok 2/4: wpisz limit adresów IP.\nZakres: <b>{min_ip}-{max_ip}</b>.",
     "custom_tariff_summary": "⚙️ <b>Taryfa niestandardowa</b>\n\nParametry:\n• Ruch: <b>{traffic_gb} GB</b>\n• Urządzenia: <b>{ip_limit}</b>\n• Okres: <b>{duration}</b>\n• Lokalizacje: <b>{servers}</b> (+{location_daily_total} ₽/dzień)\n\nWzór: <code>{formula}</code>\nKoszt podstawowy: <b>{base_total} ₽</b>\n{price_line}{next_step_text}",
     "custom_tariff_summary_discount": "⭐ Rabat za punkty zaufania: <b>-{discount_percent}%</b>\nRazem: <b>{final_price} ₽</b>\n",
-    "custom_tariff_title": "Taryfa niestandardowa",
     "custom_tariff_unavailable": "⛔ Taryfa niestandardowa jest tymczasowo niedostępna.",
     "custom_tariff_unknown_command": "❌ Nieznane polecenie taryfy niestandardowej.",
     "custom_tariff_use_buttons_or_cancel": "Użyj przycisków poniżej lub anuluj operację.",
@@ -293,9 +327,7 @@
     "delete_subscription_fail": "❌ Nie udało się usunąć subskrypcji użytkownika {user} (może nie istnieć).",
     "delete_subscription_success": "✅ Subskrypcja użytkownika {user} usunięta.",
     "duration_days": "{days} dn.",
-    "duration_year_few": "{years} lata",
     "duration_year_many": "{years} lat",
-    "duration_year_one": "{years} rok",
     "error_generic": "Błąd.",
     "error_system_notification": "🚨 <b>Błąd systemowy bota</b>\n\nTyp: <code>{error_type}</code>\nKontekst: <code>{context}</code>\nSzczegóły: <code>{details}</code>",
     "error_unexpected_notification": "🚨 <b>Nieoczekiwany błąd bota</b>\n\nTyp: <code>{error_type}</code>\nKontekst: <code>{context}</code>\nSzczegóły: <code>{details}</code>",
@@ -307,7 +339,6 @@
     "full_reset_prompt": "🆔 Wpisz UID lub TID użytkownika do pełnego resetu danych:",
     "full_reset_success": "✅ Dane <b>{user}</b> całkowicie zresetowane.\nOdłączono poleceń: {refs_count}",
     "guide": "Pobierz INCY (zalecany) lub Happ z oficjalnego źródła dla swojej platformy.\n\nOtwórz klienta, wklej link subskrypcji i naciśnij \"Zastosuj\" - VPN zacznie działać. W razie potrzeby skonfiguruj routing aplikacji w ustawieniach klienta.\n\nSubskrypcja działa również z v2RayTun i v2RayNG opartymi na XRay. Jeśli sklep z aplikacjami jest niedostępny, użyj oficjalnego instalatora ze strony projektu na GitHub. W razie problemów z konfiguracją skontaktuj się ze wsparciem.",
-    "guide_title": "Co i jak pobrać",
     "init_error": "Wystąpił błąd inicjalizacji. Spróbuj później.",
     "invalid_id": "Nieprawidłowy ID.",
     "invalid_payment_user_error": "❌ Nieprawidłowy UID przy potwierdzaniu płatności.",
@@ -384,7 +415,6 @@
     "partner_bonus_label_days": "Bonus: {value} dni",
     "partner_bonus_label_discount": "Bonus: {percent}% rabatu",
     "partner_bonus_no_plan_admin": "⚠️ Dla partnera {user} brak dostępnej taryfy. Bonus dodano do oczekujących.",
-    "partner_bonus_trust_label": "Punkty zaufania",
     "partner_bonus_trust_out_of_range": "❌ Punkty zaufania od {min_points} do {max_points}.",
     "partner_cancelled": "❌ Wniosek anulowany.",
     "partner_channel_add_failed": "❌ Nie udało się powiązać kanału <b>{channel}</b>: {error}\nUpewnij się, że bot jest administratorem kanału z prawem do publikowania wiadomości.",
@@ -420,7 +450,6 @@
     "partner_operations_empty": "📋 Brak wniosków oczekujących na rozpatrzenie.",
     "partner_operations_title": "🕒 Użytkownicy oczekujący na potwierdzenie wniosków:",
     "partner_period_out_of_range": "❌ Okres partnerstwa: {min_months}-{max_months} miesięcy.",
-    "partner_plan_name": "Partnerska",
     "partner_ref_bonus_days_added": "🤝 Program partnerski: naliczono {bonus_days} za zaproszonego użytkownika.",
     "partner_ref_bonus_plan_suffix": " (bonus partnerski)",
     "partner_ref_bonus_subscription_created": "🎁 Bonus partnerski za zaproszonego użytkownika: {bonus_days}.\n\n{subscription_links}\n\n{subscription_setup_required}",
@@ -481,7 +510,7 @@
     "payment_email_request": "Wpisz email do płatności przez payment service. Nie zostanie zapisany w profilu.",
     "payment_created": "✅ Płatność utworzona. Wysyłam kod QR.",
     "payment_created_error": "❌ Nie udało się utworzyć płatności. Spróbuj ponownie.",
-    "payment_details": "🧾 <b>Taryfa:</b> {plan_name}\n💰 <b>Kwota:</b> {amount} ₽\nZeskanuj kod QR lub naciśnij \"Zapłać\".\n<code>{payment_url}</code>",
+    "payment_details": "🧾 <b>Taryfa:</b> {plan_name}\n💰 <b>Kwota:</b> {amount} ₽\nZeskanuj kod QR lub naciśnij \"Zapłać\".",
     "price_fixed_days": "{price} ₽ / {duration} dni",
     "price_free_for_days": "🎁 Bezpłatnie na {days}",
     "price_free_plain": "🎁 Bezpłatnie",
@@ -579,9 +608,7 @@
     "telegram_login_failed": "❌ Nie udało się zalogować przez Telegram.",
     "telegram_login_not_linked": "❌ Ten Telegram nie jest powiązany z kontem webowym.\n\nNajpierw zarejestruj się na stronie, następnie powiąż Telegram w ustawieniach profilu.",
     "telegram_login_success": "✅ <b>Logowanie udane!</b>\n\nMożesz wrócić na stronę: {return_link}",
-    "test_plan_suffix": " (test)",
     "test_subscription_created": "🧪 <b>Subskrypcja testowa utworzona.</b>\n\nTaryfa: <b>{plan_name}</b>\nAdresy IP: <b>do {ip_limit}</b>\nRuch: <b>{traffic}</b>\nLokalizacje: <b>{servers}</b>\nOkres: <b>{duration}</b>\n\n{subscription_links}\n\n{subscription_setup_required}",
-    "test_subscription_failed": "❌ Nie udało się utworzyć subskrypcji testowej.",
     "text_required": "❌ Wpisz tekst wysyłki.",
     "traffic_gb": "{value} GB",
     "traffic_gb_per_month": "{value} GB/mies.",
@@ -622,18 +649,16 @@
     "unexpected_error": "Wystąpił nieoczekiwany błąd. Spróbuj ponownie później.",
     "unknown_plan": "Nieznana",
     "unlimited": "Bez limitu",
-    "user_ban_error": "❌ Nie udało się zablokować użytkownika {user}.",
     "user_ban_notification": "⛔ <b>Konto zablokowane.</b>\n\nPowód: {reason}\n\nJeśli uważasz, że to błąd, skontaktuj się ze wsparciem.",
     "user_banned": "⛔ Użytkownik {user} zablokowany.\nPowód: {reason}",
     "user_not_found": "❌ Użytkownik nie znaleziony.",
     "user_not_found_alert": "Użytkownik nie znaleziony.",
-    "user_unban_error": "❌ Nie udało się odblokować użytkownika {user}.",
     "user_unban_notification": "✅ Konto odblokowane.\n\nPowód: {reason}",
     "user_unbanned": "✅ Użytkownik {user} odblokowany.\nPowód: {reason}",
     "vpn_subscription_create_failed": "❌ Nie udało się utworzyć subskrypcji VPN.",
     "welcome": "👋 <b>Witamy w {vpn_name}!</b>\n\nUżytkownicy: <b>{total_users}</b>\nAktywne VPN: <b>{active_vpns}</b>",
     "wrong_user_error": "❌ Nieprawidłowy użytkownik.",
-    "yoomoney_payment_details": "💳 <b>Płatność przez YooMoney</b>\n\nTaryfa: <b>{plan_name}</b>\nKwota: <b>{amount} ₽</b>\n\nNaciśnij przycisk poniżej lub otwórz <a href='{checkout_url}'>link do płatności</a>.\n\n💡 Płatności są weryfikowane ręcznie. Po płatności wróć do bota i naciśnij „Potwierdź”.",
+    "yoomoney_payment_details": "💳 <b>Płatność przez YooMoney</b>\n\nTaryfa: <b>{plan_name}</b>\nKwota: <b>{amount} ₽</b>\n\nNaciśnij przycisk poniżej.\n\n💡 Płatności są weryfikowane ręcznie. Po płatności wróć do bota i naciśnij „Potwierdź”.",
     "payment_request_received": "Utworzono żądanie płatności. Po sprawdzeniu przez administratora otrzymasz subskrypcję.",
     "payment_request_already_exists": "⏳ Masz już aktywny wniosek. Poczekaj na weryfikację przez administratora.",
     "choose_payment_method": "💳 <b>Wybierz wygodną metodę płatności:</b>",
@@ -648,7 +673,6 @@
     "payment_reject_alert": "❌ Płatność {payment_id} odrzucona!",
     "payment_rejected_notification": "❌ <b>Płatność odrzucona.</b>\n\nSprawdź:\n1. Prawidłowość kwoty.\n2. Aktualność danych karty.\n3. Powodzenie przelewu w aplikacji bankowej.\n\n{trust_change_line}\n\nJeśli jesteś pewien, że wszystko jest poprawne, napisz do wsparcia.",
     "invalid_payment_user_alert": "❌ Nieprawidłowy użytkownik w płatności.",
-    "plan_not_found": "❌ Taryfa nie znaleziona lub niedostępna.",
     "plan_not_found_alert": "❌ {error}.",
     "payment_vpn_create_error": "❌ Błąd tworzenia VPN dla płatności {payment_id}.",
     "regen_sub_prompt": "🆔 Wprowadź UID lub TID użytkownika, dla którego należy odtworzyć link:",
@@ -656,7 +680,7 @@
     "regen_sub_fail": "❌ Nie udało się odtworzyć link dla <b>{user}</b>.",
     "regen_sub_success": "✅ Nowa linka dla <b>{user}</b>:\n<code>{vpn_url}</code>",
     "regen_sub_notification": "♻️ Administrator odtworzył ponowno Twoją subskrypcję.\nNowy kod: <code>{vpn_url}</code>",
-    "lava_checkout_link": "Płatność przez bezpieczną stronę.\n\nOtwórz poniższy link. Na stronie wpisz e-mail i kliknij \"Kontynuuj\" - zostanie utworzona płatność, po czym pojawią się kod QR i link do zapłaty. Aktualne dane wymagane przez serwis płatności dla API są podane na stronie płatności. Link jest jednorazowy i przypisany do Twojego zamówienia.\n\n{checkout_url}",
+    "lava_checkout_link": "Płatność przez bezpieczną stronę.\n\nNa stronie wpisz e-mail i kliknij \"Kontynuuj\" - zostanie utworzona płatność, po czym pojawią się kod QR i link do zapłaty. Aktualne dane wymagane przez serwis płatności dla API są podane na stronie płatności. Link jest jednorazowy i przypisany do Twojego zamówienia.",
     "lava_payment_failed": "Nie udało się utworzyć płatności Lava. Spróbuj ponownie później lub wybierz inną metodę.",
     "lava_session_failed": "Nie udało się utworzyć bezpiecznego linku płatności. Spróbuj ponownie później.",
     "lava_session_not_found": "Link płatności nie został znaleziony lub wygasł.",
@@ -664,6 +688,987 @@
     "lava_session_expired": "Link płatności wygasł. Utwórz nową płatność.",
     "lava_fingerprint_failed": "Nie udało się przygotować płatności. Odśwież stronę i spróbuj ponownie.",
     "purchase_restricted_role": "Administratorzy, współwłaściciele i partnerzy nie mogą kupować subskrypcji.",
-    "purchase_restricted_view_only": "Twoja kategoria konta może tylko przeglądać taryfy. Zakup subskrypcji jest niedostępny."
-  }
+    "purchase_restricted_view_only": "Twoja kategoria konta może tylko przeglądać taryfy. Zakup subskrypcji jest niedostępny.",
+    "3x_ui": "3X-UI",
+    "about": "O {vpnName}",
+    "about_text": "{vpnName} to usługa VPN oparta na rdzeniu XRay 26.11.9 (panel 3X-UI 3.12.0) z transportem XHTTP. Protokół VLESS z szyfrowaniem postkwantowym ML-KEM-768 (random). Dwie opcje połączenia: POST + REALITY na porcie 8443 oraz GET + TLS przez CDN na porcie 443. Maskowanie xPadding, identyfikator sesji oraz multipleksacja xMUX. Wejściowy adres IP serwera różni się od wyjściowego, oba znajdują się jednak na tym samym serwerze: wejściowy IP tylko przyjmuje ruch, a wyjściowy tylko go wysyła. Zwiększa to bezpieczeństwo bez dodatkowego narzutu. Prędkość do 1 Gb/s. Ścisła polityka no-logs: logi nie są prowadzone, a dane użytkowników w ogóle nie są rejestrowane. Serwer centralny w Szwajcarii, węzły wyjściowe w Szwajcarii, Islandii, Finlandii, Holandii, Polski, Włochy i USA.",
+    "about_text_2": "Projekt został założony i jest utrzymywany przez jednego entuzjastę. Jesteśmy otwarci na opinie i stale ulepszamy usługę.",
+    "abuse": "ABUSE",
+    "abuse_status_unknown": "Nieznany status",
+    "abuse_status_warning_daily": "Przekroczono dzienny limit",
+    "account": "Konto",
+    "account_banned_title": "Konto zablokowane",
+    "actions": "Akcje",
+    "active_subs": "Aktywne subskrypcje",
+    "admin_panel": "Panel admina",
+    "admin_plan": "Admin",
+    "admin_test_mode_hint": "Dla administratorów - zamówienie testowe bez płatności.",
+    "all_users": "Wszyscy użytkownicy",
+    "alt_client": "Happ",
+    "alt_client_text": "Klient zapasowy. Nadaje się do codziennego użycia, ale rzadziej się aktualizuje i ma ograniczone jądro XRay.",
+    "amount": "Kwota",
+    "api_abuse_admin_cleared": "ABUSE zdjęto dla użytkownika {user}. Subskrypcja jest ponownie aktywna.",
+    "api_account_already_linked_to_different_telegram": "To konto webowe jest już połączone z innym kontem Telegram.",
+    "api_active_subscription_exists": "Masz już aktywną subskrypcję.",
+    "api_add_traffic_failed": "Nie udało się dodać transferu.",
+    "api_added_gb": "Dodano {gb} GB ruchu.",
+    "api_admin_only_feature": "Tylko dla administratorów.",
+    "api_admin_required": "Wymagane uprawnienia administratora.",
+    "api_admins_cannot_apply": "Administratorzy nie mogą składać zgłoszeń.",
+    "api_admins_cannot_purchase": "Administratorzy nie mogą kupować subskrypcji.",
+    "api_amount_must_be_positive": "Kwota musi być większa od zera.",
+    "api_application_submitted": "Zgłoszenie zostało wysłane.",
+    "api_bad_request": "Nieprawidłowe żądanie.",
+    "api_ban_failed": "Nie udało się zablokować użytkownika.",
+    "api_bank_required": "Podaj nazwę banku.",
+    "api_bot_response_invalid": "Otrzymano nieprawidłową odpowiedź od serwera.",
+    "api_bot_response_too_large": "Odpowiedź serwera jest zbyt duża.",
+    "api_cannot_message_admin_user": "Nie można wysyłać wiadomości do administratora.",
+    "api_cannot_modify_admin": "Nie można zmodyfikować administratora.",
+    "api_cannot_renew_with_trial_plan": "Planu testowego nie można odnowić. Wybierz inny plan.",
+    "api_channel_id_required": "Podaj prawidłowy identyfikator kanału.",
+    "api_channel_not_found": "Nie znaleziono kanału.",
+    "api_co_owners_cannot_purchase": "Współwłaściciele nie mogą kupować zwykłych subskrypcji.",
+    "api_co_owners_config_invalid": "Konfiguracja współwłaścicieli jest nieprawidłowa. Skontaktuj się z administratorem.",
+    "api_csv_error_empty": "Plik jest pusty lub brakuje nagłówka.",
+    "api_csv_error_encoding": "Nie udało się odczytać pliku. Użyj kodowania UTF-8.",
+    "api_csv_error_rows_limit": "Za dużo wierszy (maksymalnie {limit}).",
+    "api_csv_error_uid_deleted": "nie znaleziono {user}. Usuniętych UID nie można edytować; pozostaw UID puste lub wpisz new dla nowego użytkownika.",
+    "api_csv_import_completed": "Import zakończony.",
+    "api_csv_import_failed": "Błędy importu: {count}.",
+    "api_csv_import_item": "{user}: {url}",
+    "api_custom_tariffs_disabled": "Plany niestandardowe są chwilowo wyłączone.",
+    "api_delete_failed": "Nie udało się usunąć użytkownika.",
+    "api_delete_subscription_failed": "Nie udało się usunąć subskrypcji.",
+    "api_disabled": "API jest wyłączone.",
+    "api_duplicate_payment": "Płatność z tym ID już istnieje.",
+    "api_empty_message": "Wiadomość nie może być pusta.",
+    "api_failed_to_add_channel": "Nie udało się dodać kanału.",
+    "api_failed_to_create_account": "Nie udało się utworzyć konta.",
+    "api_failed_to_create_trial_subscription": "Nie udało się utworzyć subskrypcji testowej.",
+    "api_failed_to_create_withdrawal": "Nie udało się utworzyć zlecenia wypłaty.",
+    "api_failed_to_remove_channel": "Nie udało się usunąć kanału.",
+    "api_failed_to_submit_application": "Nie udało się wysłać zgłoszenia.",
+    "api_failed_to_update_language": "Nie udało się zaktualizować języka.",
+    "api_fio_required": "Podaj imię i nazwisko odbiorcy.",
+    "api_forbidden": "Dostęp zabroniony.",
+    "api_gb_must_be_positive": "Ilość ruchu musi być większa od zera.",
+    "api_internal_server_error": "Wewnętrzny błąd serwera.",
+    "api_invalid_credentials": "Nieprawidłowe dane logowania.",
+    "api_invalid_custom_tariff_limits": "Nieprawidłowe limity planu niestandardowego.",
+    "api_invalid_ip_limit": "Nieprawidłowy limit IP.",
+    "api_invalid_json": "Nieprawidłowy JSON.",
+    "api_invalid_server_locations": "Nieprawidłowa lista lokalizacji.",
+    "api_invalid_session": "Nieprawidłowa sesja.",
+    "api_invalid_tariff_price": "Nieprawidłowa cena planu.",
+    "api_invalid_user_identifier": "Nieprawidłowy UID lub TID.",
+    "api_language_not_supported": "Ten język nie jest obsługiwany.",
+    "api_language_updated": "Zaktualizowano język.",
+    "api_lava_fingerprint_failed": "Nie udało się przygotować danych płatności. Powód: {reason}.",
+    "api_lava_payment_failed": "Nie udało się utworzyć płatności.",
+    "api_lava_session_expired": "Sesja płatności wygasła.",
+    "api_lava_session_failed": "Nie udało się pobrać sesji płatności.",
+    "api_lava_session_not_found": "Nie znaleziono sesji płatności.",
+    "api_link_telegram_for_partner_channels": "Połącz konto Telegram, aby zarządzać kanałami.",
+    "api_link_telegram_for_renewal": "Najpierw połącz Telegram, aby odnowić subskrypcję.",
+    "api_link_telegram_for_trial": "Najpierw połącz Telegram, aby otrzymać plan testowy.",
+    "api_logged_out": "Sesja zakończona.",
+    "api_message_failed": "Nie udało się wysłać wiadomości.",
+    "api_message_sent": "Wiadomość wysłana.",
+    "api_method_not_allowed": "Metoda niedozwolona.",
+    "api_nickname_english_letters_digits": "Pseudonim może zawierać wyłącznie litery łacińskie, cyfry oraz _.",
+    "api_no_active_subscription": "Brak aktywnej subskrypcji.",
+    "api_no_payment_methods": "Płatność przez payment service jest chwilowo niedostępna.",
+    "api_no_telegram_id": "Użytkownik nie ma konta Telegram.",
+    "api_not_found": "Nie znaleziono.",
+    "api_offline": "API offline",
+    "api_ok": "OK",
+    "api_old_password_incorrect": "Stare hasło jest nieprawidłowe.",
+    "api_online": "API online",
+    "api_panel_unavailable": "Panel sterowania jest niedostępny.",
+    "api_panel_update_failed": "Nie udało się zastosować zmiany w panelu sterowania.",
+    "api_partner_already": "Już jesteś partnerem.",
+    "api_partner_auto_mode_disabled": "Nowy tryb programu partnerskiego przez kanały Telegram jest wyłączony.",
+    "api_partner_channel_added": "Kanał {channel} połączono z programem partnerskim.",
+    "api_partner_channel_removed": "Kanał {channel} został odłączony.",
+    "api_partner_disabled": "Program partnerski jest chwilowo niedostępny.",
+    "api_partner_insufficient_balance": "Niewystarczające saldo.",
+    "api_partner_period_out_of_range": "Okres partnerstwa: {min_months}-{max_months} mies.",
+    "api_partner_renew_already_requested": "Wniosek o przedłużenie został już wysłany i oczekuje na rozpatrzenie.",
+    "api_partner_renew_request_submitted": "Wysłano wniosek o bezpłatne przedłużenie o {months} mies.; oczekuje na rozpatrzenie.",
+    "api_partners_cannot_purchase": "Partnerzy nie mogą kupować zwykłych subskrypcji.",
+    "api_password_changed": "Hasło zmienione.",
+    "api_password_incorrect": "Nieprawidłowe hasło.",
+    "api_payment_amount_exceeds_limit": "Kwota płatności nie może przekraczać {max_amount} ₽.",
+    "api_payment_create_failed": "Nie udało się utworzyć płatności. Spróbuj ponownie.",
+    "api_payment_method_unavailable": "Metoda płatności jest tymczasowo niedostępna.",
+    "api_payment_not_found": "Nie znaleziono płatności.",
+    "api_payment_pending_block": "Masz już aktywną płatność. Poczekaj na potwierdzenie płatności.",
+    "api_phone_required": "Podaj numer telefonu do wypłaty.",
+    "api_rate_limited": "Przekroczono limit żądań. Odczekaj chwilę.",
+    "api_referral_reset": "Powiązanie referencyjne zresetowane.",
+    "api_renew_plan_not_supported": "Odnowienie nie jest obsługiwane dla tego typu subskrypcji.",
+    "api_request_body_read_failed": "Nie udało się odczytać pliku.",
+    "api_request_body_too_large": "Plik jest zbyt duży.",
+    "api_reset_referral_failed": "Nie udało się zresetować powiązania referencyjnego.",
+    "api_reset_trial_failed": "Nie udało się zresetować planu próbnego.",
+    "api_social_links_and_nickname_required": "Wymagane są linki do mediów społecznościowych oraz pseudonim.",
+    "api_state_error": "Błąd stanu. Zacznij od nowa.",
+    "api_subscription_deleted": "Subskrypcja usunięta.",
+    "api_tariff_not_found": "Nie znaleziono planu.",
+    "api_tariff_not_found_or_inactive": "Nie znaleziono planu lub jest nieaktywny.",
+    "api_tech_work": "Trwają prace techniczne. Spróbuj ponownie później.",
+    "api_telegram_already_linked": "To konto Telegram jest już połączone z innym użytkownikiem.",
+    "api_telegram_auth_not_configured": "Uwierzytelnianie przez Telegram nie jest skonfigurowane.",
+    "api_telegram_linked": "Połączono Telegram.",
+    "api_test_subscription_created_short": "Utworzono subskrypcję testową \"{plan_name}\".",
+    "api_text_required": "Wpisz treść ogłoszenia.",
+    "api_timeout": "Serwer odpowiada zbyt wolno. Spróbuj ponownie.",
+    "api_too_many_attempts": "Zbyt wiele prób. Spróbuj ponownie za {lockout} sek.",
+    "api_too_many_registrations_from_ip": "Zbyt wiele rejestracji z tego adresu IP.",
+    "api_traffic_added": "Transfer dodany.",
+    "api_traffic_suspended_guard": "Subskrypcja wstrzymana z powodu przekroczenia limitu ruchu. Dostęp zostanie wznowiony po zresetowaniu ruchu.",
+    "api_trial_already_used_or_has_subscription": "Plan testowy został już wykorzystany lub masz już subskrypcję.",
+    "api_trial_for_admins_via_telegram_bot": "Plan testowy dla administratorów jest wydawany przez bota.",
+    "api_trial_note": "Plan testowy zamawia się osobno.",
+    "api_trial_plan_not_found": "Nie znaleziono planu testowego lub jest niedostępny.",
+    "api_trial_reset": "Plan próbny zresetowany.",
+    "api_trial_subscription_created": "Utworzono subskrypcję testową. Plan: {plan_name}. Adresy IP: do {ip_limit}. Ruch: {traffic}. Lokalizacje: {servers}. Czas trwania: {duration}.",
+    "api_unauthorized": "Brak autoryzacji.",
+    "api_unavailable": "Usługa jest chwilowo niedostępna. Spróbuj ponownie za kilka sekund.",
+    "api_unban_failed": "Nie udało się odblokować użytkownika.",
+    "api_unexpected_error": "Błąd serwera (HTTP {status}).",
+    "api_update_failed": "Aktualizacja nie powiodła się.",
+    "api_use_checkout_endpoint": "Ten punkt końcowy jest przestarzały. Płatności są dostępne tylko przez payment service.",
+    "api_use_trial_endpoint_for_trial_plans": "Użyj dedykowanego linku dla planów testowych.",
+    "api_user_banned": "Użytkownik zablokowany.",
+    "api_user_deleted": "Użytkownik usunięty.",
+    "api_user_id_required": "Podaj prawidłowy UID użytkownika.",
+    "api_user_unbanned": "Użytkownik odblokowany.",
+    "api_validation_error": "Nieprawidłowe żądanie. Błędy: {count}.",
+    "api_web_login_already_registered": "Ta nazwa użytkownika jest już zajęta.",
+    "api_web_login_and_password_required": "Nazwa użytkownika i hasło są wymagane.",
+    "api_withdrawal_request_submitted": "Wysłano zlecenie wypłaty!",
+    "auth_error": "Błąd uwierzytelniania",
+    "authenticating": "Uwierzytelnianie...",
+    "authorized_section": "Zalogowani",
+    "available_locations": "Dostępne lokalizacje: {locations}",
+    "banned": "Zablokowany",
+    "bonus_days": "Dni bonusowe",
+    "checkout_expired": "Płatność nie została zrealizowana w terminie lub token operacji jest nieprawidłowy. Spróbuj ponownie.",
+    "checkout_payment_failed": "Nie udało się utworzyć płatności. Spróbuj ponownie później lub wybierz inną metodę.",
+    "checkout_session_not_active": "Sesja płatności jest nieaktywna.",
+    "checkout_subtitle": "Płatność zostanie potwierdzona automatycznie po wpłynięciu środków.",
+    "checkout_time_left": "Pozostały czas",
+    "checkout_title": "Płatność za subskrypcję",
+    "client_setup": "Konfiguracja klienta",
+    "client_setup_text": "Wykonuj kroki dokładnie według instrukcji dla swojego klienta",
+    "client_v2rayng": "v2RayNG",
+    "client_v2rayng_text": "Popularny klient na Androida. Kompatybilny z subskrypcją przy aktualnym jądrze; routing najlepiej ustawić ręcznie.",
+    "client_v2raytun": "v2RayTun",
+    "client_v2raytun_text": "Alternatywa oparta na XRay. Działa z subskrypcją, ale wymaga przywrócenia ustawień i ręcznego routingu.",
+    "co_owner_commission": "Prowizja",
+    "co_owner_commission_percent": "Stawka prowizji",
+    "co_owner_date": "Data",
+    "co_owner_expiry": "Subskrypcja aktywna do",
+    "co_owner_invited": "Zaproszeni",
+    "co_owner_join_date": "Data rejestracji",
+    "co_owner_link_rotate_confirm": "Stary link przestanie działać. Zmienić link?",
+    "co_owner_max_depth": "Głębokość drzewa",
+    "co_owner_method": "Metoda",
+    "co_owner_newest_join": "Ostatnia rejestracja",
+    "co_owner_nickname": "Pseudonim",
+    "co_owner_paid_users": "Płacący użytkownicy",
+    "co_owner_parent": "Nadrzędny",
+    "co_owner_ref_by": "Polecony przez (ID)",
+    "co_owner_ref_code": "Kod zaproszenia",
+    "co_owner_revenue": "Przychód",
+    "co_owner_stats_activity": "Aktywność i ruch",
+    "co_owner_stats_explanation": "Wskaźniki są obliczane dla wszystkich użytkowników w Twoim drzewie. Prowizja ma charakter informacyjny i nie jest dopisywana do salda.",
+    "co_owner_stats_money": "Zarobki i prowizja",
+    "co_owner_stats_subtitle": "Pełny przegląd drzewa zaproszeń, subskrypcji i płatności",
+    "co_owner_stats_tree": "Drzewo zaproszeń",
+    "co_owner_subscription_id": "ID subskrypcji",
+    "co_owner_subtitle": "Tabela użytkowników i eksport CSV",
+    "co_owner_telegram_id": "ID Telegram",
+    "co_owner_telegram_link": "Link Telegram",
+    "co_owner_users": "Zaproszeni użytkownicy",
+    "co_owner_vpn_url": "Link VPN",
+    "co_owner_web_link": "Link webowy",
+    "co_owners_title": "Współwłaściciele",
+    "compatibility_note": "Subskrypcja działa z popularnymi klientami VPN opartymi na XRay. Pełny zestaw funkcji jest dostępny w INCY; w innych klientach część ustawień trzeba ustawić ręcznie.",
+    "confirm_new_password": "Potwierdź nowe hasło",
+    "confirm_password": "Powtórz hasło",
+    "contact_section": "Kontakty",
+    "conversion_rate": "Konwersja",
+    "copy_failed": "Nie udało się skopiować linku. Zaznacz i skopiuj go ręcznie.",
+    "csv_export_hint": "Zaznacz wybrane pola i pobierz plik CSV zawierający tylko je.",
+    "csv_export_title": "Eksport",
+    "csv_fields": "Pola eksportu",
+    "csv_import_active": "Upuść plik, aby zaimportować",
+    "csv_import_hint": "Przeciągnij i upuść plik CSV tutaj lub wybierz go ręcznie. Maks. 1 MiB, 500 wierszy.",
+    "csv_import_invalid_type": "Wymagany jest plik .csv.",
+    "csv_import_panel_title": "Importuj CSV do bazy danych",
+    "csv_import_rows": "rekordów",
+    "csv_import_selected": "Plik:",
+    "csv_import_success": "Import zakończony: zaktualizowano {updated}, utworzono {created}.",
+    "csv_import_title": "Eksport i import CSV",
+    "currency_rub": "₽",
+    "custom_tariff": "Plan niestandardowy",
+    "custom_tariff_description": "Dostosuj swój plan: {min_gb}-{max_gb} GB ruchu, {min_ip}-{max_ip} urządzeń, {min_days}-{max_days} dni. Cena obliczana jest automatycznie.",
+    "custom_tariff_error": "Błąd obliczania ceny",
+    "custom_tariff_formula": "Wzór: <strong>total = base + GB × gb_coef + IP × D × ip_day_coef + ΣLOC × D</strong>",
+    "custom_tariff_formula_params": "Parametry wzoru:",
+    "custom_tariff_param_days": "• <strong>D</strong> - czas trwania subskrypcji w dniach (1-365)",
+    "custom_tariff_param_gb": "• <strong>GB</strong> - ilość ruchu (1-36500)",
+    "custom_tariff_param_ip": "• <strong>IP</strong> - limit urządzeń (1-30)",
+    "custom_tariff_param_locations": "• <strong>LOC</strong> - wybrane lokalizacje:",
+    "days": "Dni",
+    "discount": "Rabat",
+    "effective_date": "Data wejścia w życie: {date}",
+    "error": "Błąd",
+    "failed_to_load_features": "Nie udało się wczytać funkcji",
+    "feature_1": "Wysoka prędkość do 1 Gb/s",
+    "feature_10": "Węzły wyjściowe w Szwajcarii, Islandii, Finlandii, Holandii, Polski, Włochy i USA",
+    "feature_11": "Omijanie dla wybranych aplikacji (Anti-Fraud 2.0)",
+    "feature_12": "Pobieranie INCY dla wszystkich platform",
+    "feature_13": "Program poleceń z dniami bonusowymi",
+    "feature_14": "System punktów zaufania ze zniżkami",
+    "feature_15": "Okres próbny dla nowych użytkowników",
+    "feature_16": "Plany niestandardowe z elastycznymi parametrami",
+    "feature_17": "Płatność przez payment service",
+    "feature_18": "Wsparcie przez Telegram",
+    "feature_19": "Kod open source (licencja MIT)",
+    "feature_20": "Wsparcie 24/7 przez Telegram",
+    "feature_3": "Protokół VLESS z szyfrowaniem ML-KEM-768",
+    "feature_4": "Transport XHTTP: POST + REALITY oraz GET + TLS przez CDN",
+    "feature_5": "Szyfrowanie postkwantowe ML-KEM-768 (random)",
+    "feature_6": "Parametry xPadding oraz ID sesji w Cookie",
+    "feature_7": "Multipleksacja xMUX",
+    "feature_8": "Polityka no-logs - dane użytkowników w ogóle nie są rejestrowane",
+    "feature_9": "Serwer centralny w Szwajcarii",
+    "features": "Co oferuje {vpnName}?",
+    "guide_happ_step_1": "Pobierz Happ dla swojego systemu operacyjnego.",
+    "guide_happ_step_2": "Otwórz Happ.",
+    "guide_happ_step_4": "Skonfiguruj routing i proxy aplikacji.",
+    "guide_incy_step_1": "Pobierz INCY dla swojego systemu operacyjnego.",
+    "guide_incy_step_2": "Otwórz INCY.",
+    "guide_incy_step_3": "Wklej link subskrypcji do klienta.",
+    "guide_incy_step_4": "Kliknij Zastosuj, aby aktywować.",
+    "guide_incy_step_5": "Opcjonalnie skonfiguruj proxy aplikacji.",
+    "guide_incy_step_6": "Gotowe - VPN działa.",
+    "guide_intro": "Krótka droga: wklej link subskrypcji do klienta, a VPN zadziała. Szczegółowe poradniki poniżej są potrzebne tylko wtedy, gdy chcesz skonfigurować dodatkowy routing i proxy aplikacji.",
+    "guide_support_hint": "Aby uzyskać pomoc z innym klientem lub dodatkową pomoc dotyczącą INCY, Happ, v2RayTun i v2RayNG, skontaktuj się ze wsparciem.",
+    "guide_v2raytun": "v2RayTun (przestarzały rdzeń, możliwe problemy)",
+    "guide_v2raytun_step_1": "Pobierz plik v2RayTun.",
+    "guide_v2raytun_step_2": "Otwórz v2RayTun.",
+    "guide_v2raytun_step_4": "Opcjonalnie: Ustawienia → Ustawienia aplikacji → Przywróć ustawienia.",
+    "guide_v2raytun_step_5": "Opcjonalnie: Ustawienia → Routing i wybierz aplikacje pro-rosyjskie, które nie działają z VPN.",
+    "have_account": "Masz już konto?",
+    "how_it_works": "Jak to działa",
+    "how_it_works_text": "Zaproś znajomych za pomocą swojego linku polecającego i odbierz +{days} dni subskrypcji za każde opłacone polecenie.",
+    "important": "Ważne",
+    "important_text": "Używamy XRay 26.11.9 (3X-UI 3.12.0) z transportem XHTTP: POST + REALITY na porcie 8443 oraz GET + TLS przez CDN na porcie 443. Wejściowy adres IP różni się od wyjściowego, oba znajdują się na tym samym serwerze: wejściowy IP tylko przyjmuje ruch, a wyjściowy tylko go wysyła. Stabilne działanie wymaga klienta z regularnymi aktualizacjami, w tym rdzenia XRay.",
+    "ip_label": "IP",
+    "ips": "Adresy IP",
+    "language": "Język interfejsu",
+    "language_changed": "Zmieniono język na {name}",
+    "legal_contacts_fallback": "sekcja \"Kontakty\" na stronie internetowej",
+    "loading": "Ładowanie...",
+    "loading_nodes": "Ładowanie węzłów...",
+    "locations": "Lokalizacje",
+    "login_error": "Błąd logowania",
+    "login_required_partner": "Zaloguj się lub zarejestruj, aby złożyć wniosek o partnerstwo",
+    "login_subtitle": "Zaloguj się przez Telegram lub podając login",
+    "login_timeout": "Przekroczono limit czasu logowania. Spróbuj ponownie.",
+    "login_title": "Logowanie do konta",
+    "main_client": "INCY (zalecany)",
+    "main_client_text": "Lekki, nowoczesny klient. W pełni obsługuje nasze protokoły i routing aplikacji bezpośrednio z subskrypcji.",
+    "main_server": "Serwer główny",
+    "menu_login_label": "Zaloguj się lub otwórz menu",
+    "menu_profile_label": "Profil {username}",
+    "nav_close_menu": "Zamknij menu",
+    "nav_main_navigation": "Główna nawigacja",
+    "nav_open_menu": "Otwórz menu",
+    "need_help": "Potrzebujesz pomocy?",
+    "need_help_text": "W sprawie pomocy z INCY, Happ, v2RayTun, v2RayNG lub innym klientem skontaktuj się ze wsparciem.",
+    "new_password": "Nowe hasło",
+    "no_account": "Nie masz jeszcze konta?",
+    "no_data": "Brak danych",
+    "no_subscription": "Nie masz aktywnej subskrypcji",
+    "no_subscription_text": "Wykup subskrypcję bezpośrednio na stronie - zajmie to tylko kilka minut.",
+    "no_tariffs_available": "Brak dostępnych planów.",
+    "node_status_failed": "Nie udało się wczytać statusu węzła",
+    "nodes": "Węzły",
+    "nodes_empty": "Brak dostępnych węzłów",
+    "not_found": "Nie znaleziono strony",
+    "not_found_text": "Żądana strona nie istnieje lub została przeniesiona.",
+    "offer_text_1": "Niniejsza oferta jest oficjalną propozycją {vpnName} zawarcia umowy o świadczenie usług.",
+    "offer_text_3": "Zwroty środków realizowane są decyzją administratora, jeśli usługa nie została wyświadczona lub nie była wykorzystywana.",
+    "old_password": "Stare hasło",
+    "open_node_panel": "Otwórz panel węzła",
+    "opens_in_new_tab": "Otwiera się w nowej karcie",
+    "p2p": "Przelew na kartę (P2P)",
+    "p2p_text": "Przelew na kartę bankową. Ręczne potwierdzenie - zazwyczaj kilka minut.",
+    "page_error_text": "Nie udało się wczytać strony. Spróbuj ponownie.",
+    "page_error_title": "Błąd ładowania",
+    "page_of": "Strona {page} z {total}",
+    "paid_refs": "Opłacone",
+    "partner_apply_socials_placeholder": "Telegram, YouTube, TikTok",
+    "partner_apply_success": "Zgłoszenie wysłane! Poczekaj na rozpatrzenie.",
+    "partner_apply_text": "Wypełnij poniższy formularz, a rozpatrzymy Twoje zgłoszenie.",
+    "partner_bonus_days": "Bonus",
+    "partner_commission": "Prowizja: {commission_percent}% kwoty wpłaconej przez każdego poleconego użytkownika. Prowizja jest naliczana natychmiast po potwierdzeniu płatności i wypłacana na żądanie.",
+    "partner_dashboard": "Twój panel",
+    "partner_dashboard_subtitle": "Panel partnerski",
+    "partner_followers": "Obserwujący",
+    "partner_ops": "Operacje partnerskie",
+    "partner_period_label": "Okres ({min}-{max} mies.)",
+    "partner_program": "Program partnerski",
+    "partner_program_text": "Zarabiaj z {vpnName}",
+    "partner_renew_free_info": "Przedłużenie partnerstwa jest bezpłatne. Po rozpatrzeniu wniosku administrator przedłuży partnerstwo oraz subskrypcję VPN.",
+    "partner_renew_success": "Utworzono wniosek o przedłużenie partnerstwa o {months} mies. Zostanie zastosowany po zatwierdzeniu przez administratora.",
+    "partner_req_followers": "Co najmniej {count} obserwujących w mediach społecznościowych",
+    "partner_requirements": "Wymagania dla partnerów",
+    "partner_requires_telegram": "Połącz konto Telegram, aby wziąć udział w programie partnerskim.",
+    "partner_subscription": "Subskrypcja partnerska",
+    "partner_trust_placeholder": "Wartość ({min}-{max})",
+    "partner_trust_points": "Punkty zaufania: od {min} do {max}. Zniżka jest obliczana automatycznie na podstawie punktów zaufania.",
+    "partner_withdraw_bank": "Bank",
+    "partner_withdraw_fio": "Imię i nazwisko odbiorcy",
+    "partner_withdraw_phone": "Numer telefonu do wypłaty",
+    "partners": "Partnerzy",
+    "password": "Hasło",
+    "password_changed_success": "Hasło zostało pomyślnie zmienione",
+    "password_too_short": "Hasło musi mieć co najmniej 10 znaków",
+    "passwords_mismatch": "Hasła nie są zgodne",
+    "payment_auto_confirm_note": "Subskrypcja aktywuje się automatycznie po płatności.",
+    "payment_canceled": "Płatność anulowana",
+    "payment_confirmed": "Płatność potwierdzona",
+    "payment_data_notice": "Dane płatności są przekazywane dostawcy wyłącznie w celu utworzenia płatności.",
+    "payment_datetime": "Data i czas",
+    "payment_email_label": "E-mail do płatności",
+    "payment_email_placeholder": "name@mail.ru",
+    "payment_email_required": "Wpisz adres e-mail do płatności",
+    "payment_id_label": "ID płatności",
+    "payment_methods": "Metody płatności",
+    "payment_qr_caption": "Kod QR płatności",
+    "payment_qr_hint": "Zeskanuj kod QR w aplikacji swojego banku",
+    "payment_status_rejected": "Odrzucone",
+    "payment_subtitle": "Dostępne metody płatności za subskrypcję",
+    "payment_title": "Płatność",
+    "payment_waiting_data": "Oczekujemy danych płatności.",
+    "payment_waiting_provider": "Oczekiwanie na potwierdzenie płatności",
+    "payments": "Płatności",
+    "pending": "Oczekuje",
+    "per_day_short": "/dz",
+    "platform_android": "INCY lub Happ lub v2RayTun lub v2RayNG",
+    "platform_android_tv": "INCY lub v2RayTun",
+    "platform_ios": "INCY",
+    "platform_linux": "INCY lub Happ",
+    "platform_name_android": "Android",
+    "platform_name_android_tv": "Android TV",
+    "platform_name_ios": "iOS",
+    "platform_name_linux": "Linux",
+    "platform_name_macos": "macOS",
+    "platform_name_windows": "Windows",
+    "platform_router": "teoretycznie możliwe, skontaktuj się ze wsparciem",
+    "platform_router_name": "Router",
+    "platforms": "Platformy",
+    "popup_blocked": "Wyskakujące okienko zostało zablokowane przez przeglądarkę. Zezwól na wyskakujące okienka i spróbuj ponownie.",
+    "public_section": "Publiczne",
+    "purchase_blocked_wait_admin": "Masz już płatność oczekującą na potwierdzenie. Ponowny zakup jest chwilowo niedostępny.",
+    "qa": "Pytania i odpowiedzi",
+    "qa_faq_title": "Najczęściej zadawane pytania",
+    "qa_no_results": "Nic nie znaleziono dla Twojego zapytania. Spróbuj innego wyszukiwania lub skontaktuj się ze wsparciem.",
+    "qa_search_placeholder": "Szukaj pytań...",
+    "qa_show_count": "Wyświetlono: {count} z {total}",
+    "qa_subtitle": "Odpowiedzi na najczęściej zadawane pytania",
+    "quote": "Im bliżej upadku jest imperium, tym bardziej szalone są jego prawa.",
+    "recommended_apps": "Kompatybilne klienty VPN",
+    "redirecting_to_profile": "Przekierowanie do profilu...",
+    "referral_link": "Link polecający",
+    "referral_link_unavailable": "Link polecający niedostępny",
+    "referral_program": "Program poleceń",
+    "referral_program_text": "Zaproś znajomych i zyskaj dni bonusowe",
+    "referral_share_hint": "Udostępnij link znajomym - bonus zostanie naliczony automatycznie, gdy polecona osoba opłaci plan.",
+    "refund": "Zwroty",
+    "register_subtitle": "Utwórz konto, aby uzyskać dostęp do usługi",
+    "renew_check_status": "Sprawdź status",
+    "renew_request_sent": "Wniosek o przedłużenie utworzony.",
+    "renew_unavailable_for_plan": "Przedłużenie tego planu nie jest dostępne w internecie. Użyj bota lub wybierz inny plan.",
+    "renew_wait_admin": "Subskrypcja zostanie przedłużona po potwierdzeniu płatności przez administratora. Punkty zaufania naliczane są dopiero po potwierdzeniu.",
+    "sbp_banks_empty": "Nie znaleziono banków",
+    "sbp_banks_hint": "Jeśli aplikacja banku nie otworzyła się, zeskanuj kod QR na stronie płatności lub otwórz link uniwersalny.",
+    "sbp_banks_invalid": "Nieprawidłowy link płatności. Wróć na stronę płatności.",
+    "sbp_banks_open_fallback": "Otwórz uniwersalną stronę płatności SBP",
+    "sbp_banks_search": "Szukaj banku",
+    "sbp_banks_subtitle": "Otwórz aplikację banku, z którego chcesz zapłacić",
+    "sbp_banks_title": "Wybierz bank",
+    "sbp_banks_unavailable": "Nie udało się wczytać banków. Otwórz uniwersalną stronę płatności SBP.",
+    "search_no_results": "Nic nie znaleziono",
+    "search_placeholder": "Wpisz UID lub TID",
+    "session_expired": "Sesja wygasła. Zaloguj się ponownie.",
+    "settings_subtitle": "Język, motyw, łączenie z Telegram",
+    "settings_title": "Ustawienia",
+    "setup_client": "Skonfiguruj klienta",
+    "siteDescription": "{vpnName} to usługa VPN oparta na XRay z VLESS, REALITY, XHTTP oraz ochroną postkwantową ML-KEM-768. Ścisła polityka no-logs - dane użytkowników w ogóle nie są rejestrowane.",
+    "siteTitle": "{vpnName} - Usługa VPN XRay",
+    "stats": "Statystyki",
+    "status": "Status",
+    "status_active": "Aktywna",
+    "step_1": "Wybierz plan na stronie subskrypcji.",
+    "step_2": "Zapłać wybraną metodą.",
+    "step_4": "Otwórz sekcję „Klient”, aby skonfigurować połączenie.",
+    "steps": "Instrukcja konfiguracji",
+    "subscription": "Subskrypcja",
+    "subscription_link": "Link subskrypcji",
+    "subscription_link_error": "Nie udało się wczytać linku subskrypcji. Odśwież stronę lub spróbuj ponownie później.",
+    "subscription_status": "Status subskrypcji",
+    "support_not_configured": "Wsparcie nie jest skonfigurowane",
+    "support_unavailable": "Link do wsparcia nie jest skonfigurowany",
+    "system_health": "Stan systemu i statystyki",
+    "tariff_confirmation": "Potwierdź plan",
+    "tariffs": "Plany",
+    "tech_mode": "Tryb konserwacji",
+    "tech_work": "PRACE TECHNICZNE",
+    "telegram_id_label": "TID",
+    "telegram_link_hint": "Otwórz bota Telegram i potwierdź połączenie konta. Po potwierdzeniu odśwież stronę.",
+    "telegram_linked_note": "Telegram jest połączony z Twoim kontem.",
+    "telegram_linked_permanent": "Telegram połączony (TID: {id})",
+    "telegram_linked_success": "Pomyślnie połączono Telegram!",
+    "telegram_login_hint": "Kliknij przycisk, aby otworzyć bota Telegram. Po zalogowaniu nastąpi automatyczne wejście na konto.",
+    "telegram_unlinked": "Telegram niepołączony",
+    "telegram_username_label": "Nazwa użytkownika",
+    "telegram_waiting": "Oczekiwanie na potwierdzenie z Telegram...",
+    "test_subscription": "Subskrypcja testowa",
+    "test_subscription_awaiting_admin": "Subskrypcja zostanie wydana po potwierdzeniu przez administratora. Link pojawi się w sekcji „Konto”.",
+    "theme": "Motyw",
+    "total_earned": "Łącznie zarobiono",
+    "total_refs": "Łącznie zaproszonych",
+    "traffic": "Ruch",
+    "traffic_progress": "Postęp wykorzystania ruchu",
+    "traffic_used": "Wykorzystano {percent}% z {total} GB dostępnego ruchu",
+    "trial_activated": "Aktywowano okres próbny! Subskrypcja pojawi się w Twoim profilu.",
+    "trial_available": "Dla nowych użytkowników dostępny jest bezpłatny okres próbny.",
+    "trial_description": "Uzyskaj darmowy okres próbny, aby przetestować usługę. Dostępny raz dla nowych użytkowników z powiązanym Telegramem.",
+    "trial_free": "Darmowy",
+    "trial_requires_telegram": "Połącz Telegram w ustawieniach, aby aktywować bezpłatny okres próbny.",
+    "trial_tariff": "Plan próbny",
+    "trust_score": "Punkty zaufania",
+    "twitterDescription": "Szybki i prywatny VPN na XRay: REALITY, XHTTP, ML-KEM-768.",
+    "unpaid_refs": "Jeszcze nieopłacone",
+    "uptime": "Czas działania",
+    "uptime_hours": "{hours} godz.",
+    "user_id": "UID",
+    "users_count": "Lista wszystkich użytkowników",
+    "users_list": "Użytkownicy",
+    "vpn_service": "Usługa VPN",
+    "waiting": "Czas oczekiwania minął",
+    "web_login": "Login",
+    "web_login_invalid_chars": "Login zawiera niedozwolone znaki: nawiasy ostre, cudzysłów i znak ampersandu. Użyj liter, cyfr, myślnika i podkreślnika.",
+    "web_login_too_short": "Login musi mieć co najmniej 3 znaki",
+    "working_normally": "Działa prawidłowo",
+    "xray_label": "Wersja XRay",
+    "yoomoney_text": "Bezpieczna płatność przez YooMoney. Ręczne potwierdzenie - zazwyczaj kilka minut.",
+    "your_ref_link": "Twój link polecający",
+    "api_request_failed": "Żądanie nieudane.",
+    "api_network": "Błąd sieci.",
+    "api_bot_api_unavailable": "API bota niedostępne.",
+    "api_bot_api_timeout": "API bota: czas wyprzedzenia.",
+    "api_invalid_query_param": "Nieprawidłowy parametr zapytania.",
+    "api_aborted": "Żądanie anulowane.",
+    "abuse_status_blocked": "Zablokowany",
+    "csv_error_uid_deleted": "{user} nie znaleziono. Usunięte UID nie można edytować; dla nowego użytkownika zostaw pusty UID lub podaj new.",
+    "custom_tariff_title": "Niestandaryzowany taryf",
+    "duration_year_few": "{years} lat",
+    "duration_year_one": "{years} lato",
+    "guide_title": "Co i jak pobrać",
+    "partner_bonus_trust_label": "Punkty zaufania",
+    "partner_plan_name": "Partner",
+    "test_plan_suffix": " (test)",
+    "test_subscription_failed": "❌ Nie udało się utworzyć testowej subskrypcji.",
+    "user_ban_error": "❌ Nie udało się zablokować użytkownika {user}.",
+    "user_unban_error": "❌ Nie udało się odblokować użytkownika {user}.",
+    "plan_not_found": "❌ Tarifa nie znaleziono lub niedostępna."
+  },
+  "legal": {
+    "offer": {
+      "effectiveDate": "16.12.2026",
+      "sections": [
+        {
+          "content": "Niniejsza oferta publiczna określa warunki świadczenia usług VPN przez {vpnName}. Korzystając z usługi, wyrażasz zgodę na Regulamin i akceptujesz niniejszą ofertę.",
+          "title": "Oferta publiczna na świadczenie usług VPN"
+        },
+        {
+          "content": "1.1. Usługodawca ({vpnName}) zapewnia dostęp do sieci VPN zgodnie z wybranym planem.\n1.2. Użytkownik opłaca usługę i przestrzega zasad korzystania z usługi.\n1.3. Usługa obejmuje:\n- Udostępnienie adresu URL subskrypcji do pobierania plików konfiguracyjnych połączenia\n- Dostęp do wybranych lokalizacji\n- Wsparcie techniczne\n- Aktualizację konfiguracji w razie potrzeby",
+          "title": "1. Przedmiot oferty"
+        },
+        {
+          "content": "2.1. Umowa zostaje zawarta poprzez przyjęcie oferty:\n- Wybór planu w bocie Telegram lub na stronie internetowej\n- Podanie adresu e-mail do płatności przez payment service\n- Opłacenie usługi kodem QR lub linkiem\n\n2.2. Podjęcie przez użytkownika czynności zmierzających do opłacenia usługi stanowi przyjęcie oferty.\n2.3. Umowę uważa się za zawartą z chwilą potwierdzenia płatności .",
+          "title": "2. Tryb zawarcia umowy"
+        },
+        {
+          "content": "3.1. Cena i czas trwania usługi są wskazane w bocie Telegram oraz na stronie internetowej przy wyborze planu.\n3.2. Płatność realizowana jest przez payment service za pomocą kodu QR lub linku. Adres e-mail kupującego służy wyłącznie do utworzenia płatności w the payment service i nie jest przechowywany na serwerze.\n3.3. Subskrypcja jest udostępniana automatycznie po potwierdzeniu płatności .",
+          "title": "3. Cena i płatność"
+        },
+        {
+          "content": "4.1. Umowa obowiązuje do zakończenia opłaconego okresu.\n4.2. Użytkownik może przedłużyć umowę, kupując nowy plan lub przedłużając obecny.\n4.3. Umowa może zostać rozwiązana:\n- Z inicjatywy użytkownika\n- Z inicjatywy usługodawcy w przypadku naruszenia warunków (bez zwrotu środków)\n- Za obopólną zgodą stron",
+          "title": "4. Czas trwania umowy"
+        },
+        {
+          "content": "5.1. Usługodawca ma prawo do:\n- Zawieszenia dostępu w przypadku naruszenia warunków\n- Zmiany parametrów technicznych usługi\n- Przeprowadzania prac konserwacyjnych\n- Odmowy świadczenia usługi w przypadku nadużyć\n\n5.2. Usługodawca zobowiązuje się do:\n- Zapewnienia 98% dostępności usługi w miesiącu kalendarzowym oraz kompensowania przestojów poprzez przedłużenie subskrypcji\n- Zapewnienia wsparcia technicznego\n- Przetwarzania danych zgodnie z Polityką prywatności\n- Rozpatrywania zgłoszeń za pośrednictwem wsparcia\n- Podejmowania ostatecznych decyzji przez zespół projektu, przy czym słowo właściciela jest zawsze prawem",
+          "title": "5. Prawa i obowiązki usługodawcy"
+        },
+        {
+          "content": "6.1. Użytkownik ma prawo do:\n- Korzystania z usługi zgodnie z planem\n- Otrzymywania wsparcia technicznego\n- Odnawiania subskrypcji\n- Żądania informacji o swoich danych\n\n6.2. Użytkownik zobowiązuje się do:\n- Nieudostępniania dostępu osobom trzecim\n- Niełamania Regulaminu\n- Terminowego opłacania usługi",
+          "title": "6. Prawa i obowiązki użytkownika"
+        },
+        {
+          "content": "7.1. Usługodawca nie ponosi odpowiedzialności za:\n- Czasową niedostępność usługi z przyczyn technicznych ponad gwarantowaną dostępność 98%\n- Działania osób trzecich (operatorów, organów regulacyjnych)\n- Pośrednie szkody użytkowników\n\n7.2. Usługodawca ma prawo zawiesić dostęp w przypadku:\n- Naruszenia Regulaminu\n- Nadużywania planu\n- Prób nieautoryzowanego dostępu\n- Naruszenia zasad korzystania z usługi",
+          "title": "7. Ograniczenia i odpowiedzialność"
+        },
+        {
+          "content": "8.1. Zwroty środków rozpatrywane są indywidualnie z uwzględnieniem faktycznego świadczenia usługi, warunków oferty oraz obowiązującego prawa.\n8.2. Zwrot środków nie przysługuje w przypadku:\n- Naruszenia przez użytkownika warunków korzystania z usługi\n- Upływu okresu subskrypcji\n- Dobrowolnej rezygnacji z usługi\n\n8.3. Wnioski o zwrot kieruje się do [wsparcia Telegram]({support_url}).\n8.4. Decyzja podejmowana jest na podstawie faktycznego wykonania usługi.",
+          "title": "8. Zwroty środków"
+        },
+        {
+          "content": "9.1. Strony są zwolnione z odpowiedzialności w razie wystąpienia siły wyższej:\n- Klęsk żywiołowych\n- Działań wojennych\n- Decyzji organów państwowych\n- Awarii technicznych na dużą skalę\n- Działań osób trzecich (ataków)\n\n9.2. Termin wykonania zobowiązań ulega przedłużeniu na czas trwania siły wyższej.",
+          "title": "9. Siła wyższa"
+        },
+        {
+          "content": "10.1. {vpnName} zastrzega sobie prawo do jednostronnej zmiany niniejszej oferty.\n10.2. Nowa wersja wchodzi w życie z chwilą publikacji na stronie internetowej lub w bocie Telegram.\n10.3. Dalsze korzystanie z usługi po wprowadzeniu zmian oznacza akceptację nowej wersji.",
+          "title": "10. Zmiany oferty"
+        },
+        {
+          "content": "11.1. Strony są zobowiązane dążyć do polubownego rozstrzygania sporów w drodze negocjacji za pośrednictwem [wsparcia Telegram]({support_url}) przed skierowaniem sprawy do sądu.\n11.2. W przypadku braku porozumienia zgłoszenie rozpatruje administracja usługi. Postępowanie przedsądowe jest obowiązkowe.\n11.3. Skierowanie sprawy do sądu jest dopuszczalne dopiero po przeprowadzeniu obowiązkowego postępowania przedsądowego i otrzymaniu odpowiedzi od administracji usługi.",
+          "title": "11. Rozstrzyganie sporów"
+        },
+        {
+          "content": "12.1. Jeśli którekolwiek postanowienie oferty okaże się nieważne, nie wpływa to na ważność pozostałych postanowień.\n12.2. {vpnName} nie ponosi odpowiedzialności za niedostępność usługi w poszczególnych regionach.\n12.3. Nagłówki sekcji służą wyłącznie przejrzystości i nie wpływają na wykładnię oferty.",
+          "title": "12. Postanowienia końcowe"
+        },
+        {
+          "content": "13.1. We wszelkich sprawach należy kontaktować się ze [wsparciem Telegram]({support_url}) za pośrednictwem [bota]({bot_url}) lub strony usługi.\n13.2. Kontakt do zgłoszeń: {contact_links}.\n13.3. Konkretne czasy odpowiedzi nie są gwarantowane i zależą od obciążenia [wsparcia]({support_url}).",
+          "title": "13. Kontakty"
+        }
+      ],
+      "subtitle": "{vpnName} - warunki świadczenia usług",
+      "title": "Oferta publiczna"
+    },
+    "privacy": {
+      "sections": [
+        {
+          "content": "Niniejsza polityka opisuje, jakie dane techniczne {vpnName} przetwarza podczas działania strony internetowej, bota oraz usługi VPN. Korzystając z usługi, wyrażasz zgodę na niniejszą politykę.",
+          "title": "Polityka prywatności usługi VPN {vpnName}"
+        },
+        {
+          "content": "1.1. {vpnName} szanuje prywatność użytkowników i zapewnia ochronę danych osobowych.\n1.2. Niniejsza polityka została opracowana zgodnie z zasadami minimalizacji danych.\n1.3. Gromadzimy wyłącznie dane niezbędne do działania usługi.",
+          "title": "1. Postanowienia ogólne"
+        },
+        {
+          "content": "2.1. Do działania usługi mogą być przetwarzane:\n- ID Telegram oraz nazwa użytkownika\n- Szczegóły wybranego planu i techniczny status subskrypcji\n- Dane płatnicze i statusowe niezbędne do rozliczeń płatności; dane kart płatniczych przetwarza operator płatności\n- Techniczne informacje o połączeniu\n\n2.2. NIE gromadzimy:\n- Danych paszportowych ani dokumentów tożsamości\n- Numerów telefonów, danych rachunków bankowych oraz imion i nazwisk - wyłącznie przy obsłudze wypłat w programie partnerskim\n- Adresów e-mail - wyłącznie przy tworzeniu płatności, przekazywanych operatorowi płatności\n- Innych informacji niewymienionych w punkcie 2.1",
+          "title": "2. Jakie dane są przetwarzane"
+        },
+        {
+          "content": "3.1. {vpnName} ściśle przestrzega polityki no-logs: dane użytkowników w ogóle nie są rejestrowane. Treści ruchu internetowego nie są gromadzone ani analizowane, a szczegółowa historia przeglądania nie jest prowadzona:\n- Treści ruchu internetowego nie są analizowane\n- Szczegółowe logi połączeń nie są przechowywane\n- Aktywność użytkowników online nie jest śledzona\n- Rejestrowanie danych użytkowników w żadnych okolicznościach nie ma miejsca\n\n3.2. Do obsługi subskrypcji przetwarzane są wyłącznie zagregowane wskaźniki:\n- Łączna ilość wykorzystanego ruchu\n- Okres ważności subskrypcji\n- Status połączenia (aktywne/nieaktywne)",
+          "title": "3. Polityka no-logs"
+        },
+        {
+          "content": "4.1. Zebrane dane wykorzystywane są wyłącznie w celu:\n- Rejestracji i uwierzytelniania użytkowników\n- Wydawania i zarządzania subskrypcjami VPN\n- Zapewnienia wsparcia technicznego użytkownikom\n- Zapobiegania nadużyciom i oszustwom\n- Realizacji transakcji płatniczych\n- Powiadamiania o pracach technicznych i zmianach w usłudze",
+          "title": "4. Cele przetwarzania danych"
+        },
+        {
+          "content": "5.1. Dane przechowywane są przez ograniczony czas niezbędny do działania usługi:\n- Aktywne subskrypcje: przez cały okres ich obowiązywania\n- Nieaktywne subskrypcje: do 3 dni po wygaśnięciu\n- Dane płatnicze: przechowywane w zakresie niezbędnym do rozliczeń płatności; dane kart przetwarza operator\n\n5.2. Po upływie okresu przechowywania dane są usuwane w ramach planowego czyszczenia lub anonimizowane.",
+          "title": "5. Przechowywanie danych"
+        },
+        {
+          "content": "6.1. {vpnName} stosuje techniczne i organizacyjne środki bezpieczeństwa:\n- Szyfrowanie danych podczas transmisji (TLS/SSL)\n- Chronione przechowywanie w bazach danych\n- Ograniczenie dostępu do danych\n- Regularne kopie zapasowe\n\n6.2. Dostęp do danych mają wyłącznie upoważnieni członkowie zespołu projektu.",
+          "title": "6. Bezpieczeństwo danych"
+        },
+        {
+          "content": "7.1. Nie przekazujemy danych osobowych osobom trzecim, z wyjątkiem:\n- Systemów płatności (wyłącznie dane niezbędne do przetworzenia płatności)\n- Przypadków wyraźnie przewidzianych przez obowiązujące prawo\n\n7.2. Nie sprzedajemy ani nie przekazujemy danych w celach marketingowych ani żadnych innych.",
+          "title": "7. Przekazywanie danych osobom trzecim"
+        },
+        {
+          "content": "8.1. Użytkownik ma prawo do:\n- Uzyskania informacji o przetwarzaniu swoich danych\n- Sprostowania nieprawidłowych danych\n- Żądania usunięcia swoich danych\n- Cofnięcia zgody na przetwarzanie danych\n- Otrzymania kopii swoich danych w formacie nadającym się do odczytu maszynowego\n\n8.2. Aby skorzystać z tych praw, skontaktuj się ze [wsparciem Telegram]({support_url}).",
+          "title": "8. Prawa użytkownika"
+        },
+        {
+          "content": "9.1. Interfejs webowy może wykorzystywać pliki cookie w celu:\n- Uwierzytelniania użytkowników\n- Zapisywania ustawień motywu\n\n9.2. Użytkownik może wyłączyć pliki cookie w ustawieniach przeglądarki.",
+          "title": "9. Pliki cookie i podobne technologie"
+        },
+        {
+          "content": "10.1. {vpnName} zastrzega sobie prawo do wprowadzania zmian w Polityce prywatności.\n10.2. Nowa wersja wchodzi w życie z chwilą publikacji na stronie internetowej.\n10.3. W przypadku istotnych zmian użytkownicy mogą zostać powiadomieni indywidualnie.",
+          "title": "10. Zmiany polityki"
+        },
+        {
+          "content": "11.1. W przypadku pytań dotyczących przetwarzania danych osobowych skontaktuj się ze [wsparciem Telegram]({support_url}) za pośrednictwem [bota]({bot_url}).\n11.2. Odpowiedzi udzielane są przez [wsparcie Telegram]({support_url}) w kolejności zgłoszeń; konkretne terminy nie są gwarantowane.\n11.3. Inne oficjalne kontakty usługi: {contact_links}.",
+          "title": "11. Kontakty"
+        }
+      ],
+      "subtitle": "{vpnName} - przetwarzanie danych użytkowników",
+      "title": "Polityka prywatności",
+      "effectiveDate": "16.12.2026"
+    },
+    "tos": {
+      "sections": [
+        {
+          "title": "Regulamin usługi VPN {vpnName}",
+          "content": "Niniejszy Regulamin (zwany dalej - Regulaminem) określa zasady dostępu do usługi {vpnName} i korzystania z niej. Regulamin nie zastępuje oferty publicznej ani polityki prywatności, które publikowane są odrębnie. Korzystając z usługi, potwierdzasz, że zapoznałeś się z Regulaminem i go akceptujesz. Jeśli nie zgadzasz się z Regulaminem, zaprzestań korzystania z usługi."
+        },
+        {
+          "title": "1. Postanowienia ogólne",
+          "content": "1.1. Dostęp do usługi realizowany jest za pośrednictwem [bota]({bot_url}) Telegram, strony internetowej oraz aplikacji klienckich.\n1.2. Kod źródłowy projektu (bot, strona internetowa, konfiguracje, skrypty i inne materiały) rozpowszechniany jest na licencji MIT. Niniejszy Regulamin reguluje korzystanie z hostowanej usługi i nie ogranicza praw wyraźnie przyznanych na mocy licencji MIT. Pełny pakiet kodu źródłowego może zostać udostępniony na żądanie przez [wsparcie]({support_url}).\n1.3. Zestaw protokołów, szyfrowania, routingu i sprzętu ustalany jest przez administrację i może ulegać zmianie bez odrębnego powiadomienia. Konkretne parametry techniczne nie stanowią obietnicy ani gwarancji, z wyjątkiem gwarancji dostępności określonej w sekcji 10.\n1.4. Regulamin ma zastosowanie do wszystkich sposobów dostępu do usługi, w tym API oraz aplikacji klienckich.\n1.5. Usługa zapewnia techniczny dostęp do infrastruktury VPN za pośrednictwem wybranego protokołu i nie gwarantuje anonimowości, bezpieczeństwa urządzenia użytkownika ani dostępu do wszystkich zasobów internetu.\n1.6. Działanie usługi zależy od sprzętu, kanałów komunikacji, dostawców internetu i decyzji regulatorów. Poszczególne strony, aplikacje i zasoby mogą być niedostępne z przyczyn niezależnych od administracji.\n1.7. Usługa nie jest operatorem telekomunikacyjnym i nie zastępuje dostawcy internetu. Ma charakter techniczny i jest świadczona w zakresie wybranego planu.\n1.8. Administracja nie gwarantuje, że korzystanie z usługi jest dozwolone w każdym kraju i w każdych okolicznościach, i nie nakłania użytkownika do naruszania obowiązującego prawa."
+        },
+        {
+          "title": "2. Konto i dostęp",
+          "content": "2.1. Konto powiązane jest z Twoim ID Telegram. Podawaj prawdziwe informacje i chroń swój dostęp.\n2.2. Nie udostępniaj danych dostępowych, linków subskrypcji ani plików konfiguracyjnych osobom trzecim ani nie publikuj ich publicznie.\n2.3. Tworzenie wielu kont oraz nadużywanie okresów próbnych, programów poleceń lub programów partnerskich jest zabronione.\n2.4. Administracja ma prawo zablokować konto w przypadku oznak oszustwa lub naruszenia Regulaminu."
+        },
+        {
+          "title": "3. Dozwolone użytkowanie",
+          "content": "3.1. Usługa przeznaczona jest do zgodnego z prawem użytku osobistego. Ponosisz odpowiedzialność za swoje działania i ich konsekwencje.\n3.2. Zabronione jest wykorzystywanie usługi do działań niezgodnych z prawem, ataków, skanowania, wysyłania spamu lub rozpowszechniania złośliwego oprogramowania.\n3.3. Zabronione jest uzyskiwanie nieautoryzowanego dostępu do infrastruktury, kont lub danych innych użytkowników, a także naruszanie technicznych lub administracyjnych zasad usługi.\n3.4. Interakcja z botem, stroną internetową lub API za pomocą botów i skryptów bez zezwolenia administracji oraz przeprowadzanie testów obciążeniowych bez pisemnej zgody jest zabronione.\n3.5. Licencja MIT dotyczy kodu źródłowego projektu i nie obejmuje hostowanej usługi, jej infrastruktury, kont ani przyznanych dostępów. Korzystanie z usługi podlega niniejszemu Regulaminowi, ofercie publicznej oraz polityce prywatności. Kody źródłowe udostępniane są na prośbę we [wsparciu]({support_url}).\n3.6. Zgodność z prawem: użytkownik samodzielnie zapewnia przestrzeganie przepisów prawa, które go dotyczą, i odpowiada za cele oraz sposoby korzystania z usługi. Usługa nie jest przeznaczona do popełniania przestępstw, ataków ani innych bezprawnych działań."
+        },
+        {
+          "title": "4. Fair Use i zużycie ruchu",
+          "content": "4.1. Plany z dużym lub nielimitowanym ruchem przeznaczone są do zwykłego użytku osobistego.\n4.2. W przypadku nietypowego, zautomatyzowanego lub wyraźnie nieproporcjonalnego zużycia zasobów obciążającego infrastrukturę lub wpływającego na jakość usługi dla innych użytkowników administracja ma prawo tymczasowo ograniczyć prędkość, zawiesić subskrypcję lub poprosić o wyjaśnienia za pośrednictwem [wsparcia]({support_url}). Ostateczna decyzja podejmowana jest zgodnie z sekcją 12.\n4.3. Konkretne progi nie są ustalane z góry. Ocena uwzględnia plan, profil obciążenia oraz techniczny stan sieci.\n4.4. Zawieszenie na podstawie tego punktu nie stanowi zarzutu naruszenia. Dostęp przywracany jest po weryfikacji, na koniec okresu rozliczeniowego lub po zresetowaniu ruchu zgodnie z planem.\n4.5. Ewidencja ilości ruchu prowadzona jest w ujęciu zagregowanym. Dane użytkowników w ogóle nie są rejestrowane; zasady przetwarzania danych opisano w Polityce prywatności."
+        },
+        {
+          "title": "5. Ochrona zespołu projektu",
+          "content": "5.1. Zabronione jest zbieranie i rozpowszechnianie danych osobowych członków zespołu projektu (w tym moderatorów, wsparcia i właściciela), doxxing, publikowanie adresów, kontaktów lub zdjęć, a także groźby, szantaż, nękanie, stalking oraz wszelka inna presja na zespół.\n5.2. Zabronione są zniewagi, poniżanie, chamskie lub negatywne wypowiedzi pod adresem zespołu projektu, wsparcia, moderatorów lub właściciela, a także rozpowszechnianie świadomie nieprawdziwych informacji na ich temat. Nie wolno powiedzieć przeciwko nam ani jednego złego słowa.\n5.3. Każde działanie lub zaniechanie skierowane przeciwko zespołowi projektu i uznane przez niego za wywieranie presji daje zespołowi prawo do natychmiastowego podjęcia środków zaradczych, aż po zablokowanie konta oraz dostępu do czatu i usługi, bez zwrotu środków w zakresie dozwolonym przez prawo.\n5.4. Wszystkie działania wymierzone przeciwko nam ocenia wyłącznie sam zespół projektu. Decyzje podejmuje również zespół, przy czym słowo właściciela projektu jest zawsze prawem i jest ostateczne.\n5.5. Zespół projektu zastrzega sobie prawo do anonimowości i prywatności oraz nie ma obowiązku ujawniania swojego składu."
+        },
+        {
+          "title": "6. Ochrona użytkowników projektu",
+          "content": "6.1. Projekt chroni swoich użytkowników. Wszelkie niewłaściwe działania wobec użytkowników - zniewagi, groźby, nękanie, dyskryminacja, publikowanie ich danych osobowych, oszustwa i prowokacje - są stanowczo tłumione przez zespół.\n6.2. Konflikty między użytkownikami rozstrzyga zespół projektu. Jeśli strony nie dojdą do porozumienia lub będą kontynuować konflikt po ostrzeżeniu, zablokowani zostaną wszyscy uczestnicy konfliktu, niezależnie od tego, kto go rozpoczął.\n6.3. Ochrona użytkowników odbywa się według tej samej procedury co ochrona zespołu: decyzję podejmuje zespół projektu, a słowo właściciela jest zawsze prawem (sekcja 12).\n6.4. Użytkownik może zwrócić się do [wsparcia]({support_url}) ze skargą na innego użytkownika. Weryfikację i działania określa zespół projektu."
+        },
+        {
+          "title": "7. Oznaczenia i materiały usługi",
+          "content": "7.1. Nazwa {vpnName}, logo, domeny oraz identyfikacja marki są oznaczeniami usługi. Wykorzystywanie ich w sposób stwarzający wrażenie oficjalnej reprezentacji jest dozwolone wyłącznie za pisemną zgodą administracji.\n7.2. Linki subskrypcji oraz pliki konfiguracyjne wydawane przez usługę przeznaczone są do użytku osobistego i nie mogą być publikowane ani odsprzedawane.\n7.3. Kod źródłowy jest otwarty na licencji MIT; kopiowanie i wykorzystywanie są dozwolone w ramach tej licencji. Niniejszy Regulamin nie nakłada dodatkowych ograniczeń na kod open source i nie dotyczy hostowanej usługi."
+        },
+        {
+          "title": "8. Zasady komunikacji w czacie i społecznościach",
+          "content": "8.1. W czacie wsparcia, kanale oraz innych społecznościach usługi zabronione są:\n- spam, flooding, masowa wysyłka, reklama oraz wszelkie próby narzucania własnych usług bez uzgodnienia;\n- kłótnie, prowokacje, brak kultury, zniewagi, groźby, nękanie, dyskryminacja oraz publikowanie cudzych danych osobowych;\n- niewłaściwe zachowanie i wypowiedzi zakłócające normalną komunikację, a także dialogi, których nie da się prowadzić;\n- treści niezgodne z prawem, pliki ze złośliwym oprogramowaniem oraz instrukcje nadużyć lub ataków;\n- podszywanie się pod administrację lub innych użytkowników;\n- publikowanie cudzych linków subskrypcji, tokenów, kodów QR lub danych płatniczych.\n\n8.2. Uczestnicy naruszający zasady czatu, w tym prowokujący kłótnie, spamujący, zachowujący się niewłaściwie lub tacy, z którymi dialog jest niemożliwy, są blokowani na czacie. Ostrzeżenie nie jest wymagane: decyzje podejmuje zespół projektu (sekcja 12), a słowo właściciela jest zawsze prawem.\n8.3. Moderacja ma prawo usuwać wiadomości, udzielać ostrzeżeń, stosować czasowe lub stałe ograniczenia dostępu do czatu oraz ograniczać wsparcie w przypadku nadużywania zgłoszeń. Ostateczne decyzje moderacyjne podejmuje zespół projektu, a nie pojedynczy moderator.\n8.4. Wsparcie usługi nie jest służbą ratunkową. Poważne naruszenia na czacie pociągają za sobą środki przewidziane w niniejszym Regulaminie, w tym blokadę konta i dostępu do usługi."
+        },
+        {
+          "title": "9. Prywatność",
+          "content": "9.1. Polityka no-logs jest ściśle przestrzegana: dane użytkowników w ogóle nie są rejestrowane. Treści ruchu internetowego nie są zbierane, szczegółowa historia przeglądania nie jest prowadzona, a szczegółowe logi połączeń nie są przechowywane.\n9.2. Do obsługi usługi przetwarzane są wyłącznie zagregowane dane konta oraz dane techniczne. Ich zakres, cele, okresy przechowywania oraz Twoje prawa opisano w Polityce prywatności {vpnName}."
+        },
+        {
+          "title": "10. Dostępność i odpowiedzialność",
+          "content": "10.1. Gwarantujemy 98% dostępności usługi w miesiącu kalendarzowym. Jeśli faktyczna dostępność spadnie poniżej 98%, rekompensujemy przestój proporcjonalnym przedłużeniem subskrypcji. Zasady rekompensaty i obliczania przestoju ustalane są za pośrednictwem [wsparcia]({support_url}).\n10.2. Z wyjątkiem gwarancji z punktu 10.1 usługa świadczona jest \"w stanie, w jakim się znajduje\" (as is). Prędkość, nieprzerwana praca oraz dostępność poszczególnych lokalizacji lub zasobów nie są gwarantowane, o ile warunki planu nie stanowią inaczej.\n10.3. Administracja nie ponosi odpowiedzialności za awarie sieci, sprzętu lub operatorów, działania organów regulacyjnych lub osób trzecich ani za szkody pośrednie.\n10.4. Odpowiedzialność administracji jest ograniczona w zakresie dopuszczalnym przez prawo, z wyjątkiem gwarancji dostępności z punktu 10.1.\n10.5. Ponosisz pełną odpowiedzialność za zgodność z prawem korzystania z usługi oraz za skutki swoich działań."
+        },
+        {
+          "title": "11. Zawieszenie i zakończenie dostępu",
+          "content": "11.1. Administracja ma prawo zawiesić lub zakończyć dostęp bez uprzedzenia w przypadku naruszenia Regulaminu, oznak oszustwa, nadużywania zasobów, a także z przyczyn technicznych lub zagrożeń bezpieczeństwa.\n11.2. Zwroty środków przy zakończeniu dostępu reguluje oferta publiczna. W zakresie dopuszczalnym przez prawo wpłacone środki mogą nie podlegać zwrotowi w przypadku naruszenia Regulaminu.\n11.3. Od decyzji można odwołać się za pośrednictwem [wsparcia]({support_url}) wskazanego w interfejsie usługi. Decyzję podejmuje zespół projektu zgodnie z sekcją 12; słowo właściciela projektu jest zawsze prawem."
+        },
+        {
+          "title": "12. Tryb podejmowania decyzji",
+          "content": "12.1. Ostateczne decyzje dotyczące usługi, jej zasad, planów, cen, moderacji, blokad i sporów opierają się w 70% na decyzjach właściciela projektu i zależą tylko w 10% od wsparcia oraz moderatorów. Pozostałe 20% określają uwarunkowania techniczne i ekonomiczne.\n12.2. Słowo właściciela projektu jest zawsze prawem i jest ostateczne. Decyzje przygotowane przez wsparcie lub moderatorów wchodzą w życie po potwierdzeniu przez właściciela lub w trybie przez niego określonym.\n12.3. Wsparcie i moderatorzy realizują decyzje zespołu i nie mogą zmieniać zasad usługi według własnego uznania.\n12.4. Wszelkie wnioski, skargi i spory rozpatrywane są przez zespół projektu. Decyzje zespołu są ostateczne i nie podlegają przeglądowi przez osoby trzecie."
+        },
+        {
+          "title": "13. Dokumenty mające zastosowanie i zmiany",
+          "content": "13.1. Zasady świadczenia usług, płatności, terminy i zwroty reguluje oferta publiczna {vpnName}. Przetwarzanie danych reguluje polityka prywatności. Konkretne warunki planów publikowane są w interfejsie usługi.\n13.2. Administracja ma prawo jednostronnie zmieniać Regulamin. Nowa wersja wchodzi w życie z chwilą publikacji na stronie internetowej lub w bocie.\n13.3. Dalsze korzystanie z usługi po opublikowaniu zmian oznacza akceptację nowej wersji.\n13.4. Jeżeli pojedyncze postanowienie Regulaminu okaże się nieważne, pozostałe postanowienia zachowują moc. Nagłówki sekcji służą wyłącznie przejrzystości i nie wpływają na wykładnię."
+        },
+        {
+          "title": "14. Kontakty",
+          "content": "14.1. We wszelkich sprawach należy kontaktować się ze wsparciem lub innymi oficjalnymi kontaktami usługi: {contact_links}.\n14.2. Kontakty są również dostępne w sekcji \"Kontakty\" na stronie internetowej oraz w interfejsie usługi.\n14.3. Konkretne czasy odpowiedzi nie są gwarantowane i zależą od obciążenia wsparcia."
+        }
+      ],
+      "subtitle": "{vpnName} - zasady korzystania z usługi",
+      "title": "Regulamin",
+      "effectiveDate": "16.12.2026"
+    }
+  },
+  "qa": {
+    "category": {
+      "bot_site_support_trust": {
+        "content": {
+          "44": {
+            "answer": "Tak, staramy się na bieżąco informować użytkowników o wszelkich incydentach za pośrednictwem bota i kanału Telegram. Po usunięciu incydentu informujemy również użytkowników o przywróceniu usługi oraz podajemy szczegóły dotyczące przyczyn i podjętych działań. Ponadto wszystkim aktywnym użytkownikom przyznajemy rekompensatę w postaci dni subskrypcji za czas przestoju.",
+            "question": "Czy przychodzą powiadomienia o awariach i co dzieje się po ich usunięciu?"
+          },
+          "45": {
+            "answer": "Praktycznie żadne. Wszystko, czego potrzebujemy, mamy, a o to, czego jeszcze możemy potrzebować od Ciebie, możemy zapytać. W praktyce możesz udostępnić wszystko. Nie wyjdzie to poza wsparcie i wsparcie nie wykorzysta tego przeciwko Tobie.",
+            "question": "Jakie logi lub diagnostykę można wysłać do wsparcia bez ryzyka dla prywatności?"
+          },
+          "46": {
+            "answer": "Wsparcie odpowiada w kolejności zgłoszeń przez Telegram. Staramy się odpowiadać jak najszybciej, jednak konkretne czasy odpowiedzi nie są gwarantowane. Eskalacja nie jest potrzebna: wsparcie, deweloper, właściciel projektu i administracja to ta sama osoba. Ostateczne decyzje dotyczące usługi opierają się w 70% na właścicielu projektu i zależą tylko w 10% od wsparcia oraz moderatorów; słowo właściciela jest zawsze prawem.",
+            "question": "Jak szybko odpowiada wsparcie i czy istnieje eskalacja do inżyniera?"
+          },
+          "47": {
+            "answer": "Jako strona statusu dla wewnętrznej infrastruktury służy strona główna witryny. Wszystkie aktualności (w tym zmiany i informacje o incydentach) publikowane są na kanale Telegram.",
+            "question": "Czy istnieje strona statusu, kanał incydentów lub publiczny changelog?"
+          },
+          "48": {
+            "answer": "Projekt został stworzony przez niezależnego entuzjastę i jest rozwijany z otwartym kodem źródłowym. Wszystkie pliki źródłowe (bot, strona internetowa, konfiguracje i skrypty) rozpowszechniane są na licencji MIT, dzięki czemu każdy może sprawdzić kod, konfiguracje i skrypty, prosząc wsparcie o ich przesłanie. Zasady korzystania z hostowanej usługi opisano odrębnie w Regulaminie i nie zmieniają one licencji MIT.",
+            "question": "Kto stoi za projektem?"
+          },
+          "49": {
+            "answer": "Duże firmy, podobnie jak większość innych usług, w 99,99% przypadków starają się wyciągnąć z użytkownika maksymalny zysk. My tworzymy usługę dla ludzi, a nie dla pieniędzy. Jakość jest dla nas ważniejsza niż zysk, dlatego właściciel jest gotów inwestować w usługę, mimo że przynosi ona straty.",
+            "question": "Dlaczego warto zaufać usłudze tworzonej przez jedną osobę, a nie dużej firmie?"
+          },
+          "50": {
+            "answer": "Nie ma tu potrzeby długo tłumaczyć. Po szczegóły najlepiej zwrócić się do wsparcia - tam powiedzą Ci wszystko.",
+            "question": "Dlaczego jesteście najlepsi w branży?"
+          },
+          "51": {
+            "answer": "Tak. Aby otrzymać kod źródłowy, konfiguracje, skrypty i wszystko inne, skontaktuj się ze wsparciem.",
+            "question": "Czy kod źródłowy, konfiguracje lub skrypty są otwarte i można je sprawdzić?"
+          },
+          "52": {
+            "answer": "Oczywiście do wsparcia. Opisz szczegółowo sytuację, a pomożemy.",
+            "question": "Gdzie napisać, jeśli podejrzewam przejęcie konta, wyciek subskrypcji lub oszustwo?"
+          }
+        },
+        "title": "Bot, strona, wsparcie i zaufanie"
+      },
+      "clients_and_devices": {
+        "content": {
+          "10": {
+            "answer": "Może to mieć związek z ustawieniami DNS lub routingiem ruchu. Upewnij się, że używasz odpowiednich serwerów DNS oraz że klient jest ustawiony na pełny tunel lub tunel dzielony w zależności od potrzeb (a nie na tryb \"Proxy\"). Jeśli problem nadal występuje, skontaktuj się ze wsparciem, opisując sytuację.",
+            "question": "Dlaczego po włączeniu VPN nie otwierają się niektóre strony internetowe?"
+          },
+          "11": {
+            "answer": "Kill switch można włączyć w ustawieniach klienta. Aby sprawdzić, czy faktycznie blokuje wycieki, możesz wyłączyć VPN i spróbować połączyć się z zasobami bez niego. Jeśli dostęp zostanie zablokowany, kill switch działa prawidłowo.",
+            "question": "Jak włączyć kill switch i sprawdzić, czy faktycznie blokuje wycieki?"
+          },
+          "12": {
+            "answer": "Oczywiście! Nasze konfiguracje są wszechstronne i nadają się do pracy, streamingu, gier oraz innych codziennych zadań. Możesz używać tej samej konfiguracji do wszystkich typowych scenariuszy.",
+            "question": "Czy mogę utrzymywać kilka profili: praca, streaming, gry i inne zadania?"
+          },
+          "13": {
+            "answer": "Dla początkującego lub okazjonalnego użytkownika może to być trudne. Zalecamy skontaktować się ze wsparciem, opisując problem oraz podając używanego klienta, system operacyjny, sieć, operatora i region. Pomożemy ustalić przyczynę i zaproponujemy rozwiązanie. Jeśli z jakiegoś powodu nie chcesz udostępniać danych diagnostycznych, również napisz o tym do wsparcia - spróbujemy pomóc bez nich, ale może to zająć więcej czasu.",
+            "question": "Jak rozpoznać, czy problem leży po stronie klienta, systemu operacyjnego, operatora czy serwera?"
+          },
+          "7": {
+            "answer": "Oficjalnie zalecanymi klientami są INCY oraz, jako rozwiązanie zapasowe, Happ. INCY jest lekki, łatwy w obsłudze i obsługuje wszystkie funkcje potrzebne w naszej usłudze. Happ może być używany jako klient zapasowy, jeśli INCY z jakiegoś powodu nie odpowiada lub ma tymczasowe problemy / błędy aktualizacji, ale nie jest zalecany jako główny ze względu na rzadkie aktualizacje oraz \"przycięty\" rdzeń XRay. Stale ulepszamy konfiguracje i rozwijamy własnego klienta VPN. W planach mamy również własny panel oparty na 3X-UI oraz własny rdzeń oparty na XRay. Subskrypcja działa również z v2RayTun i v2RayNG, ale część ustawień trzeba ustawić ręcznie.",
+            "question": "Którzy klienci są oficjalnie zalecani i dlaczego?"
+          },
+          "8": {
+            "answer": "Na wstępie wyraźne rozróżnienie: sing-box i clash to osobne rdzenie. Choć technicznie są wstecznie kompatybilne z XRay, nie obsługują wszystkich funkcji i wtyczek, których używamy. v2rayN i Shadowrocket to klienci korzystający z rdzenia XRay, ale nie są zalecani, ponieważ nie zapewniają takiej funkcjonalności i wygody jak INCY. Natomiast INCY w pełni obsługuje wszystkie nasze technologie i zapewnia najlepsze wrażenia z korzystania z usługi. v2RayTun i v2RayNG również korzystają z jądra XRay i działają z subskrypcją, ale są mniej wygodne niż INCY.",
+            "question": "Czym INCY różni się od v2rayN, v2RayNG, NekoBox, Shadowrocket, Clash i sing-box?"
+          },
+          "9": {
+            "answer": "W przeciwieństwie do wielu innych, nasza usługa już dawno ma routing według aplikacji wbudowany bezpośrednio w subskrypcję (niektóre aplikacje, które potrzebują bezpośredniego dostępu, łączą się bezpośrednio). Dodatkowa konfiguracja nie jest wymagana (poza osobną trasą dla wybranych gier, jeśli bez VPN masz niższy ping). Jeśli masz problemy z dostępem do konkretnych aplikacji lub usług, skontaktuj się ze wsparciem i podaj szczegóły.",
+            "question": "Jak skonfigurować routing według aplikacji, aby poprawnie działały banki, usługi urzędowe i lokalne?"
+          }
+        },
+        "title": "Klienci i urządzenia"
+      },
+      "getting_started": {
+        "content": {
+          "1": {
+            "answer": "Subskrypcja aktywuje się automatycznie po potwierdzeniu płatności przez operatora płatności. Jeśli płatność została potwierdzona, ale subskrypcja się nie pojawiła, skontaktuj się ze wsparciem.",
+            "question": "Co zrobić, jeśli zapłaciłem, ale subskrypcja się nie pojawiła?"
+          },
+          "2": {
+            "answer": "Wybierz plan dopasowany do swoich wymagań. Jeśli planujesz korzystać z VPN na wielu urządzeniach jednocześnie, zwróć uwagę na limit jednoczesnych połączeń (IP). Przy intensywnym korzystaniu z dużym ruchem wybierz plan z dużym lub nielimitowanym pakietem. Takie plany przeznaczone są do zwykłego użytku osobistego: przy nietypowym zużyciu mogą obowiązywać ograniczenia fair use decyzją zespołu projektu, przy czym słowo właściciela jest zawsze prawem.",
+            "question": "Skąd mam wiedzieć, który plan odpowiada moim potrzebom pod względem ruchu i połączeń?"
+          }
+        },
+        "title": "Pierwsze kroki"
+      },
+      "privacy_logs_infrastructure": {
+        "content": {
+          "19": {
+            "answer": "Tak. Naprawdę nie przechowujemy logów: polityka no-logs jest ściśle przestrzegana, a dane użytkowników w ogóle nie są rejestrowane. Treści ruchu nie są gromadzone, a historia przeglądania nie jest prowadzona. Przetwarzane są wyłącznie ograniczone dane konta oraz dane techniczne wymienione w Polityce prywatności.",
+            "question": "Czy naprawdę nie przechowujecie logów?"
+          },
+          "20": {
+            "answer": "W 3X-UI przechowywane są wyłącznie zagregowane dane o subskrypcjach i ruchu niezbędne do działania usługi. W bocie oraz na stronie przechowywane są dane użytkowników, ich subskrypcje i płatności (wyłącznie w celu potwierdzenia płatności). Na serwerach nie są przechowywane logi połączeń ani historia przeglądania - dane użytkowników w ogóle nie są rejestrowane.",
+            "question": "Jakie dane są przechowywane w 3X-UI, bocie, na stronie oraz na serwerach?"
+          },
+          "21": {
+            "answer": "Nie, nie prowadzimy logów połączeń, nie zapisujemy historii przeglądania ani nie śledzimy aktywności użytkowników online. Polityka no-logs jest ściśle przestrzegana: dane użytkowników w ogóle nie są rejestrowane. Zbieramy wyłącznie zagregowane wskaźniki ruchu oraz status subskrypcji na potrzeby prawidłowego działania usługi.",
+            "question": "Czy rejestrowane są adresy IP, czasy połączeń, DNS, odwiedzane strony oraz wolumen według domen?"
+          },
+          "22": {
+            "answer": "Ruch liczony jest na podstawie zagregowanych danych o przesyłaniu danych między klientem a serwerem. Nie przechowujemy szczegółowych logów, a dane użytkowników w ogóle nie są rejestrowane, dlatego dokładne rozliczanie ruchu odbywa się za pomocą metryk niezawierających informacji osobowych.",
+            "question": "W jaki sposób liczony jest ruch bez przechowywania szczegółowych logów?"
+          },
+          "23": {
+            "answer": "Treść ruchu jest dla nas niedostępna: nie analizujemy jej i nie przechowujemy historii przeglądania. Polityka no-logs jest ściśle przestrzegana, a dane użytkowników w ogóle nie są rejestrowane. Ograniczone dane techniczne przetwarzane są w sposób opisany w Polityce prywatności.",
+            "question": "Czy administrator panelu lub operator serwera może zobaczyć mój prawdziwy IP i treść ruchu?"
+          },
+          "24": {
+            "answer": "Panel główny, bazy danych, strona internetowa oraz bot znajdują się na głównym serwerze w Szwajcarii. Węzły i ich panele znajdują się w różnych krajach - Szwajcarii, Islandii, Finlandii, Holandii, Polski, Włochy i USA (dokładne kraje sprawdź w planach). Panel główny pełni również rolę węzła. Routing działa według aplikacji, stron i IP: zasoby rosyjskie idą bezpośrednio, zagraniczne przez VPN. Na serwerze zablokowane jest wyjście na rosyjskie strony i adresy IP. Reklamy i telemetria również są blokowane, choć efekt jest niewielki.",
+            "question": "Gdzie znajdują się panel, baza danych, serwery i węzły wyjściowe?"
+          },
+          "25": {
+            "answer": "Nie przechowujemy historii przeglądania ani szczegółowych logów połączeń, więc nie możemy przekazać takich danych - po prostu nie istnieją. Polityka no-logs jest ściśle przestrzegana. Żądania uprawnionych organów obsługiwane są zgodnie z obowiązującym prawem oraz Polityką prywatności.",
+            "question": "Co się dzieje, gdy usługa jest wzywana do wydania danych użytkowników?"
+          },
+          "26": {
+            "answer": "W tym celu skontaktuj się ze wsparciem w Telegram z prośbą o usunięcie konta. Uzgodnimy usunięcie konta i usuniemy wszystkie powiązane z Tobą dane.",
+            "question": "Jak usunąć swoje konto?"
+          }
+        },
+        "title": "Prywatność, logi i infrastruktura"
+      },
+      "protocols_and_dpi": {
+        "content": {
+          "14": {
+            "answer": "Wykorzystywany jest panel sterowania 3X-UI 3.12.0, rdzeń XRay 26.11.9 oraz protokół VLESS z szyfrowaniem ML-KEM-768 (random). Transport XHTTP działa w dwóch wariantach: POST + REALITY (port 8443) oraz GET + TLS przez CDN (port 443). Dodatkowo skonfigurowane są xPadding, identyfikator sesji, xMUX, sniffing (http/tls/quic/fakedns), sockopt z BBR oraz własne proxy DNS. Wejściowy adres IP serwera różni się od wyjściowego, oba znajdują się na tym samym serwerze: wejściowy IP tylko przyjmuje ruch, a wyjściowy tylko go wysyła.",
+            "question": "Jaki stos VPN wykorzystujecie?"
+          },
+          "15": {
+            "answer": "Dla VLESS stosowane jest szyfrowanie postkwantowe ML-KEM-768 (random). Wykorzystywany jest również TLS przez CDN. Protokół Shadowsocks nie jest używany.",
+            "question": "Jakiego szyfrowania używacie?"
+          },
+          "16": {
+            "answer": "Wtyczka REALITY wykorzystuje certyfikaty zasobu strony trzeciej (wskazanego w SNI) do połączenia z witryną HTTPS podaną w Target Host. Wbudowane proxy odrzuca nieautoryzowane połączenia do Target Host, co zwiększa odporność połączenia. Stosowane jest również Self-SNI. REALITY zapewnia TLS i fałszuje uścisk dłoni (handshake).",
+            "question": "Do czego służy wtyczka REALITY?"
+          },
+          "17": {
+            "answer": "Transport XHTTP kapsułkuje ruch VPN w HTTP/HTTPS i działa za pośrednictwem CDN. Rozdziela wysyłanie i pobieranie na niezależne kanały, a xPadding, identyfikator sesji i xmux pomagają równoważyć obciążenie.",
+            "question": "Czym jest XHTTP i po co jest potrzebny w transporcie?"
+          }
+        },
+        "title": "Protokoły i szyfrowanie"
+      },
+      "speed_and_use_cases": {
+        "content": {
+          "38": {
+            "answer": "Nie, nie ograniczamy sztucznie prędkości w ramach Twojego planu. Przy nietypowym zużyciu ruchu obciążającym infrastrukturę prędkość może zostać tymczasowo ograniczona zgodnie z zasadami fair use zawartymi w Regulaminie. Ostateczne decyzje podejmuje zespół projektu; słowo właściciela jest zawsze prawem.",
+            "question": "Czy występuje sztuczne ograniczanie prędkości lub fair use?"
+          },
+          "39": {
+            "answer": "Tak, usługa nadaje się do korzystania z tych platform. Zapewniamy stabilne połączenie i minimalne opóźnienia. Właściciel projektu również regularnie ogląda YouTube'a i Twitcha.",
+            "question": "Czy usługa nadaje się do Netflixa, YouTube'a, Twitcha i 4K?"
+          },
+          "40": {
+            "answer": "Tak, usługa nadaje się do zadań wymagających dużej ilości danych i przesyłania dużych plików. Właściciel również korzysta z niej w codziennych scenariuszach.",
+            "question": "Czy usługa nadaje się do zadań wymagających dużej ilości danych i przesyłania dużych plików?"
+          },
+          "41": {
+            "answer": "Granie online jest jak najbardziej możliwe, choć zależy od położenia geograficznego serwera. Niektóre systemy anti-cheat i anti-bot mogą niekorzystnie reagować na zmianę IP, zmianę kraju IP lub sprawdzać ASN. Takie ryzyko występuje we wszystkich usługach, w tym w grach. Zalecamy przetestowanie usług i gier pod kątem kompatybilności z konkretnymi serwerami i VPN. Takie problemy zdarzają się też u innych dostawców VPN - inni po prostu kłamią, że są idealni do gier, podczas gdy my mówimy wprost.",
+            "question": "Czy można grać online bez krytycznych lagów i czy VPN nie wpływa na systemy anti-cheat?"
+          },
+          "42": {
+            "answer": "Tak. Nasz VPN działa z bankami, giełdami kryptowalut i 2FA. Jeśli jakaś usługa ogranicza połączenia VPN, skorzystaj z ustawień routingu w aplikacji lub skontaktuj się ze wsparciem.",
+            "question": "Czy korzystanie z VPN jest bezpieczne w przypadku banków, giełd kryptowalut i 2FA?"
+          }
+        },
+        "title": "Prędkość i scenariusze użycia"
+      },
+      "subscription_and_configs": {
+        "content": {
+          "3": {
+            "answer": "Spróbuj zaktualizować subskrypcję za pomocą odpowiedniego przycisku w kliencie. Jeśli problem nadal występuje, upewnij się, że używasz aktualnego linku subskrypcji i masz połączenie z internetem. Jeśli to nie rozwiąże problemu, skontaktuj się ze wsparciem, opisując sytuację.",
+            "question": "Dlaczego klient nie pobrał nowych węzłów, portów, kluczy lub SNI?"
+          },
+          "4": {
+            "answer": "Tak, możesz używać jednego linku subskrypcji na wielu urządzeniach, ale zwróć uwagę na limit jednoczesnych połączeń (IP) określony w Twoim planie. Jeśli przekroczysz ten limit, nowe połączenia zaczną wypierać stare (serwer zresetuje ruch starego połączenia).",
+            "question": "Czy mogę używać jednego linku subskrypcji na wielu urządzeniach?"
+          },
+          "5": {
+            "answer": "Jeśli link subskrypcji został ujawniony lub naruszony, natychmiast skontaktuj się ze wsparciem, aby uzyskać nowy link. Możemy unieważnić stary link i wydać nowy, aby zapewnić bezpieczeństwo Twojego połączenia.",
+            "question": "Co zrobić, jeśli mój link subskrypcji wyciekł?"
+          },
+          "6": {
+            "answer": "Tak, możesz unieważnić starą subskrypcję i uzyskać nową. Skontaktuj się ze wsparciem, aby uzyskać pomoc w tym zakresie.",
+            "question": "Czy mogę unieważnić starą subskrypcję i uzyskać nową?"
+          }
+        },
+        "title": "Subskrypcje i konfiguracje"
+      },
+      "tariffs_and_payment": {
+        "content": {
+          "27": {
+            "answer": "Ograniczenie według HWID wymaga przechowywania unikalnych identyfikatorów urządzeń, które kiedykolwiek łączyły się z subskrypcją, co jest sprzeczne z zasadami prywatności i polityką no-logs. Limit połączeń IP sprawdza i egzekwuje limit tu i teraz bez przechowywania lub analizowania identyfikatorów. Poprawia to również wygodę korzystania, ponieważ nie trzeba odpinać urządzeń, a sam limit jest ogólnie bardziej sprawiedliwy.",
+            "question": "Dlaczego stosujecie limit połączeń IP zamiast HWID (jak zwykle)?"
+          },
+          "28": {
+            "answer": "Oznacza to, że po osiągnięciu limitu jednoczesnych połączeń nowe połączenia zastępują starsze, aby zrobić miejsce dla nowych. Na przykład, jeśli masz limit 3 połączeń i połączysz się z czwartego urządzenia, najstarsze połączenie zostanie rozłączone, aby mogło powstać nowe.",
+            "question": "Co oznacza \"nowe połączenia wypierają stare\" przy przekroczeniu limitu?"
+          },
+          "29": {
+            "answer": "Po wyczerpaniu ruchu subskrypcja zostanie usunięta, a część Twoich punktów zaufania odjęta - trzeba będzie kupić subskrypcję ponownie. W indywidualnych przypadkach jesteśmy też gotowi wyjść naprzeciw i w drodze wyjątku dodać ruch do końca subskrypcji, ale tylko jeśli zgłosisz się z wyprzedzeniem. Pamiętaj jednak, że wsparcie nie ma wobec Ciebie takiego obowiązku, więc planuj z wyprzedzeniem, aby uniknąć nieprzyjemnych sytuacji.",
+            "question": "Co dzieje się po wyczerpaniu ruchu: blokada, zawieszenie czy ograniczenie prędkości?"
+          },
+          "30": {
+            "answer": "Tak. Punkty zaufania przeliczają się na zniżkę automatycznie podczas opłacania zamówienia - nie trzeba wpisywać niczego dodatkowo.",
+            "question": "Czy zniżki, kody promocyjne i punkty zaufania naliczają się automatycznie?"
+          },
+          "31": {
+            "answer": "System punktów zaufania działa na zasadzie kumulatywnego rabatu dla stałych użytkowników. Po więcej szczegółów zwróć się do wsparcia.",
+            "question": "Jak działa system punktów zaufania?"
+          },
+          "32": {
+            "answer": "Płatność realizowana jest przez operator płatności (SBP) za pomocą kodu QR lub linku. Adres e-mail wykorzystywany jest wyłącznie do utworzenia płatności i nie jest zapisywany na serwerze. Subskrypcja pojawia się automatycznie po potwierdzeniu płatności przez operatora.",
+            "question": "Jakie metody płatności są dostępne?"
+          },
+          "33": {
+            "answer": "Tak. Zwroty rozpatrywane są indywidualnie z uwzględnieniem faktycznego świadczenia usługi, warunków oferty oraz obowiązującego prawa. W przypadku naruszenia warunków usługi zwrot może zostać odrzucony w zakresie dozwolonym przez prawo. Aby złożyć wniosek, skontaktuj się ze wsparciem i podaj powód. Ostateczne decyzje podejmuje zespół projektu; słowo właściciela jest zawsze prawem.",
+            "question": "Czy mogę anulować subskrypcję i odzyskać pieniądze?"
+          }
+        },
+        "title": "Plany i płatności"
+      }
+    }
+  },
+  "seo": {
+    "client": {
+      "description": "Pobierz INCY na Windows, macOS, Linux, iOS, Android oraz routery. Wklej link subskrypcji - i VPN jest gotowy do pracy.",
+      "title": "Co i jak pobrać"
+    },
+    "coOwners": {
+      "description": "Panel współwłaściciela: tabela zaproszonych użytkowników i eksport danych CSV.",
+      "title": "Współwłaściciele"
+    },
+    "login": {
+      "description": "Zaloguj się przez login i hasło lub przez Telegram, aby uzyskać dostęp do swojego panelu VPN.",
+      "title": "Logowanie do konta"
+    },
+    "offer": {
+      "description": "Pełny tekst oferty publicznej na usługi VPN: warunki, płatność, okresy, odpowiedzialność i zwroty.",
+      "title": "Oferta publiczna"
+    },
+    "partner": {
+      "description": "Zostań partnerem usługi: bonusy za poleconych użytkowników, prowizja, statystyki i panel osobisty.",
+      "title": "Program partnerski"
+    },
+    "payment": {
+      "description": "Dostępne metody płatności za subskrypcję, przebieg płatności oraz warunki zwrotów.",
+      "title": "Wybór planu i płatność"
+    },
+    "privacy": {
+      "description": "Jakie dane zbiera usługa, jak są wykorzystywane, polityka no-logs, bezpieczeństwo danych i prawa użytkowników.",
+      "title": "Polityka prywatności"
+    },
+    "profile": {
+      "description": "Panel osobisty: status subskrypcji, statystyki ruchu, link subskrypcji i odnowienie.",
+      "title": "Mój profil"
+    },
+    "referral": {
+      "description": "Zaproś znajomych i zyskaj dodatkowe dni subskrypcji. Link polecający, statystyki zaproszeń i zdobyte bonusy.",
+      "title": "Program poleceń"
+    },
+    "register": {
+      "description": "Utwórz konto z loginem i hasłem, aby uzyskać dostęp do VPN, programu poleceń i programu partnerskiego.",
+      "title": "Rejestracja"
+    },
+    "settings": {
+      "description": "Ustawienia konta: język, motyw, łączenie z Telegram, hasło i bezpieczeństwo.",
+      "title": "Ustawienia"
+    },
+    "subscription": {
+      "description": "Zarządzaj subskrypcją VPN: status, ruch, data wygaśnięcia, odnowienie i zmiana planu.",
+      "title": "Moja subskrypcja"
+    },
+    "tos": {
+      "description": "Zasady korzystania z usługi, prawa i obowiązki stron, odpowiedzialność, płatności i zwroty.",
+      "title": "Regulamin"
+    }
+  },
+  "texts.about_text": "{vpnName} to usługa VPN oparta na rdzeniu XRay 26.11.9 (panel 3X-UI 3.12.0) z transportem XHTTP. Protokół VLESS z szyfrowaniem postkwantowym ML-KEM-768 (random). Dwie opcje połączenia: POST + REALITY na porcie 8443 oraz GET + TLS przez CDN na porcie 443. Maskowanie xPadding, identyfikator sesji oraz multipleksacja xMUX. Wejściowy adres IP serwera różni się od wyjściowego, oba znajdują się jednak na tym samym serwerze: wejściowy IP tylko przyjmuje ruch, a wyjściowy tylko go wysyła. Zwiększa to bezpieczeństwo bez dodatkowego narzutu. Prędkość do 1 Gb/s. Ścisła polityka no-logs: logi nie są prowadzone, a dane użytkowników w ogóle nie są rejestrowane. Serwer centralny w Szwajcarii, węzły wyjściowe w Szwajcarii, Islandii, Finlandii, Holandii, Polski, Włochy i USA.",
+  "texts.feature_10": "Węzły wyjściowe w Szwajcarii, Islandii, Finlandii, Holandii, Polski, Włochy i USA",
+  "qa.category.privacy_logs_infrastructure.content.24.answer": "Panel główny, bazy danych, strona internetowa oraz bot znajdują się na głównym serwerze w Szwajcarii. Węzły i ich panele znajdują się w różnych krajach - Szwajcarii, Islandii, Finlandii, Holandii, Polski, Włochy i USA (dokładne kraje sprawdź w planach). Panel główny pełni również rolę węzła. Routing działa według aplikacji, stron i IP: zasoby rosyjskie idą bezpośrednio, zagraniczne przez VPN. Na serwerze zablokowane jest wyjście na rosyjskie strony i adresy IP. Reklamy i telemetria również są blokowane, choć efekt jest niewielki.",
+  "texts.api_request_failed": "Żądanie nieudane.",
+  "texts.api_network": "Błąd sieci.",
+  "texts.api_bot_api_unavailable": "API bota niedostępne.",
+  "texts.api_bot_api_timeout": "API bota: czas wyprzedzenia.",
+  "texts.api_invalid_query_param": "Nieprawidłowy parametr zapytania.",
+  "texts.api_aborted": "Żądanie anulowane.",
+  "texts.abuse_status_blocked": "Zablokowany"
 }

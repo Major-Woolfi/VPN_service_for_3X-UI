@@ -266,7 +266,7 @@ export default function UserMenu() {
                     role="menuitem"
                     onClick={() => setOpen(false)}
                   >
-                    {t("buttons.partner")}
+                    {t("texts.partners")}
                   </Link>
                 </>
               )}

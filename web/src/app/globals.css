@@ -1631,6 +1631,55 @@ select:focus-visible,
   min-width: 0;
 }
 
+.payment-cards {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--grid-gap);
+  margin-top: 16px;
+}
+
+.payment-cards > * {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+
+.payment-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px;
+  background: var(--bg-tertiary);
+  border: 1px solid var(--border-color);
+  border-left-width: 4px;
+  border-radius: var(--radius-md);
+}
+
+.payment-card-pending {
+  border-left-color: var(--warning);
+}
+
+.payment-card-rejected {
+  border-left-color: var(--danger);
+}
+
+.payment-card-accepted {
+  border-left-color: var(--success);
+}
+
+.payment-card-amount {
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--text-primary, inherit);
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.payment-card-row {
+  font-size: 14px;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
 .back-to-top.visible {
   opacity: 1;
   visibility: visible;

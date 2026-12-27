@@ -62,7 +62,7 @@ export default function PaymentDetails({
       <div className="card" style={{ marginBottom: 24 }}>
         {planName && (
           <div className="mb-4">
-            <span className="text-secondary">{t("texts.plan")}: </span>
+            <span className="text-secondary">{t("texts.tariffs")}: </span>
             <span style={{ fontWeight: 600 }}>{planName}</span>
           </div>
         )}

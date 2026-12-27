@@ -123,7 +123,7 @@ export default function ClientPage() {
           )}
           <div className="profile-header no-avatar">
             <div className="profile-info">
-              <h1 className="profile-name">{t("texts.guide_title")}</h1>
+              <h1 className="profile-name">{t("buttons.incy_download")}</h1>
             </div>
           </div>
 
@@ -192,10 +192,10 @@ export default function ClientPage() {
                   </li>
                   <li>
                     <strong>{t("texts.platform_name_windows")}</strong> -{" "}
-                    {t("texts.platform_windows")}
+                    {t("texts.platform_linux")}
                   </li>
                   <li>
-                    <strong>{t("texts.platform_name_macos")}</strong> - {t("texts.platform_macos")}
+                    <strong>{t("texts.platform_name_macos")}</strong> - {t("texts.platform_ios")}
                   </li>
                   <li>
                     <strong>{t("texts.platform_name_linux")}</strong> - {t("texts.platform_linux")}

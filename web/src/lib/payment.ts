@@ -4,7 +4,12 @@ import { safePaymentUrl } from "./safe-next";
 const INLINE_EMAIL_METHODS: ReadonlySet<string> = new Set(["platega_sbp"]);
 const POLLING_METHODS: ReadonlySet<string> = new Set(["platega_sbp"]);
 const AUTO_CONFIRM_METHODS: ReadonlySet<string> = new Set(["platega_sbp", "lava"]);
-const SUCCESS_STATUSES: ReadonlySet<string> = new Set(["accepted", "paid", "provider_paid"]);
+const SUCCESS_STATUSES: ReadonlySet<string> = new Set([
+  "accepted",
+  "paid",
+  "provider_paid",
+  "confirmed",
+]);
 const FINAL_STATUSES: ReadonlySet<string> = new Set([
   "provider_canceled",
   "provider_rejected",
@@ -14,13 +19,14 @@ const FINAL_STATUSES: ReadonlySet<string> = new Set([
   "canceled",
   "expired",
   "rejected",
+  "provider_error",
 ]);
 const INTERNAL_CHECKOUT_PATHS: ReadonlySet<string> = new Set([Routes.LAVA, Routes.PLATEGA]);
 const METHOD_LABEL_KEYS: Readonly<Record<string, string>> = {
   platega_sbp: "buttons.platega_sbp",
   lava: "buttons.lava",
   p2p: "texts.p2p",
-  yoomoney: "texts.yoomoney",
+  yoomoney: "buttons.payment_method_yoomoney",
 };
 
 function normalizeStatus(status: string): string {

@@ -6,8 +6,6 @@
   "buttons": {
     "abuse_user": "🚨 {user} - {abuse_status}",
     "abuse_users": "Users with ABUSE",
-    "account_menu": "Account",
-    "active_subscribers": "Active subscribers",
     "add_traffic": "Add traffic",
     "back": "Back",
     "back_to_list": "Back to list",
@@ -15,7 +13,6 @@
     "ban_user": "Ban user",
     "become_partner": "Become a partner",
     "broadcast": "Send notification",
-    "broadcast_all_users": "All users",
     "broadcast_confirm": "Confirm sending",
     "buy": "Buy Subscription",
     "buy_choose_fixed": "Fixed plans",
@@ -35,7 +32,6 @@
     "csv_db_download": "Download DB as CSV",
     "csv_editor": "DB editor (CSV)",
     "custom_location_option": "{mark} {label} +{price} ₽/day",
-    "custom_tariff": "Custom plan",
     "debug_tools": "Debug tools",
     "delete_account": "Delete account",
     "delete_subscription": "Delete subscription",
@@ -54,22 +50,16 @@
     "no": "No",
     "normalize_subscriptions": "Normalize subscriptions",
     "partner_accept_btn": "Accept",
-    "partner_bonus_days": "Bonus days",
-    "partner_bonus_trust": "Trust points",
     "partner_channel_add": "Add Telegram channel",
     "partner_channel_remove": "Remove {channel}",
     "partner_channel_verify_all": "Verify all channels",
-    "partner_menu": "Partner program",
     "partner_operations": "Requests",
     "partner_renew": "Renew partnership",
-    "partner_withdraw_accept_btn": "Pay out",
     "payment_check_test": "Test payment",
-    "payment_method_test": "Pay test",
     "pay_now": "Pay Now",
     "platega_sbp": "Pay (SBP/QR)",
     "privacy_policy": "Privacy policy",
     "public_offer": "Public offer",
-    "qna": "Q&A",
     "referral_system": "Referral system",
     "reject_payment": "Reject",
     "remove_partner": "Revoke partnership",
@@ -84,9 +74,7 @@
     "search_user": "Find user",
     "site": "Our site",
     "skip": "Skip",
-    "subscription_menu": "Subscription",
     "subtract_days": "Reduce days",
-    "support": "Support",
     "terms_of_service": "Terms of service",
     "test_plan": "Test {plan_name}",
     "trust_add": "Add trust",
@@ -99,7 +87,55 @@
     "payment_method_p2p": "P2P card transfer",
     "payment_method_yoomoney": "YooMoney",
     "regen_sub_link": "New link",
-    "lava": "Lava (SBP)"
+    "lava": "Lava (SBP)",
+    "account": "Profile",
+    "activate_trial": "Activate Trial",
+    "back_to_top": "Back to Top",
+    "calculate_price": "Calculate Price",
+    "client": "Client",
+    "contact_support": "Support",
+    "copied": "Copied",
+    "copy": "Copy",
+    "copy_payment_link": "Copy payment link",
+    "csv_clear_all": "Uncheck All",
+    "csv_import_busy": "Importing...",
+    "csv_import_choose": "Choose CSV File",
+    "csv_select_all": "Select All",
+    "dark_theme": "Dark Theme",
+    "download_app": "Download INCY",
+    "download_csv": "Download CSV",
+    "forward": "Forward",
+    "light_theme": "Light Theme",
+    "link_telegram": "Link Telegram",
+    "login": "Log In",
+    "logout": "Log Out",
+    "open_bot": "Open Bot",
+    "open_payment": "Open payment page",
+    "partner_apply_submit": "Submit Application",
+    "password_login": "By Login",
+    "referral_copy": "Copy Link",
+    "register": "Register",
+    "retry": "Retry",
+    "rotating_link": "Rotating...",
+    "select_custom_tariff": "Select",
+    "skip_to_content": "Skip to content",
+    "telegram_chat": "Telegram Chat",
+    "telegram_login": "Via Telegram",
+    "tiktok": "TikTok",
+    "waiting": "Waiting...",
+    "youtube": "YouTube",
+    "account_menu": "Account",
+    "active_subscribers": "To active subscribers",
+    "broadcast_all_users": "To all users",
+    "custom_tariff": "Custom tariff",
+    "partner_bonus_days": "Bonus days",
+    "partner_bonus_trust": "Trust points",
+    "partner_menu": "Partnership",
+    "partner_withdraw_accept_btn": "Pay out",
+    "payment_method_test": "Pay for test",
+    "qna": "Q&A",
+    "subscription_menu": "Subscription",
+    "support": "Support"
   },
   "texts": {
     "abuse_admin_clear_fail": "❌ Failed to clear ABUSE from <b>{user}</b>.",
@@ -229,7 +265,6 @@
     "csv_error_rows_limit": "❌ Too many rows (maximum {limit}).",
     "csv_error_subscription_extra": "has_subscription=0, but subscription_id, vpn_url or expiry_sub_datatime is filled.",
     "csv_error_subscription_missing": "has_subscription=1, but subscription_id, vpn_url or expiry_sub_datatime is missing.",
-    "csv_error_uid_deleted": "{user} not found. Deleted UIDs cannot be edited; for a new user leave UID empty or specify new.",
     "csv_error_uid_invalid": "invalid UID: {value}.",
     "csv_error_web_file_size": "The file must be non-empty and no larger than 1 MiB.",
     "csv_error_web_header_uid": "The header requires user_id without duplicates.",
@@ -270,7 +305,6 @@
     "custom_tariff_step_ip": "⚙️ <b>Custom plan</b>\n\nStep 2/4: enter the IP address limit.\nRange: <b>{min_ip}-{max_ip}</b>.",
     "custom_tariff_summary": "⚙️ <b>Custom plan</b>\n\nParameters:\n• Traffic: <b>{traffic_gb} GB</b>\n• Devices: <b>{ip_limit}</b>\n• Term: <b>{duration}</b>\n• Locations: <b>{servers}</b> (+{location_daily_total} ₽/day)\n\nFormula: <code>{formula}</code>\nBase cost: <b>{base_total} ₽</b>\n{price_line}{next_step_text}",
     "custom_tariff_summary_discount": "⭐ Trust points discount: <b>-{discount_percent}%</b>\nTotal: <b>{final_price} ₽</b>\n",
-    "custom_tariff_title": "Custom plan",
     "custom_tariff_unavailable": "⛔ Custom plan is temporarily unavailable.",
     "custom_tariff_unknown_command": "❌ Unknown custom plan command.",
     "custom_tariff_use_buttons_or_cancel": "Use the buttons below or cancel the action.",
@@ -293,9 +327,7 @@
     "delete_subscription_fail": "❌ Failed to delete subscription for user {user} (it may not exist).",
     "delete_subscription_success": "✅ Subscription for user {user} deleted.",
     "duration_days": "{days} d.",
-    "duration_year_few": "{years} years",
     "duration_year_many": "{years} years",
-    "duration_year_one": "{years} year",
     "error_generic": "Error.",
     "error_system_notification": "🚨 <b>Bot system error</b>\n\nType: <code>{error_type}</code>\nContext: <code>{context}</code>\nDetails: <code>{details}</code>",
     "error_unexpected_notification": "🚨 <b>Unexpected bot error</b>\n\nType: <code>{error_type}</code>\nContext: <code>{context}</code>\nDetails: <code>{details}</code>",
@@ -307,7 +339,6 @@
     "full_reset_prompt": "🆔 Enter the user's UID or TID for a full data reset:",
     "full_reset_success": "✅ Data for <b>{user}</b> completely reset.\nReferrals detached: {refs_count}",
     "guide": "Download INCY (recommended) or Happ from an official source for your platform.\n\nOpen the client, paste your subscription link and tap Apply - the VPN will start working. If needed, configure per-app routing in the client settings.\n\nThe subscription also works with v2RayTun and v2RayNG based on XRay. If an app store is unavailable, use the official installer from the project's GitHub page. Contact support if you need help with setup.",
-    "guide_title": "What and How to Download",
     "init_error": "An initialization error occurred. Try again later.",
     "invalid_id": "Invalid ID.",
     "invalid_payment_user_error": "❌ Invalid UID when confirming the payment.",
@@ -384,7 +415,6 @@
     "partner_bonus_label_days": "Bonus: {value} days",
     "partner_bonus_label_discount": "Bonus: {percent}% discount",
     "partner_bonus_no_plan_admin": "⚠️ No available plan for partner {user}. The bonus has been added to pending.",
-    "partner_bonus_trust_label": "Trust points",
     "partner_bonus_trust_out_of_range": "❌ Trust points from {min_points} to {max_points}.",
     "partner_cancelled": "❌ Application cancelled.",
     "partner_channel_add_failed": "❌ Failed to link channel <b>{channel}</b>: {error}\nMake sure the bot is a channel administrator with permission to publish messages.",
@@ -420,7 +450,6 @@
     "partner_operations_empty": "📋 No requests pending review.",
     "partner_operations_title": "🕒 Users awaiting request confirmation:",
     "partner_period_out_of_range": "❌ Partnership term: {min_months}-{max_months} months.",
-    "partner_plan_name": "Partner",
     "partner_ref_bonus_days_added": "🤝 Partner program: {bonus_days} accrued for the invited user.",
     "partner_ref_bonus_plan_suffix": " (partner bonus)",
     "partner_ref_bonus_subscription_created": "🎁 Partner bonus for the invited user: {bonus_days}.\n\n{subscription_links}\n\n{subscription_setup_required}",
@@ -481,7 +510,7 @@
     "payment_email_request": "Enter your email for payment. It is sent only to the payment service to create the payment and will not be stored in your profile.",
     "payment_created": "✅ Payment created. Sending QR code/link.",
     "payment_created_error": "❌ Failed to create payment. Please try again.",
-    "payment_details": "🧾 <b>Plan:</b> {plan_name}\n💰 <b>Amount:</b> {amount} ₽\nScan the QR code or click \"Pay\".\n<code>{payment_url}</code>",
+    "payment_details": "🧾 <b>Plan:</b> {plan_name}\n💰 <b>Amount:</b> {amount} ₽\nScan the QR code or click \"Pay\".",
     "price_fixed_days": "{price} ₽ / {duration} days",
     "price_free_for_days": "🎁 Free for {days}",
     "price_free_plain": "🎁 Free",
@@ -579,9 +608,7 @@
     "telegram_login_failed": "❌ Failed to log in via Telegram.",
     "telegram_login_not_linked": "❌ This Telegram is not linked to a web account.\n\nFirst register on the site, then link Telegram in the profile settings.",
     "telegram_login_success": "✅ <b>Login successful!</b>\n\nYou can return to the site: {return_link}",
-    "test_plan_suffix": " (test)",
     "test_subscription_created": "🧪 <b>Test subscription created.</b>\n\nPlan: <b>{plan_name}</b>\nIP addresses: <b>up to {ip_limit}</b>\nTraffic: <b>{traffic}</b>\nLocations: <b>{servers}</b>\nTerm: <b>{duration}</b>\n\n{subscription_links}\n\n{subscription_setup_required}",
-    "test_subscription_failed": "❌ Failed to create the test subscription.",
     "text_required": "❌ Enter the broadcast text.",
     "traffic_gb": "{value} GB",
     "traffic_gb_per_month": "{value} GB/mo",
@@ -622,18 +649,16 @@
     "unexpected_error": "An unexpected error occurred. Please try again later.",
     "unknown_plan": "Unknown",
     "unlimited": "Unlimited",
-    "user_ban_error": "❌ Failed to ban user {user}.",
     "user_ban_notification": "⛔ <b>Account banned.</b>\n\nReason: {reason}\n\nIf you believe this is an error, contact support.",
     "user_banned": "⛔ User {user} banned.\nReason: {reason}",
     "user_not_found": "❌ User not found.",
     "user_not_found_alert": "User not found.",
-    "user_unban_error": "❌ Failed to unban user {user}.",
     "user_unban_notification": "✅ Account unbanned.\n\nReason: {reason}",
     "user_unbanned": "✅ User {user} unbanned.\nReason: {reason}",
     "vpn_subscription_create_failed": "❌ Failed to create the VPN subscription.",
     "welcome": "👋 <b>Welcome to {vpn_name}!</b>\n\nUsers: <b>{total_users}</b>\nActive VPNs: <b>{active_vpns}</b>",
     "wrong_user_error": "❌ Wrong user.",
-    "yoomoney_payment_details": "💳 <b>Payment via YooMoney</b>\n\nPlan: <b>{plan_name}</b>\nAmount: <b>{amount} ₽</b>\n\nPress the button below or open the <a href='{checkout_url}'>payment link</a>.\n\n💡 Payments are checked manually. After payment, return to the bot and press \"Confirm\".",
+    "yoomoney_payment_details": "💳 <b>Payment via YooMoney</b>\n\nPlan: <b>{plan_name}</b>\nAmount: <b>{amount} ₽</b>\n\nPress the button below.\n\n💡 Payments are checked manually. After payment, return to the bot and press \"Confirm\".",
     "payment_request_received": "Payment request created. After the administrator reviews it, you will receive the subscription.",
     "payment_request_already_exists": "⏳ You already have an active request. Wait for administrator review.",
     "choose_payment_method": "💳 <b>Choose a convenient payment method:</b>",
@@ -648,7 +673,6 @@
     "payment_reject_alert": "❌ Payment {payment_id} rejected!",
     "payment_rejected_notification": "❌ <b>Payment rejected.</b>\n\nCheck:\n1. The amount is correct.\n2. The card details are up to date.\n3. The transfer succeeded in the banking app.\n\n{trust_change_line}\n\nIf you are sure everything is correct, contact support.",
     "invalid_payment_user_alert": "❌ Invalid user in payment.",
-    "plan_not_found": "❌ Plan not found or unavailable.",
     "plan_not_found_alert": "❌ {error}.",
     "payment_vpn_create_error": "❌ Error creating VPN for payment {payment_id}.",
     "regen_sub_prompt": "🆔 Enter the UID or TID of the user whose subscription link must be regenerated:",
@@ -656,7 +680,7 @@
     "regen_sub_fail": "❌ Failed to regenerate the subscription link for <b>{user}</b>.",
     "regen_sub_success": "✅ New link for <b>{user}</b>:\n<code>{vpn_url}</code>",
     "regen_sub_notification": "♻️ The administrator regenerated your subscription.\nNew code: <code>{vpn_url}</code>",
-    "lava_checkout_link": "Lava payment (SBP QR NSPK).\n\nOpen the secure payment page below. Enter your email and continue - we will create an invoice and show the SBP QR code and payment link. The link is single-use and tied to your order.\n\n{checkout_url}",
+    "lava_checkout_link": "Lava payment (SBP QR NSPK).\n\nEnter your email and continue - we will create an invoice and show the SBP QR code and payment link. The link is single-use and tied to your order.",
     "lava_payment_failed": "Failed to create the Lava payment. Please try again later or choose another method.",
     "lava_session_failed": "Could not create a secure payment link. Please try again later.",
     "lava_session_not_found": "Payment link was not found or has expired.",
@@ -664,6 +688,987 @@
     "lava_session_expired": "This payment link has expired. Please create a new payment.",
     "lava_fingerprint_failed": "Could not prepare the payment. Refresh the page and try again.",
     "purchase_restricted_role": "Subscription purchases are unavailable to administrators, co-owners, and partners.",
-    "purchase_restricted_view_only": "Your account category can view tariffs only. Subscription purchases are unavailable."
-  }
+    "purchase_restricted_view_only": "Your account category can view tariffs only. Subscription purchases are unavailable.",
+    "3x_ui": "3X-UI",
+    "about": "About {vpnName}",
+    "about_text": "{vpnName} is a VPN service powered by the XRay 26.11.9 core (3X-UI 3.12.0 panel) with XHTTP transport. VLESS protocol with ML-KEM-768 (random) post-quantum encryption. Two connection options: POST + REALITY on port 8443 and GET + TLS via CDN on port 443. xPadding obfuscation, session ID, and xMUX multiplexing. The server's inbound IP differs from the outbound IP, and both are on the same server: the inbound IP only receives traffic, while the outbound IP only sends it. This improves security with zero overhead. Speeds up to 1 Gbps. Strict No-Logs policy: no logs are kept, and user data is not logged at all. Central server in Switzerland, exit nodes in Switzerland, Iceland, Finland, the Netherlands, Poland, Italy, and the USA.",
+    "about_text_2": "The project was founded and is maintained by a single enthusiast. We are open to feedback and constantly improving the service.",
+    "abuse": "ABUSE",
+    "abuse_status_unknown": "Unknown Status",
+    "abuse_status_warning_daily": "Daily Traffic Exceeded",
+    "account": "Account",
+    "account_banned_title": "Account Banned",
+    "actions": "Actions",
+    "active_subs": "Active Subscriptions",
+    "admin_panel": "Admin Panel",
+    "admin_plan": "Admin",
+    "admin_test_mode_hint": "For admins - test checkout without payment.",
+    "all_users": "Total Users",
+    "alt_client": "Happ",
+    "alt_client_text": "A backup client. Fine for everyday use, but it updates less often and has a trimmed XRay core.",
+    "amount": "Amount",
+    "api_abuse_admin_cleared": "ABUSE cleared for user {user}. Subscription is active again.",
+    "api_account_already_linked_to_different_telegram": "This web account is already linked to another Telegram account.",
+    "api_active_subscription_exists": "You already have an active subscription.",
+    "api_add_traffic_failed": "Failed to add traffic.",
+    "api_added_gb": "Added {gb} GB of traffic.",
+    "api_admin_only_feature": "Admins only.",
+    "api_admin_required": "Admin rights required.",
+    "api_admins_cannot_apply": "Admins cannot apply.",
+    "api_admins_cannot_purchase": "Admins cannot purchase subscriptions.",
+    "api_amount_must_be_positive": "Amount must be greater than zero.",
+    "api_application_submitted": "Application submitted.",
+    "api_bad_request": "Bad request.",
+    "api_ban_failed": "Failed to block the user.",
+    "api_bank_required": "Specify the bank name.",
+    "api_bot_response_invalid": "Invalid response received from the server.",
+    "api_bot_response_too_large": "Server response is too large.",
+    "api_cannot_message_admin_user": "Cannot message an admin.",
+    "api_cannot_modify_admin": "Cannot modify an admin.",
+    "api_cannot_renew_with_trial_plan": "Trial plan cannot be renewed. Choose another plan.",
+    "api_channel_id_required": "Specify a valid channel ID.",
+    "api_channel_not_found": "Channel not found.",
+    "api_co_owners_cannot_purchase": "Co-owners cannot purchase regular subscriptions.",
+    "api_co_owners_config_invalid": "Co-owners configuration is invalid. Contact an administrator.",
+    "api_csv_error_empty": "File is empty or missing a header.",
+    "api_csv_error_encoding": "Failed to read file. Use UTF-8.",
+    "api_csv_error_rows_limit": "Too many rows (maximum {limit}).",
+    "api_csv_error_uid_deleted": "{user} not found. Deleted UIDs cannot be edited; leave UID empty or specify new for a new user.",
+    "api_csv_import_completed": "Import completed.",
+    "api_csv_import_failed": "Import errors: {count}.",
+    "api_csv_import_item": "{user}: {url}",
+    "api_custom_tariffs_disabled": "Custom plans are temporarily disabled.",
+    "api_delete_failed": "Failed to delete the user.",
+    "api_delete_subscription_failed": "Failed to delete the subscription.",
+    "api_disabled": "API is disabled.",
+    "api_duplicate_payment": "A payment with this ID already exists.",
+    "api_empty_message": "Message cannot be empty.",
+    "api_failed_to_add_channel": "Failed to add channel.",
+    "api_failed_to_create_account": "Failed to create account.",
+    "api_failed_to_create_trial_subscription": "Failed to create trial subscription.",
+    "api_failed_to_create_withdrawal": "Failed to create withdrawal request.",
+    "api_failed_to_remove_channel": "Failed to remove channel.",
+    "api_failed_to_submit_application": "Failed to submit application.",
+    "api_failed_to_update_language": "Failed to update language.",
+    "api_fio_required": "Specify the recipient's full name.",
+    "api_forbidden": "Access forbidden.",
+    "api_gb_must_be_positive": "Traffic volume must be greater than zero.",
+    "api_internal_server_error": "Internal server error.",
+    "api_invalid_credentials": "Invalid credentials.",
+    "api_invalid_custom_tariff_limits": "Invalid custom plan limits.",
+    "api_invalid_ip_limit": "Invalid IP limit.",
+    "api_invalid_json": "Invalid JSON.",
+    "api_invalid_server_locations": "Invalid locations list.",
+    "api_invalid_session": "Invalid session.",
+    "api_invalid_tariff_price": "Invalid plan price.",
+    "api_invalid_user_identifier": "Invalid UID or TID.",
+    "api_language_not_supported": "This language is not supported.",
+    "api_language_updated": "Language updated.",
+    "api_lava_fingerprint_failed": "Failed to prepare the payment data. Reason: {reason}.",
+    "api_lava_payment_failed": "Failed to create the payment.",
+    "api_lava_session_expired": "The payment session has expired.",
+    "api_lava_session_failed": "Failed to get the payment session.",
+    "api_lava_session_not_found": "The payment session was not found.",
+    "api_link_telegram_for_partner_channels": "Link your Telegram account to manage channels.",
+    "api_link_telegram_for_renewal": "Link Telegram first to renew your subscription.",
+    "api_link_telegram_for_trial": "Link Telegram first to get a trial plan.",
+    "api_logged_out": "Session ended.",
+    "api_message_failed": "Failed to send message.",
+    "api_message_sent": "Message sent.",
+    "api_method_not_allowed": "Method not allowed.",
+    "api_nickname_english_letters_digits": "Nickname must contain only Latin letters, digits, and _.",
+    "api_no_active_subscription": "No active subscription.",
+    "api_no_payment_methods": "Payment via an available payment method is temporarily unavailable.",
+    "api_no_telegram_id": "The user has no Telegram account.",
+    "api_not_found": "Not found.",
+    "api_offline": "API offline",
+    "api_ok": "OK",
+    "api_old_password_incorrect": "Old password is incorrect.",
+    "api_online": "API online",
+    "api_panel_unavailable": "Control panel is unavailable.",
+    "api_panel_update_failed": "Failed to apply change in control panel.",
+    "api_partner_already": "You are already a partner.",
+    "api_partner_auto_mode_disabled": "The new partner program mode via Telegram channels is disabled.",
+    "api_partner_channel_added": "Channel {channel} linked to the partner program.",
+    "api_partner_channel_removed": "Channel {channel} unlinked.",
+    "api_partner_disabled": "Partner program is temporarily unavailable.",
+    "api_partner_insufficient_balance": "Insufficient balance.",
+    "api_partner_period_out_of_range": "Partnership period: {min_months}-{max_months} months.",
+    "api_partner_renew_already_requested": "Renewal request has already been submitted and is pending review.",
+    "api_partner_renew_request_submitted": "Free renewal request for {months} mo. submitted and pending review.",
+    "api_partners_cannot_purchase": "Partners cannot purchase regular subscriptions.",
+    "api_password_changed": "Password changed.",
+    "api_password_incorrect": "Incorrect password.",
+    "api_payment_amount_exceeds_limit": "Payment amount must not exceed {max_amount} ₽.",
+    "api_payment_create_failed": "Failed to create the payment. Please try again.",
+    "api_payment_method_unavailable": "The payment method is temporarily unavailable.",
+    "api_payment_not_found": "Payment not found.",
+    "api_payment_pending_block": "You already have an active payment. Wait for payment confirmation.",
+    "api_phone_required": "Specify a phone number for payout.",
+    "api_rate_limited": "Rate limit exceeded. Please wait a bit.",
+    "api_referral_reset": "Referral link reset.",
+    "api_renew_plan_not_supported": "Renewal is not supported for this subscription type.",
+    "api_request_body_read_failed": "Failed to read file.",
+    "api_request_body_too_large": "File is too large.",
+    "api_reset_referral_failed": "Failed to reset the referral link.",
+    "api_reset_trial_failed": "Failed to reset the trial plan.",
+    "api_social_links_and_nickname_required": "Social media links and nickname are required.",
+    "api_state_error": "State error. Please start over.",
+    "api_subscription_deleted": "Subscription deleted.",
+    "api_tariff_not_found": "Plan not found.",
+    "api_tariff_not_found_or_inactive": "Plan not found or inactive.",
+    "api_tech_work": "Maintenance is in progress. Please try again later.",
+    "api_telegram_already_linked": "This Telegram account is already linked to another user.",
+    "api_telegram_auth_not_configured": "Telegram authentication is not configured.",
+    "api_telegram_linked": "Telegram linked.",
+    "api_test_subscription_created_short": "Test subscription \"{plan_name}\" created.",
+    "api_text_required": "Enter broadcast text.",
+    "api_timeout": "The server took too long to respond. Please try again.",
+    "api_too_many_attempts": "Too many attempts. Try again in {lockout} sec.",
+    "api_too_many_registrations_from_ip": "Too many registrations from this IP.",
+    "api_traffic_added": "Traffic added.",
+    "api_traffic_suspended_guard": "Subscription suspended due to traffic limit exceeded. Access will resume after traffic reset.",
+    "api_trial_already_used_or_has_subscription": "Trial plan already used or you already have a subscription.",
+    "api_trial_for_admins_via_telegram_bot": "Trial plan for admins is issued via the bot.",
+    "api_trial_note": "Trial plan is ordered separately.",
+    "api_trial_plan_not_found": "Trial plan not found or unavailable.",
+    "api_trial_reset": "Trial plan reset.",
+    "api_trial_subscription_created": "Trial subscription created. Plan: {plan_name}. IP addresses: up to {ip_limit}. Traffic: {traffic}. Locations: {servers}. Duration: {duration}.",
+    "api_unauthorized": "Unauthorized.",
+    "api_unavailable": "Service is temporarily unavailable. Please try again in a few seconds.",
+    "api_unban_failed": "Failed to unblock the user.",
+    "api_unexpected_error": "Server error (HTTP {status}).",
+    "api_update_failed": "Failed to update.",
+    "api_use_checkout_endpoint": "This endpoint is deprecated. Payment is available only via payment service.",
+    "api_use_trial_endpoint_for_trial_plans": "Use the dedicated link for trial plans.",
+    "api_user_banned": "User blocked.",
+    "api_user_deleted": "User deleted.",
+    "api_user_id_required": "Specify a valid user UID.",
+    "api_user_unbanned": "User unblocked.",
+    "api_validation_error": "Invalid request. Errors: {count}.",
+    "api_web_login_already_registered": "Username is already taken.",
+    "api_web_login_and_password_required": "Username and password are required.",
+    "api_withdrawal_request_submitted": "Withdrawal request submitted!",
+    "auth_error": "Authentication error",
+    "authenticating": "Authenticating...",
+    "authorized_section": "Authorized",
+    "available_locations": "Available locations: {locations}",
+    "banned": "Banned",
+    "bonus_days": "Bonus Days",
+    "checkout_expired": "The payment was not completed in time or the operation token is invalid. Please try again.",
+    "checkout_payment_failed": "Failed to create the payment. Please try again later or choose another method.",
+    "checkout_session_not_active": "The payment session is inactive.",
+    "checkout_subtitle": "The payment is confirmed automatically after the funds arrive.",
+    "checkout_time_left": "Time left",
+    "checkout_title": "Subscription payment",
+    "client_setup": "Client setup",
+    "client_setup_text": "Follow the steps exactly according to the instructions for your client",
+    "client_v2rayng": "v2RayNG",
+    "client_v2rayng_text": "A popular Android client. Compatible with the subscription when the core is up to date; routing is best configured manually.",
+    "client_v2raytun": "v2RayTun",
+    "client_v2raytun_text": "An XRay-based alternative. Works with the subscription, but requires restoring settings and manual routing.",
+    "co_owner_commission": "Commission",
+    "co_owner_commission_percent": "Commission Rate",
+    "co_owner_date": "Date",
+    "co_owner_expiry": "Subscription active until",
+    "co_owner_invited": "Invited",
+    "co_owner_join_date": "Registration Date",
+    "co_owner_link_rotate_confirm": "The old link will stop working. Rotate link?",
+    "co_owner_max_depth": "Tree Depth",
+    "co_owner_method": "Method",
+    "co_owner_newest_join": "Latest Registration",
+    "co_owner_nickname": "Nickname",
+    "co_owner_paid_users": "Paid Users",
+    "co_owner_parent": "Parent",
+    "co_owner_ref_by": "Referred By (ID)",
+    "co_owner_ref_code": "Invite Code",
+    "co_owner_revenue": "Revenue",
+    "co_owner_stats_activity": "Activity and Traffic",
+    "co_owner_stats_explanation": "Metrics are calculated across all users in your tree. Commission is shown for reference and is not credited to the balance.",
+    "co_owner_stats_money": "Earnings and Commission",
+    "co_owner_stats_subtitle": "Full overview of invite tree, subscriptions, and payments",
+    "co_owner_stats_tree": "Invite Tree",
+    "co_owner_subscription_id": "Subscription ID",
+    "co_owner_subtitle": "User table and CSV export",
+    "co_owner_telegram_id": "Telegram ID",
+    "co_owner_telegram_link": "Telegram Link",
+    "co_owner_users": "Invited Users",
+    "co_owner_vpn_url": "VPN Link",
+    "co_owner_web_link": "Web Link",
+    "co_owners_title": "Co-owners",
+    "compatibility_note": "Your subscription works with popular XRay-based VPN clients. The full feature set is available in INCY; other clients may need some settings configured manually.",
+    "confirm_new_password": "Confirm New Password",
+    "confirm_password": "Repeat Password",
+    "contact_section": "Contacts",
+    "conversion_rate": "Conversion",
+    "copy_failed": "Failed to copy link. Select and copy it manually.",
+    "csv_export_hint": "Check the desired fields and download a CSV with only those fields.",
+    "csv_export_title": "Export",
+    "csv_fields": "Export fields",
+    "csv_import_active": "Drop file to import",
+    "csv_import_hint": "Drag and drop a CSV file here or choose it manually. Max 1 MiB, 500 rows.",
+    "csv_import_invalid_type": "A .csv file is required.",
+    "csv_import_panel_title": "Import CSV to Database",
+    "csv_import_rows": "records",
+    "csv_import_selected": "File:",
+    "csv_import_success": "Import completed: {updated} updated, {created} created.",
+    "csv_import_title": "CSV Export and Import",
+    "currency_rub": "₽",
+    "custom_tariff": "Custom Plan",
+    "custom_tariff_description": "Customize your plan: {min_gb}-{max_gb} GB traffic, {min_ip}-{max_ip} devices, {min_days}-{max_days} days. Price is calculated automatically.",
+    "custom_tariff_error": "Price calculation error",
+    "custom_tariff_formula": "Formula: <strong>total = base + GB × gb_coef + IP × D × ip_day_coef + ΣLOC × D</strong>",
+    "custom_tariff_formula_params": "Formula parameters:",
+    "custom_tariff_param_days": "• <strong>D</strong> - subscription duration in days (1-365)",
+    "custom_tariff_param_gb": "• <strong>GB</strong> - traffic volume (1-36500)",
+    "custom_tariff_param_ip": "• <strong>IP</strong> - device limit (1-30)",
+    "custom_tariff_param_locations": "• <strong>LOC</strong> - selected locations:",
+    "days": "Days",
+    "discount": "Discount",
+    "effective_date": "Effective date: {date}",
+    "error": "Error",
+    "failed_to_load_features": "Failed to load features",
+    "feature_1": "High speed up to 1 Gbps",
+    "feature_10": "Exit nodes in Switzerland, Iceland, Finland, the Netherlands, Poland, Italy, and the USA",
+    "feature_11": "Per-app bypass (Anti-Fraud 2.0)",
+    "feature_12": "INCY downloads for all platforms",
+    "feature_13": "Referral program with bonus days",
+    "feature_14": "Trust points system with discounts",
+    "feature_15": "Trial period for new users",
+    "feature_16": "Custom plans with flexible parameters",
+    "feature_17": "Payment via an available payment method",
+    "feature_18": "Support via Telegram",
+    "feature_19": "Open source code (MIT license)",
+    "feature_20": "24/7 support via Telegram",
+    "feature_3": "VLESS protocol with ML-KEM-768 encryption",
+    "feature_4": "XHTTP transport: POST + REALITY and GET + TLS via CDN",
+    "feature_5": "Post-quantum ML-KEM-768 (random) encryption",
+    "feature_6": "xPadding and session ID parameters in Cookie",
+    "feature_7": "xMUX multiplexing",
+    "feature_8": "No-Logs policy - user data is not logged at all",
+    "feature_9": "Central server in Switzerland",
+    "features": "What can {vpnName} offer you?",
+    "guide_happ_step_1": "Download Happ for your operating system.",
+    "guide_happ_step_2": "Open Happ.",
+    "guide_happ_step_4": "Configure routing and per-app proxying.",
+    "guide_incy_step_1": "Download INCY for your operating system.",
+    "guide_incy_step_2": "Open INCY.",
+    "guide_incy_step_3": "Paste the subscription link into the client.",
+    "guide_incy_step_4": "Click Apply to activate.",
+    "guide_incy_step_5": "Optionally configure per-app proxying.",
+    "guide_incy_step_6": "Done - VPN is working.",
+    "guide_intro": "Short path: paste the subscription link into the client and the VPN will work. The detailed guides below are only needed if you want to set up additional routing and per-app proxying.",
+    "guide_support_hint": "For help with another client or additional help with INCY, Happ, v2RayTun, and v2RayNG, contact support.",
+    "guide_v2raytun": "v2RayTun (legacy core, issues possible)",
+    "guide_v2raytun_step_1": "Download the v2RayTun file.",
+    "guide_v2raytun_step_2": "Open v2RayTun.",
+    "guide_v2raytun_step_4": "Optionally: Settings → App Settings → Restore Settings.",
+    "guide_v2raytun_step_5": "Optionally: Settings → Routing and select pro-Russian apps that don't work with VPN.",
+    "have_account": "Already have an account?",
+    "how_it_works": "How It Works",
+    "how_it_works_text": "Invite friends using your referral link and get +{days} subscription days for each paid referral.",
+    "important": "Important",
+    "important_text": "We use XRay 26.11.9 (3X-UI 3.12.0) with XHTTP transport: POST + REALITY on port 8443 and GET + TLS via CDN on port 443. The inbound IP differs from the outbound IP, both on the same server: the inbound IP only receives traffic, while the outbound IP only sends it. Stable operation requires a client with regular updates, including the XRay core.",
+    "ip_label": "IP",
+    "ips": "IP Addresses",
+    "language": "Interface Language",
+    "language_changed": "Language changed to {name}",
+    "legal_contacts_fallback": "the \"Contacts\" section of the website",
+    "loading": "Loading...",
+    "loading_nodes": "Loading nodes...",
+    "locations": "Locations",
+    "login_error": "Sign-in error",
+    "login_required_partner": "Sign in or register to apply for partnership",
+    "login_subtitle": "Sign in via Telegram or with your login",
+    "login_timeout": "Sign-in timed out. Please try again.",
+    "login_title": "Account Sign In",
+    "main_client": "INCY (recommended)",
+    "main_client_text": "A lightweight modern client. Fully supports our protocols and app routing directly from the subscription.",
+    "main_server": "Main Server",
+    "menu_login_label": "Sign in or open menu",
+    "menu_profile_label": "Profile {username}",
+    "nav_close_menu": "Close menu",
+    "nav_main_navigation": "Main navigation",
+    "nav_open_menu": "Open menu",
+    "need_help": "Need help?",
+    "need_help_text": "For help with INCY, Happ, v2RayTun, v2RayNG, or another client, contact support.",
+    "new_password": "New Password",
+    "no_account": "Don't have an account?",
+    "no_data": "No data",
+    "no_subscription": "You don't have an active subscription",
+    "no_subscription_text": "Get a subscription right on the website - it takes a couple of minutes.",
+    "no_tariffs_available": "No plans available yet.",
+    "node_status_failed": "Failed to load node status",
+    "nodes": "Nodes",
+    "nodes_empty": "No nodes available",
+    "not_found": "Page Not Found",
+    "not_found_text": "The requested page does not exist or has been moved.",
+    "offer_text_1": "This offer is an official proposal by {vpnName} to enter into a service agreement.",
+    "offer_text_3": "Refunds are issued by administrator decision if the service was not provided or was not used.",
+    "old_password": "Old Password",
+    "open_node_panel": "Open Node Panel",
+    "opens_in_new_tab": "Opens in a new tab",
+    "p2p": "Card transfer (P2P)",
+    "p2p_text": "Bank card transfer. Manual confirmation - usually a few minutes.",
+    "page_error_text": "Failed to load page. Please try again.",
+    "page_error_title": "Loading Error",
+    "page_of": "Page {page} of {total}",
+    "paid_refs": "Paid",
+    "partner_apply_socials_placeholder": "Telegram, YouTube, TikTok",
+    "partner_apply_success": "Application submitted! Please wait for review.",
+    "partner_apply_text": "Fill out the form below and we will review your application.",
+    "partner_bonus_days": "Bonus",
+    "partner_commission": "Commission: {commission_percent}% of each referred user's payment amount. Commission is credited immediately after payment confirmation and paid out upon request.",
+    "partner_dashboard": "Your Dashboard",
+    "partner_dashboard_subtitle": "Partner Panel",
+    "partner_followers": "Followers",
+    "partner_ops": "Partner Operations",
+    "partner_period_label": "Period ({min}-{max} mo.)",
+    "partner_program": "Partner Program",
+    "partner_program_text": "Earn with {vpnName}",
+    "partner_renew_free_info": "Partnership renewal is free. The administrator will renew your partnership and VPN subscription after reviewing the request.",
+    "partner_renew_success": "Partnership renewal request for {months} mo. created. It will be applied after administrator confirmation.",
+    "partner_req_followers": "At least {count} followers on social media",
+    "partner_requirements": "Partner Requirements",
+    "partner_requires_telegram": "Link your Telegram account to participate in the partner program.",
+    "partner_subscription": "Partner Subscription",
+    "partner_trust_placeholder": "Value ({min}-{max})",
+    "partner_trust_points": "Trust points: from {min} to {max}. Discount is calculated automatically based on your trust points.",
+    "partner_withdraw_bank": "Bank",
+    "partner_withdraw_fio": "Recipient Full Name",
+    "partner_withdraw_phone": "Payout Phone Number",
+    "partners": "Partners",
+    "password": "Password",
+    "password_changed_success": "Password changed successfully",
+    "password_too_short": "Password must be at least 10 characters long",
+    "passwords_mismatch": "Passwords do not match",
+    "payment_auto_confirm_note": "The subscription activates automatically after payment.",
+    "payment_canceled": "Payment canceled",
+    "payment_confirmed": "Payment confirmed",
+    "payment_data_notice": "Payment data is sent to the provider only to create the payment.",
+    "payment_datetime": "Date and time",
+    "payment_email_label": "Payment email",
+    "payment_email_placeholder": "name@mail.ru",
+    "payment_email_required": "Enter an email address for payment",
+    "payment_id_label": "Payment ID",
+    "payment_methods": "Payment methods",
+    "payment_qr_caption": "Payment QR code",
+    "payment_qr_hint": "Scan the QR code in your banking app",
+    "payment_status_rejected": "Rejected",
+    "payment_subtitle": "Available subscription payment methods",
+    "payment_title": "Payment",
+    "payment_waiting_data": "Waiting for payment details.",
+    "payment_waiting_provider": "Waiting for payment confirmation",
+    "payments": "Payments",
+    "pending": "Pending",
+    "per_day_short": "/d",
+    "platform_android": "INCY or Happ or v2RayTun or v2RayNG",
+    "platform_android_tv": "INCY or v2RayTun",
+    "platform_ios": "INCY",
+    "platform_linux": "INCY or Happ",
+    "platform_name_android": "Android",
+    "platform_name_android_tv": "Android TV",
+    "platform_name_ios": "iOS",
+    "platform_name_linux": "Linux",
+    "platform_name_macos": "macOS",
+    "platform_name_windows": "Windows",
+    "platform_router": "theoretically possible, contact support",
+    "platform_router_name": "Router",
+    "platforms": "Platforms",
+    "popup_blocked": "Popup blocked by browser. Allow popups and try again.",
+    "public_section": "Public",
+    "purchase_blocked_wait_admin": "You already have a payment awaiting the payment service confirmation. Repeat purchase is temporarily unavailable.",
+    "qa": "Q&A",
+    "qa_faq_title": "Frequently Asked Questions",
+    "qa_no_results": "Nothing found for your query. Try another search or contact support.",
+    "qa_search_placeholder": "Search questions...",
+    "qa_show_count": "Showing: {count} of {total}",
+    "qa_subtitle": "Answers to frequently asked questions",
+    "quote": "The closer an empire is to collapse, the crazier its laws.",
+    "recommended_apps": "Compatible VPN clients",
+    "redirecting_to_profile": "Redirecting to profile...",
+    "referral_link": "Referral Link",
+    "referral_link_unavailable": "Referral link unavailable",
+    "referral_program": "Referral Program",
+    "referral_program_text": "Invite friends and earn bonus days",
+    "referral_share_hint": "Share the link with friends - the bonus is credited automatically as soon as a referral pays for a plan.",
+    "refund": "Refunds",
+    "register_subtitle": "Create an account to access the service",
+    "renew_check_status": "Check status",
+    "renew_request_sent": "Renewal request created.",
+    "renew_unavailable_for_plan": "Renewal for this plan is unavailable on the web. Use the bot or choose another plan.",
+    "renew_wait_admin": "The subscription will be renewed after the administrator confirms payment. Trust points are credited only after confirmation.",
+    "sbp_banks_empty": "No banks found",
+    "sbp_banks_hint": "If your bank app did not open, scan the QR code on the payment page or open the universal link.",
+    "sbp_banks_invalid": "Invalid payment link. Return to the payment page.",
+    "sbp_banks_open_fallback": "Open the universal SBP payment page",
+    "sbp_banks_search": "Search banks",
+    "sbp_banks_subtitle": "Open the app of the bank you want to pay from",
+    "sbp_banks_title": "Choose a bank",
+    "sbp_banks_unavailable": "Could not load banks. Open the universal SBP payment page.",
+    "search_no_results": "Nothing found",
+    "search_placeholder": "Enter UID or TID",
+    "session_expired": "Session expired. Please sign in again.",
+    "settings_subtitle": "Language, theme, Telegram linking",
+    "settings_title": "Settings",
+    "setup_client": "Set up client",
+    "siteDescription": "{vpnName} is an XRay-based VPN service with VLESS, REALITY, XHTTP, and ML-KEM-768 post-quantum protection. Strict No-Logs policy - user data is not logged at all.",
+    "siteTitle": "{vpnName} - XRay VPN Service",
+    "stats": "Statistics",
+    "status": "Status",
+    "status_active": "Active",
+    "step_1": "Choose a plan on the subscription page.",
+    "step_2": "Pay using the selected method.",
+    "step_4": "Open the \"Client\" section to set up the connection.",
+    "steps": "Setup instructions",
+    "subscription": "Subscription",
+    "subscription_link": "Subscription Link",
+    "subscription_link_error": "Failed to load subscription link. Refresh the page or try again later.",
+    "subscription_status": "Subscription Status",
+    "support_not_configured": "Support is not configured",
+    "support_unavailable": "Support link is not configured",
+    "system_health": "System Health and Statistics",
+    "tariff_confirmation": "Confirm plan",
+    "tariffs": "Plans",
+    "tech_mode": "Maintenance Mode",
+    "tech_work": "MAINTENANCE",
+    "telegram_id_label": "TID",
+    "telegram_link_hint": "Open the Telegram bot and confirm linking your account. Refresh the page after confirming.",
+    "telegram_linked_note": "Telegram is linked to your account.",
+    "telegram_linked_permanent": "Telegram linked (TID: {id})",
+    "telegram_linked_success": "Telegram linked successfully!",
+    "telegram_login_hint": "Click the button to open the Telegram bot. After signing in, you will be logged in automatically.",
+    "telegram_unlinked": "Telegram not linked",
+    "telegram_username_label": "Username",
+    "telegram_waiting": "Waiting for confirmation from Telegram...",
+    "test_subscription": "Test Subscription",
+    "test_subscription_awaiting_admin": "The subscription will be issued after administrator confirmation. The link will appear in the \"Account\" section.",
+    "theme": "Theme",
+    "total_earned": "Total Earned",
+    "total_refs": "Total Invited",
+    "traffic": "Traffic",
+    "traffic_progress": "Traffic Usage Progress",
+    "traffic_used": "Used {percent}% of {total} GB available",
+    "trial_activated": "Trial period activated! Your subscription will appear in your profile.",
+    "trial_available": "Free trial period is available for new users.",
+    "trial_description": "Get a free trial period to test the service. Available once for new users with linked Telegram.",
+    "trial_free": "Free",
+    "trial_requires_telegram": "Link Telegram in settings to activate the free trial period.",
+    "trial_tariff": "Trial Plan",
+    "trust_score": "Trust Points",
+    "twitterDescription": "Fast and private VPN on XRay: REALITY, XHTTP, ML-KEM-768.",
+    "unpaid_refs": "Not Paid Yet",
+    "uptime": "Uptime",
+    "uptime_hours": "{hours} h.",
+    "user_id": "UID",
+    "users_count": "All Users List",
+    "users_list": "Users",
+    "vpn_service": "VPN Service",
+    "waiting": "Wait time expired",
+    "web_login": "Login",
+    "web_login_invalid_chars": "Login contains invalid characters: angle brackets, quotes, and ampersand. Use letters, digits, hyphen, and underscore.",
+    "web_login_too_short": "Login must be at least 3 characters long",
+    "working_normally": "Operating normally",
+    "xray_label": "XRay Version",
+    "yoomoney_text": "Secure payment via YooMoney. Manual confirmation - usually a few minutes.",
+    "your_ref_link": "Your Referral Link",
+    "api_request_failed": "Request failed.",
+    "api_network": "Network error.",
+    "api_bot_api_unavailable": "Bot API unavailable.",
+    "api_bot_api_timeout": "Bot API timeout.",
+    "api_invalid_query_param": "Invalid query parameter.",
+    "api_aborted": "Request aborted.",
+    "abuse_status_blocked": "Blocked",
+    "csv_error_uid_deleted": "{user} not found. Deleted UIDs cannot be edited; for a new user leave the UID empty or specify new.",
+    "custom_tariff_title": "Custom tariff",
+    "duration_year_few": "{years} years",
+    "duration_year_one": "{years} year",
+    "guide_title": "What and How to Download",
+    "partner_bonus_trust_label": "Trust points",
+    "partner_plan_name": "Partner",
+    "test_plan_suffix": " (test)",
+    "test_subscription_failed": "❌ Failed to create a test subscription.",
+    "user_ban_error": "❌ Failed to block user {user}.",
+    "user_unban_error": "❌ Failed to unban user {user}.",
+    "plan_not_found": "❌ Plan not found or unavailable."
+  },
+  "legal": {
+    "offer": {
+      "effectiveDate": "16.12.2026",
+      "sections": [
+        {
+          "content": "This public offer defines the terms and conditions for providing {vpnName} VPN services. By using the service, you agree to the Terms of Service and accept this offer.",
+          "title": "Public Offer for VPN Services"
+        },
+        {
+          "content": "1.1. The Provider ({vpnName}) grants access to the VPN network according to the selected plan.\n1.2. The User pays for the service and complies with the service rules.\n1.3. The service includes:\n- Providing a subscription URL to retrieve connection configuration files\n- Access to selected locations\n- Technical support\n- Configuration updates when necessary",
+          "title": "1. Subject of the Offer"
+        },
+        {
+          "content": "2.1. The agreement is entered into by accepting the offer:\n- Selecting a plan in the Telegram bot or on the website\n- Entering an email address for payment via payment service\n- Paying for the service via QR code or link\n\n2.2. Performing actions to pay for the service constitutes acceptance of the offer.\n2.3. The agreement is considered in effect from the moment the payment service confirms payment.",
+          "title": "2. Contract Formation Procedure"
+        },
+        {
+          "content": "3.1. The price and duration of the service are shown in the Telegram bot and on the website when selecting a plan.\n3.2. Payment is made via payment service using a QR code or link. The buyer's email address is used only to create the payment in the payment service and is not stored on the server.\n3.3. The subscription is provided automatically after the payment service confirms payment.",
+          "title": "3. Pricing and Payment"
+        },
+        {
+          "content": "4.1. The agreement remains in effect until the end of the paid period.\n4.2. The User may renew the agreement by purchasing a new plan or extending the current one.\n4.3. The agreement may be terminated:\n- At the User's initiative\n- At the Provider's initiative in case of terms violation (without refund)\n- By mutual agreement of the parties",
+          "title": "4. Term of the Agreement"
+        },
+        {
+          "content": "5.1. The Provider has the right to:\n- Suspend access upon violation of terms\n- Change technical parameters of the service\n- Perform maintenance work\n- Refuse service in case of abuse\n\n5.2. The Provider undertakes to:\n- Ensure 98% service availability per calendar month and compensate downtime by extending the subscription\n- Provide technical support\n- Process data in accordance with the Privacy Policy\n- Review inquiries through support\n- Make final decisions through the project team, where the owner's word is always law",
+          "title": "5. Rights and Obligations of the Provider"
+        },
+        {
+          "content": "6.1. The User has the right to:\n- Use the service in accordance with their plan\n- Receive technical support\n- Renew their subscription\n- Request information about their data\n\n6.2. The User undertakes to:\n- Not share access with third parties\n- Not violate the Terms of Service\n- Pay for the service on time",
+          "title": "6. Rights and Obligations of the User"
+        },
+        {
+          "content": "7.1. The Provider is not liable for:\n- Temporary service unavailability for technical reasons beyond the guaranteed 98% availability\n- Actions of third parties (ISPs, regulators)\n- Indirect damages of users\n\n7.2. The Provider has the right to suspend access in case of:\n- Violation of Terms of Service\n- Plan abuse\n- Unauthorized access attempts\n- Violation of service usage conditions",
+          "title": "7. Limitations and Liability"
+        },
+        {
+          "content": "8.1. Refunds are reviewed individually taking into account whether the service was provided, offer terms, and applicable law.\n8.2. Refunds are not issued in cases of:\n- Violation of service terms by the user\n- Expiration of the subscription period\n- Voluntary refusal of the service\n\n8.3. Refund inquiries are sent to [Telegram support]({support_url}).\n8.4. Decisions are made based on actual service delivery.",
+          "title": "8. Refunds"
+        },
+        {
+          "content": "9.1. The parties are released from liability upon force majeure events:\n- Natural disasters\n- Military actions\n- Decisions of government authorities\n- Large-scale technical failures\n- Third-party actions (attacks)\n\n9.2. The period for fulfilling obligations is extended for the duration of the force majeure.",
+          "title": "9. Force Majeure"
+        },
+        {
+          "content": "10.1. {vpnName} reserves the right to unilaterally amend this offer.\n10.2. The new version takes effect upon publication on the website or in the Telegram bot.\n10.3. Continued use of the service after changes constitutes acceptance of the new version.",
+          "title": "10. Amendments to the Offer"
+        },
+        {
+          "content": "11.1. The parties must attempt to resolve disputes through negotiations via [Telegram support]({support_url}) before going to court.\n11.2. If no agreement is reached, the request is reviewed by the service administration. Pre-trial dispute resolution is mandatory.\n11.3. Going to court is permitted only after following the mandatory pre-trial procedure and receiving a response from the service administration.",
+          "title": "11. Dispute Resolution"
+        },
+        {
+          "content": "12.1. If any provision of the offer is found invalid, it does not affect the validity of the remaining provisions.\n12.2. {vpnName} is not responsible for service unavailability in individual regions.\n12.3. Section headings are provided for convenience and do not affect interpretation of the offer.",
+          "title": "12. Final Provisions"
+        },
+        {
+          "content": "13.1. For all inquiries, contact [Telegram support]({support_url}) via the [bot]({bot_url}) or service website.\n13.2. Contact details for inquiries: {contact_links}.\n13.3. Specific response times are not guaranteed and depend on [support]({support_url}) workload.",
+          "title": "13. Contacts"
+        }
+      ],
+      "subtitle": "{vpnName} - terms of service delivery",
+      "title": "Public Offer"
+    },
+    "privacy": {
+      "sections": [
+        {
+          "content": "This policy describes what technical data {vpnName} processes during operation of the website, bot, and VPN service. By using the service, you agree to this policy.",
+          "title": "{vpnName} VPN Privacy Policy"
+        },
+        {
+          "content": "1.1. {vpnName} respects user privacy and ensures the protection of personal data.\n1.2. This policy is developed in accordance with data minimization principles.\n1.3. We collect only the data necessary for the service to function.",
+          "title": "1. General Provisions"
+        },
+        {
+          "content": "2.1. To operate the service, the following may be processed:\n- User's Telegram ID and username\n- Selected plan details and technical subscription status\n- Payment and status data needed for payment accounting; payment card data is processed by the payment provider\n- Technical connection information\n\n2.2. We do NOT collect:\n- Passport or ID data\n- Phone numbers, bank details, and full names - only when processing partner program payouts\n- Email addresses - only when creating a payment, passed to the payment provider\n- Any other information not listed in section 2.1",
+          "title": "2. What Data Is Processed"
+        },
+        {
+          "content": "3.1. {vpnName} strictly follows a No-Logs policy: user data is not logged at all. Internet traffic content is not collected or analyzed, and detailed browsing history is not kept:\n- Internet traffic content is not analyzed\n- Detailed connection logs are not stored\n- Online user activity is not tracked\n- User data logging is never performed under any circumstances\n\n3.2. Only aggregated metrics are processed for subscription operation:\n- Total traffic used\n- Subscription expiration date\n- Connection status (active/inactive)",
+          "title": "3. No-Logs Policy"
+        },
+        {
+          "content": "4.1. Collected data is used exclusively for:\n- User registration and authentication\n- Issuing and managing VPN subscriptions\n- User technical support\n- Preventing abuse and fraud\n- Processing payment transactions\n- Notifying about maintenance and service changes",
+          "title": "4. Purposes of Data Processing"
+        },
+        {
+          "content": "5.1. Data is stored for a limited time necessary for service operation:\n- Active subscriptions: for the entire active period\n- Inactive subscriptions: up to 3 days after expiration\n- Payment data: stored as needed for payment accounting; card data is processed by the provider\n\n5.2. After the retention period expires, data is deleted during scheduled cleanup or anonymized.",
+          "title": "5. Data Retention"
+        },
+        {
+          "content": "6.1. {vpnName} applies technical and organizational security measures:\n- Data encryption in transit (TLS/SSL)\n- Protected storage in databases\n- Restricted access to data\n- Regular backups\n\n6.2. Only authorized members of the project team have access to data.",
+          "title": "6. Data Security"
+        },
+        {
+          "content": "7.1. We do not transfer personal data to third parties, except for:\n- Payment systems (only data required to process a payment)\n- Cases directly required by applicable law\n\n7.2. We do not sell or transfer data for marketing or other purposes.",
+          "title": "7. Transfer of Data to Third Parties"
+        },
+        {
+          "content": "8.1. The user has the right to:\n- Receive information about the processing of their data\n- Correct inaccurate data\n- Request deletion of their data\n- Withdraw consent to data processing\n- Receive a copy of their data in a machine-readable format\n\n8.2. To exercise these rights, contact [Telegram support]({support_url}).",
+          "title": "8. User Rights"
+        },
+        {
+          "content": "9.1. The web interface may use cookies for:\n- User authentication\n- Saving theme settings\n\n9.2. Users can disable cookies in their browser settings.",
+          "title": "9. Cookies and Similar Technologies"
+        },
+        {
+          "content": "10.1. {vpnName} reserves the right to amend the Privacy Policy.\n10.2. The new version takes effect upon publication on the website.\n10.3. Users may be notified personally in case of significant changes.",
+          "title": "10. Policy Changes"
+        },
+        {
+          "content": "11.1. For questions regarding personal data processing, contact [Telegram support]({support_url}) via the [bot]({bot_url}).\n11.2. Responses are sent via [Telegram support]({support_url}) in queue order; specific timeframes are not guaranteed.\n11.3. Other official service contacts: {contact_links}.",
+          "title": "11. Contacts"
+        }
+      ],
+      "subtitle": "{vpnName} - user data processing",
+      "title": "Privacy Policy",
+      "effectiveDate": "16.12.2026"
+    },
+    "tos": {
+      "sections": [
+        {
+          "title": "{vpnName} VPN Terms of Service",
+          "content": "These Terms of Service (hereinafter - Terms) establish the rules for accessing and using the {vpnName} service. The Terms do not replace the public offer and privacy policy, which are published separately. By using the service, you confirm that you have read and accept the Terms. If you do not agree with the Terms, stop using the service."
+        },
+        {
+          "title": "1. General Provisions",
+          "content": "1.1. Access to the service is provided via the [Telegram bot]({bot_url}), website, and client applications.\n1.2. The project's source code (bot, website, configs, scripts, and other materials) is distributed under the MIT license. These Terms govern the use of the hosted service and do not limit rights expressly granted under the MIT license. The full source bundle may be provided upon request via [support]({support_url}).\n1.3. The set of protocols, encryption, routing, and hardware is determined by the administration and may change without separate notice. Specific technical parameters are not a promise or guarantee, except for the availability guarantee stated in Section 10.\n1.4. The Terms apply to all ways of accessing the service, including API and client applications.\n1.5. The service provides technical access to VPN infrastructure through the selected protocol and does not guarantee anonymity, the security of the user's device, or access to all internet resources.\n1.6. Operation of the service depends on equipment, communication channels, internet providers, and regulatory decisions. Individual websites, applications, and resources may be unavailable for reasons beyond the administration's control.\n1.7. The service is not a telecom operator and does not replace an internet provider. The service is technical in nature and is provided within the scope of the selected plan.\n1.8. The administration does not guarantee that use of the service is permitted in every country or circumstance and does not encourage the user to violate applicable law."
+        },
+        {
+          "title": "2. Account and Access",
+          "content": "2.1. An account is linked to your Telegram ID. Provide accurate information and keep your access secure.\n2.2. Do not share credentials, subscription links, or configuration files with third parties or publish them publicly.\n2.3. Creating multiple accounts and abusing trial periods, referral, or partner programs is prohibited.\n2.4. The administration has the right to block an account upon signs of fraud or violation of the Terms."
+        },
+        {
+          "title": "3. Permitted Use",
+          "content": "3.1. The service is intended for lawful personal use. You are responsible for your actions and their consequences.\n3.2. Using the service for unlawful acts, attacks, scanning, spam, or malware distribution is prohibited.\n3.3. Gaining unauthorized access to infrastructure, accounts, or other users' data, as well as violating technical or administrative rules of the service, is prohibited.\n3.4. Interacting with the bot, website, or API via bots and scripts without administration permission, as well as conducting load testing without written consent, is prohibited.\n3.5. The MIT license applies to the project source code and does not apply to the hosted service, its infrastructure, accounts, or issued access. Service usage is governed by these Terms, the public offer, and the privacy policy. Source code is provided upon request via [support]({support_url}).\n3.6. Legality of use: the user independently ensures compliance with the law applicable to them and is responsible for the purposes and methods of using the service. The service is not intended for committing offenses, attacks, or other unlawful acts."
+        },
+        {
+          "title": "4. Fair Use and Traffic Consumption",
+          "content": "4.1. Plans with high or unlimited traffic are intended for normal personal use.\n4.2. In case of abnormal, automated, or clearly disproportionate resource consumption that loads infrastructure or affects service quality for other users, the administration may temporarily throttle speed, suspend the subscription, or request clarification via [support]({support_url}). The final decision is made under Section 12.\n4.3. Specific thresholds are not fixed in advance. Assessment considers the plan, load pattern, and network condition.\n4.4. Suspension under this clause is not an accusation of violation. Access is restored after review, at the end of the billing period, or upon traffic reset according to the plan.\n4.5. Traffic volume is tracked in aggregated form. User data is not logged at all; data processing procedures are described in the Privacy Policy."
+        },
+        {
+          "title": "5. Protection of the Project Team",
+          "content": "5.1. Collecting and distributing personal data of project team members (including moderators, support, and the owner), doxxing, publishing addresses, contacts, or photos, as well as threats, blackmail, harassment, stalking, or any other pressure on the team are prohibited.\n5.2. Insults, humiliation, rude or negative statements directed at the project team, support, moderators, or owner, as well as spreading knowingly false information about them, are prohibited. Not a single bad word against us is allowed.\n5.3. Any action or inaction aimed at the project team and recognized by it as pressure gives the team the right to take immediate countermeasures, up to blocking the account and access to chat and service, without refund to the extent permitted by applicable law.\n5.4. All actions against us are evaluated solely by the project team. Decisions are also made by the team, while the project owner's word is always law and final.\n5.5. The project team reserves the right to anonymity and privacy and is not obligated to disclose its composition."
+        },
+        {
+          "title": "6. Protection of Project Users",
+          "content": "6.1. The project protects its users. Any inappropriate actions toward users - insults, threats, harassment, discrimination, publishing personal data, fraud, and provocations - are strictly suppressed by the team.\n6.2. Inter-user conflicts are resolved by the project team. If parties do not reach agreement or continue conflicting after a warning, all participants in the conflict will be blocked regardless of who started it.\n6.3. User protection follows the same procedure as team protection: decisions are made by the project team, and the owner's word is always law (Section 12).\n6.4. A user may contact [support]({support_url}) with a complaint against another user. Review and measures are determined by the project team."
+        },
+        {
+          "title": "7. Service Designations and Materials",
+          "content": "7.1. The {vpnName} name, logo, domains, and brand identity are designations of the service. Using them to create the impression of official representation is allowed only with written consent from the administration.\n7.2. Subscription links and configuration files issued by the service are for personal use and may not be published or resold.\n7.3. Source code is open under the MIT license; copying and use are permitted within that license. These Terms do not impose additional restrictions on open-source code and do not apply to the hosted service."
+        },
+        {
+          "title": "8. Chat and Community Rules",
+          "content": "8.1. In the support chat, channel, and other service communities, the following are prohibited:\n- spam, flooding, mass mailings, advertising, and any attempts to push services without approval;\n- quarrels, provocations, rudeness, insults, threats, harassment, discrimination, and publishing others' personal data;\n- inappropriate behavior and statements disrupting normal communication, as well as dialogues that are impossible to conduct;\n- illegal content, malicious files, and instructions for abuse or attacks;\n- impersonating administration or other users;\n- publishing others' subscription links, tokens, QR codes, or payment details.\n\n8.2. Participants violating chat rules, including those provoking quarrels, spamming, acting inappropriately, or with whom dialogue is impossible, are blocked in chat. No warning is required: decisions are made by the project team (Section 12), and the owner's word is always law.\n8.3. Moderation may delete messages, issue warnings, apply temporary or permanent chat access restrictions, and limit support when requests are abused. Final moderation decisions are made by the project team, not an individual moderator.\n8.4. Service support is not an emergency service. Serious violations in chat entail measures under these Terms, including blocking the account and access to the service."
+        },
+        {
+          "title": "9. Privacy",
+          "content": "9.1. The No-Logs policy is strictly followed: user data is not logged at all. Internet traffic content is not collected, detailed browsing history is not kept, and detailed connection logs are not stored.\n9.2. Only aggregated account and technical data is processed to operate the service. Its list, purposes, retention periods, and your rights are described in the {vpnName} Privacy Policy."
+        },
+        {
+          "title": "10. Availability and Liability",
+          "content": "10.1. We guarantee 98% service availability per calendar month. If actual availability is below 98%, we compensate downtime by proportionally extending the subscription. Compensation procedure and downtime calculation are clarified via [support]({support_url}).\n10.2. Except for the guarantee in clause 10.1, the service is provided \"as is\". Speed, continuity, and availability of individual locations or resources are not guaranteed unless explicitly stated in the plan terms.\n10.3. The administration is not liable for network, equipment, or ISP failures, actions of regulators or third parties, or indirect damages.\n10.4. Administration liability is limited to the extent permitted by applicable law, except for the availability guarantee in clause 10.1.\n10.5. You bear full responsibility for the legality of using the service and for the consequences of your actions."
+        },
+        {
+          "title": "11. Suspension and Termination of Access",
+          "content": "11.1. The administration may suspend or terminate access without prior notice upon violation of the Terms, signs of fraud, resource abuse, or for technical reasons or security threats.\n11.2. Refunds upon access termination are governed by the public offer. To the extent permitted by law, funds may not be refunded upon violation of the Terms.\n11.3. Decisions can be appealed via [support]({support_url}) listed in the service interface. Decisions are made by the project team under Section 12; the project owner's word is always law."
+        },
+        {
+          "title": "12. Decision-Making Procedure",
+          "content": "12.1. Final decisions on the service, its rules, plans, pricing, moderation, bans, and disputes rely 70% on the project owner's decisions and depend only 10% on support and moderators. The remaining 20% are determined by technical and economic circumstances.\n12.2. The project owner's word is always law and final. Decisions prepared by support or moderators take effect upon owner confirmation or in the procedure set by the owner.\n12.3. Support and moderators implement team decisions and may not change service rules at their own discretion.\n12.4. Any requests, complaints, and disputes are reviewed by the project team. Team decisions are final and not subject to review by third parties."
+        },
+        {
+          "title": "13. Applicable Documents and Amendments",
+          "content": "13.1. Service provision procedure, payment, terms, and refunds are governed by the {vpnName} public offer. Data processing is governed by the privacy policy. Specific plan terms are published in the service interface.\n13.2. The administration may unilaterally amend the Terms. The new version takes effect upon publication on the website or in the bot.\n13.3. Continued use of the service after publication of changes constitutes acceptance of the new version.\n13.4. If a single provision of the Terms is found invalid, the remaining provisions remain in force. Section headings are for convenience and do not affect interpretation."
+        },
+        {
+          "title": "14. Contacts",
+          "content": "14.1. For all inquiries, contact support or other official service contacts: {contact_links}.\n14.2. Contacts are also available in the \"Contacts\" section of the website and in the service interface.\n14.3. Specific response times are not guaranteed and depend on support workload."
+        }
+      ],
+      "subtitle": "{vpnName} - service usage rules",
+      "title": "Terms of Service",
+      "effectiveDate": "16.12.2026"
+    }
+  },
+  "qa": {
+    "category": {
+      "bot_site_support_trust": {
+        "content": {
+          "44": {
+            "answer": "Yes, we strive to promptly notify users of any incidents via the Telegram bot and channel. After an incident is resolved, we also inform users about service restoration and share details on causes and measures taken. We also grant all active users compensation in subscription days for downtime.",
+            "question": "Do incident notifications come through and what happens after resolution?"
+          },
+          "45": {
+            "answer": "Practically nothing. Everything we need we have, and anything else we might need from you we can ask for. In practice, you can share anything. It won't leak beyond support, and support won't use it against you.",
+            "question": "What logs or diagnostics can be sent to support without risking privacy?"
+          },
+          "46": {
+            "answer": "Support replies in queue order via Telegram. We try to reply as fast as possible, though specific response times are not guaranteed. Escalation is not needed: support, developer, project owner, and administration are the same person. Final service decisions rely 70% on the project owner and only 10% on support and moderators; the owner's word is always law.",
+            "question": "How fast does support reply and is there escalation to an engineer?"
+          },
+          "47": {
+            "answer": "The home page of the website serves as the status page for internal infrastructure. All news (including changes and incident info) is posted in the Telegram channel.",
+            "question": "Is there a status page, incident channel, or public changelog?"
+          },
+          "48": {
+            "answer": "The project was created by an independent enthusiast and is developed with open source code. All source files (bot, website, configs, and scripts) are distributed under the MIT license, so anyone can inspect the code, configs, and scripts by asking support to send them. Rules for using the hosted service are described separately in the Terms of Service and do not change the MIT license.",
+            "question": "Who is behind the project?"
+          },
+          "49": {
+            "answer": "Large companies, like most other services, try to maximize profit from the user in 99.99% of cases. We build the service for people, not for money. Quality matters to us more than profit, so the owner is willing to invest in the service even though it runs at a loss.",
+            "question": "Why trust a service built by one person rather than a large company?"
+          },
+          "50": {
+            "answer": "No need to overexplain. For details, reach out to support - they will tell you everything.",
+            "question": "Why are you the best in the industry?"
+          },
+          "51": {
+            "answer": "Yes. To get the source code, configs, scripts, and everything else, contact support.",
+            "question": "Are source code, configs, or scripts open, and can they be checked?"
+          },
+          "52": {
+            "answer": "Support, obviously. Describe the situation in detail and we will help you.",
+            "question": "Where should I write if I suspect account compromise, subscription leak, or fraud?"
+          }
+        },
+        "title": "Bot, Website, Support, and Trust"
+      },
+      "clients_and_devices": {
+        "content": {
+          "10": {
+            "answer": "This may be related to DNS settings or traffic routing. Make sure you use proper DNS servers and that your client is set to full tunnel or selective routing depending on your needs (not \"Proxy\" mode). If the issue persists, contact support with a description of the issue.",
+            "question": "Why do some websites fail to open after turning on the VPN?"
+          },
+          "11": {
+            "answer": "Kill switch can be enabled in client settings. To verify that it actually blocks leaks, you can turn off the VPN and try accessing resources without it. If access is blocked, the kill switch works properly.",
+            "question": "How do I enable kill switch and verify it actually blocks leaks?"
+          },
+          "12": {
+            "answer": "Of course! Our configurations are versatile and suitable for work, streaming, gaming, and other everyday tasks. You can use the same config for your usual scenarios.",
+            "question": "Can I keep multiple profiles: work, streaming, gaming, and other tasks?"
+          },
+          "13": {
+            "answer": "For a beginner or casual user, this can be tricky. We recommend contacting support with a problem description, specifying the client used, OS, network, ISP, and region. We will help pinpoint the issue and offer a solution. If you don't want to share certain diagnostic data for any reason, please let support know - we'll try to help without it, though it may take longer.",
+            "question": "How do I tell if the issue is in the client, OS, ISP, or server?"
+          },
+          "7": {
+            "answer": "Officially recommended clients are INCY and, as a backup, Happ. INCY is lightweight, easy to use, and supports all features needed for our service. Happ can be used as a backup client if INCY doesn't fit or has temporary issues/update bugs, though it isn't recommended as primary due to rare updates and a \"trimmed\" XRay core. We continuously improve configs and are developing our own VPN client. Future plans include our own panel based on 3X-UI and our own core based on XRay. The subscription also works with v2RayTun and v2RayNG, but some settings must be configured manually.",
+            "question": "Which clients are officially recommended and why?"
+          },
+          "8": {
+            "answer": "First, a clear distinction: sing-box and clash are separate cores. Although technically backward-compatible with XRay, they don't support all the features and plugins we use. v2rayN and Shadowrocket are clients using the XRay core, but they aren't recommended because they don't provide the same functionality and convenience as INCY. INCY fully supports all our technologies and delivers the best service experience. v2RayTun and v2RayNG also use the XRay core and work with the subscription, but are less convenient than INCY.",
+            "question": "How does INCY differ from v2rayN, v2RayNG, NekoBox, Shadowrocket, Clash, and sing-box?"
+          },
+          "9": {
+            "answer": "Unlike many others, our service has long included per-app routing inside the subscription itself (some apps that need direct access are routed directly). No extra setup is needed (except a separate route for certain games if your ping is lower without VPN). If you have trouble accessing specific apps or services, contact support with details.",
+            "question": "How do I configure per-app routing so banks, government services, and local services work properly?"
+          }
+        },
+        "title": "Clients and Devices"
+      },
+      "getting_started": {
+        "content": {
+          "1": {
+            "answer": "The subscription appears automatically after the payment provider confirms the payment. If the payment is confirmed but the subscription has not appeared, contact support.",
+            "question": "What should I do if I paid, but the subscription didn't appear?"
+          },
+          "2": {
+            "answer": "Choose a plan based on your needs. If you plan to use the VPN on multiple devices simultaneously, pay attention to the simultaneous connections (IP) limit. For heavy usage with a large traffic volume, choose a plan with high or unlimited traffic. Such plans are intended for normal personal use: under abnormal consumption, fair use limits may apply by project team decision, where the owner's word is always law.",
+            "question": "How do I know which plan fits my traffic and simultaneous connection needs?"
+          }
+        },
+        "title": "Getting Started"
+      },
+      "privacy_logs_infrastructure": {
+        "content": {
+          "19": {
+            "answer": "Yes. We truly don't store logs: the No-Logs policy is strictly followed, and user data is not logged at all. Traffic content is not collected, and browsing history is not kept. Only limited account and technical data listed in the Privacy Policy is processed.",
+            "question": "Do you really not store logs?"
+          },
+          "20": {
+            "answer": "3X-UI stores only aggregated subscription and traffic data needed for service operation. The bot and website store user data, subscriptions, and payments (only to confirm payment). Servers do not store connection logs or browsing history - user data is not logged at all.",
+            "question": "What data is stored in 3X-UI, the bot, the website, and on servers?"
+          },
+          "21": {
+            "answer": "No, we don't keep connection logs, save browsing history, or track online user activity. The No-Logs policy is strictly followed: user data is not logged at all. We collect only aggregated traffic metrics and subscription status for proper service operation.",
+            "question": "Are IP addresses, connection times, DNS, visited sites, or per-domain volume logged?"
+          },
+          "22": {
+            "answer": "Traffic is counted based on aggregated data transfer metrics between client and server. We don't store detailed logs, and user data is not logged at all, so accurate traffic accounting uses metrics that contain no personal information.",
+            "question": "How is traffic counted without storing detailed logs?"
+          },
+          "23": {
+            "answer": "Traffic content is unavailable to us: we don't analyze it or store browsing history. The No-Logs policy is strictly followed, and user data is not logged at all. Limited technical data is processed as described in the Privacy Policy.",
+            "question": "Can a panel admin or server operator see my real IP and traffic content?"
+          },
+          "24": {
+            "answer": "The main panel, databases, website, and bot are located on the main server in Switzerland. Nodes and their panels are located in different countries - Switzerland, Iceland, Finland, the Netherlands, Poland, Italy, and the USA (check exact countries in plans). The main panel also acts as a node. Routing works by apps, sites, and IP: some resources open directly, while the rest of the traffic goes through the VPN. Ads and telemetry are also filtered, though the effect is modest.",
+            "question": "Where are the panel, database, servers, and exit nodes located?"
+          },
+          "25": {
+            "answer": "We don't store browsing history or detailed connection logs, so we cannot provide such data - it simply doesn't exist. The No-Logs policy is strictly followed. Requests from authorized authorities are handled in accordance with applicable law and the Privacy Policy.",
+            "question": "What happens if user data is demanded from the service?"
+          },
+          "26": {
+            "answer": "To do this, contact Telegram support with a request to delete your account. We will confirm account deletion and remove all data associated with you.",
+            "question": "How do I delete my account?"
+          }
+        },
+        "title": "Privacy, Logs, and Infrastructure"
+      },
+      "protocols_and_dpi": {
+        "content": {
+          "14": {
+            "answer": "It uses the 3X-UI 3.12.0 control panel, XRay 26.11.9 core, and VLESS protocol with ML-KEM-768 (random) encryption. XHTTP transport runs in two modes: POST + REALITY (port 8443) and GET + TLS via CDN (port 443). Additionally configured are xPadding, session ID, xMUX, sniffing (http/tls/quic/fakedns), sockopt with BBR, and a custom DNS proxy. The server's inbound IP differs from the outbound IP, both on the same server: the inbound IP only receives traffic, while the outbound IP only sends it.",
+            "question": "What do you use as your VPN stack?"
+          },
+          "15": {
+            "answer": "For VLESS, post-quantum ML-KEM-768 (random) encryption is used. TLS via CDN is also applied. The Shadowsocks protocol is not used.",
+            "question": "What encryption do you use?"
+          },
+          "16": {
+            "answer": "The REALITY plugin uses certificates of a third-party resource (specified in SNI) to connect to the HTTPS site specified in Target Host. The built-in proxy rejects unauthorized connections to Target Host, improving connection resilience. Self-SNI is also used. REALITY provides TLS and spoofs the handshake.",
+            "question": "What is the REALITY plugin used for?"
+          },
+          "17": {
+            "answer": "XHTTP transport encapsulates VPN traffic in HTTP/HTTPS and works through a CDN. It splits upload and download into independent channels, while xPadding, session ID, and xmux help balance load.",
+            "question": "What is XHTTP and why is it needed in the transport?"
+          }
+        },
+        "title": "Protocols and Encryption"
+      },
+      "speed_and_use_cases": {
+        "content": {
+          "38": {
+            "answer": "No, we don't artificially throttle speed within your plan. Under abnormal traffic consumption that loads infrastructure, speed may be temporarily limited under fair use rules in the Terms of Service. Final decisions are made by the project team; the owner's word is always law.",
+            "question": "Is there artificial speed throttling or fair use?"
+          },
+          "39": {
+            "answer": "Yes, the service is suitable for these platforms. We provide a stable connection and minimal latency. The project owner also regularly watches YouTube and Twitch.",
+            "question": "Is the service suitable for Netflix, YouTube, Twitch, and 4K?"
+          },
+          "40": {
+            "answer": "Yes, the service is suitable for heavy data tasks and transferring large amounts of data. The owner also uses it for everyday scenarios.",
+            "question": "Is the service suitable for heavy data tasks and large file transfers?"
+          },
+          "41": {
+            "answer": "Online gaming is definitely possible, though it depends on server geography. Some anti-cheat and anti-bot systems may react poorly to IP changes, IP country changes, or even check ASN. Such risks exist across all services, including games. We recommend testing services and games for compatibility with specific servers and VPNs. These issues happen with other VPNs too - they just lie and claim they're ideal for gaming, whereas we tell it like it is.",
+            "question": "Can I play online without critical lag, and won't the VPN affect anti-cheats?"
+          },
+          "42": {
+            "answer": "Yes. Our VPN works for banks, crypto exchanges, and 2FA. If a service restricts VPN connections, use app routing settings or contact support.",
+            "question": "Is it safe to use the VPN for banks, crypto exchanges, and 2FA?"
+          }
+        },
+        "title": "Speed and Use Cases"
+      },
+      "subscription_and_configs": {
+        "content": {
+          "3": {
+            "answer": "Try updating the subscription using the corresponding button in the client. If the issue persists, make sure you're using the current subscription link and have an internet connection. If it still isn't resolved, contact support with a description of the issue.",
+            "question": "Why didn't the client pull new nodes, ports, keys, or SNI?"
+          },
+          "4": {
+            "answer": "Yes, you can use one subscription link on multiple devices, but pay attention to the simultaneous connections (IP) limit specified in your plan. If you exceed this limit, new connections will start overriding old ones (the server will drop traffic of the old connection).",
+            "question": "Can I use one subscription link on multiple devices?"
+          },
+          "5": {
+            "answer": "If a subscription link was compromised, contact support immediately to get a new link. We can revoke the old link and issue a new one to keep your connection secure.",
+            "question": "What should I do if my subscription link leaked?"
+          },
+          "6": {
+            "answer": "Yes, you can revoke an old subscription and issue a new one. Contact support for help with this.",
+            "question": "Can I revoke an old subscription and issue a new one?"
+          }
+        },
+        "title": "Subscriptions and Configs"
+      },
+      "tariffs_and_payment": {
+        "content": {
+          "27": {
+            "answer": "Limiting by HWID requires storing unique device identifiers that were ever connected to a subscription, which contradicts privacy principles and the No-Logs policy. Limiting by IP connections checks and enforces the limit right here and now without storing or analyzing identifiers. It also improves UX since you don't have to unlink devices, and the limit is generally fairer.",
+            "question": "Why use an IP connection limit instead of HWID (as usual)?"
+          },
+          "28": {
+            "answer": "It means that when reaching the maximum simultaneous connections limit, new connections replace older ones to free up space. For example, if your limit is 3 connections and you connect from a fourth device, the oldest connection will be dropped to let the new one establish.",
+            "question": "What does \"new connections override old ones\" mean when exceeding the limit?"
+          },
+          "29": {
+            "answer": "When traffic runs out, your subscription will be deleted and part of your trust points deducted, and you'll have to buy a subscription again. We are also willing on an individual basis to meet halfway and add traffic as an exception until the subscription ends, but only if you reach out in advance. Keep in mind support doesn't owe you anything, so plan ahead to avoid unpleasant situations.",
+            "question": "What happens when traffic runs out: pause, limit, or something else?"
+          },
+          "30": {
+            "answer": "Yes. Trust points convert into a discount automatically during checkout - nothing extra needs to be entered.",
+            "question": "Are discounts, promo codes, and trust points applied automatically?"
+          },
+          "31": {
+            "answer": "The trust points system works as an accumulative discount for regular users. You can ask support for more details.",
+            "question": "How does the trust points system work?"
+          },
+          "32": {
+            "answer": "Available payment methods are shown on the checkout page. Before creating a payment, the payment service may request data required by its API (for example order/user ID, email, device/browser technical data, and IP address). The current list is shown on the checkout page. This data is used only to create the payment and is not stored in your profile on our server.",
+            "question": "What payment methods are available?"
+          },
+          "33": {
+            "answer": "Yes. Refunds are reviewed individually taking into account actual service delivery, offer terms, and applicable law. In case of terms violation, a refund may be denied to the extent permitted by law. To request one, contact support with the reason. Final decisions are made by the project team; the owner's word is always law.",
+            "question": "Can I cancel my subscription and get a refund?"
+          }
+        },
+        "title": "Plans and Payment"
+      }
+    }
+  },
+  "seo": {
+    "client": {
+      "description": "Download INCY for Windows, macOS, Linux, iOS, Android, and routers. Paste your subscription link and the VPN is ready.",
+      "title": "What and How to Download"
+    },
+    "coOwners": {
+      "description": "Co-owner dashboard: table of invited users and CSV data export.",
+      "title": "Co-owners"
+    },
+    "login": {
+      "description": "Sign in by login and password or via Telegram to access your VPN personal account.",
+      "title": "Account Sign In"
+    },
+    "offer": {
+      "description": "Full text of the public offer for VPN services: terms, payment, duration, liability, and refunds.",
+      "title": "Public Offer"
+    },
+    "partner": {
+      "description": "Become a service partner: referral bonuses, commission, statistics, and personal dashboard.",
+      "title": "Partner Program"
+    },
+    "payment": {
+      "description": "Available subscription payment methods, payment procedure, and refund terms.",
+      "title": "Plan Selection and Payment"
+    },
+    "privacy": {
+      "description": "What data the service collects, how it is used, no-logs policy, data security, and user rights.",
+      "title": "Privacy Policy"
+    },
+    "profile": {
+      "description": "Personal dashboard: subscription status, traffic stats, subscription link, and renewal.",
+      "title": "My Profile"
+    },
+    "referral": {
+      "description": "Invite friends and get bonus subscription days. Referral link, invite stats, and earned bonuses.",
+      "title": "Referral Program"
+    },
+    "register": {
+      "description": "Create an account with login and password to access VPN, referral, and partner programs.",
+      "title": "Registration"
+    },
+    "settings": {
+      "description": "Account settings: language, theme, Telegram linking, password, and security.",
+      "title": "Settings"
+    },
+    "subscription": {
+      "description": "Manage VPN subscription: status, traffic, expiration date, renewal, and plan change.",
+      "title": "My Subscription"
+    },
+    "tos": {
+      "description": "Service usage rules, rights and obligations of parties, liability, payment, and refunds.",
+      "title": "Terms of Service"
+    }
+  },
+  "texts.about_text": "{vpnName} is a VPN service powered by the XRay 26.11.9 core (3X-UI 3.12.0 panel) with XHTTP transport. VLESS protocol with ML-KEM-768 (random) post-quantum encryption. Two connection options: POST + REALITY on port 8443 and GET + TLS via CDN on port 443. xPadding obfuscation, session ID, and xMUX multiplexing. The server's inbound IP differs from the outbound IP, and both are on the same server: the inbound IP only receives traffic, while the outbound IP only sends it. This improves security with zero overhead. Speeds up to 1 Gbps. Strict No-Logs policy: no logs are kept, and user data is not logged at all. Central server in Switzerland, exit nodes in Switzerland, Iceland, Finland, the Netherlands, Poland, Italy, and the USA.",
+  "texts.feature_10": "Exit nodes in Switzerland, Iceland, Finland, the Netherlands, Poland, Italy, and the USA",
+  "qa.category.privacy_logs_infrastructure.content.24.answer": "The main panel, databases, website, and bot are located on the main server in Switzerland. Nodes and their panels are located in different countries - Switzerland, Iceland, Finland, the Netherlands, Poland, Italy, and the USA (check exact countries in plans). The main panel also acts as a node. Routing works by apps, sites, and IP: some resources open directly, while the rest of the traffic goes through the VPN. Ads and telemetry are also filtered, though the effect is modest.",
+  "texts.api_request_failed": "Request failed.",
+  "texts.api_network": "Network error.",
+  "texts.api_bot_api_unavailable": "Bot API unavailable.",
+  "texts.api_bot_api_timeout": "Bot API timeout.",
+  "texts.api_invalid_query_param": "Invalid query parameter.",
+  "texts.api_aborted": "Request aborted.",
+  "texts.abuse_status_blocked": "Blocked"
 }

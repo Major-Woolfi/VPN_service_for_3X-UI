@@ -68,6 +68,17 @@ function isPaymentAmountOverLimit(priceRub: number, discountPercent: number): bo
   return getFinalPaymentAmount(priceRub, discountPercent) > MAX_PAYMENT_AMOUNT_RUB;
 }
 
+const CHECKOUT_METHOD_VALUES: readonly CheckoutMethod[] = [
+  "platega_sbp",
+  "p2p",
+  "yoomoney",
+  "lava",
+];
+
+function isCheckoutMethod(value: unknown): value is CheckoutMethod {
+  return typeof value === "string" && (CHECKOUT_METHOD_VALUES as readonly string[]).includes(value);
+}
+
 function checkoutFromPayload(
   payload: Record<string, unknown>,
   fallbackPrice: number,
@@ -77,10 +88,11 @@ function checkoutFromPayload(
     typeof payload[key] === "string" ? (payload[key] as string) : undefined;
   const number = (key: string, fallback: number): number =>
     typeof payload[key] === "number" ? (payload[key] as number) : fallback;
+  const methodValue = text("payment_method");
   return {
     checkout_url: text("checkout_url") || "",
     payment_id: text("payment_id") || "",
-    payment_method: (text("payment_method") as CheckoutMethod | undefined) || fallbackMethod,
+    payment_method: isCheckoutMethod(methodValue) ? methodValue : fallbackMethod,
     session_token: text("session_token"),
     amount_rub: number("amount_rub", fallbackPrice),
     original_amount_rub: number("original_amount_rub", fallbackPrice),
@@ -598,8 +610,8 @@ export default function SubscribePage() {
         typeof err.payload.payment_id === "string" &&
         err.payload.payment_id
       ) {
-        const existingMethod: CheckoutMethod =
-          (err.payload.payment_method as CheckoutMethod | undefined) ?? method;
+        const methodValue = err.payload.payment_method;
+        const existingMethod: CheckoutMethod = isCheckoutMethod(methodValue) ? methodValue : method;
         const existing = checkoutFromPayload(err.payload, activeTariff.price_rub, existingMethod);
         applyCheckoutResult(existing, existingMethod);
         return;
@@ -742,7 +754,7 @@ export default function SubscribePage() {
           <div className="profile">
             <div className="profile-header no-avatar">
               <div className="profile-info">
-                <h1 className="profile-name">{t("texts.buy_title")}</h1>
+                <h1 className="profile-name">{t("buttons.buy")}</h1>
                 <p className="profile-username">{t("texts.tariffs")}</p>
               </div>
             </div>
@@ -811,7 +823,7 @@ export default function SubscribePage() {
         <div className="profile">
           <div className="profile-header no-avatar">
             <div className="profile-info">
-              <h1 className="profile-name">{t("texts.buy_title")}</h1>
+              <h1 className="profile-name">{t("buttons.buy")}</h1>
               <p className="profile-username">
                 {activeStep === "select" && t("texts.tariffs")}
                 {activeStep === "offer" && t("texts.tariff_confirmation")}
@@ -934,7 +946,7 @@ export default function SubscribePage() {
                             {customTariffParams.locations.map((loc) => (
                               <div key={loc.code}>
                                 <SafeHTML
-                                  html={t("texts.custom_tariff_location_price_line", {
+                                  html={t("texts.custom_tariff_location_line", {
                                     label: loc.label || loc.code.toUpperCase(),
                                     price: loc.price_per_day_rub || 0,
                                   })}
@@ -957,7 +969,7 @@ export default function SubscribePage() {
                     className="button"
                     style={{ width: "100%", marginTop: "16px" }}
                   >
-                    {t("buttons.custom_tariff_collect")}
+                    {t("texts.custom_tariff")}
                   </button>
                 ) : (
                   <div
@@ -1218,7 +1230,7 @@ export default function SubscribePage() {
                         style={{ flex: 1, background: "var(--bg-tertiary)" }}
                         disabled={customPriceLoading}
                       >
-                        {customPriceLoading ? t("buttons.loading") : t("buttons.calculate_price")}
+                        {customPriceLoading ? t("texts.loading") : t("buttons.calculate_price")}
                       </button>
                       <button
                         onClick={handleSelectCustomTariff}

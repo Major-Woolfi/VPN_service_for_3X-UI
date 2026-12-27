@@ -8,7 +8,6 @@ import type {
   CheckoutRequest,
   CheckoutResponse,
   CoOwnerLinkResponse,
-  CoOwnerPaymentsResponse,
   CoOwnerProfileResponse,
   CoOwnerStatsResponse,
   CoOwnerUsersResponse,
@@ -28,6 +27,7 @@ import type {
   PartnerProfileResponse,
   PartnerPublicInfoResponse,
   PartnerStatsResponse,
+  PaymentCardsResponse,
   PaymentStatusResponse,
   PlategaSessionInfo,
   PublicLinks,
@@ -437,12 +437,20 @@ export async function getCoOwnerUsers(
   return getJson<CoOwnerUsersResponse>(`${BOT}/co-owners/users${query}`, { signal });
 }
 
-export async function getCoOwnerPayments(signal?: AbortSignal): Promise<CoOwnerPaymentsResponse> {
-  return getJson<CoOwnerPaymentsResponse>(`${BOT}/co-owners/payments`, { signal });
-}
-
 export async function getCoOwnerStats(signal?: AbortSignal): Promise<CoOwnerStatsResponse> {
   return getJson<CoOwnerStatsResponse>(`${BOT}/co-owners/stats`, { signal });
+}
+
+export async function getPartnerPaymentCards(signal?: AbortSignal): Promise<PaymentCardsResponse> {
+  return getJson<PaymentCardsResponse>(`${BOT}/partner/payments`, { signal });
+}
+
+export async function getCoOwnerPaymentCards(signal?: AbortSignal): Promise<PaymentCardsResponse> {
+  return getJson<PaymentCardsResponse>(`${BOT}/co-owners/payments`, { signal });
+}
+
+export async function getAdminPaymentCards(signal?: AbortSignal): Promise<PaymentCardsResponse> {
+  return getJson<PaymentCardsResponse>(`${ADMIN}payments`, { signal });
 }
 
 export async function rotateCoOwnerLink(): Promise<CoOwnerLinkResponse> {

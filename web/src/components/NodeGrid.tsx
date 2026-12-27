@@ -24,6 +24,7 @@ export function NodeGrid({ nodes, mainNode, admin = false }: NodeGridProps) {
   const formatUptimeLabel = (seconds: number | undefined): string | undefined => {
     if (!seconds) return undefined;
     const hours = Math.floor(seconds / 3600);
+    if (hours <= 0) return undefined;
     const days = Math.floor(hours / 24);
     if (days > 0) return t("texts.duration_days", { days });
     return t("texts.uptime_hours", { hours });

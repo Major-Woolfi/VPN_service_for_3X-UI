@@ -83,7 +83,7 @@ from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from jose import JWTError, jwt
 from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont, ImageOps
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.requests import HTTPConnection
 from starlette.responses import Response
@@ -1333,6 +1333,20 @@ class TextUtils:
         return sum(2 if ord(char) > Constants.UNICODE_MAX_CODEPOINT else 1 for char in text)
 
     @staticmethod
+    def _utf16_slice(text: str, max_length: int) -> str:
+        if max_length <= 0:
+            return ""
+        total = 0
+        out: list[str] = []
+        for char in text:
+            width = 2 if ord(char) > Constants.UNICODE_MAX_CODEPOINT else 1
+            if total + width > max_length:
+                break
+            out.append(char)
+            total += width
+        return "".join(out)
+
+    @staticmethod
     def _tag_name(tag: str) -> str:
         match = re.match(r"</?\s*([a-zA-Z0-9]+)", tag)
         return match.group(1).lower() if match else ""
@@ -1425,8 +1439,8 @@ class TextUtils:
         for index, part in enumerate(parts, 1):
             header = f" ({index}/{total})\n"
             allowed = limit - TextUtils.utf16_length(header)
-            while TextUtils.utf16_length(part) > allowed and part:
-                part = part[:-1]
+            if TextUtils.utf16_length(part) > allowed:
+                part = TextUtils._utf16_slice(part, max(0, allowed))
             marked.append(header + part)
         return marked
 
@@ -1453,6 +1467,8 @@ class TextUtils:
     def truncate(text: str, limit: int = Constants.TG_MAX_TEXT_LENGTH) -> str:
         if not text:
             return ""
+        if limit <= 1:
+            return "…"
         total = 0
         chars: list[str] = []
         truncated = False
@@ -1955,6 +1971,7 @@ class Config:
 
     PAYMENT_PROCESSING_TIMEOUT_SEC: int = EnvUtils.env_int("PAYMENT_PROCESSING_TIMEOUT_SEC", 900)
     PAYMENT_CLEANUP_INTERVAL_SEC: int = EnvUtils.env_int("PAYMENT_CLEANUP_INTERVAL_SEC", 259200)
+    PAYMENT_HISTORY_RETENTION_DAYS: int = EnvUtils.env_int("PAYMENT_HISTORY_RETENTION_DAYS", 30)
     PAYMENT_QR_HOST: str = os.getenv("PAYMENT_QR_HOST", Constants.PAYMENT_QR_HOST).strip().lower()
     QR_SETTINGS_PATH: str = EnvUtils.resolve_local_path(
         os.getenv("QR_SETTINGS_PATH"),
@@ -2207,6 +2224,8 @@ class Config:
             errors.append(
                 "Не настроена авторизация в панели (PANEL_TOKEN или PANEL_LOGIN+PANEL_PASSWORD)"
             )
+        if cls.PAYMENT_HISTORY_RETENTION_DAYS <= 0:
+            errors.append("PAYMENT_HISTORY_RETENTION_DAYS должен быть больше 0")
 
     @classmethod
     def _validate_cors(cls, errors: list[str]) -> None:
@@ -2763,6 +2782,9 @@ class LanguageUtils:
         if kwargs and isinstance(text, str):
             try:
                 return text.format(**kwargs)
+            except KeyError as exc:
+                logger.warning(f"translate: missing kwarg {exc} for key {key}")
+                return text
             except PANEL_EXCEPTIONS:
                 return text
         return str(text)
@@ -3182,15 +3204,15 @@ class FormatUtils:
     def _year_plural_key(years: int, lang: str) -> str:
         if lang in {"ru", "be", "pl"}:
             if years % 10 == 1 and years % 100 != Constants.YEAR_DEC_ENDPOINT_11:
-                return "texts.duration_year_one"
+                return "texts.duration_year_many"
             if (
                 Constants.YEAR_FEW_START <= years % 10 <= Constants.YEAR_FEW_END
                 and not Constants.YEAR_DEC_START <= years % 100 <= Constants.YEAR_DEC_END
             ):
-                return "texts.duration_year_few"
+                return "texts.duration_year_many"
             return "texts.duration_year_many"
         if years == 1:
-            return "texts.duration_year_one"
+            return "texts.duration_year_many"
         return "texts.duration_year_many"
 
     @staticmethod
@@ -3654,7 +3676,7 @@ class KeyboardUtils:
             rows.append(
                 [
                     {
-                        "text": LanguageUtils.translate(language, "buttons.support"),
+                        "text": LanguageUtils.translate(language, "buttons.contact_support"),
                         "url": Config.SUPPORT_URL,
                     }
                 ]
@@ -3717,7 +3739,7 @@ class KeyboardUtils:
             [
                 [
                     {
-                        "text": LanguageUtils.translate(language, "buttons.active_subscribers"),
+                        "text": LanguageUtils.translate(language, "texts.broadcast_target_active"),
                         "callback_data": "compensate_active_subscribers",
                     },
                     {
@@ -3764,7 +3786,7 @@ class KeyboardUtils:
         if Config.QNA_URL:
             qna_tos.append(
                 {
-                    "text": LanguageUtils.translate(language, "buttons.qna"),
+                    "text": LanguageUtils.translate(language, "texts.qa_faq_title"),
                     "url": Config.QNA_URL,
                 }
             )
@@ -3853,7 +3875,7 @@ class KeyboardUtils:
             rows.append(
                 [
                     {
-                        "text": LanguageUtils.translate(language, "buttons.partner_menu"),
+                        "text": LanguageUtils.translate(language, "texts.partners"),
                         "callback_data": "partner_dashboard",
                     },
                 ]
@@ -3897,7 +3919,7 @@ class KeyboardUtils:
             rows.append(
                 [
                     {
-                        "text": LanguageUtils.translate(language, "buttons.support"),
+                        "text": LanguageUtils.translate(language, "buttons.contact_support"),
                         "url": Config.SUPPORT_URL,
                     }
                 ]
@@ -3950,7 +3972,7 @@ class KeyboardUtils:
             rows.append(
                 [
                     {
-                        "text": LanguageUtils.translate(language, "buttons.support"),
+                        "text": LanguageUtils.translate(language, "buttons.contact_support"),
                         "url": Config.SUPPORT_URL,
                     }
                 ]
@@ -4630,7 +4652,7 @@ class TariffUtils:
         else:
             loc_lines = LanguageUtils.translate(lang, "texts.custom_tariff_no_locations")
         return (
-            LanguageUtils.translate(lang, "texts.custom_tariff_title")
+            LanguageUtils.translate(lang, "texts.custom_tariff")
             + LanguageUtils.translate(
                 lang,
                 "texts.custom_tariff_info_formula",
@@ -6055,6 +6077,10 @@ class Database:
                 )
                 await self.conn.commit()
             for token, payment_id in expired:
+                if not payment_id:
+                    operation = await json_db.find_by_checkout_token(token)
+                    if operation:
+                        payment_id = str(operation.get("payment_id") or "")
                 if payment_id:
                     await json_db.expire_checkout_payment(payment_id, token)
             return len(expired)
@@ -7967,15 +7993,16 @@ class Database:
                 where_parts.extend(["user_id = ?", "telegram_id = ?"])
                 where_params.extend([query_int, query_int])
             if not id_only:
-                like_pattern = f"%{q}%"
+                escaped_q = q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+                like_pattern = f"%{escaped_q}%"
                 where_parts.extend(
                     [
-                        "username LIKE ?",
-                        "web_login LIKE ?",
-                        "ref_code LIKE ?",
-                        "vpn_url LIKE ?",
-                        "mate_nickname LIKE ?",
-                        "mate_ref_link_code LIKE ?",
+                        "username LIKE ? ESCAPE '\\'",
+                        "web_login LIKE ? ESCAPE '\\'",
+                        "ref_code LIKE ? ESCAPE '\\'",
+                        "vpn_url LIKE ? ESCAPE '\\'",
+                        "mate_nickname LIKE ? ESCAPE '\\'",
+                        "mate_ref_link_code LIKE ? ESCAPE '\\'",
                     ]
                 )
                 where_params.extend([like_pattern] * 6)
@@ -8716,7 +8743,10 @@ class AuthStateStore:
 
     @staticmethod
     async def _delayed_auth_state_cleanup(state: str, delay: int) -> None:
-        await asyncio.sleep(delay)
+        try:
+            await asyncio.sleep(delay)
+        except asyncio.CancelledError:
+            pass
         async with _bot_auth_lock:
             _bot_auth_states.pop(state, None)
 
@@ -8725,19 +8755,17 @@ class AuthStateStore:
         try:
             async with _bot_auth_lock:
                 data = _bot_auth_states.get(state)
-            if not data:
-                return None
-            expires_str = data.get("expires_at", "")
-            if expires_str:
-                try:
-                    expires_at = datetime.fromisoformat(expires_str)
-                    if datetime.now(UTC) > expires_at:
-                        async with _bot_auth_lock:
-                            if _bot_auth_states.get(state) is data:
-                                _bot_auth_states.pop(state, None)
-                        return None
-                except VALIDATION_EXCEPTIONS:
-                    logger.debug("Исключение игнорируется")
+                if not data:
+                    return None
+                expires_str = data.get("expires_at", "")
+                if expires_str:
+                    try:
+                        expires_at = datetime.fromisoformat(expires_str)
+                        if datetime.now(UTC) > expires_at:
+                            _bot_auth_states.pop(state, None)
+                            return None
+                    except VALIDATION_EXCEPTIONS:
+                        logger.debug("Исключение игнорируется")
             return data
         except PANEL_EXCEPTIONS as e:
             logger.error(f"get_bot_auth_state: {e}")
@@ -9522,12 +9550,8 @@ class PanelAPI:
                 )
 
         if not clients:
-            if not self.session:
-                logger.warning(
-                    f"delete_client: панель недоступна, удаление {base_email} не подтверждено"
-                )
-                return False
-            return True
+            logger.warning(f"delete_client: клиенты для {base_email} не найдены")
+            return False
 
         success = True
         seen: set[str] = set()
@@ -10150,6 +10174,16 @@ class PanelAPI:
                 self._closing = False
                 if not self.token and not await self.login():
                     logger.warning("PanelAPI: не удалось авторизоваться в панели")
+                    session = self.session
+                    connector = self.connector
+                    self.session = None
+                    self.connector = None
+                    if session:
+                        with suppress(Exception):
+                            await session.close()
+                    if connector:
+                        with suppress(Exception):
+                            await connector.close()
                     return
                 if self.token:
                     logger.info("Используется PANEL_TOKEN")
@@ -10528,10 +10562,7 @@ class MiddlewareHandlers:
             if not isinstance(user, dict):
                 user = None
             if user and user.get("banned"):
-                reason = user.get("ban_reason") or LanguageUtils.translate(
-                    lang, "texts.not_specified"
-                )
-                text = LanguageUtils.translate(lang, "texts.account_banned_message", reason=reason)
+                text = LanguageUtils.translate(lang, "texts.account_banned_message")
                 markup = KeyboardUtils.support_keyboard(include_main=True)
                 try:
                     if isinstance(event, Message):
@@ -11410,6 +11441,7 @@ class WebLoginRequest(BaseModel):
 
 
 class CoOwnerProfileResponse(BaseModel):
+    code: str = "ok"
     uid: int
     nickname: str
     telegram_id: int
@@ -11423,6 +11455,7 @@ class CoOwnerProfileResponse(BaseModel):
 
 
 class CoOwnerLinkResponse(BaseModel):
+    code: str = "ok"
     ref_code: str
     telegram_link: str
     web_link: str
@@ -11441,27 +11474,29 @@ class CoOwnerUserItem(BaseModel):
 
 
 class CoOwnerUsersResponse(BaseModel):
+    code: str = "ok"
     users: list[CoOwnerUserItem]
     total: int
 
 
-class CoOwnerPaymentItem(BaseModel):
+class PaymentCardItem(BaseModel):
     payment_id: str
     uid: int
     amount: float
-    status: str
-    method: str
     timestamp: str
-    commission: float
+    plan_name: str
+    status: str
+    ui_status: str
 
 
-class CoOwnerPaymentsResponse(BaseModel):
-    payments: list[CoOwnerPaymentItem]
-    total: float
-    commission: float
+class PaymentCardsResponse(BaseModel):
+    code: str = "ok"
+    payments: list[PaymentCardItem]
+    total: int
 
 
 class CoOwnerStatsResponse(BaseModel):
+    code: str = "ok"
     total_invited: int
     active_subscriptions: int
     paid_users: int
@@ -11494,6 +11529,63 @@ class CoOwnerCsvImportResponse(BaseModel):
     items: list[CoOwnerCsvImportItem]
     errors: list[dict[str, Any]]
     error_count: int
+
+
+class ApiSuccess(BaseModel):
+    model_config = ConfigDict(extra="allow")
+    code: str = "ok"
+
+
+class LoginResponse(BaseModel):
+    code: str = "ok"
+    user_id: int
+    web_id: int | None
+    session_token: str
+    token: str
+    expires_at: str
+
+
+class PublicPanelStatusResponse(BaseModel):
+    code: str = "ok"
+    panel: dict[str, Any]
+    server_status: dict[str, Any]
+    nodes: list[dict[str, Any]]
+
+
+class PanelStatusResponse(BaseModel):
+    code: str = "ok"
+    status: str
+    version: str
+    panel: dict[str, Any]
+    server_status: dict[str, Any]
+    nodes: list[dict[str, Any]]
+
+
+class UserListResponse(BaseModel):
+    code: str = "ok"
+    users: list[dict[str, Any]]
+    total: int
+    page: int
+    limit: int
+
+
+class PartnerChannelList(BaseModel):
+    code: str = "ok"
+    channels: list[dict[str, Any]]
+    count: int
+
+
+class PartnerChannelVerifyResult(BaseModel):
+    code: str = "ok"
+    count: int
+    total: int
+
+
+class AutopostResult(BaseModel):
+    code: str = "ok"
+    sent: int
+    failed: int
+    total: int
 
 
 class WebPasswordChangeRequest(BaseModel):
@@ -11624,6 +11716,29 @@ class DebugCleanupRequest(BaseModel):
     cleanup_missing: bool = True
 
 
+class UserBanRequest(BaseModel):
+    reason: str = ""
+    notify: bool = True
+
+
+class UserUnbanRequest(BaseModel):
+    reason: str = ""
+    notify: bool = True
+
+
+class UserAddTrafficRequest(BaseModel):
+    gb: int
+
+
+class UserMessageRequest(BaseModel):
+    text: str
+
+
+class UserIpLimitRequest(BaseModel):
+    ip_limit: int | None = None
+    delta: int = 0
+
+
 class BOT_FastAPI:
     def __init__(self) -> None:
         @asynccontextmanager
@@ -11676,6 +11791,7 @@ class BOT_FastAPI:
         self._register_payment_routes()
         self._register_subscription_routes()
         self._register_partner_routes()
+        self._register_partner_payment_routes()
         self._register_admin_user_routes()
         self._register_co_owner_routes()
         self._register_misc_routes()
@@ -11694,57 +11810,94 @@ class BOT_FastAPI:
     def _register_public_routes(self) -> None:
         self.app.add_api_route("/api/v1/health", ApiRuntimeHelpers.health, methods=["GET"])
         self.app.add_api_route(
-            "/api/v1/stats/overview", ApiHandlers.api_stats_overview, methods=["GET"]
+            "/api/v1/stats/overview",
+            ApiHandlers.api_stats_overview,
+            methods=["GET"],
+            response_model=ApiSuccess,
         )
         self.app.add_api_route(
             "/api/v1/stats/panel-status",
             ApiHandlers.api_stats_panel_status,
             methods=["GET"],
+            response_model=PublicPanelStatusResponse,
         )
-        self.app.add_api_route("/api/v1/tariffs", ApiHandlers.api_get_tariffs, methods=["GET"])
         self.app.add_api_route(
-            "/api/v1/auth/register", ApiHandlers.api_auth_register, methods=["POST"]
+            "/api/v1/tariffs",
+            ApiHandlers.api_get_tariffs,
+            methods=["GET"],
+            response_model=ApiSuccess,
         )
-        self.app.add_api_route("/api/v1/auth/login", ApiHandlers.api_auth_login, methods=["POST"])
-        self.app.add_api_route("/api/v1/auth/me", ApiHandlers.api_auth_me, methods=["GET"])
-        self.app.add_api_route("/api/v1/auth/logout", ApiHandlers.api_auth_logout, methods=["POST"])
+        self.app.add_api_route(
+            "/api/v1/auth/register",
+            ApiHandlers.api_auth_register,
+            methods=["POST"],
+            response_model=ApiSuccess,
+        )
+        self.app.add_api_route(
+            "/api/v1/auth/login",
+            ApiHandlers.api_auth_login,
+            methods=["POST"],
+            response_model=LoginResponse,
+        )
+        self.app.add_api_route(
+            "/api/v1/auth/me",
+            ApiHandlers.api_auth_me,
+            methods=["GET"],
+            response_model=ApiSuccess,
+        )
+        self.app.add_api_route(
+            "/api/v1/auth/logout",
+            ApiHandlers.api_auth_logout,
+            methods=["POST"],
+            response_model=ApiSuccess,
+        )
         self.app.add_api_route(
             "/api/v1/auth/change-password",
             ApiHandlers.api_auth_change_password,
             methods=["POST"],
+            response_model=ApiSuccess,
         )
         self.app.add_api_route(
             "/api/v1/auth/telegram/link",
             ApiHandlers.api_auth_telegram_link,
             methods=["POST"],
+            response_model=ApiSuccess,
         )
         self.app.add_api_route(
             "/api/v1/auth/telegram/start",
             ApiHandlers.api_auth_telegram_start,
             methods=["POST"],
+            response_model=ApiSuccess,
         )
         self.app.add_api_route(
             "/api/v1/auth/telegram/link-start",
             ApiHandlers.api_auth_telegram_link_start,
             methods=["POST"],
+            response_model=ApiSuccess,
         )
         self.app.add_api_route(
             "/api/v1/auth/telegram/status/{state}",
             ApiHandlers.api_auth_telegram_status,
             methods=["GET"],
+            response_model=ApiSuccess,
         )
         self.app.add_api_route(
-            "/api/v1/config/features", ApiHandlers.api_config_features, methods=["GET"]
+            "/api/v1/config/features",
+            ApiHandlers.api_config_features,
+            methods=["GET"],
+            response_model=ApiSuccess,
         )
         self.app.add_api_route(
             "/api/v1/admin/abuse-users",
             ApiHandlers.api_get_abuse_users,
             methods=["GET"],
+            response_model=ApiSuccess,
         )
         self.app.add_api_route(
             "/api/v1/admin/users/{user_id}/clear-abuse",
             ApiHandlers.api_clear_abuse,
             methods=["POST"],
+            response_model=ApiSuccess,
         )
 
     def _register_payment_routes(self) -> None:
@@ -11752,11 +11905,13 @@ class BOT_FastAPI:
             "/api/v1/payments/create-checkout",
             ApiHandlers.api_create_checkout,
             methods=["POST"],
+            response_model=ApiSuccess,
         )
         self.app.add_api_route(
             "/api/v1/payments/{payment_id}/status",
             ApiHandlers.api_payment_status,
             methods=["GET"],
+            response_model=ApiSuccess,
         )
         self.app.add_api_route(
             "/api/v1/payments/platega/callback",
@@ -11795,11 +11950,17 @@ class BOT_FastAPI:
         )
 
     def _register_subscription_routes(self) -> None:
-        self.app.add_api_route("/api/v1/profile", ApiHandlers.api_get_profile, methods=["GET"])
+        self.app.add_api_route(
+            "/api/v1/profile",
+            ApiHandlers.api_get_profile,
+            methods=["GET"],
+            response_model=ApiSuccess,
+        )
         self.app.add_api_route(
             "/api/v1/profile/language",
             ApiHandlers.api_change_language,
             methods=["PATCH"],
+            response_model=ApiSuccess,
         )
         self.app.add_api_route(
             "/api/v1/subscription/create",
@@ -11820,18 +11981,26 @@ class BOT_FastAPI:
             "/api/v1/subscription/link",
             ApiHandlers.api_get_subscription_link,
             methods=["GET"],
+            response_model=ApiSuccess,
         )
         self.app.add_api_route(
             "/api/v1/subscription/add-traffic",
             ApiHandlers.api_add_traffic,
             methods=["POST"],
+            response_model=ApiSuccess,
         )
         self.app.add_api_route(
             "/api/v1/subscription/verify/{sub_id}",
             ApiHandlers.api_verify_subscription,
             methods=["GET"],
+            response_model=ApiSuccess,
         )
-        self.app.add_api_route("/api/v1/locations", ApiHandlers.api_get_locations, methods=["GET"])
+        self.app.add_api_route(
+            "/api/v1/locations",
+            ApiHandlers.api_get_locations,
+            methods=["GET"],
+            response_model=ApiSuccess,
+        )
 
     def _register_partner_routes(self) -> None:
         if not Config.PARTNER_ENABLED:
@@ -11840,9 +12009,13 @@ class BOT_FastAPI:
             "/api/v1/partner/public-info",
             ApiHandlers.api_partner_public_info,
             methods=["GET"],
+            response_model=ApiSuccess,
         )
         self.app.add_api_route(
-            "/api/v1/partner/profile", ApiHandlers.api_partner_profile, methods=["GET"]
+            "/api/v1/partner/profile",
+            ApiHandlers.api_partner_profile,
+            methods=["GET"],
+            response_model=ApiSuccess,
         )
         self.app.add_api_route(
             "/api/v1/partner/apply", ApiHandlers.api_partner_apply, methods=["POST"]
@@ -11851,6 +12024,7 @@ class BOT_FastAPI:
             "/api/v1/partner/pending-status",
             ApiHandlers.api_partner_pending_status,
             methods=["GET"],
+            response_model=ApiSuccess,
         )
         self.app.add_api_route(
             "/api/v1/partner/renew", ApiHandlers.api_partner_renew, methods=["POST"]
@@ -11868,42 +12042,68 @@ class BOT_FastAPI:
             "/api/v1/tariffs/custom/generate",
             ApiHandlers.api_generate_custom_tariff,
             methods=["POST"],
+            response_model=ApiSuccess,
         )
         self.app.add_api_route(
             "/api/v1/tariffs/custom/params",
             ApiHandlers.api_get_custom_tariff_params,
             methods=["GET"],
+            response_model=ApiSuccess,
         )
         self.app.add_api_route(
-            "/api/v1/partner/stats", ApiHandlers.api_partner_stats, methods=["GET"]
+            "/api/v1/partner/stats",
+            ApiHandlers.api_partner_stats,
+            methods=["GET"],
+            response_model=ApiSuccess,
         )
         self.app.add_api_route(
             "/api/v1/partner/channels",
             ApiHandlers.api_partner_channels,
             methods=["GET"],
+            response_model=PartnerChannelList,
         )
         self.app.add_api_route(
             "/api/v1/partner/channels",
             ApiHandlers.api_add_partner_channel,
             methods=["POST"],
+            response_model=PartnerChannelList,
         )
         self.app.add_api_route(
             "/api/v1/partner/channels/{channel_id}",
             ApiHandlers.api_remove_partner_channel,
             methods=["DELETE"],
+            response_model=ApiSuccess,
         )
         self.app.add_api_route(
             "/api/v1/partner/channels/verify",
             ApiHandlers.api_verify_partner_channels,
             methods=["POST"],
+            response_model=PartnerChannelVerifyResult,
         )
         self.app.add_api_route(
             "/api/v1/partner/autopost",
             ApiHandlers.api_partner_autopost,
             methods=["POST"],
+            response_model=AutopostResult,
+        )
+
+    def _register_partner_payment_routes(self) -> None:
+        if not Config.PARTNER_ENABLED:
+            return
+        self.app.add_api_route(
+            "/api/v1/partner/payments",
+            ApiHandlers.api_partner_payments,
+            methods=["GET"],
+            response_model=PaymentCardsResponse,
         )
 
     def _register_admin_user_routes(self) -> None:
+        self.app.add_api_route(
+            "/api/v1/admin/payments",
+            ApiHandlers.api_admin_payments,
+            methods=["GET"],
+            response_model=PaymentCardsResponse,
+        )
         self.app.add_api_route(
             "/api/v1/admin/payments/create-link",
             ApiHandlers.api_admin_create_payment_link,
@@ -11913,44 +12113,58 @@ class BOT_FastAPI:
             "/api/v1/admin/users/{user_id}/detail",
             ApiHandlers.api_admin_user_detail,
             methods=["GET"],
+            response_model=ApiSuccess,
         )
         self.app.add_api_route(
             "/api/v1/admin/users/{user_id}/delete",
             ApiHandlers.api_admin_user_delete,
             methods=["POST"],
+            response_model=ApiSuccess,
         )
         self.app.add_api_route(
             "/api/v1/admin/users/{user_id}/ban",
             ApiHandlers.api_admin_user_ban,
             methods=["POST"],
+            response_model=ApiSuccess,
         )
         self.app.add_api_route(
             "/api/v1/admin/users/{user_id}/unban",
             ApiHandlers.api_admin_user_unban,
             methods=["POST"],
+            response_model=ApiSuccess,
         )
         self.app.add_api_route(
             "/api/v1/admin/users/{user_id}/reset-trial",
             ApiHandlers.api_admin_user_reset_trial,
             methods=["POST"],
+            response_model=ApiSuccess,
         )
         self.app.add_api_route(
             "/api/v1/admin/users/{user_id}/reset-referral",
             ApiHandlers.api_admin_user_reset_referral,
             methods=["POST"],
+            response_model=ApiSuccess,
         )
         self.app.add_api_route(
             "/api/v1/admin/users/{user_id}/add-traffic",
             ApiHandlers.api_admin_user_add_traffic,
             methods=["POST"],
+            response_model=ApiSuccess,
         )
         self.app.add_api_route(
             "/api/v1/admin/users/{user_id}/delete-subscription",
             ApiHandlers.api_admin_user_delete_subscription,
             methods=["POST"],
+            response_model=ApiSuccess,
         )
 
     def _register_co_owner_routes(self) -> None:
+        self.app.add_api_route(
+            "/api/v1/co-owners/payments",
+            ApiHandlers.api_co_owner_payments,
+            methods=["GET"],
+            response_model=PaymentCardsResponse,
+        )
         self.app.add_api_route(
             "/api/v1/co-owners/payments/create-link",
             ApiHandlers.api_co_owner_create_payment_link,
@@ -11965,56 +12179,67 @@ class BOT_FastAPI:
             "/api/v1/co-owners/users/{user_id}/clear-abuse",
             ApiHandlers.api_co_owner_clear_abuse,
             methods=["POST"],
+            response_model=ApiSuccess,
         )
         self.app.add_api_route(
             "/api/v1/co-owners/users/{user_id}/detail",
             ApiHandlers.api_co_owner_user_detail,
             methods=["GET"],
+            response_model=ApiSuccess,
         )
         self.app.add_api_route(
             "/api/v1/co-owners/users/{user_id}/delete",
             ApiHandlers.api_co_owner_user_delete,
             methods=["POST"],
+            response_model=ApiSuccess,
         )
         self.app.add_api_route(
             "/api/v1/co-owners/users/{user_id}/message",
             ApiHandlers.api_co_owner_user_message,
             methods=["POST"],
+            response_model=ApiSuccess,
         )
         self.app.add_api_route(
             "/api/v1/co-owners/users/{user_id}/ip-limit",
             ApiHandlers.api_co_owner_user_ip_limit,
             methods=["POST"],
+            response_model=ApiSuccess,
         )
         self.app.add_api_route(
             "/api/v1/co-owners/users/{user_id}/ban",
             ApiHandlers.api_co_owner_user_ban,
             methods=["POST"],
+            response_model=ApiSuccess,
         )
         self.app.add_api_route(
             "/api/v1/co-owners/users/{user_id}/unban",
             ApiHandlers.api_co_owner_user_unban,
             methods=["POST"],
+            response_model=ApiSuccess,
         )
         self.app.add_api_route(
             "/api/v1/co-owners/users/{user_id}/reset-trial",
             ApiHandlers.api_co_owner_user_reset_trial,
             methods=["POST"],
+            response_model=ApiSuccess,
         )
         self.app.add_api_route(
             "/api/v1/co-owners/users/{user_id}/reset-referral",
             ApiHandlers.api_co_owner_user_reset_referral,
             methods=["POST"],
+            response_model=ApiSuccess,
         )
         self.app.add_api_route(
             "/api/v1/co-owners/users/{user_id}/add-traffic",
             ApiHandlers.api_co_owner_user_add_traffic,
             methods=["POST"],
+            response_model=ApiSuccess,
         )
         self.app.add_api_route(
             "/api/v1/co-owners/users/{user_id}/delete-subscription",
             ApiHandlers.api_co_owner_user_delete_subscription,
             methods=["POST"],
+            response_model=ApiSuccess,
         )
         self.app.add_api_route(
             "/api/v1/co-owners/profile",
@@ -12033,12 +12258,6 @@ class BOT_FastAPI:
             ApiHandlers.api_co_owner_users,
             methods=["GET"],
             response_model=CoOwnerUsersResponse,
-        )
-        self.app.add_api_route(
-            "/api/v1/co-owners/payments",
-            ApiHandlers.api_co_owner_payments,
-            methods=["GET"],
-            response_model=CoOwnerPaymentsResponse,
         )
         self.app.add_api_route(
             "/api/v1/co-owners/link/rotate",
@@ -12060,36 +12279,52 @@ class BOT_FastAPI:
             methods=["POST"],
         )
         self.app.add_api_route(
-            "/api/v1/referrals/stats", ApiHandlers.api_referral_stats, methods=["GET"]
+            "/api/v1/referrals/stats",
+            ApiHandlers.api_referral_stats,
+            methods=["GET"],
+            response_model=ApiSuccess,
         )
         self.app.add_api_route(
             "/api/v1/admin/debug/cleanup",
             ApiHandlers.api_admin_debug_cleanup,
             methods=["POST"],
+            response_model=ApiSuccess,
         )
         self.app.add_api_route(
             "/api/v1/admin/debug/search",
             ApiHandlers.api_admin_debug_search,
             methods=["GET"],
+            response_model=ApiSuccess,
         )
-        self.app.add_api_route("/api/v1/users", ApiHandlers.api_admin_users, methods=["GET"])
         self.app.add_api_route(
-            "/api/v1/admin/health", ApiHandlers.api_admin_health, methods=["GET"]
+            "/api/v1/admin/users",
+            ApiHandlers.api_admin_users,
+            methods=["GET"],
+            response_model=UserListResponse,
+        )
+        self.app.add_api_route(
+            "/api/v1/admin/health",
+            ApiHandlers.api_admin_health,
+            methods=["GET"],
+            response_model=ApiSuccess,
         )
         self.app.add_api_route(
             "/api/v1/admin/panel-status",
             ApiHandlers.api_admin_panel_status,
             methods=["GET"],
+            response_model=PanelStatusResponse,
         )
         self.app.add_api_route(
             "/api/v1/admin/users/{user_id}/message",
             ApiHandlers.api_admin_send_message,
             methods=["POST"],
+            response_model=ApiSuccess,
         )
         self.app.add_api_route(
             "/api/v1/admin/users/{user_id}/ip-limit",
             ApiHandlers.api_admin_change_ip_limit,
             methods=["POST"],
+            response_model=ApiSuccess,
         )
 
     def _setup_exception_handlers(self) -> None:
@@ -12123,6 +12358,64 @@ class ApiUtils:
     @staticmethod
     def server_time() -> str:
         return datetime.now(UTC).isoformat()
+
+
+class PaymentViews:
+    ACCEPTED_STATUSES = frozenset({"accepted", "confirmed"})
+    REJECTED_STATUSES = frozenset(
+        {
+            "rejected",
+            "provider_canceled",
+            "chargebacked",
+            "disputed",
+            "partially_refunded",
+            "provider_error",
+        }
+    )
+
+    @staticmethod
+    def ui_status(status: str) -> str:
+        if status in PaymentViews.ACCEPTED_STATUSES:
+            return "accepted"
+        if status in PaymentViews.REJECTED_STATUSES:
+            return "rejected"
+        return "pending"
+
+    @staticmethod
+    def plan_name(record: dict[str, Any]) -> str:
+        custom = record.get("custom_plan")
+        if isinstance(custom, dict):
+            name = str(custom.get("name") or "").strip()
+            if name:
+                return name
+        name = str(record.get("plan_name") or "").strip()
+        if name:
+            return name
+        return str(record.get("plan_id") or "").strip()
+
+    @staticmethod
+    def card(record: dict[str, Any]) -> dict[str, Any]:
+        status = str(record.get("status") or "pending")
+        return {
+            "payment_id": str(record.get("payment_id") or ""),
+            "uid": ScalarUtils.to_int(record.get("user_id"), 0),
+            "amount": ScalarUtils.to_float(record.get("amount"), 0.0),
+            "timestamp": str(record.get("timestamp") or ""),
+            "plan_name": PaymentViews.plan_name(record),
+            "status": status,
+            "ui_status": PaymentViews.ui_status(status),
+        }
+
+    @staticmethod
+    def cards(records: list[dict[str, Any]], uids: set[int] | None = None) -> list[dict[str, Any]]:
+        selected = [
+            record
+            for record in records
+            if isinstance(record, dict)
+            and (uids is None or ScalarUtils.to_int(record.get("user_id"), 0) in uids)
+        ]
+        selected.sort(key=lambda item: str(item.get("timestamp") or ""), reverse=True)
+        return [PaymentViews.card(item) for item in selected]
 
 
 class Payments:
@@ -12510,7 +12803,6 @@ class YooMoney(Payments):
             "texts.yoomoney_payment_details",
             plan_name=plan_name,
             amount=amount,
-            checkout_url=pay_url,
         )
         keyboard = [
             [
@@ -12684,6 +12976,8 @@ class Lava(Payments):
         user_id = ScalarUtils.to_int(ctx.get("internal_uid"), 0)
         if user_id <= 0:
             return None
+        if await BotServiceHelpers.is_purchase_restricted_user(user_id):
+            return None
         await db.deactivate_active_lava_sessions_for_user(user_id)
         token = secrets.token_hex(32)
         payload = {
@@ -12701,6 +12995,9 @@ class Lava(Payments):
         created = await db.create_lava_checkout_session(payload)
         if not created:
             return None
+        operation = await Lava._create_payment_from_session(payload)
+        if not operation:
+            logger.warning(f"Lava: не удалось записать операцию платежа для токена {token[:12]}")
         return {
             "token": token,
             "expires_at": str(created.get("expires_at") or payload["expires_at"]),
@@ -12858,23 +13155,25 @@ class Lava(Payments):
                 "status": 500,
                 "payload": ApiUtils.api_code("internal_server_error"),
             }
-        session_user_id = ScalarUtils.to_int(session_row.get("user_id"), 0)
-        session_user = await db.find_user_by_any_id(session_user_id)
-        if await BotServiceHelpers.is_purchase_restricted_user(session_user_id, session_user):
-            await db.update_lava_checkout_session(req.token, status="cancelled")
-            return {
-                "status": 403,
-                "payload": ApiUtils.api_code("purchase_restricted_role"),
-            }
+        # Оплата по одноразовому токену не зависит от роли и авторизации:
+        # счёт и владелец уже зафиксированы в сессии при её создании.
         existing = await Lava._existing_payment_result(session_row)
         if existing:
             return existing
 
-        payment = await Lava._create_payment_from_session(session_row)
+        payment = await json_db.find_by_checkout_token(req.token)
+        if not payment:
+            payment = await Lava._create_payment_from_session(session_row)
         if not payment:
             return {"status": 409, "payload": ApiUtils.api_code("duplicate_payment")}
 
         payment_id = str(payment["payment_id"])
+        operation_email = str(req.email or "").strip()
+        operation_visitor_id = str(req.visitor_id or "").strip()
+        await json_db.update_payment_fields(
+            payment_id,
+            {"email": operation_email, "visitor_id": operation_visitor_id},
+        )
         amount = ScalarUtils.to_int(payment.get("amount"), 0)
         redirect_url = (
             Config.LAVA_REDIRECT_URL
@@ -12892,7 +13191,7 @@ class Lava(Payments):
             "ip": ip,
             "redirectUrl": redirect_url,
         }
-        email = str(session_row.get("email") or "").strip()
+        email = str(req.email or "").strip()
         if email:
             payload["email"] = email
         hook_url = Config.LAVA_CALLBACK_URL.strip()
@@ -12901,6 +13200,13 @@ class Lava(Payments):
         user_agent = str(request.headers.get("user-agent") or "").strip()
         if user_agent:
             payload["user_agent"] = user_agent
+
+        # Email и visitor_id использованы для запроса инвойса,
+        # временные данные операции из записи очищаем.
+        await json_db.update_payment_fields(
+            payment_id,
+            {"email": "", "visitor_id": ""},
+        )
 
         resp: dict[str, Any] | None = None
         failure_reason: dict[str, object] = {}
@@ -13931,6 +14237,7 @@ class Platega(Payments):
             "payment_method": "platega_sbp",
             "source": "bot" if not custom_plan else "bot_custom",
             "provider": "platega",
+            "email": normalized_email,
         }
         if custom_plan:
             payment_data["custom_plan"] = custom_plan
@@ -13999,7 +14306,6 @@ class Platega(Payments):
             "texts.payment_details",
             plan_name=html.escape(str(payment.get("plan_name") or "")),
             amount=ScalarUtils.to_int(payment.get("amount"), 0),
-            payment_url=html.escape(payment_url),
         )
         keyboard = KeyboardUtils.kb(
             [
@@ -14342,7 +14648,7 @@ class AdminPaymentLinks:
         checkout_url = str(result.get("checkout_url") or "")
         if not checkout_url:
             return False
-        text = LanguageUtils.translate(lang, "texts.lava_checkout_link", checkout_url=checkout_url)
+        text = LanguageUtils.translate(lang, "texts.lava_checkout_link")
         keyboard = KeyboardUtils.kb(
             [
                 [
@@ -14372,6 +14678,7 @@ class AdminPaymentLinks:
         result: dict[str, Any], target_uid: int, tg_id: int, notified: bool
     ) -> dict[str, Any]:
         return {
+            "code": "ok",
             "target_user_id": target_uid,
             "telegram_id": tg_id,
             "payment_id": str(result.get("payment_id") or ""),
@@ -15118,6 +15425,24 @@ class Partner:
                     seen.add(child_id)
                     result.append((child, depth + 1))
                     frontier.append((child_id, depth + 1))
+        return result
+
+    @staticmethod
+    async def collect_referral_tree(root_uid: int) -> set[int]:
+        if root_uid <= 0:
+            return set()
+        result: set[int] = set()
+        frontier: list[int] = [root_uid]
+        seen: set[int] = {root_uid}
+        while frontier:
+            children = await db.get_users_by_referrers(frontier, column="ref_by")
+            frontier = []
+            for child in children:
+                child_id = ScalarUtils.to_int(child.get("user_id"), 0)
+                if child_id and child_id not in seen:
+                    seen.add(child_id)
+                    result.add(child_id)
+                    frontier.append(child_id)
         return result
 
     @staticmethod
@@ -15872,7 +16197,7 @@ class Partner:
             if bonus_type_raw == "days":
                 bonus_type_label = LanguageUtils.translate(lang, "texts.partner_bonus_days_label")
             elif bonus_type_raw == "trust":
-                bonus_type_label = LanguageUtils.translate(lang, "texts.partner_bonus_trust_label")
+                bonus_type_label = LanguageUtils.translate(lang, "texts.trust_score")
             else:
                 bonus_type_label = bonus_type_raw
             return LanguageUtils.translate(
@@ -15931,7 +16256,7 @@ class Partner:
         op_id: str, op_type: str, lang: str = Config.DEFAULT_LANGUAGE
     ) -> InlineKeyboardMarkup:
         if op_type == "partner_withdrawal":
-            accept_text = LanguageUtils.translate(lang, "buttons.partner_withdraw_accept_btn")
+            accept_text = LanguageUtils.translate(lang, "buttons.withdraw")
             reject_text = LanguageUtils.translate(lang, "buttons.reject_payment")
         else:
             accept_text = LanguageUtils.translate(lang, "buttons.partner_accept_btn")
@@ -17478,26 +17803,21 @@ class Subscription:
     async def cleanup_old_payments() -> None:
         while True:
             try:
-                cutoff = datetime.now(UTC) - timedelta(days=30)
+                cutoff = datetime.now(UTC) - timedelta(days=Config.PAYMENT_HISTORY_RETENTION_DAYS)
 
                 def should_remove(p: dict[str, Any], cutoff: datetime = cutoff) -> bool:
-                    if p.get("status") not in {
-                        "accepted",
-                        "rejected",
-                        "confirmed",
-                        "provider_canceled",
-                        "chargebacked",
-                        "disputed",
-                        "partially_refunded",
-                    }:
+                    if PaymentViews.ui_status(str(p.get("status") or "")) == "pending":
                         return False
                     processed = p.get("processed_at") or p.get("provider_event_at")
                     if not processed:
                         return False
                     try:
-                        return datetime.fromisoformat(processed) < cutoff
+                        processed_at = datetime.fromisoformat(str(processed))
                     except ValueError:
                         return False
+                    if processed_at.tzinfo is None:
+                        processed_at = processed_at.replace(tzinfo=UTC)
+                    return processed_at < cutoff
 
                 before = len(await json_db.read_all())
                 await json_db.remove(should_remove)
@@ -19323,7 +19643,7 @@ class CommandHandlers:
             return
         await MessagingUtils.smart_answer(
             event,
-            LanguageUtils.translate(lang, "texts.lava_checkout_link", checkout_url=checkout_url),
+            LanguageUtils.translate(lang, "texts.lava_checkout_link"),
             reply_markup=KeyboardUtils.main_menu_keyboard(lang),
             delete_origin=True,
         )
@@ -19415,7 +19735,7 @@ class CommandHandlers:
         lang = await BotServiceHelpers.get_user_language(user_id)
         text = "\n".join(
             [
-                f"📌 <b>{LanguageUtils.translate(lang, 'texts.guide_title')}</b>",
+                f"📌 <b>{LanguageUtils.translate(lang, 'buttons.incy_download')}</b>",
                 "",
                 LanguageUtils.translate(lang, "texts.guide"),
             ]
@@ -19933,7 +20253,7 @@ class CommandHandlers:
                     LanguageUtils.translate(
                         lang,
                         "texts.plan_not_found_alert",
-                        error=LanguageUtils.translate(lang, "texts.plan_not_found"),
+                        error=LanguageUtils.translate(lang, "texts.tariff_not_found_or_inactive"),
                     ),
                     show_alert=True,
                 )
@@ -20070,13 +20390,13 @@ class CommandHandlers:
             [
                 [
                     {
-                        "text": LanguageUtils.translate(lang, "buttons.broadcast_all_users"),
+                        "text": LanguageUtils.translate(lang, "texts.broadcast_target_all"),
                         "callback_data": "broadcast_all",
                     }
                 ],
                 [
                     {
-                        "text": LanguageUtils.translate(lang, "buttons.active_subscribers"),
+                        "text": LanguageUtils.translate(lang, "texts.broadcast_target_active"),
                         "callback_data": "broadcast_active",
                     }
                 ],
@@ -21446,6 +21766,14 @@ class CommandHandlers:
                 LanguageUtils.translate(lang, "texts.user_not_found"), show_alert=True
             )
             return
+        if not await BotServiceHelpers.is_admin_user(
+            target_uid
+        ) and await BotServiceHelpers.is_purchase_restricted_user(target_uid):
+            await event.answer(
+                LanguageUtils.translate(lang, "texts.purchase_restricted_role"),
+                show_alert=True,
+            )
+            return
         await state.update_data(
             **cast(
                 Any,
@@ -21643,6 +21971,14 @@ class CommandHandlers:
             allow_restricted_test=is_self_test,
         )
         if not result:
+            if creation_error == "purchase_restricted_role":
+                await MessagingUtils.smart_answer(
+                    event,
+                    LanguageUtils.translate(lang, "texts.purchase_restricted_role"),
+                    reply_markup=error_markup,
+                    delete_origin=True,
+                )
+                return
             logger.error(
                 f"payment_check: не удалось создать платёж для {target_uid}: {creation_error}"
             )
@@ -22683,13 +23019,13 @@ class ProcessHandlers:
                 [
                     [
                         {
-                            "text": LanguageUtils.translate(lang, "buttons.partner_bonus_days"),
+                            "text": LanguageUtils.translate(lang, "texts.partner_bonus_days_label"),
                             "callback_data": "partner_bonus:days",
                         }
                     ],
                     [
                         {
-                            "text": LanguageUtils.translate(lang, "buttons.partner_bonus_trust"),
+                            "text": LanguageUtils.translate(lang, "texts.trust_score"),
                             "callback_data": "partner_bonus:trust",
                         }
                     ],
@@ -22954,7 +23290,7 @@ class ProcessHandlers:
                 event,
                 LanguageUtils.translate(
                     lang,
-                    "texts.user_ban_error",
+                    "texts.co_owner_ban_fail",
                     **IdentityUtils.user_kw_from(user_data, internal_uid),
                 ),
                 reply_markup=KeyboardUtils.main_menu_keyboard(lang),
@@ -23045,7 +23381,7 @@ class ProcessHandlers:
                 event,
                 LanguageUtils.translate(
                     lang,
-                    "texts.user_unban_error",
+                    "texts.co_owner_unban_fail",
                     **IdentityUtils.user_kw_from(user_data, internal_uid),
                 ),
                 reply_markup=KeyboardUtils.main_menu_keyboard(lang),
@@ -24065,6 +24401,9 @@ class ProcessHandlers:
         target_uid = ScalarUtils.to_int(user.get("user_id"), 0)
         if await BotServiceHelpers.is_admin_user(target_uid):
             await event.answer(LanguageUtils.translate(lang, "texts.cannot_modify_admin"))
+            return
+        if await BotServiceHelpers.is_purchase_restricted_user(target_uid):
+            await event.answer(LanguageUtils.translate(lang, "texts.purchase_restricted_role"))
             return
         data = await state.get_data()
         role = str(data.get(Constants._PAYMENT_CHECK_ROLE_KEY) or "")
@@ -25452,7 +25791,7 @@ class CsvHandlers:
         state: dict[str, Any],
         build_error: object,
         api_code: object,
-    ) -> JSONResponse:
+    ) -> CoOwnerCsvImportResponse:
         errors: list[Any] = state["errors"]
         expiry_syncs: list[tuple[str, str]] = state["expiry_syncs"]
         if errors:
@@ -25467,8 +25806,8 @@ class CsvHandlers:
             MaintenanceUtils.spawn_tracked_task(
                 MaintenanceUtils._run_csv_post_import_normalization()
             )
-        return JSONResponse(
-            content={
+        return CoOwnerCsvImportResponse(
+            **{
                 **ApiUtils.api_code("csv_import_completed"),
                 **state["identity"],
                 "updated": state["updated"],
@@ -27114,45 +27453,43 @@ class ApiHelpers:
         }
 
     @staticmethod
-    def _api_delete_response(target: dict[str, Any], actor_kind: str) -> JSONResponse:
-        return JSONResponse(
-            content={
-                **ApiUtils.api_code("user_deleted"),
-                "user_id": ScalarUtils.to_int(target.get("user_id"), 0),
-                "actor": actor_kind,
-            }
+    def _api_delete_response(target: dict[str, Any], actor_kind: str) -> ApiSuccess | JSONResponse:
+        return ApiSuccess(
+            code="user_deleted",
+            user_id=ScalarUtils.to_int(target.get("user_id"), 0),
+            actor=actor_kind,
         )
 
     @staticmethod
-    async def _api_do_delete(target: dict[str, Any], actor_kind: str) -> JSONResponse:
+    async def _api_do_delete(target: dict[str, Any], actor_kind: str) -> ApiSuccess | JSONResponse:
         uid = ScalarUtils.to_int(target.get("user_id"), 0)
         if not await BotServiceHelpers._delete_user_account(uid, f"{actor_kind}_deleted"):
             return JSONResponse(status_code=500, content=ApiUtils.api_code("delete_failed"))
         return ApiHelpers._api_delete_response(target, actor_kind)
 
     @staticmethod
-    async def _api_do_message(target: dict[str, Any], text: str) -> JSONResponse:
+    async def _api_do_message(target: dict[str, Any], text: str) -> ApiSuccess | JSONResponse:
         tg_id = ScalarUtils.to_int(target.get("telegram_id"), 0)
         if tg_id <= 0:
             return JSONResponse(status_code=400, content=ApiUtils.api_code("no_telegram_id"))
         if not text.strip():
             return JSONResponse(status_code=400, content=ApiUtils.api_code("empty_message"))
         sent = await MessagingUtils.safe_send_message(cast(Any, bot), tg_id, text.strip())
-        return JSONResponse(
-            content={
-                **ApiUtils.api_code("message_sent" if sent else "message_failed"),
-                "sent": sent,
-            }
+        return ApiSuccess(
+            code="message_sent" if sent else "message_failed",
+            sent=sent,
         )
 
     @staticmethod
-    async def _api_do_ip_limit(target: dict[str, Any], req: dict[str, Any]) -> JSONResponse:
+    async def _api_do_ip_limit(
+        target: dict[str, Any], req: UserIpLimitRequest
+    ) -> ApiSuccess | JSONResponse:
         internal_uid = ScalarUtils.to_int(target.get("user_id"), 0)
         before = ScalarUtils.to_int(target.get("ip_limit"), 1)
-        if req.get("ip_limit") is not None:
-            new_ip = ScalarUtils.to_int(req.get("ip_limit"), 0)
+        if req.ip_limit is not None:
+            new_ip = ScalarUtils.to_int(req.ip_limit, 0)
         else:
-            new_ip = max(1, before + ScalarUtils.to_int(req.get("delta"), 0))
+            new_ip = max(1, before + ScalarUtils.to_int(req.delta, 0))
         if new_ip < 1:
             return JSONResponse(status_code=400, content=ApiUtils.api_code("invalid_ip_limit"))
         ok, panel_synced, reason = await BotServiceHelpers._set_ip_limit_for_user(
@@ -27165,56 +27502,54 @@ class ApiHelpers:
                     content={**ApiUtils.api_code(reason), "panel_synced": False},
                 )
             return JSONResponse(status_code=500, content=ApiUtils.api_code("update_failed"))
-        return JSONResponse(
-            content={
-                "before": before,
-                "ip_limit": new_ip,
-                "panel_synced": panel_synced,
-            }
+        return ApiSuccess(
+            before=before,
+            ip_limit=new_ip,
+            panel_synced=panel_synced,
         )
 
     @staticmethod
-    async def _api_do_ban(target: dict[str, Any], reason: str, notify: bool) -> JSONResponse:
+    async def _api_do_ban(
+        target: dict[str, Any], reason: str, notify: bool
+    ) -> ApiSuccess | JSONResponse:
         uid = ScalarUtils.to_int(target.get("user_id"), 0)
         if not await BotServiceHelpers._ban_user_account(uid, reason or "-", notify=notify):
             return JSONResponse(status_code=500, content=ApiUtils.api_code("ban_failed"))
-        return JSONResponse(
-            content={
-                **ApiUtils.api_code("user_banned"),
-                "user_id": uid,
-                "reason": reason or "-",
-            }
+        return ApiSuccess(
+            code="user_banned",
+            user_id=uid,
+            reason=reason or "-",
         )
 
     @staticmethod
-    async def _api_do_unban(target: dict[str, Any], reason: str, notify: bool) -> JSONResponse:
+    async def _api_do_unban(
+        target: dict[str, Any], reason: str, notify: bool
+    ) -> ApiSuccess | JSONResponse:
         uid = ScalarUtils.to_int(target.get("user_id"), 0)
         if not await BotServiceHelpers._unban_user_account(uid, reason or "-", notify=notify):
             return JSONResponse(status_code=500, content=ApiUtils.api_code("unban_failed"))
-        return JSONResponse(
-            content={
-                **ApiUtils.api_code("user_unbanned"),
-                "user_id": uid,
-                "reason": reason or "-",
-            }
+        return ApiSuccess(
+            code="user_unbanned",
+            user_id=uid,
+            reason=reason or "-",
         )
 
     @staticmethod
-    async def _api_do_reset_trial(target: dict[str, Any]) -> JSONResponse:
+    async def _api_do_reset_trial(target: dict[str, Any]) -> ApiSuccess | JSONResponse:
         uid = ScalarUtils.to_int(target.get("user_id"), 0)
         if not await BotServiceHelpers._reset_trial_for_user(uid):
             return JSONResponse(status_code=500, content=ApiUtils.api_code("reset_trial_failed"))
-        return JSONResponse(content={**ApiUtils.api_code("trial_reset"), "user_id": uid})
+        return ApiSuccess(code="trial_reset", user_id=uid)
 
     @staticmethod
-    async def _api_do_reset_referral(target: dict[str, Any]) -> JSONResponse:
+    async def _api_do_reset_referral(target: dict[str, Any]) -> ApiSuccess | JSONResponse:
         uid = ScalarUtils.to_int(target.get("user_id"), 0)
         if not await BotServiceHelpers._reset_referral_for_user(uid):
             return JSONResponse(status_code=500, content=ApiUtils.api_code("reset_referral_failed"))
-        return JSONResponse(content={**ApiUtils.api_code("referral_reset"), "user_id": uid})
+        return ApiSuccess(code="referral_reset", user_id=uid)
 
     @staticmethod
-    async def _api_do_add_traffic(target: dict[str, Any], gb: int) -> JSONResponse:
+    async def _api_do_add_traffic(target: dict[str, Any], gb: int) -> ApiSuccess | JSONResponse:
         uid = ScalarUtils.to_int(target.get("user_id"), 0)
         if gb <= 0:
             return JSONResponse(status_code=400, content=ApiUtils.api_code("invalid_gb"))
@@ -27222,12 +27557,10 @@ class ApiHelpers:
             return JSONResponse(status_code=409, content=ApiUtils.api_code("no_subscription"))
         if not await BotServiceHelpers._add_traffic_for_user(uid, gb):
             return JSONResponse(status_code=502, content=ApiUtils.api_code("add_traffic_failed"))
-        return JSONResponse(
-            content={**ApiUtils.api_code("traffic_added"), "user_id": uid, "gb": gb}
-        )
+        return ApiSuccess(code="traffic_added", user_id=uid, gb=gb)
 
     @staticmethod
-    async def _api_do_delete_subscription(target: dict[str, Any]) -> JSONResponse:
+    async def _api_do_delete_subscription(target: dict[str, Any]) -> ApiSuccess | JSONResponse:
         uid = ScalarUtils.to_int(target.get("user_id"), 0)
         if not IdentityUtils.normalize_sub_id(target.get("vpn_url")):
             return JSONResponse(status_code=409, content=ApiUtils.api_code("no_subscription"))
@@ -27235,10 +27568,12 @@ class ApiHelpers:
             return JSONResponse(
                 status_code=500, content=ApiUtils.api_code("delete_subscription_failed")
             )
-        return JSONResponse(content={**ApiUtils.api_code("subscription_deleted"), "user_id": uid})
+        return ApiSuccess(code="subscription_deleted", user_id=uid)
 
     @staticmethod
-    async def _api_do_clear_abuse(target: dict[str, Any], requested_id: int) -> JSONResponse:
+    async def _api_do_clear_abuse(
+        target: dict[str, Any], requested_id: int
+    ) -> ApiSuccess | JSONResponse:
         uid = ScalarUtils.to_int(target.get("user_id"), requested_id)
         tg_id = ScalarUtils.to_int(target.get("telegram_id"), 0)
         if not await db.update_user(
@@ -27256,11 +27591,9 @@ class ApiHelpers:
             )
             if not target.get("vpn_url"):
                 await Subscription.recreate_subscription_for_user(tg_id, target)
-        return JSONResponse(
-            content=ApiUtils.api_code(
-                "abuse_admin_cleared",
-                user=IdentityUtils.identity_text(IdentityUtils.resolve_identity(uid, tg_id)),
-            )
+        return ApiSuccess(
+            code="abuse_admin_cleared",
+            user=IdentityUtils.identity_text(IdentityUtils.resolve_identity(uid, tg_id)),
         )
 
     @staticmethod
@@ -28206,7 +28539,7 @@ class ApiRuntimeHelpers:
         payment: dict[str, Any] | None,
         payment_error: str,
         ctx: dict[str, Any],
-    ) -> JSONResponse:
+    ) -> ApiSuccess | JSONResponse:
         selected_method = str(ctx["selected_method"])
         amount_rub = int(ctx["amount_rub"])
         original_amount_rub = int(ctx["original_amount_rub"])
@@ -28286,6 +28619,8 @@ class ApiRuntimeHelpers:
                 "provider_status": payment.get("provider_status"),
                 "expires_at": payment.get("expires_at"),
             }
+        if response_status == 200:
+            return ApiSuccess(**response_content)
         return JSONResponse(status_code=response_status, content=response_content)
 
     @staticmethod
@@ -28515,7 +28850,7 @@ class ApiHandlers:
     async def api_create_checkout(
         req: CreateCheckoutRequest,
         credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
-    ) -> JSONResponse:
+    ) -> ApiSuccess | JSONResponse:
         token = credentials.credentials if credentials else ""
         session_user = await db.get_user_by_session_token(token) if credentials else None
         available_methods = Features.available_payment_methods()
@@ -28620,7 +28955,9 @@ class ApiHandlers:
                     if valid_session
                     else ApiUtils.api_code("lava_session_failed")
                 )
-                return JSONResponse(status_code=200 if valid_session else 500, content=content)
+                if not valid_session:
+                    return JSONResponse(status_code=500, content=content)
+                return ApiSuccess(**content)
             if selected_method == "platega_sbp":
                 payment, payment_error = await Platega.create_platega_payment(
                     {
@@ -28657,10 +28994,10 @@ class ApiHandlers:
             )
 
     @staticmethod
-    async def api_stats_overview() -> JSONResponse:
+    async def api_stats_overview() -> ApiSuccess | JSONResponse:
         try:
             stats = await db.get_user_stats()
-            return JSONResponse(content=stats)
+            return ApiSuccess(**stats)
         except PANEL_EXCEPTIONS as e:
             logger.error(f"ApiHandlers.api_stats_overview: {e}")
             return JSONResponse(
@@ -28669,7 +29006,7 @@ class ApiHandlers:
             )
 
     @staticmethod
-    async def api_stats_panel_status() -> JSONResponse:
+    async def api_stats_panel_status() -> PublicPanelStatusResponse | JSONResponse:
         try:
             panel_info = await panel.get_panel_info()
             server_status = await panel.get_server_status(sanitize=True)
@@ -28710,12 +29047,10 @@ class ApiHandlers:
                     }
                 )
 
-            return JSONResponse(
-                content={
-                    "panel": minimal_panel,
-                    "server_status": minimal_status,
-                    "nodes": minimal_nodes,
-                }
+            return PublicPanelStatusResponse(
+                panel=minimal_panel,
+                server_status=minimal_status,
+                nodes=minimal_nodes,
             )
         except PANEL_EXCEPTIONS as e:
             logger.error(f"ApiHandlers.api_stats_panel_status: {e}")
@@ -28725,7 +29060,7 @@ class ApiHandlers:
             )
 
     @staticmethod
-    async def api_get_tariffs() -> JSONResponse:
+    async def api_get_tariffs() -> ApiSuccess | JSONResponse:
         try:
             active = TariffUtils.get_all_active()
             result = []
@@ -28738,7 +29073,7 @@ class ApiHandlers:
                     for s in servers
                 ]
                 result.append(item)
-            return JSONResponse(content={"tariffs": result, "tariff_mode": Config.TARIFF_MODE})
+            return ApiSuccess(tariffs=result, tariff_mode=Config.TARIFF_MODE)
         except PANEL_EXCEPTIONS as e:
             logger.error(f"ApiHandlers.api_get_tariffs: {e}")
             return JSONResponse(
@@ -28850,7 +29185,11 @@ class ApiHandlers:
             )
 
     @staticmethod
-    async def api_auth_login(req: WebLoginRequest, request: Request) -> JSONResponse:
+    async def api_auth_login(
+        req: WebLoginRequest,
+        request: Request,
+        response: Response,
+    ) -> LoginResponse | JSONResponse:
         logger.info(f"API auth_login: web_login={req.web_login}")
         try:
             web_login = req.web_login.strip()
@@ -28901,15 +29240,13 @@ class ApiHandlers:
             ):
                 await Partner._ensure_admin_subscription(user["user_id"])
             logger.info(f"✅ API auth_login: пользователь вошёл user_id={user['user_id']}")
-            return JSONResponse(
-                content={
-                    "user_id": user["user_id"],
-                    "web_id": user["web_id"],
-                    "session_token": token,
-                    "token": token,
-                    "expires_at": expires,
-                },
-                headers=SessionCookieUtils.session_headers(token),
+            response.headers.update(SessionCookieUtils.session_headers(token))
+            return LoginResponse(
+                user_id=user["user_id"],
+                web_id=user["web_id"],
+                session_token=token,
+                token=token,
+                expires_at=expires,
             )
         except PANEL_EXCEPTIONS as e:
             logger.error(f"ApiHandlers.api_auth_login: {e}")
@@ -28921,7 +29258,7 @@ class ApiHandlers:
     @staticmethod
     async def api_auth_me(
         credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
-    ) -> JSONResponse:
+    ) -> ApiSuccess | JSONResponse:
         user, error = await ApiAuthHelpers._require_auth_user(credentials)
         if error:
             return cast(JSONResponse, error)
@@ -28943,7 +29280,7 @@ class ApiHandlers:
                 logger.error(f"ApiHandlers.api_auth_me: _ensure_admin_subscription error: {e}")
         try:
             profile = await MaintenanceUtils._build_profile_response(user)
-            return JSONResponse(content=profile)
+            return ApiSuccess(**profile)
         except PANEL_EXCEPTIONS as e:
             logger.error(f"ApiHandlers.api_auth_me: {e}")
             return JSONResponse(
@@ -28954,7 +29291,8 @@ class ApiHandlers:
     @staticmethod
     async def api_auth_logout(
         credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
-    ) -> JSONResponse:
+        response: Response,
+    ) -> ApiSuccess | JSONResponse:
         user, error = await ApiAuthHelpers._require_auth_user(credentials)
         if error:
             return cast(JSONResponse, error)
@@ -28966,22 +29304,21 @@ class ApiHandlers:
                     "session_expires_at": "",
                 },
             ):
+                response.headers.update(SessionCookieUtils.clear_headers())
                 return JSONResponse(
                     status_code=500,
                     content=ApiUtils.api_code("update_failed"),
-                    headers=SessionCookieUtils.clear_headers(),
                 )
             logger.info(f"API auth_logout: пользователь вышел user_id={user['user_id']}")
-        return JSONResponse(
-            content=ApiUtils.api_code("logged_out"),
-            headers=SessionCookieUtils.clear_headers(),
-        )
+        response.headers.update(SessionCookieUtils.clear_headers())
+        return ApiSuccess(**ApiUtils.api_code("logged_out"))
 
     @staticmethod
     async def api_auth_change_password(
         req: WebPasswordChangeRequest,
         credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
-    ) -> JSONResponse:
+        response: Response,
+    ) -> ApiSuccess | JSONResponse:
         user, error = await ApiAuthHelpers._require_auth_user(credentials)
         if error:
             return cast(JSONResponse, error)
@@ -29010,16 +29347,14 @@ class ApiHandlers:
         await RuntimeUtils._notify_account_change(
             user["user_id"], "texts.password_changed_notification"
         )
-        return JSONResponse(
-            content=ApiUtils.api_code("password_changed"),
-            headers=SessionCookieUtils.session_headers(token),
-        )
+        response.headers.update(SessionCookieUtils.session_headers(token))
+        return ApiSuccess(**ApiUtils.api_code("password_changed"))
 
     @staticmethod
     async def api_auth_telegram_link(
         req: WebTelegramLinkRequest,
         credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
-    ) -> JSONResponse:
+    ) -> ApiSuccess | JSONResponse:
         user, error = await ApiAuthHelpers._require_auth_user(credentials)
         if error:
             return cast(JSONResponse, error)
@@ -29107,10 +29442,10 @@ class ApiHandlers:
                     content=ApiUtils.api_code("update_failed"),
                 )
         await db.cleanup_telegram_phantoms(req.tg_id, user["user_id"])
-        return JSONResponse(content=ApiUtils.api_code("telegram_linked"))
+        return ApiSuccess(code="telegram_linked")
 
     @staticmethod
-    async def api_auth_telegram_start() -> JSONResponse:
+    async def api_auth_telegram_start() -> ApiSuccess | JSONResponse:
         try:
             state = secrets.token_urlsafe(32)
             success = await AuthStateStore.create_bot_auth_state(state, "web_login", ttl=300)
@@ -29120,7 +29455,7 @@ class ApiHandlers:
                     content=ApiUtils.api_code("telegram_auth_not_configured"),
                 )
             url = f"https://t.me/{Config.BOT_USERNAME}?start=web_login_{state}"
-            return JSONResponse(content={"url": url, "state": state})
+            return ApiSuccess(url=url, state=state)
         except PANEL_EXCEPTIONS as e:
             logger.error(f"ApiHandlers.api_auth_telegram_start: {e}")
             return JSONResponse(
@@ -29131,7 +29466,7 @@ class ApiHandlers:
     @staticmethod
     async def api_auth_telegram_link_start(
         credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
-    ) -> JSONResponse:
+    ) -> ApiSuccess | JSONResponse:
         try:
             if not credentials:
                 return JSONResponse(
@@ -29151,7 +29486,7 @@ class ApiHandlers:
                     content=ApiUtils.api_code("telegram_auth_not_configured"),
                 )
             url = f"https://t.me/{Config.BOT_USERNAME}?start=web_link_{state}"
-            return JSONResponse(content={"url": url, "state": state})
+            return ApiSuccess(url=url, state=state)
         except PANEL_EXCEPTIONS as e:
             logger.error(f"ApiHandlers.api_auth_telegram_link_start: {e}")
             return JSONResponse(
@@ -29163,7 +29498,8 @@ class ApiHandlers:
     async def api_auth_telegram_status(
         state: str,
         credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
-    ) -> JSONResponse:
+        response: Response,
+    ) -> ApiSuccess | JSONResponse:
         try:
             auth_state = await AuthStateStore.get_bot_auth_state(state)
             guard = MaintenanceUtils._guard_response(
@@ -29188,16 +29524,14 @@ class ApiHandlers:
             if state_data.get("completed"):
                 if state_data.get("state_type") == "link":
                     await AuthStateStore.consume_bot_auth_state(state)
-                    return JSONResponse(content={"status": "completed"})
+                    return ApiSuccess(status="completed")
                 auth_token = state_data.get("auth_token", "")
                 user = await db.get_user_by_session_token(auth_token) if auth_token else None
                 if not user:
-                    return JSONResponse(content={"status": "expired"})
+                    return ApiSuccess(status="expired")
                 await AuthStateStore.consume_bot_auth_state(state)
-                return JSONResponse(
-                    content={"status": "completed", "token": auth_token},
-                    headers=SessionCookieUtils.session_headers(auth_token),
-                )
+                response.headers.update(SessionCookieUtils.session_headers(auth_token))
+            return ApiSuccess(status="completed", token=auth_token)
             status = "pending"
             created_at_str = state_data.get("created_at", "")
             if created_at_str:
@@ -29208,7 +29542,7 @@ class ApiHandlers:
                         status = "timeout"
                 except VALIDATION_EXCEPTIONS:
                     logger.debug("Исключение игнорируется")
-            return JSONResponse(content={"status": status})
+            return ApiSuccess(status=status)
         except PANEL_EXCEPTIONS as e:
             logger.error(f"ApiHandlers.api_auth_telegram_status: {e}")
             return JSONResponse(
@@ -29217,16 +29551,14 @@ class ApiHandlers:
             )
 
     @staticmethod
-    async def api_config_features() -> JSONResponse:
+    async def api_config_features() -> ApiSuccess | JSONResponse:
         try:
             panel_types = Features.available_panel_types()
-            return JSONResponse(
-                content={
-                    "payment_methods": Features.available_payment_methods(),
-                    "panel_types": panel_types,
-                    "features": Features.features_dict(),
-                    "public_links": Features.public_links(),
-                }
+            return ApiSuccess(
+                payment_methods=Features.available_payment_methods(),
+                panel_types=panel_types,
+                features=Features.features_dict(),
+                public_links=Features.public_links(),
             )
         except PANEL_EXCEPTIONS as e:
             logger.error(f"ApiHandlers.api_config_features: {e}")
@@ -29238,14 +29570,14 @@ class ApiHandlers:
     @staticmethod
     async def api_get_abuse_users(
         admin: Annotated[str, Depends(ApiAuthHelpers._require_admin)],
-    ) -> JSONResponse:
+    ) -> ApiSuccess | JSONResponse:
         abuse_users = await db.get_users_with_abuse()
-        return JSONResponse(content={"users": abuse_users})
+        return ApiSuccess(users=abuse_users)
 
     @staticmethod
     async def api_clear_abuse(
         user_id: int, admin: Annotated[str, Depends(ApiAuthHelpers._require_admin)]
-    ) -> JSONResponse:
+    ) -> ApiSuccess | JSONResponse:
         logger.info(f"API admin clear_abuse: user_id={user_id}")
         try:
             target_user = await db.find_user_by_any_id(user_id)
@@ -29340,6 +29672,7 @@ class ApiHandlers:
                 )
             return JSONResponse(
                 content={
+                    "code": "ok",
                     "token": session.get("token"),
                     "checkout_url": checkout_url,
                     "expires_at": session.get("expires_at"),
@@ -29381,6 +29714,7 @@ class ApiHandlers:
             except ValueError:
                 logger.debug("Исключение игнорируется")
         payload: dict[str, Any] = {
+            "code": "ok",
             "token": token,
             "plan_name": str(session.get("plan_name") or ""),
             "amount_rub": ScalarUtils.to_int(session.get("amount"), 0),
@@ -29462,7 +29796,7 @@ class ApiHandlers:
     async def api_payment_status(
         payment_id: str,
         credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
-    ) -> JSONResponse:
+    ) -> ApiSuccess | JSONResponse:
         user, error = await ApiAuthHelpers._require_auth_user(credentials)
         if error:
             return cast(JSONResponse, error)
@@ -29484,7 +29818,7 @@ class ApiHandlers:
             payment_tg and payment_tg != session_tg
         ):
             return JSONResponse(status_code=404, content=ApiUtils.api_code("payment_not_found"))
-        return JSONResponse(content=await ApiRuntimeHelpers._build_payment_status_content(payment))
+        return ApiSuccess(**await ApiRuntimeHelpers._build_payment_status_content(payment))
 
     @staticmethod
     async def api_platega_get_session(token: str) -> JSONResponse:
@@ -29573,7 +29907,7 @@ class ApiHandlers:
     @staticmethod
     async def api_get_profile(
         credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
-    ) -> JSONResponse:
+    ) -> ApiSuccess | JSONResponse:
         user, error = await ApiAuthHelpers._require_auth_user(credentials)
         if error:
             return cast(JSONResponse, error)
@@ -29594,7 +29928,7 @@ class ApiHandlers:
                 logger.error(f"ApiHandlers.api_get_profile: _ensure_admin_subscription error: {e}")
         try:
             profile = await MaintenanceUtils._build_profile_response(user)
-            return JSONResponse(content=profile)
+            return ApiSuccess(**profile)
         except PANEL_EXCEPTIONS as e:
             logger.error(f"ApiHandlers.api_get_profile: {e}")
             return JSONResponse(
@@ -29606,7 +29940,7 @@ class ApiHandlers:
     async def api_change_language(
         req: Annotated[dict[str, str], Body()],
         credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
-    ) -> JSONResponse:
+    ) -> ApiSuccess | JSONResponse:
         if not credentials:
             return JSONResponse(
                 status_code=401,
@@ -29630,12 +29964,7 @@ class ApiHandlers:
                 status_code=500,
                 content=ApiUtils.api_code("failed_to_update_language"),
             )
-        return JSONResponse(
-            content={
-                **ApiUtils.api_code("language_updated"),
-                "language": lang,
-            }
-        )
+        return ApiSuccess(**{**ApiUtils.api_code("language_updated"), "language": lang})
 
     @staticmethod
     async def api_create_subscription(
@@ -29792,7 +30121,7 @@ class ApiHandlers:
     @staticmethod
     async def api_get_subscription_link(
         credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
-    ) -> JSONResponse:
+    ) -> ApiSuccess | JSONResponse:
         if not credentials:
             return JSONResponse(
                 status_code=401,
@@ -29813,16 +30142,14 @@ class ApiHandlers:
                 )
             vpn_url = RefUtils.build_subscription_url(sub_id)
             json_vpn_url = RefUtils.build_json_subscription_url(sub_id)
-            return JSONResponse(
-                content={
-                    "subscription_id": sub_id,
-                    "vpn_url": vpn_url,
-                    "json_vpn_url": json_vpn_url,
-                    "plan_text": str(user.get("plan_text", "") or ""),
-                    "traffic_gb": ScalarUtils.to_float(user.get("traffic_gb", 0), 0.0),
-                    "ip_limit": ScalarUtils.to_int(user.get("ip_limit", 0), 0),
-                    "plan_servers": ServerUtils.parse_stored_servers(user.get("plan_servers")),
-                }
+            return ApiSuccess(
+                subscription_id=sub_id,
+                vpn_url=vpn_url,
+                json_vpn_url=json_vpn_url,
+                plan_text=str(user.get("plan_text", "") or ""),
+                traffic_gb=ScalarUtils.to_float(user.get("traffic_gb", 0), 0.0),
+                ip_limit=ScalarUtils.to_int(user.get("ip_limit", 0), 0),
+                plan_servers=ServerUtils.parse_stored_servers(user.get("plan_servers")),
             )
         except PANEL_EXCEPTIONS as e:
             logger.error(f"ApiHandlers.api_get_subscription_link: {e}")
@@ -29836,7 +30163,7 @@ class ApiHandlers:
         req: dict[str, Any],
         request: Request,
         credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
-    ) -> JSONResponse:
+    ) -> ApiSuccess | JSONResponse:
         current_role = (
             await ApiRuntimeHelpers._get_current_user(request, credentials) if credentials else ""
         )
@@ -29914,8 +30241,8 @@ class ApiHandlers:
                         "panel_synced": True,
                     },
                 )
-            return JSONResponse(
-                content={
+            return ApiSuccess(
+                **{
                     **ApiUtils.api_code("added_gb", gb=extra_gb),
                     "extra_gb": extra_gb,
                     "panel_synced": panel_synced,
@@ -29931,7 +30258,7 @@ class ApiHandlers:
     @staticmethod
     async def api_verify_subscription(
         sub_id: str,
-    ) -> JSONResponse:
+    ) -> ApiSuccess | JSONResponse:
         try:
             clients_ok, clients = await panel.find_clients_by_sub_id_safe(sub_id)
             if not clients_ok:
@@ -29940,7 +30267,7 @@ class ApiHandlers:
                     content=ApiUtils.api_code("panel_unavailable"),
                 )
             if not clients:
-                return JSONResponse(content={"valid": False, "reason": "not_found"})
+                return ApiSuccess(valid=False, reason="not_found")
             now_ms = int(time.time() * 1000)
             active = False
             max_expiry = 0
@@ -29956,12 +30283,10 @@ class ApiHandlers:
                     continue
                 active = True
                 max_expiry = max(max_expiry, exp)
-            return JSONResponse(
-                content={
-                    "valid": active,
-                    "max_expiry": max_expiry,
-                    "clients_count": len(clients),
-                }
+            return ApiSuccess(
+                valid=active,
+                max_expiry=max_expiry,
+                clients_count=len(clients),
             )
         except PANEL_EXCEPTIONS as e:
             logger.error(f"ApiHandlers.api_verify_subscription: {e}")
@@ -29971,10 +30296,10 @@ class ApiHandlers:
             )
 
     @staticmethod
-    async def api_get_locations() -> JSONResponse:
+    async def api_get_locations() -> ApiSuccess | JSONResponse:
         try:
             locations = TariffUtils.get_custom_locations()
-            return JSONResponse(content={"locations": locations})
+            return ApiSuccess(locations=locations)
         except PANEL_EXCEPTIONS as e:
             logger.error(f"ApiHandlers.api_get_locations: {e}")
             return JSONResponse(
@@ -29983,22 +30308,20 @@ class ApiHandlers:
             )
 
     @staticmethod
-    async def api_partner_public_info() -> JSONResponse:
+    async def api_partner_public_info() -> ApiSuccess | JSONResponse:
         try:
-            return JSONResponse(
-                content={
-                    "commission_percent": Config.PARTNER_COMMISSION_PERCENT,
-                    "min_followers": Config.PARTNER_MIN_FOLLOWERS,
-                    "min_avg_reach": Config.PARTNER_MIN_AVG_REACH,
-                    "required_socials": ", ".join(Config.required_socials_list()),
-                    "terms_url": Config.PARTNER_TERMS_URL,
-                    "min_period_months": Config.PARTNER_MIN_PERIOD_MONTHS,
-                    "max_period_months": Config.PARTNER_MAX_PERIOD_MONTHS,
-                    "bonus_days_min": Config.PARTNER_BONUS_DAYS_MIN,
-                    "bonus_days_max": Config.PARTNER_BONUS_DAYS_MAX,
-                    "trust_points_min": Config.PARTNER_TRUST_POINTS_MIN,
-                    "trust_points_max": Config.PARTNER_TRUST_POINTS_MAX,
-                }
+            return ApiSuccess(
+                commission_percent=Config.PARTNER_COMMISSION_PERCENT,
+                min_followers=Config.PARTNER_MIN_FOLLOWERS,
+                min_avg_reach=Config.PARTNER_MIN_AVG_REACH,
+                required_socials=", ".join(Config.required_socials_list()),
+                terms_url=Config.PARTNER_TERMS_URL,
+                min_period_months=Config.PARTNER_MIN_PERIOD_MONTHS,
+                max_period_months=Config.PARTNER_MAX_PERIOD_MONTHS,
+                bonus_days_min=Config.PARTNER_BONUS_DAYS_MIN,
+                bonus_days_max=Config.PARTNER_BONUS_DAYS_MAX,
+                trust_points_min=Config.PARTNER_TRUST_POINTS_MIN,
+                trust_points_max=Config.PARTNER_TRUST_POINTS_MAX,
             )
         except PANEL_EXCEPTIONS as e:
             logger.error(f"ApiHandlers.api_partner_public_info: {e}")
@@ -30010,7 +30333,7 @@ class ApiHandlers:
     @staticmethod
     async def api_partner_profile(
         credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
-    ) -> JSONResponse:
+    ) -> ApiSuccess | JSONResponse:
         if not credentials:
             return JSONResponse(
                 status_code=401,
@@ -30052,20 +30375,18 @@ class ApiHandlers:
             commission_total = ScalarUtils.to_float(user.get("mate_commission_total", 0), 0.0)
             conversion_rate = round((ref_paid / ref_count * 100) if ref_count > 0 else 0, 2)
             avg_commission_per_paid = round(commission_total / ref_paid if ref_paid > 0 else 0, 2)
-            return JSONResponse(
-                content={
-                    "balance": ScalarUtils.to_float(user.get("mate_balance", 0), 0.0),
-                    "commission_total": commission_total,
-                    "referrals_count": ref_count,
-                    "referrals_paid": ref_paid,
-                    "conversion_rate": conversion_rate,
-                    "avg_commission_per_paid": avg_commission_per_paid,
-                    "period_months": ScalarUtils.to_int(user.get("mate_period_months", 0), 0),
-                    "subscription_id": str(user.get("mate_subscription_id", "") or ""),
-                    "expiry": str(user.get("mate_expiry", "") or ""),
-                    "ref_link_code": ref_link_code,
-                    "ref_link": ref_link,
-                }
+            return ApiSuccess(
+                balance=ScalarUtils.to_float(user.get("mate_balance", 0), 0.0),
+                commission_total=commission_total,
+                referrals_count=ref_count,
+                referrals_paid=ref_paid,
+                conversion_rate=conversion_rate,
+                avg_commission_per_paid=avg_commission_per_paid,
+                period_months=ScalarUtils.to_int(user.get("mate_period_months", 0), 0),
+                subscription_id=str(user.get("mate_subscription_id", "") or ""),
+                expiry=str(user.get("mate_expiry", "") or ""),
+                ref_link_code=ref_link_code,
+                ref_link=ref_link,
             )
         except PANEL_EXCEPTIONS as e:
             logger.error(f"ApiHandlers.api_partner_profile: {e}")
@@ -30221,7 +30542,7 @@ class ApiHandlers:
     @staticmethod
     async def api_partner_pending_status(
         credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
-    ) -> JSONResponse:
+    ) -> ApiSuccess | JSONResponse:
         if not credentials:
             return JSONResponse(
                 status_code=401,
@@ -30243,7 +30564,7 @@ class ApiHandlers:
                 and o.get("op_type") == "partner_new"
                 for o in ops
             )
-            return JSONResponse(content={"has_pending_application": pending})
+            return ApiSuccess(has_pending_application=pending)
         except PANEL_EXCEPTIONS as e:
             logger.error(f"ApiHandlers.api_partner_pending_status: {e}")
             return JSONResponse(
@@ -30435,7 +30756,7 @@ class ApiHandlers:
     async def api_generate_custom_tariff(
         req: CustomTariffRequest,
         credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
-    ) -> JSONResponse:
+    ) -> ApiSuccess | JSONResponse:
         token = credentials.credentials if credentials else ""
         session_user = await db.get_user_by_session_token(token) if credentials else None
         guard = MaintenanceUtils._guard_response(
@@ -30495,14 +30816,11 @@ class ApiHandlers:
                         amount_error, max_amount=Constants.PAYMENT_MAX_AMOUNT_RUB
                     ),
                 )
-            return JSONResponse(
-                content={
-                    "plan": plan,
-                    "total_price": total_price,
-                    "formatted_name": plan["name"],
-                    "price_rub": plan["price_rub"],
-                },
-                status_code=200,
+            return ApiSuccess(
+                plan=plan,
+                total_price=total_price,
+                formatted_name=plan["name"],
+                price_rub=plan["price_rub"],
             )
         except PANEL_EXCEPTIONS as e:
             logger.error(f"ApiHandlers.api_generate_custom_tariff: {e}")
@@ -30514,7 +30832,7 @@ class ApiHandlers:
     @staticmethod
     async def api_get_custom_tariff_params(
         credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
-    ) -> JSONResponse:
+    ) -> ApiSuccess | JSONResponse:
         if not credentials:
             return JSONResponse(
                 status_code=401,
@@ -30536,29 +30854,26 @@ class ApiHandlers:
             min_ip, max_ip = TariffUtils.custom_ip_bounds()
             min_days, max_days = TariffUtils.custom_days_bounds()
             locations = TariffUtils.get_custom_locations()
-            return JSONResponse(
-                content={
-                    "base_price": Config.CUSTOM_TARIFF_BASE_PRICE,
-                    "gb_coef": Config.CUSTOM_TARIFF_GB_COEF,
-                    "ip_day_coef": Config.CUSTOM_TARIFF_IP_DAY_COEF,
-                    "min_gb": min_gb,
-                    "max_gb": max_gb,
-                    "min_ip": min_ip,
-                    "max_ip": max_ip,
-                    "min_days": min_days,
-                    "max_days": max_days,
-                    "locations": [
-                        {
-                            "code": loc.get("code", ""),
-                            "name": loc.get("name", ""),
-                            "flag": loc.get("flag", ""),
-                            "label": loc.get("label", ""),
-                            "price_per_day_rub": loc.get("price_per_day_rub", 0),
-                        }
-                        for loc in locations
-                    ],
-                },
-                status_code=200,
+            return ApiSuccess(
+                base_price=Config.CUSTOM_TARIFF_BASE_PRICE,
+                gb_coef=Config.CUSTOM_TARIFF_GB_COEF,
+                ip_day_coef=Config.CUSTOM_TARIFF_IP_DAY_COEF,
+                min_gb=min_gb,
+                max_gb=max_gb,
+                min_ip=min_ip,
+                max_ip=max_ip,
+                min_days=min_days,
+                max_days=max_days,
+                locations=[
+                    {
+                        "code": loc.get("code", ""),
+                        "name": loc.get("name", ""),
+                        "flag": loc.get("flag", ""),
+                        "label": loc.get("label", ""),
+                        "price_per_day_rub": loc.get("price_per_day_rub", 0),
+                    }
+                    for loc in locations
+                ],
             )
         except PANEL_EXCEPTIONS as e:
             logger.error(f"ApiHandlers.api_get_custom_tariff_params: {e}")
@@ -30570,19 +30885,11 @@ class ApiHandlers:
     @staticmethod
     async def api_partner_stats(
         credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
-    ) -> JSONResponse:
-        if not credentials:
-            return JSONResponse(
-                status_code=401,
-                content=ApiUtils.api_code("unauthorized"),
-            )
-        user = await db.get_user_by_session_token(credentials.credentials)
-        if not user:
-            return JSONResponse(
-                status_code=401,
-                content=ApiUtils.api_code("invalid_session"),
-            )
-        user_id = user["user_id"]
+    ) -> ApiSuccess | JSONResponse:
+        user, error = await ApiAuthHelpers._require_auth_user(credentials)
+        if error:
+            return cast(JSONResponse, error)
+        user_id = ScalarUtils.to_int(user.get("user_id"), 0)
         if not bool(user.get("is_mate")):
             return JSONResponse(
                 status_code=403,
@@ -30593,20 +30900,16 @@ class ApiHandlers:
             paid_refs = await db.count_partner_referrals_paid(user_id)
             balance = ScalarUtils.to_float(user.get("mate_balance", 0), 0.0)
             commission_total = ScalarUtils.to_float(user.get("mate_commission_total", 0), 0.0)
-            return JSONResponse(
-                content={
-                    "total_refs": total_refs,
-                    "paid_refs": paid_refs,
-                    "unpaid_refs": total_refs - paid_refs,
-                    "balance": balance,
-                    "commission_total": commission_total,
-                    "conversion_rate": round(
-                        (paid_refs / total_refs * 100) if total_refs > 0 else 0, 2
-                    ),
-                    "avg_commission_per_paid": round(
-                        commission_total / paid_refs if paid_refs > 0 else 0, 2
-                    ),
-                }
+            return ApiSuccess(
+                total_refs=total_refs,
+                paid_refs=paid_refs,
+                unpaid_refs=total_refs - paid_refs,
+                balance=balance,
+                commission_total=commission_total,
+                conversion_rate=round((paid_refs / total_refs * 100) if total_refs > 0 else 0, 2),
+                avg_commission_per_paid=round(
+                    commission_total / paid_refs if paid_refs > 0 else 0, 2
+                ),
             )
         except PANEL_EXCEPTIONS as e:
             logger.error(f"ApiHandlers.api_partner_stats: {e}")
@@ -30616,9 +30919,28 @@ class ApiHandlers:
             )
 
     @staticmethod
+    async def api_partner_payments(
+        credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
+    ) -> PaymentCardsResponse | JSONResponse:
+        session_user, error = await ApiAuthHelpers._require_partner_user(credentials)
+        if error:
+            return cast(JSONResponse, error)
+        try:
+            root_uid = ScalarUtils.to_int(session_user.get("user_id"), 0)
+            uids = await Partner.collect_referral_tree(root_uid)
+            cards = PaymentViews.cards(await json_db.read_all(), uids)
+            return PaymentCardsResponse(payments=cards, total=len(cards))
+        except PANEL_EXCEPTIONS as e:
+            logger.error(f"ApiHandlers.api_partner_payments: {e}")
+            return JSONResponse(
+                status_code=500,
+                content=ApiUtils.api_code("internal_server_error"),
+            )
+
+    @staticmethod
     async def api_partner_channels(
         credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
-    ) -> JSONResponse:
+    ) -> PartnerChannelList | JSONResponse:
         session_user, error = await ApiAuthHelpers._require_partner_user(credentials)
         if error:
             return cast(JSONResponse, error)
@@ -30634,11 +30956,9 @@ class ApiHandlers:
                 }
                 for ch in channels
             ]
-            return JSONResponse(
-                content={
-                    "channels": safe_channels,
-                    "count": len(safe_channels),
-                }
+            return PartnerChannelList(
+                channels=safe_channels,
+                count=len(safe_channels),
             )
         except PANEL_EXCEPTIONS as e:
             logger.error(f"ApiHandlers.api_partner_channels: {e}")
@@ -30698,7 +31018,7 @@ class ApiHandlers:
     async def api_remove_partner_channel(
         channel_id: int,
         credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
-    ) -> JSONResponse:
+    ) -> ApiSuccess | JSONResponse:
         session_user, error = await ApiAuthHelpers._require_partner_user(credentials)
         if error:
             return cast(JSONResponse, error)
@@ -30726,8 +31046,8 @@ class ApiHandlers:
                     status_code=500,
                     content=ApiUtils.api_code("failed_to_remove_channel"),
                 )
-            return JSONResponse(
-                content=ApiUtils.api_code("partner_channel_removed", channel=str(channel_id))
+            return ApiSuccess(
+                **ApiUtils.api_code("partner_channel_removed", channel=str(channel_id))
             )
         except PANEL_EXCEPTIONS as e:
             logger.error(f"ApiHandlers.api_remove_partner_channel: {e}")
@@ -30739,7 +31059,7 @@ class ApiHandlers:
     @staticmethod
     async def api_verify_partner_channels(
         credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
-    ) -> JSONResponse:
+    ) -> PartnerChannelVerifyResult | JSONResponse:
         session_user, error = await ApiAuthHelpers._require_partner_user(credentials)
         if error:
             return cast(JSONResponse, error)
@@ -30791,7 +31111,7 @@ class ApiHandlers:
                             ),
                         },
                     )
-            return JSONResponse(content={"count": verified, "total": total})
+            return PartnerChannelVerifyResult(count=verified, total=total)
         except PANEL_EXCEPTIONS as e:
             logger.error(f"ApiHandlers.api_verify_partner_channels: {e}")
             return JSONResponse(
@@ -30804,7 +31124,7 @@ class ApiHandlers:
         req: dict[str, Any],
         request: Request,
         credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
-    ) -> JSONResponse:
+    ) -> AutopostResult | JSONResponse:
         if not credentials:
             return JSONResponse(
                 status_code=401,
@@ -30842,12 +31162,10 @@ class ApiHandlers:
                 except PANEL_EXCEPTIONS as e:
                     logger.error(f"Autopost to channel {ch_id}: {e}")
                     failed += 1
-            return JSONResponse(
-                content={
-                    "sent": sent,
-                    "failed": failed,
-                    "total": len(channels),
-                }
+            return AutopostResult(
+                sent=sent,
+                failed=failed,
+                total=len(channels),
             )
         except PANEL_EXCEPTIONS as e:
             logger.error(f"ApiHandlers.api_partner_autopost: {e}")
@@ -30900,12 +31218,12 @@ class ApiHandlers:
     @staticmethod
     async def api_admin_user_detail(
         user_id: int, admin: Annotated[str, Depends(ApiAuthHelpers._require_admin)]
-    ) -> JSONResponse:
+    ) -> ApiSuccess | JSONResponse:
         try:
             target, error = await ApiHelpers._api_scoped_target(user_id, None)
             if error:
                 return error
-            return JSONResponse(content=ApiHelpers._api_user_detail_payload(cast(Any, target)))
+            return ApiSuccess(**ApiHelpers._api_user_detail_payload(cast(Any, target)))
         except PANEL_EXCEPTIONS as e:
             logger.error(f"ApiHandlers.api_admin_user_detail {user_id}: {e}")
             return JSONResponse(status_code=500, content=ApiUtils.api_code("internal_server_error"))
@@ -30913,7 +31231,7 @@ class ApiHandlers:
     @staticmethod
     async def api_admin_user_delete(
         user_id: int, admin: Annotated[str, Depends(ApiAuthHelpers._require_admin)]
-    ) -> JSONResponse:
+    ) -> ApiSuccess | JSONResponse:
         try:
             target, error = await ApiHelpers._api_scoped_target(user_id, None)
             if error:
@@ -30926,17 +31244,17 @@ class ApiHandlers:
     @staticmethod
     async def api_admin_user_ban(
         user_id: int,
-        req: dict[str, Any],
+        req: UserBanRequest,
         admin: Annotated[str, Depends(ApiAuthHelpers._require_admin)],
-    ) -> JSONResponse:
+    ) -> ApiSuccess | JSONResponse:
         try:
             target, error = await ApiHelpers._api_scoped_target(user_id, None)
             if error:
                 return error
             return await ApiHelpers._api_do_ban(
                 cast(Any, target),
-                str(req.get("reason") or "").strip(),
-                bool(req.get("notify", True)),
+                req.reason.strip(),
+                req.notify,
             )
         except PANEL_EXCEPTIONS as e:
             logger.error(f"ApiHandlers.api_admin_user_ban {user_id}: {e}")
@@ -30945,17 +31263,17 @@ class ApiHandlers:
     @staticmethod
     async def api_admin_user_unban(
         user_id: int,
-        req: dict[str, Any],
+        req: UserUnbanRequest,
         admin: Annotated[str, Depends(ApiAuthHelpers._require_admin)],
-    ) -> JSONResponse:
+    ) -> ApiSuccess | JSONResponse:
         try:
             target, error = await ApiHelpers._api_scoped_target(user_id, None)
             if error:
                 return error
             return await ApiHelpers._api_do_unban(
                 cast(Any, target),
-                str(req.get("reason") or "").strip(),
-                bool(req.get("notify", True)),
+                req.reason.strip(),
+                req.notify,
             )
         except PANEL_EXCEPTIONS as e:
             logger.error(f"ApiHandlers.api_admin_user_unban {user_id}: {e}")
@@ -30964,7 +31282,7 @@ class ApiHandlers:
     @staticmethod
     async def api_admin_user_reset_trial(
         user_id: int, admin: Annotated[str, Depends(ApiAuthHelpers._require_admin)]
-    ) -> JSONResponse:
+    ) -> ApiSuccess | JSONResponse:
         try:
             target, error = await ApiHelpers._api_scoped_target(user_id, None)
             if error:
@@ -30977,7 +31295,7 @@ class ApiHandlers:
     @staticmethod
     async def api_admin_user_reset_referral(
         user_id: int, admin: Annotated[str, Depends(ApiAuthHelpers._require_admin)]
-    ) -> JSONResponse:
+    ) -> ApiSuccess | JSONResponse:
         try:
             target, error = await ApiHelpers._api_scoped_target(user_id, None)
             if error:
@@ -30990,16 +31308,14 @@ class ApiHandlers:
     @staticmethod
     async def api_admin_user_add_traffic(
         user_id: int,
-        req: dict[str, Any],
+        req: UserAddTrafficRequest,
         admin: Annotated[str, Depends(ApiAuthHelpers._require_admin)],
-    ) -> JSONResponse:
+    ) -> ApiSuccess | JSONResponse:
         try:
             target, error = await ApiHelpers._api_scoped_target(user_id, None)
             if error:
                 return error
-            return await ApiHelpers._api_do_add_traffic(
-                cast(Any, target), ScalarUtils.to_int(req.get("gb"), 0)
-            )
+            return await ApiHelpers._api_do_add_traffic(cast(Any, target), req.gb)
         except PANEL_EXCEPTIONS as e:
             logger.error(f"ApiHandlers.api_admin_user_add_traffic {user_id}: {e}")
             return JSONResponse(status_code=500, content=ApiUtils.api_code("internal_server_error"))
@@ -31007,7 +31323,7 @@ class ApiHandlers:
     @staticmethod
     async def api_admin_user_delete_subscription(
         user_id: int, admin: Annotated[str, Depends(ApiAuthHelpers._require_admin)]
-    ) -> JSONResponse:
+    ) -> ApiSuccess | JSONResponse:
         try:
             target, error = await ApiHelpers._api_scoped_target(user_id, None)
             if error:
@@ -31021,7 +31337,7 @@ class ApiHandlers:
     async def api_co_owner_user_detail(
         user_id: int,
         credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
-    ) -> JSONResponse:
+    ) -> ApiSuccess | JSONResponse:
         try:
             actor, error = await ApiAuthHelpers._require_co_owner_user(credentials)
             if error:
@@ -31029,7 +31345,7 @@ class ApiHandlers:
             target, target_error = await ApiHelpers._api_scoped_target(user_id, actor)
             if target_error:
                 return target_error
-            return JSONResponse(content=ApiHelpers._api_user_detail_payload(cast(Any, target)))
+            return ApiSuccess(**ApiHelpers._api_user_detail_payload(cast(Any, target)))
         except PANEL_EXCEPTIONS as e:
             logger.error(f"ApiHandlers.api_co_owner_user_detail {user_id}: {e}")
             return JSONResponse(status_code=500, content=ApiUtils.api_code("internal_server_error"))
@@ -31038,7 +31354,7 @@ class ApiHandlers:
     async def api_co_owner_user_delete(
         user_id: int,
         credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
-    ) -> JSONResponse:
+    ) -> ApiSuccess | JSONResponse:
         try:
             actor, error = await ApiAuthHelpers._require_co_owner_user(credentials)
             if error:
@@ -31054,9 +31370,9 @@ class ApiHandlers:
     @staticmethod
     async def api_co_owner_user_message(
         user_id: int,
-        message: dict[str, str],
+        message: UserMessageRequest,
         credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
-    ) -> JSONResponse:
+    ) -> ApiSuccess | JSONResponse:
         try:
             actor, error = await ApiAuthHelpers._require_co_owner_user(credentials)
             if error:
@@ -31064,9 +31380,7 @@ class ApiHandlers:
             target, target_error = await ApiHelpers._api_scoped_target(user_id, actor)
             if target_error:
                 return target_error
-            return await ApiHelpers._api_do_message(
-                cast(Any, target), str(message.get("text") or "")
-            )
+            return await ApiHelpers._api_do_message(cast(Any, target), message.text)
         except PANEL_EXCEPTIONS as e:
             logger.error(f"ApiHandlers.api_co_owner_user_message {user_id}: {e}")
             return JSONResponse(status_code=500, content=ApiUtils.api_code("internal_server_error"))
@@ -31074,9 +31388,9 @@ class ApiHandlers:
     @staticmethod
     async def api_co_owner_user_ip_limit(
         user_id: int,
-        req: dict[str, Any],
+        req: UserIpLimitRequest,
         credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
-    ) -> JSONResponse:
+    ) -> ApiSuccess | JSONResponse:
         try:
             actor, error = await ApiAuthHelpers._require_co_owner_user(credentials)
             if error:
@@ -31092,9 +31406,9 @@ class ApiHandlers:
     @staticmethod
     async def api_co_owner_user_ban(
         user_id: int,
-        req: dict[str, Any],
+        req: UserBanRequest,
         credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
-    ) -> JSONResponse:
+    ) -> ApiSuccess | JSONResponse:
         try:
             actor, error = await ApiAuthHelpers._require_co_owner_user(credentials)
             if error:
@@ -31104,8 +31418,8 @@ class ApiHandlers:
                 return target_error
             return await ApiHelpers._api_do_ban(
                 cast(Any, target),
-                str(req.get("reason") or "").strip(),
-                bool(req.get("notify", True)),
+                req.reason.strip(),
+                req.notify,
             )
         except PANEL_EXCEPTIONS as e:
             logger.error(f"ApiHandlers.api_co_owner_user_ban {user_id}: {e}")
@@ -31114,9 +31428,9 @@ class ApiHandlers:
     @staticmethod
     async def api_co_owner_user_unban(
         user_id: int,
-        req: dict[str, Any],
+        req: UserUnbanRequest,
         credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
-    ) -> JSONResponse:
+    ) -> ApiSuccess | JSONResponse:
         try:
             actor, error = await ApiAuthHelpers._require_co_owner_user(credentials)
             if error:
@@ -31126,8 +31440,8 @@ class ApiHandlers:
                 return target_error
             return await ApiHelpers._api_do_unban(
                 cast(Any, target),
-                str(req.get("reason") or "").strip(),
-                bool(req.get("notify", True)),
+                req.reason.strip(),
+                req.notify,
             )
         except PANEL_EXCEPTIONS as e:
             logger.error(f"ApiHandlers.api_co_owner_user_unban {user_id}: {e}")
@@ -31137,7 +31451,7 @@ class ApiHandlers:
     async def api_co_owner_user_reset_trial(
         user_id: int,
         credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
-    ) -> JSONResponse:
+    ) -> ApiSuccess | JSONResponse:
         try:
             actor, error = await ApiAuthHelpers._require_co_owner_user(credentials)
             if error:
@@ -31154,7 +31468,7 @@ class ApiHandlers:
     async def api_co_owner_user_reset_referral(
         user_id: int,
         credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
-    ) -> JSONResponse:
+    ) -> ApiSuccess | JSONResponse:
         try:
             actor, error = await ApiAuthHelpers._require_co_owner_user(credentials)
             if error:
@@ -31170,9 +31484,9 @@ class ApiHandlers:
     @staticmethod
     async def api_co_owner_user_add_traffic(
         user_id: int,
-        req: dict[str, Any],
+        req: UserAddTrafficRequest,
         credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
-    ) -> JSONResponse:
+    ) -> ApiSuccess | JSONResponse:
         try:
             actor, error = await ApiAuthHelpers._require_co_owner_user(credentials)
             if error:
@@ -31180,9 +31494,7 @@ class ApiHandlers:
             target, target_error = await ApiHelpers._api_scoped_target(user_id, actor)
             if target_error:
                 return target_error
-            return await ApiHelpers._api_do_add_traffic(
-                cast(Any, target), ScalarUtils.to_int(req.get("gb"), 0)
-            )
+            return await ApiHelpers._api_do_add_traffic(cast(Any, target), req.gb)
         except PANEL_EXCEPTIONS as e:
             logger.error(f"ApiHandlers.api_co_owner_user_add_traffic {user_id}: {e}")
             return JSONResponse(status_code=500, content=ApiUtils.api_code("internal_server_error"))
@@ -31191,7 +31503,7 @@ class ApiHandlers:
     async def api_co_owner_user_delete_subscription(
         user_id: int,
         credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
-    ) -> JSONResponse:
+    ) -> ApiSuccess | JSONResponse:
         try:
             actor, error = await ApiAuthHelpers._require_co_owner_user(credentials)
             if error:
@@ -31207,42 +31519,40 @@ class ApiHandlers:
     @staticmethod
     async def api_co_owner_profile(
         credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
-    ) -> JSONResponse:
+    ) -> CoOwnerProfileResponse | JSONResponse:
         owner, error = await ApiAuthHelpers._require_co_owner_user(credentials)
         if error:
             return cast(JSONResponse, error)
         owner = await Partner.resolve_effective_co_owner(owner)
         code = str(owner.get("coowner_code") or "")
-        return JSONResponse(
-            content={
-                "uid": ScalarUtils.to_int(owner.get("user_id"), 0),
-                "nickname": Partner.co_owner_nickname(owner),
-                "telegram_id": ScalarUtils.to_int(owner.get("telegram_id"), 0),
-                "ref_code": code,
-                "telegram_link": RefUtils.get_ref_link(code) if code else "",
-                "web_link": RefUtils.get_co_owner_web_link(code) if code else "",
-                "subscription_id": str(owner.get("subscription_id") or ""),
-                "vpn_url": str(owner.get("vpn_url") or ""),
-                "expiry": str(owner.get("expiry_sub_datatime") or ""),
-                "commission_percent": Config.CO_OWNERS_COMMISSION_PERCENT,
-            }
+        return CoOwnerProfileResponse(
+            uid=ScalarUtils.to_int(owner.get("user_id"), 0),
+            nickname=Partner.co_owner_nickname(owner),
+            telegram_id=ScalarUtils.to_int(owner.get("telegram_id"), 0),
+            ref_code=code,
+            telegram_link=RefUtils.get_ref_link(code) if code else "",
+            web_link=RefUtils.get_co_owner_web_link(code) if code else "",
+            subscription_id=str(owner.get("subscription_id") or ""),
+            vpn_url=str(owner.get("vpn_url") or ""),
+            expiry=str(owner.get("expiry_sub_datatime") or ""),
+            commission_percent=Config.CO_OWNERS_COMMISSION_PERCENT,
         )
 
     @staticmethod
     async def api_co_owner_stats(
         credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
-    ) -> JSONResponse:
+    ) -> CoOwnerStatsResponse | JSONResponse:
         owner, error = await ApiAuthHelpers._require_co_owner_user(credentials)
         if error:
             return cast(JSONResponse, error)
         owner = await Partner.resolve_effective_co_owner(owner)
-        return JSONResponse(content=await Partner.build_co_owner_stats(owner))
+        return CoOwnerStatsResponse(**await Partner.build_co_owner_stats(owner))
 
     @staticmethod
     async def api_co_owner_users(
         credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
         search: str | None = Query(None, max_length=64),
-    ) -> JSONResponse:
+    ) -> CoOwnerUsersResponse | JSONResponse:
         owner, error = await ApiAuthHelpers._require_co_owner_user(credentials)
         if error:
             return cast(JSONResponse, error)
@@ -31282,42 +31592,27 @@ class ApiHandlers:
                     "ref_by": ScalarUtils.to_int(user.get("ref_by"), 0),
                 }
             )
-        return JSONResponse(content={"users": items, "total": len(items)})
+        return CoOwnerUsersResponse(users=items, total=len(items))
 
     @staticmethod
     async def api_co_owner_payments(
         credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
-    ) -> JSONResponse:
+    ) -> PaymentCardsResponse | JSONResponse:
         owner, error = await ApiAuthHelpers._require_co_owner_user(credentials)
         if error:
             return cast(JSONResponse, error)
         owner = await Partner.resolve_effective_co_owner(owner)
-        tree = await Partner.collect_co_owner_tree(ScalarUtils.to_int(owner.get("user_id"), 0))
-        ids = {ScalarUtils.to_int(user.get("user_id"), 0) for user, _ in tree}
-        records = await Partner.co_owner_payments(ids)
-        percent = Config.CO_OWNERS_COMMISSION_PERCENT
-        items = []
-        for record in records:
-            amount = ScalarUtils.to_float(record.get("amount"), 0.0)
-            items.append(
-                {
-                    "payment_id": str(record.get("payment_id") or ""),
-                    "uid": ScalarUtils.to_int(record.get("user_id"), 0),
-                    "amount": amount,
-                    "status": str(record.get("status") or ""),
-                    "method": str(record.get("payment_method") or ""),
-                    "timestamp": str(record.get("timestamp") or ""),
-                    "commission": round(amount * percent / 100, 2),
-                }
+        try:
+            tree = await Partner.collect_co_owner_tree(ScalarUtils.to_int(owner.get("user_id"), 0))
+            uids = {ScalarUtils.to_int(user.get("user_id"), 0) for user, _ in tree}
+            cards = PaymentViews.cards(await json_db.read_all(), uids)
+            return PaymentCardsResponse(payments=cards, total=len(cards))
+        except PANEL_EXCEPTIONS as e:
+            logger.error(f"ApiHandlers.api_co_owner_payments: {e}")
+            return JSONResponse(
+                status_code=500,
+                content=ApiUtils.api_code("internal_server_error"),
             )
-        total = round(sum(cast(Any, item["amount"]) for item in items), 2)
-        return JSONResponse(
-            content={
-                "payments": items,
-                "total": total,
-                "commission": round(total * percent / 100, 2),
-            }
-        )
 
     @staticmethod
     async def api_co_owner_abuse_users(
@@ -31340,7 +31635,7 @@ class ApiHandlers:
     async def api_co_owner_clear_abuse(
         user_id: int,
         credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
-    ) -> JSONResponse:
+    ) -> ApiSuccess | JSONResponse:
         try:
             actor, error = await ApiAuthHelpers._require_co_owner_user(credentials)
             if error:
@@ -31356,7 +31651,7 @@ class ApiHandlers:
     @staticmethod
     async def api_co_owner_rotate_link(
         credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
-    ) -> JSONResponse:
+    ) -> CoOwnerLinkResponse | JSONResponse:
         owner, error = await ApiAuthHelpers._require_co_owner_user(credentials)
         if error:
             return cast(JSONResponse, error)
@@ -31368,19 +31663,17 @@ class ApiHandlers:
                 status_code=500,
                 content=ApiUtils.api_code("internal_server_error"),
             )
-        return JSONResponse(
-            content={
-                "ref_code": code,
-                "telegram_link": RefUtils.get_ref_link(code),
-                "web_link": RefUtils.get_co_owner_web_link(code),
-            }
+        return CoOwnerLinkResponse(
+            ref_code=code,
+            telegram_link=RefUtils.get_ref_link(code),
+            web_link=RefUtils.get_co_owner_web_link(code),
         )
 
     @staticmethod
     async def api_co_owner_csv_import(
         payload: CoOwnerCsvImportRequest,
         credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
-    ) -> JSONResponse:
+    ) -> CoOwnerCsvImportResponse | JSONResponse:
         owner, error = await ApiAuthHelpers._require_co_owner_user(credentials)
         if error:
             return cast(JSONResponse, error)
@@ -31518,7 +31811,7 @@ class ApiHandlers:
     @staticmethod
     async def api_referral_stats(
         credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
-    ) -> JSONResponse:
+    ) -> ApiSuccess | JSONResponse:
         if not credentials:
             return JSONResponse(
                 status_code=401,
@@ -31539,18 +31832,14 @@ class ApiHandlers:
                 tg_id_for_ref = ScalarUtils.to_int(user.get("telegram_id"), 0)
                 ref_code = await db.ensure_ref_code(tg_id_for_ref) or "" if tg_id_for_ref else ""
             ref_link = RefUtils.get_ref_link(ref_code) if ref_code else ""
-            return JSONResponse(
-                content={
-                    "ref_code": ref_code,
-                    "ref_link": ref_link,
-                    "total_refs": total_refs,
-                    "paid_refs": paid_refs,
-                    "unpaid_refs": total_refs - paid_refs,
-                    "conversion_rate": round(
-                        (paid_refs / total_refs * 100) if total_refs > 0 else 0, 2
-                    ),
-                    "bonus_days_per_paid": Config.REF_BONUS_DAYS,
-                }
+            return ApiSuccess(
+                ref_code=ref_code,
+                ref_link=ref_link,
+                total_refs=total_refs,
+                paid_refs=paid_refs,
+                unpaid_refs=total_refs - paid_refs,
+                conversion_rate=round((paid_refs / total_refs * 100) if total_refs > 0 else 0, 2),
+                bonus_days_per_paid=Config.REF_BONUS_DAYS,
             )
         except PANEL_EXCEPTIONS as e:
             logger.error(f"ApiHandlers.api_referral_stats: {e}")
@@ -31563,7 +31852,7 @@ class ApiHandlers:
     async def api_admin_debug_cleanup(
         req: DebugCleanupRequest,
         admin: Annotated[str, Depends(ApiAuthHelpers._require_admin)],
-    ) -> JSONResponse:
+    ) -> ApiSuccess | JSONResponse:
         logger.info(f"API admin debug cleanup: dry_run={req.dry_run}")
         try:
             if req.dry_run:
@@ -31590,17 +31879,15 @@ class ApiHandlers:
                             missing_count += 1
                     except PANEL_EXCEPTIONS:
                         logger.debug("Исключение обработано")
-                return JSONResponse(
-                    content={
-                        "dry_run": True,
-                        "would_clean": {
-                            "expired": expired_count,
-                            "traffic_exhausted": traffic_exhausted_count,
-                            "missing_on_panel": missing_count,
-                            "total": expired_count + traffic_exhausted_count + missing_count,
-                        },
-                        "total_subscribed": len(subscribed),
-                    }
+                return ApiSuccess(
+                    dry_run=True,
+                    would_clean={
+                        "expired": expired_count,
+                        "traffic_exhausted": traffic_exhausted_count,
+                        "missing_on_panel": missing_count,
+                        "total": expired_count + traffic_exhausted_count + missing_count,
+                    },
+                    total_subscribed=len(subscribed),
                 )
             else:
                 report = await RepairUtils.normalize_all_subscriptions_with_retry(
@@ -31611,12 +31898,7 @@ class ApiHandlers:
                         "cleanup_missing": req.cleanup_missing,
                     }
                 )
-                return JSONResponse(
-                    content={
-                        "dry_run": False,
-                        "report": report,
-                    }
-                )
+                return ApiSuccess(dry_run=False, report=report)
         except PANEL_EXCEPTIONS as e:
             logger.error(f"ApiHandlers.api_admin_debug_cleanup: {e}")
             return JSONResponse(
@@ -31628,18 +31910,30 @@ class ApiHandlers:
     async def api_admin_debug_search(
         admin: Annotated[str, Depends(ApiAuthHelpers._require_admin)],
         q: str = Query(""),
-    ) -> JSONResponse:
+    ) -> ApiSuccess | JSONResponse:
         try:
             users = await db.search_users(q)
-            return JSONResponse(
-                content={
-                    "query": q,
-                    "count": len(users),
-                    "users": [MaintenanceUtils.sanitize_user(u) for u in users],
-                }
+            return ApiSuccess(
+                query=q,
+                count=len(users),
+                users=[MaintenanceUtils.sanitize_user(u) for u in users],
             )
         except PANEL_EXCEPTIONS as e:
             logger.error(f"ApiHandlers.api_admin_debug_search: {e}")
+            return JSONResponse(
+                status_code=500,
+                content=ApiUtils.api_code("internal_server_error"),
+            )
+
+    @staticmethod
+    async def api_admin_payments(
+        admin: Annotated[str, Depends(ApiAuthHelpers._require_admin)],
+    ) -> PaymentCardsResponse | JSONResponse:
+        try:
+            cards = PaymentViews.cards(await json_db.read_all())
+            return PaymentCardsResponse(payments=cards, total=len(cards))
+        except PANEL_EXCEPTIONS as e:
+            logger.error(f"ApiHandlers.api_admin_payments: {e}")
             return JSONResponse(
                 status_code=500,
                 content=ApiUtils.api_code("internal_server_error"),
@@ -31652,7 +31946,7 @@ class ApiHandlers:
         limit: int = Query(50, ge=1, le=200),
         search: str | None = None,
         co_owner: bool = Query(False),
-    ) -> JSONResponse:
+    ) -> UserListResponse | JSONResponse:
         try:
             if search and search.strip():
                 all_users = await db.search_users(search.strip(), id_only=True)
@@ -31689,13 +31983,11 @@ class ApiHandlers:
                     }
                 )
 
-            return JSONResponse(
-                content={
-                    "users": users,
-                    "total": total,
-                    "page": page,
-                    "limit": limit,
-                }
+            return UserListResponse(
+                users=users,
+                total=total,
+                page=page,
+                limit=limit,
             )
         except PANEL_EXCEPTIONS as e:
             logger.error(f"ApiHandlers.api_admin_users: {e}")
@@ -31707,7 +31999,7 @@ class ApiHandlers:
     @staticmethod
     async def api_admin_health(
         admin: Annotated[str, Depends(ApiAuthHelpers._require_admin)],
-    ) -> JSONResponse:
+    ) -> ApiSuccess | JSONResponse:
         try:
             total_users = await db.get_total_users()
             banned_users = await db.get_banned_users_count()
@@ -31718,25 +32010,23 @@ class ApiHandlers:
             processing_count = len([p for p in pending_payments if p.get("status") == "processing"])
             all_partner_ops = await Partner.get_pending_partner_operations()
             partner_pending = len(all_partner_ops)
-            return JSONResponse(
-                content={
-                    "status": "ok",
-                    "users": {
-                        "total": total_users,
-                        "banned": banned_users,
-                        "active_subscriptions": active_subs,
-                        "partners": mate_count,
-                    },
-                    "payments": {
-                        "pending": pending_count,
-                        "processing": processing_count,
-                        "total_stored": len(pending_payments),
-                    },
-                    "partner_operations": {
-                        "pending": partner_pending,
-                    },
-                    "tech_work_mode": tech_work_service.is_enabled(),
-                }
+            return ApiSuccess(
+                status="ok",
+                users={
+                    "total": total_users,
+                    "banned": banned_users,
+                    "active_subscriptions": active_subs,
+                    "partners": mate_count,
+                },
+                payments={
+                    "pending": pending_count,
+                    "processing": processing_count,
+                    "total_stored": len(pending_payments),
+                },
+                partner_operations={
+                    "pending": partner_pending,
+                },
+                tech_work_mode=tech_work_service.is_enabled(),
             )
         except PANEL_EXCEPTIONS as e:
             logger.error(f"ApiHandlers.api_admin_health: {e}")
@@ -31748,7 +32038,8 @@ class ApiHandlers:
     @staticmethod
     async def api_admin_panel_status(
         admin: Annotated[str, Depends(ApiAuthHelpers._require_admin)],
-    ) -> JSONResponse:
+        response: Response,
+    ) -> PanelStatusResponse | JSONResponse:
         try:
             panel_info = await panel.get_panel_info()
             server_status = await panel.get_server_status(sanitize=True)
@@ -31795,19 +32086,19 @@ class ApiHandlers:
                     }
                 )
 
-            return JSONResponse(
-                content={
-                    "status": "ok",
-                    "version": Constants.API_VERSION,
-                    "panel": minimal_panel,
-                    "server_status": minimal_status,
-                    "nodes": minimal_nodes,
-                },
-                headers={
+            response.headers.update(
+                {
                     "Cache-Control": "no-store, private, max-age=0",
                     "Pragma": "no-cache",
                     "Vary": "Cookie, Authorization",
-                },
+                }
+            )
+            return PanelStatusResponse(
+                status="ok",
+                version=Constants.API_VERSION,
+                panel=minimal_panel,
+                server_status=minimal_status,
+                nodes=minimal_nodes,
             )
         except PANEL_EXCEPTIONS as e:
             logger.error(f"ApiHandlers.api_admin_panel_status: {e}")
@@ -31819,9 +32110,9 @@ class ApiHandlers:
     @staticmethod
     async def api_admin_send_message(
         user_id: int,
-        message: dict[str, str],
+        message: UserMessageRequest,
         admin: Annotated[str, Depends(ApiAuthHelpers._require_admin)],
-    ) -> JSONResponse:
+    ) -> ApiSuccess | JSONResponse:
         try:
             target_user = await db.find_user_by_any_id(user_id)
             if not target_user:
@@ -31835,18 +32126,15 @@ class ApiHandlers:
                     status_code=403,
                     content=ApiUtils.api_code("cannot_message_admin_user"),
                 )
-            text = str(message.get("text", "")).strip()
+            text = message.text.strip()
             if not text:
                 return JSONResponse(
                     status_code=400,
                     content=ApiUtils.api_code("empty_message"),
                 )
             sent = await MessagingUtils.safe_send_message(cast(Any, bot), tg_id, text)
-            return JSONResponse(
-                content={
-                    **ApiUtils.api_code("message_sent" if sent else "message_failed"),
-                    "sent": sent,
-                }
+            return ApiSuccess(
+                **{**ApiUtils.api_code("message_sent" if sent else "message_failed"), "sent": sent}
             )
         except PANEL_EXCEPTIONS as e:
             logger.error(f"ApiHandlers.api_admin_send_message {user_id}: {e}")
@@ -31858,9 +32146,9 @@ class ApiHandlers:
     @staticmethod
     async def api_admin_change_ip_limit(
         user_id: int,
-        req: dict[str, int],
+        req: UserIpLimitRequest,
         admin: Annotated[str, Depends(ApiAuthHelpers._require_admin)],
-    ) -> JSONResponse:
+    ) -> ApiSuccess | JSONResponse:
         try:
             target_user = await db.find_user_by_any_id(user_id)
             tg_id = target_user.get("telegram_id", 0) if target_user else 0
@@ -31876,10 +32164,10 @@ class ApiHandlers:
             )
             if guard is not None:
                 return guard
-            delta = int(req.get("delta", 0))
+            delta = req.delta
             current_ip = ScalarUtils.to_int(cast(Any, target_user).get("ip_limit"), 1)
-            if req.get("ip_limit") is not None:
-                new_ip = ScalarUtils.to_int(req.get("ip_limit"), 0)
+            if req.ip_limit is not None:
+                new_ip = ScalarUtils.to_int(req.ip_limit, 0)
             else:
                 new_ip = max(1, current_ip + delta)
             if new_ip < 1:
@@ -31918,12 +32206,10 @@ class ApiHandlers:
                     status_code=500,
                     content=ApiUtils.api_code("update_failed"),
                 )
-            return JSONResponse(
-                content={
-                    "before": current_ip,
-                    "ip_limit": new_ip,
-                    "panel_synced": panel_synced,
-                }
+            return ApiSuccess(
+                before=current_ip,
+                ip_limit=new_ip,
+                panel_synced=panel_synced,
             )
         except PANEL_EXCEPTIONS as e:
             logger.error(f"ApiHandlers.api_admin_change_ip_limit {user_id}: {e}")
@@ -32855,7 +33141,7 @@ class BotServiceHelpers:
             keyboard = [
                 [
                     {
-                        "text": LanguageUtils.translate(lang, "buttons.custom_tariff"),
+                        "text": LanguageUtils.translate(lang, "texts.custom_tariff"),
                         "callback_data": f"{prefix}:choose_custom",
                     }
                 ],
@@ -33380,7 +33666,7 @@ class BotServiceHelpers:
         await state.clear()
         await MessagingUtils.smart_answer(
             event,
-            LanguageUtils.translate(lang, "texts.lava_checkout_link", checkout_url=checkout_url),
+            LanguageUtils.translate(lang, "texts.lava_checkout_link"),
             reply_markup=KeyboardUtils.main_menu_keyboard(lang),
             delete_origin=True,
         )
@@ -33638,7 +33924,7 @@ class BotServiceHelpers:
             lang,
             "texts.partner_sub_info",
             nickname=mate_nickname,
-            plan_name=LanguageUtils.translate(lang, "texts.partner_plan_name"),
+            plan_name=LanguageUtils.translate(lang, "texts.partners"),
             expiry=mate_expiry or LanguageUtils.translate(lang, "texts.not_specified"),
         )
         mate_text = BotServiceHelpers._with_subscription_links(
@@ -33648,7 +33934,7 @@ class BotServiceHelpers:
             [
                 [
                     {
-                        "text": LanguageUtils.translate(lang, "buttons.partner_menu"),
+                        "text": LanguageUtils.translate(lang, "texts.partners"),
                         "callback_data": "partner_dashboard",
                     }
                 ],
@@ -34390,7 +34676,7 @@ class PartnerFlowHelpers:
             return (
                 LanguageUtils.translate(
                     lang,
-                    "texts.partner_bonus_trust_label",
+                    "texts.trust_score",
                 )
                 + f" +{bonus_value}"
             )
@@ -34554,7 +34840,7 @@ class PartnerFlowHelpers:
         if not await db.set_subscription(
             uid,
             {
-                "plan_text": LanguageUtils.translate(user_lang, "texts.partner_plan_name"),
+                "plan_text": LanguageUtils.translate(user_lang, "texts.partners"),
                 "plan_servers": json.dumps(TariffUtils.get_all_location_codes()),
                 "ip_limit": 0,
                 "vpn_url": sub_id,
@@ -34854,13 +35140,13 @@ class MaintenanceUtils:
             ],
             [
                 {
-                    "text": LanguageUtils.translate(lang, "buttons.subscription_menu"),
+                    "text": LanguageUtils.translate(lang, "texts.subscription"),
                     "callback_data": "debug_subscription",
                 },
             ],
             [
                 {
-                    "text": LanguageUtils.translate(lang, "buttons.account_menu"),
+                    "text": LanguageUtils.translate(lang, "texts.account"),
                     "callback_data": "debug_account",
                 },
                 {

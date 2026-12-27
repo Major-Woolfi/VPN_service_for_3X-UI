@@ -71,7 +71,7 @@ export default function RegisterPage() {
         <div className="profile">
           <div className="profile-header no-avatar">
             <div className="profile-info">
-              <h1 className="profile-name">{t("texts.register_title")}</h1>
+              <h1 className="profile-name">{t("buttons.register")}</h1>
               <p className="profile-username">{t("texts.register_subtitle")}</p>
             </div>
           </div>

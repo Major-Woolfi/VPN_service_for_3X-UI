@@ -1,18 +1,12 @@
 import { NextRequest } from "next/server";
 
 import { ApiCodes, HttpHeaders } from "@/lib/constants";
-import {
-  MAX_REQUEST_BODY_BYTES,
-  proxyBotRequest,
-  sanitizeApiPath,
-  type ProxyOptions,
-} from "@/lib/server/bot-proxy";
+import { MAX_REQUEST_BODY_BYTES, proxyBotRequest, type ProxyOptions } from "@/lib/server/bot-proxy";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 const ALLOWED_METHODS = new Set(["GET", "POST", "PATCH", "PUT", "DELETE"]);
-const FORBIDDEN_SEGMENTS = new Set(["admin", "debug"]);
 
 interface BodyResult {
   body: ArrayBuffer | undefined;
@@ -65,11 +59,6 @@ async function handle(
 
   if (!ALLOWED_METHODS.has(request.method)) {
     return Response.json({ code: ApiCodes.METHOD_NOT_ALLOWED }, { status: 405 });
-  }
-
-  const sanitizedPath = sanitizeApiPath(path);
-  if (sanitizedPath.split("/").some((segment) => FORBIDDEN_SEGMENTS.has(segment.toLowerCase()))) {
-    return Response.json({ code: ApiCodes.FORBIDDEN }, { status: 403 });
   }
 
   const { body, tooLarge, failed } = await readBody(request);

@@ -116,6 +116,9 @@
 - **Общий флоу**: `POST /api/v1/payments/create-checkout` возвращает `payment_id`, `amount_rub`,
   `discount_percent` и `payment_details` (для карты) или `checkout_url` (для ЮMoney). Платёж
   подтверждается администратором в боте.
+- Создание счёта и сессии по `create-checkout` и `POST /api/v1/payments/lava/session` запрещено для
+  администраторов, совладельцев и партнёров (код `purchase_restricted_role`). Одноразовые страницы
+  по токену доступны без авторизации и роли.
 
 #### Очки доверия (Trust Score)
 
@@ -141,6 +144,12 @@
   (`PARTNER_TRUST_POINTS_MIN`-`PARTNER_TRUST_POINTS_MAX`)
 - **Период партнёрства**: `PARTNER_MIN_PERIOD_MONTHS`-`PARTNER_MAX_PERIOD_MONTHS` месяцев
 - **Комиссия**: `PARTNER_COMMISSION_PERCENT`% от суммы оплаты каждого привлечённого пользователя
+- **Дашборд партнёра**: `GET /api/v1/partner/payments` возвращает краткие карточки
+  всех оплат пользователей из дерева рефералов партнёра.
+- **Дашборд со-владельца**: `GET /api/v1/co-owners/payments` возвращает краткие карточки
+  всех оплат пользователей из дерева со-владельца.
+- **Дашборд администратора**: `GET /api/v1/admin/payments` возвращает краткие карточки
+  всех записей оплат из `await_payments.json`.
 - **Управление ТГК каналами** (когда `PARTNER_NEW_AUTO_MODE=true`):
   - Привязка/отвязка каналов к партнёрской программе
   - Верификация владельца канала и прав на публикацию
@@ -165,6 +174,9 @@
   ежедневный ABUSE-скан (`TRAFFIC_ABUSE_CHECK_INTERVAL_SEC`, 86400 с), очистка старых платежей
   (`PAYMENT_CLEANUP_INTERVAL_SEC`, 259200 с), sync панелей 3X-UI, бэкапы БД, daily-статистика.
   Обработка платежа ограничена `PAYMENT_PROCESSING_TIMEOUT_SEC` (по умолчанию 900 с, 15 минут).
+- **Хранение записей оплат**: 30 дней (`PAYMENT_HISTORY_RETENTION_DAYS`, по умолчанию 30).
+  Дашборды партнёра и администратора показывают краткие карточки всех оплат (UID, сумма,
+  дата и время, название тарифа, статус).
 - **Lava H2H SBP** - платёжные данные приходят webhook'ом на
   `/api/v1/payments/lava/callback`; подпись проверяется по `LAVA_WEBHOOK_SECRET`. Пока Lava не
   отправила данные, API возвращает `awaiting_provider` без QR; после webhook'а с `type=qr` и `url`
@@ -175,6 +187,9 @@
   (`/platega` или `/lava`) с токеном; оба экрана используют общий UI, отличается только сбор
   данных. Статус опрашивается публично через `/api/v1/payments/platega/session/{token}` или
   `/api/v1/payments/lava/session/{token}`; ответ содержит `expires_at` и `server_time` для таймера.
+  При создании страницы операция с токеном записывается в `await_payments.json`. При отправке
+  формы на странице email и `visitor_id` временно сохраняются в данные операции, затем
+  очищаются. Ответы создания содержат `code: "ok"` и ссылку на страницу.
 - **Таймер оплаты**: обратный отсчёт идёт над QR от серверного TTL с учётом `server_time`; по
   истечении сервер удаляет сессию и токен, снимает платёж с ожидающих операций, а страница
   показывает ошибку "Оплата не была произведена вовремя или токен операции не верный.
@@ -202,8 +217,9 @@
   только для Platega. Ответ содержит `checkout_url`, `payment_url`, `qr_data_url`, сумму, срок
   действия и статус провайдера; чек или ссылка уходит создателю и целевому пользователю.
 - **API со-владельцев**: `/api/v1/co-owners/*` работает только с клиентами из дерева со-владельца.
-  Дополнительно доступны `POST /api/v1/co-owners/payments/create-link`,
-  `GET /api/v1/co-owners/abuse-users` и `POST /api/v1/co-owners/users/{user_id}/clear-abuse`.
+  Дополнительно доступны `GET /api/v1/co-owners/payments`,
+  `POST /api/v1/co-owners/payments/create-link`, `GET /api/v1/co-owners/abuse-users`
+  и `POST /api/v1/co-owners/users/{user_id}/clear-abuse`.
   Попытка обратиться к чужому пользователю, администратору или другому со-владельцу возвращает 403.
 
 ### 🌐 Web

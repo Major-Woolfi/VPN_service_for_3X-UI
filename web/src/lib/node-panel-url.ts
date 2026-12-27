@@ -1,13 +1,20 @@
 import { safeExternalUrl } from "./safe-next";
 
 function isPublicPanelHost(hostname: string): boolean {
-  const host = hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  const host = hostname
+    .toLowerCase()
+    .replace(/^\[|\]$/g, "")
+    .replace(/\.+$/, "");
   if (
     host === "localhost" ||
     host.endsWith(".localhost") ||
     host.endsWith(".local") ||
     host.endsWith(".internal")
   ) {
+    return false;
+  }
+  // IPv4-mapped IPv6 адреса (== loopback в IPv4) не являются публичными.
+  if (/^::ffff:/i.test(host)) {
     return false;
   }
 
@@ -23,7 +30,8 @@ function isPublicPanelHost(hostname: string): boolean {
       a === 127 ||
       (a === 169 && b === 254) ||
       (a === 172 && b >= 16 && b <= 31) ||
-      (a === 192 && b === 168)
+      (a === 192 && b === 168) ||
+      (a === 100 && b >= 64 && b <= 127)
     ) {
       return false;
     }
@@ -37,7 +45,8 @@ function isPublicPanelHost(hostname: string): boolean {
   return host.includes(".") || host.includes(":");
 }
 
-export function getNodePanelUrl(node: Record<string, unknown>): string {
+export function getNodePanelUrl(node: Record<string, unknown> | null | undefined): string {
+  if (!node) return "";
   const direct = typeof node.url === "string" ? node.url : "";
   const safe = safeExternalUrl(direct);
   if (!safe) return "";

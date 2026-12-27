@@ -1,19 +1,21 @@
-import { NextRequest } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 
-import { Constants } from "@/lib/constants";
+import { ApiCodes, Constants } from "@/lib/constants";
 import { proxyAdminRequest } from "@/lib/server/admin-proxy";
 
-function parsePageParam(value: string | null, fallback: number, max: number): number {
+function parsePageParam(value: string | null, fallback: number, max: number): number | null {
   if (!value) return fallback;
-  const parsed = Number(value);
-  if (!Number.isInteger(parsed) || parsed < 1) return fallback;
-  return Math.min(parsed, max);
+  if (!/^\d+$/.test(value.trim()) || Number(value) < 1) return null;
+  return Math.min(Number(value), max);
 }
 
 export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
   const page = parsePageParam(searchParams.get("page"), 1, 10_000);
   const limit = parsePageParam(searchParams.get("limit"), 50, 200);
+  if (page === null || limit === null) {
+    return NextResponse.json({ code: ApiCodes.INVALID_QUERY_PARAM }, { status: 400 });
+  }
   const search = searchParams.get("search")?.trim() || "";
   const coOwner = searchParams.get("co_owner") === "1";
 
@@ -28,5 +30,5 @@ export async function GET(req: NextRequest) {
     params.set("co_owner", "true");
   }
 
-  return proxyAdminRequest(req, `${Constants.API_V1_USERS}?${params.toString()}`);
+  return proxyAdminRequest(req, `${Constants.API_V1_ADMIN_USERS}?${params.toString()}`);
 }

@@ -22,3 +22,14 @@ test("rejects unsafe admin API URLs", () => {
 test("does not construct panel URLs from untrusted components", () => {
   assert.equal(getNodePanelUrl({ address: "node.example", scheme: "https", port: 2053 }), "");
 });
+
+test("rejects IPv4-mapped IPv6 loopback hosts", () => {
+  assert.equal(getNodePanelUrl({ url: "https://[::ffff:127.0.0.1]:2053/panel" }), "");
+  assert.equal(getNodePanelUrl({ url: "https://[::1]:2053/panel" }), "");
+});
+
+test("rejects CGNAT hosts and missing nodes", () => {
+  assert.equal(getNodePanelUrl({ url: "https://100.64.0.1/panel" }), "");
+  assert.equal(getNodePanelUrl(null), "");
+  assert.equal(getNodePanelUrl(undefined), "");
+});

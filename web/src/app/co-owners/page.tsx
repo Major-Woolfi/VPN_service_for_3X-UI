@@ -1,13 +1,14 @@
 "use client";
 
 import Header from "@/components/Header";
+import { PaymentCards } from "@/components/PaymentCards";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useCopyToClipboard } from "@/app/hooks/useCopyToClipboard";
 import { useAuth } from "@/contexts/AuthContext";
 import {
   ApiError,
-  getCoOwnerPayments,
+  getCoOwnerPaymentCards,
   getCoOwnerProfile,
   getCoOwnerUsers,
   importCoOwnerCsv,
@@ -16,7 +17,7 @@ import {
 import { buildCsv, downloadCsv, fileToBase64 } from "@/lib/csv";
 import { getErrorMessage } from "@/lib/error";
 import { useLanguage } from "@/contexts/LanguageContext";
-import type { CoOwnerPaymentItem, CoOwnerProfileResponse, CoOwnerUserListItem } from "@/lib/types";
+import type { CoOwnerProfileResponse, CoOwnerUserListItem, PaymentCardItem } from "@/lib/types";
 import { useRouter } from "next/navigation";
 
 const CSV_MAX_BYTES = 1024 * 1024;
@@ -61,7 +62,7 @@ export default function CoOwnersPage() {
 
   const [profile, setProfile] = useState<CoOwnerProfileResponse | null>(null);
   const [users, setUsers] = useState<CoOwnerUserListItem[]>([]);
-  const [payments, setPayments] = useState<CoOwnerPaymentItem[]>([]);
+  const [payments, setPayments] = useState<PaymentCardItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [Error, setError] = useState("");
   const [actionError, setActionError] = useState("");
@@ -104,7 +105,7 @@ export default function CoOwnersPage() {
       const [profileData, usersData, paymentsData] = await Promise.all([
         getCoOwnerProfile(),
         getCoOwnerUsers(),
-        getCoOwnerPayments(),
+        getCoOwnerPaymentCards(),
       ]);
       setProfile(profileData);
       setUsers(usersData.users);
@@ -218,7 +219,7 @@ export default function CoOwnersPage() {
     }
     if (file.size === 0 || file.size > CSV_MAX_BYTES) {
       setPickedFile(null);
-      setActionError(t("texts.csv_import_too_large"));
+      setActionError(t("texts.csv_error_web_file_size"));
       return;
     }
     setActionError("");
@@ -340,7 +341,7 @@ export default function CoOwnersPage() {
 
           <section className="co-owners-card">
             <div className="co-owners-card-header">
-              <h2>{t("texts.co_owner_profile")}</h2>
+              <h2>{t("buttons.account")}</h2>
               <Link href="/co-owners/stats">{t("texts.stats")}</Link>
             </div>
             <div className="co-owner-info-grid">
@@ -361,7 +362,7 @@ export default function CoOwnersPage() {
                   onClick={handleRotate}
                   disabled={rotating}
                 >
-                  {rotating ? t("buttons.rotating_link") : t("buttons.rotate_link")}
+                  {rotating ? t("buttons.rotating_link") : t("buttons.co_owner_rotate_link")}
                 </button>
               </div>
             </div>
@@ -570,7 +571,7 @@ export default function CoOwnersPage() {
                         {formatDate(row.join_date)}
                       </td>
                       <td data-label={t("texts.subscription_status")}>
-                        {row.has_subscription ? t("texts.status_active") : t("texts.no")}
+                        {row.has_subscription ? t("texts.status_active") : t("buttons.no")}
                       </td>
                       <td data-label={t("texts.co_owner_expiry")}>
                         {formatDate(row.expiry_sub_datatime)}
@@ -590,49 +591,7 @@ export default function CoOwnersPage() {
             </div>
           </section>
 
-          <section className="co-owners-card">
-            <div className="co-owners-card-header">
-              <h2>{t("texts.payments")}</h2>
-              <span className="co-owners-count">{String(payments.length)}</span>
-            </div>
-            <div className="data-table-wrap co-owners-table">
-              <table className="data-table">
-                <thead>
-                  <tr>
-                    <th>{t("texts.co_owner_date")}</th>
-                    <th>{t("texts.user_id")}</th>
-                    <th>{t("texts.amount")}</th>
-                    <th>{t("texts.co_owner_commission")}</th>
-                    <th>{t("texts.co_owner_method")}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {payments.length === 0 && (
-                    <tr>
-                      <td className="co-owners-empty" colSpan={5}>
-                        {t("texts.no_data")}
-                      </td>
-                    </tr>
-                  )}
-                  {payments.map((row) => (
-                    <tr key={row.payment_id || `${row.uid}-${row.timestamp}`}>
-                      <td data-label={t("texts.co_owner_date")}>{formatDate(row.timestamp)}</td>
-                      <td className="data-num" data-label={t("texts.user_id")}>
-                        {row.uid}
-                      </td>
-                      <td className="data-num" data-label={t("texts.amount")}>
-                        {`${row.amount} ${t("texts.currency_rub")}`}
-                      </td>
-                      <td className="data-num" data-label={t("texts.co_owner_commission")}>
-                        {`${row.commission} ${t("texts.currency_rub")}`}
-                      </td>
-                      <td data-label={t("texts.co_owner_method")}>{row.method || "-"}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </section>
+          <PaymentCards payments={payments} />
         </div>
       </main>
     </>

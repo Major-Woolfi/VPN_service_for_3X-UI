@@ -4,7 +4,7 @@ import test from "node:test";
 import { isValidSbpBankUrl, parseSbpBanks } from "./sbp-banks";
 
 const paymentUrl =
-  "https://qr.nspk.ru/AS1000670LSS7DN18SJQDNP4B05KLJL2?type=01&sum=10000&cur=RUB&crc=C08B";
+  "https://qr.nspk.ru/AS1000670LSS7DN18SJQDNP4B05KLJL2?type=01&bank=x&sum=10000&cur=RUB&crc=C08B";
 
 const members = [
   {
@@ -12,21 +12,21 @@ const members = [
     logo: "https://qr.nspk.ru/proxyapp/logo/bank100000000111.png",
     url:
       "bank100000000111://qr.nspk.ru/AS1000670LSS7DN18SJQDNP4B05KLJL2" +
-      "?type=01&sum=10000&cur=RUB&crc=C08B",
+      "?type=01&bank=x&sum=10000&cur=RUB&crc=C08B",
   },
   {
     name: "Т-Банк",
     logo: "https://qr.nspk.ru/proxyapp/logo/bank100000000004.png",
     url:
       "https://www.tinkoff.ru/mybank/payments/qr-pay/AS1000670LSS7DN18SJQDNP4B05KLJL2" +
-      "?type=01&sum=10000&cur=RUB&crc=C08B",
+      "?type=01&bank=x&sum=10000&cur=RUB&crc=C08B",
   },
   {
     name: "Банк ВТБ",
     logo: "https://qr.nspk.ru/proxyapp/logo/bank100000000005.png",
     url:
       "https://online.vtb.ru/i/paymentSbp/AS1000670LSS7DN18SJQDNP4B05KLJL2" +
-      "?type=01&sum=10000&cur=RUB&crc=C08B",
+      "?type=01&bank=x&sum=10000&cur=RUB&crc=C08B",
   },
 ];
 
@@ -42,7 +42,7 @@ test("SBP bank templates resolve QR ID and payment query for every bank", () => 
   const templates = members.map((bank) => ({
     ...bank,
     url: bank.url.replace(
-      "AS1000670LSS7DN18SJQDNP4B05KLJL2?type=01&sum=10000&cur=RUB&crc=C08B",
+      "AS1000670LSS7DN18SJQDNP4B05KLJL2?type=01&bank=x&sum=10000&cur=RUB&crc=C08B",
       "{QRC_ID}{QUERY_STRING}",
     ),
   }));

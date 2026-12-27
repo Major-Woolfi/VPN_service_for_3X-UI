@@ -9,31 +9,30 @@ import { Routes } from "@/lib/constants";
 interface Navlink {
   href: string;
   labelkey: string;
-  labelsection?: "buttons" | "texts";
 }
 
 const publicNavlinks: Navlink[] = [
-  { href: Routes.HOME, labelkey: "main" },
-  { href: Routes.QA, labelkey: "qa" },
-  { href: Routes.TOS, labelkey: "tos" },
-  { href: Routes.OFFER, labelkey: "offer" },
-  { href: Routes.PRIVACY, labelkey: "privacy" },
-  { href: Routes.PARTNER, labelkey: "partner" },
+  { href: Routes.HOME, labelkey: "buttons.main" },
+  { href: Routes.QA, labelkey: "texts.qa" },
+  { href: Routes.TOS, labelkey: "legal.tos.title" },
+  { href: Routes.OFFER, labelkey: "legal.offer.title" },
+  { href: Routes.PRIVACY, labelkey: "legal.privacy.title" },
+  { href: Routes.PARTNER, labelkey: "texts.partner_program" },
 ];
 
 const authorizedNavlinks: Navlink[] = [
-  { href: Routes.SUBSCRIBE, labelkey: "buy" },
-  { href: Routes.PROFILE, labelkey: "account" },
-  { href: Routes.CLIENT, labelkey: "client" },
-  { href: Routes.REFERRAL, labelkey: "referral" },
-  { href: Routes.CO_OWNERS, labelkey: "co_owners" },
-  { href: Routes.CO_OWNERS_STATS, labelkey: "stats" },
-  { href: Routes.SETTINGS, labelkey: "settings" },
+  { href: Routes.SUBSCRIBE, labelkey: "buttons.buy" },
+  { href: Routes.PROFILE, labelkey: "buttons.account" },
+  { href: Routes.CLIENT, labelkey: "buttons.client" },
+  { href: Routes.REFERRAL, labelkey: "texts.referral_program" },
+  { href: Routes.CO_OWNERS, labelkey: "texts.co_owners_title" },
+  { href: Routes.CO_OWNERS_STATS, labelkey: "texts.stats" },
+  { href: Routes.SETTINGS, labelkey: "texts.settings_title" },
 ];
 
 const adminNavlinks: Navlink[] = [
-  { href: Routes.ADMIN_HEALTH, labelkey: "admin_panel" },
-  { href: Routes.ADMIN_USERS, labelkey: "all_users" },
+  { href: Routes.ADMIN_HEALTH, labelkey: "texts.admin_panel" },
+  { href: Routes.ADMIN_USERS, labelkey: "texts.all_users" },
 ];
 
 const coOwnerRoutes = new Set<string>([Routes.CO_OWNERS, Routes.CO_OWNERS_STATS]);
@@ -44,8 +43,7 @@ export function useNavigation() {
   const { user } = useAuth();
 
   const getLabel = (link: Navlink) => {
-    const section = link.labelsection || "buttons";
-    return t(`${section}.${link.labelkey}`);
+    return t(link.labelkey);
   };
 
   const publiclinks = publicNavlinks

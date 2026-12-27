@@ -138,8 +138,6 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       }
     }
 
-    if (!banks.length) return jsonError("sbp_banks_unavailable", 502);
-
     return NextResponse.json(
       { banks },
       { headers: { "Cache-Control": "no-store, private", Vary: "Origin" } },

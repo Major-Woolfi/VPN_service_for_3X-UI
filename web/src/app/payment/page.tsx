@@ -110,7 +110,7 @@ export default function PaymentPage() {
             <h2>{t("texts.refund")}</h2>
             <div className="pinned-content">
               <p style={{ marginTop: "16px", color: "var(--text-secondary)" }}>
-                {t("texts.refund_text")}
+                {t("texts.offer_text_3")}
               </p>
             </div>
           </div>

@@ -165,6 +165,64 @@ test("proxyBotRequest blocks co-owner trial requests", async () => {
   }
 });
 
+test("proxyBotRequest allows token-bound lava checkout regardless of session role", async () => {
+  const restoreEnv = installBotApiUrl(PROXY_BASE);
+  const requestedUrls: string[] = [];
+  const restoreFetch = installFetch((input) => {
+    const url = String(input);
+    requestedUrls.push(url);
+    return jsonResponse({ code: "ok" });
+  });
+
+  try {
+    for (const endpoint of ["payments/lava/fingerprint", "payments/lava/checkout"]) {
+      requestedUrls.length = 0;
+      const { response } = await proxyBotRequest(botRequest("coowner-session"), {
+        ...proxyOptions,
+        segments: ["api", "v1", ...endpoint.split("/")],
+        method: "POST",
+      });
+      assert.equal(response.status, 200);
+      assert.equal(requestedUrls.length, 1);
+      assert.ok(requestedUrls[0].endsWith(`/api/v1/${endpoint}`));
+    }
+  } finally {
+    restoreFetch();
+    restoreEnv();
+  }
+});
+
+test("proxyBotRequest blocks co-owner lava session creation", async () => {
+  const restoreEnv = installBotApiUrl(PROXY_BASE);
+  const requestedUrls: string[] = [];
+  const restoreFetch = installFetch((input) => {
+    requestedUrls.push(String(input));
+    return jsonResponse({
+      user_id: 8,
+      telegram_id: 80,
+      is_admin: false,
+      is_partner: false,
+      is_coowner: true,
+      has_subscription: false,
+    });
+  });
+
+  try {
+    const { response } = await proxyBotRequest(botRequest("coowner-session"), {
+      ...proxyOptions,
+      segments: ["payments", "lava", "session"],
+      method: "POST",
+    });
+    assert.equal(response.status, 403);
+    assert.deepEqual(await response.json(), { code: "co_owners_cannot_purchase" });
+    assert.equal(requestedUrls.length, 1);
+    assert.ok(requestedUrls[0].endsWith("/api/v1/profile"));
+  } finally {
+    restoreFetch();
+    restoreEnv();
+  }
+});
+
 test("proxyBotRequest rejects a non-JSON upstream response", async () => {
   const restoreEnv = installBotApiUrl(PROXY_BASE);
   let requestedUrl = "";

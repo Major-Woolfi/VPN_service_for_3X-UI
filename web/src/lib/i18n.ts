@@ -153,20 +153,20 @@ const DAYS_PER_YEAR = Constants.DAYS_PER_MONTH * Constants.MONTHS_PER_YEAR;
 
 function yearPluralKey(years: number, lang: string): string {
   if (lang === "ru" || lang === "be") {
-    if (years % 10 === 1 && years % 100 !== 11) return "texts.duration_year_one";
+    if (years % 10 === 1 && years % 100 !== 11) return "texts.duration_year_many";
     if (years % 10 >= 2 && years % 10 <= 4 && (years % 100 < 12 || years % 100 > 14)) {
-      return "texts.duration_year_few";
+      return "texts.duration_year_many";
     }
     return "texts.duration_year_many";
   }
   if (lang === "pl") {
-    if (years === 1) return "texts.duration_year_one";
+    if (years === 1) return "texts.duration_year_many";
     if (years % 10 >= 2 && years % 10 <= 4 && (years % 100 < 12 || years % 100 > 14)) {
-      return "texts.duration_year_few";
+      return "texts.duration_year_many";
     }
     return "texts.duration_year_many";
   }
-  return years === 1 ? "texts.duration_year_one" : "texts.duration_year_many";
+  return years === 1 ? "texts.duration_year_many" : "texts.duration_year_many";
 }
 
 export function formatTariffDuration(days: number, langOverride?: string): string {

@@ -1,12 +1,13 @@
 "use client";
 
 import Header from "@/components/Header";
+import { PaymentCards } from "@/components/PaymentCards";
 import { useState, useEffect, useCallback, useRef } from "react";
 import { useRouter } from "next/navigation";
-import { getUsers } from "@/lib/api";
+import { getAdminPaymentCards, getUsers } from "@/lib/api";
 import { getErrorMessage } from "@/lib/error";
 import { fallbackText, formatLocalizedDate } from "@/lib/i18n";
-import type { UserListResponse } from "@/lib/types";
+import type { PaymentCardItem, UserListResponse } from "@/lib/types";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useFeatures } from "@/contexts/FeaturesContext";
 import { useAdminAuth } from "@/app/hooks/useAdminAuth";
@@ -20,6 +21,7 @@ function abuseStatusText(status: string, t: (key: string) => string): string {
 export default function AdminUsersPage() {
   const [users, setUsers] = useState<UserListResponse["users"]>([]);
   const [coOwners, setCoOwners] = useState<UserListResponse["users"]>([]);
+  const [paymentCards, setPaymentCards] = useState<PaymentCardItem[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
@@ -78,6 +80,22 @@ export default function AdminUsersPage() {
         if (!cancelled) setCoOwners(data.users);
       } catch {
         if (!cancelled) setCoOwners([]);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [authLoading, isAuthed]);
+
+  useEffect(() => {
+    if (authLoading || !isAuthed) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const data = await getAdminPaymentCards();
+        if (!cancelled) setPaymentCards(data.payments);
+      } catch {
+        if (!cancelled) setPaymentCards([]);
       }
     })();
     return () => {
@@ -154,7 +172,7 @@ export default function AdminUsersPage() {
                               fontSize: "12px",
                             }}
                           >
-                            {u.has_subscription ? t("texts.status_active") : t("texts.no")}
+                            {u.has_subscription ? t("texts.status_active") : t("buttons.no")}
                           </span>
                         </td>
                         {Boolean(features?.features?.partner) && (
@@ -170,7 +188,7 @@ export default function AdminUsersPage() {
                                 fontSize: "12px",
                               }}
                             >
-                              {u.is_mate ? t("texts.yes") : t("texts.no")}
+                              {u.is_mate ? t("buttons.yes") : t("buttons.no")}
                             </span>
                           </td>
                         )}
@@ -248,7 +266,7 @@ export default function AdminUsersPage() {
                         </td>
                         <td data-label={t("texts.telegram_username_label")}>{u.username || "-"}</td>
                         <td data-label={t("texts.subscription")}>
-                          {u.has_subscription ? t("texts.yes") : t("texts.no")}
+                          {u.has_subscription ? t("buttons.yes") : t("buttons.no")}
                         </td>
                         <td data-label={t("texts.co_owner_subscription_id")}>
                           {u.subscription_id || "-"}
@@ -283,6 +301,8 @@ export default function AdminUsersPage() {
               </div>
             </div>
           </div>
+
+          <PaymentCards payments={paymentCards} />
 
           {totalPages > 1 && (
             <div

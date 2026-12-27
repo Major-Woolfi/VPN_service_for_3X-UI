@@ -460,7 +460,7 @@ export default function SettingsPage() {
           </div>
 
           <div className="pinned-section fade-in delay-2">
-            <h2>{t("texts.change_password_title")}</h2>
+            <h2>{t("buttons.change_password")}</h2>
             <div className="pinned-content">
               <div
                 style={{
@@ -504,14 +504,14 @@ export default function SettingsPage() {
                   className="button"
                   style={{ width: "100%" }}
                 >
-                  {changingPassword ? t("buttons.loading") : t("buttons.change_password")}
+                  {changingPassword ? t("texts.loading") : t("buttons.change_password")}
                 </button>
               </div>
             </div>
           </div>
 
           <div className="pinned-section fade-in delay-2">
-            <h2>{t("texts.link_telegram_title")}</h2>
+            <h2>{t("buttons.link_telegram")}</h2>
             <div className="pinned-content">
               <div style={{ marginTop: "16px" }}>
                 <p

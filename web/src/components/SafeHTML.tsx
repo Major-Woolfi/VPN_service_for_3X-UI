@@ -31,6 +31,9 @@ function nodeText(node: ReactNode): string {
   if (typeof node === "string" || typeof node === "number") return String(node);
   if (Array.isArray(node)) return node.map(nodeText).join("");
   if (isValidElement(node)) {
+    if (typeof node.props !== "object" || node.props === null || !("children" in node.props)) {
+      return "";
+    }
     return nodeText((node.props as { children?: ReactNode }).children);
   }
   return "";

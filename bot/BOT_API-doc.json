@@ -395,13 +395,18 @@
           "limit": {
             "type": "integer",
             "description": "Элементов на странице"
+          },
+          "code": {
+            "const": "ok",
+            "description": "Код успешного ответа."
           }
         },
         "required": [
           "users",
           "total",
           "page",
-          "limit"
+          "limit",
+          "code"
         ]
       },
       "PanelStatusResponse": {
@@ -481,7 +486,8 @@
           "version",
           "panel",
           "server_status",
-          "nodes"
+          "nodes",
+          "code"
         ]
       },
       "PartnerChannel": {
@@ -547,11 +553,16 @@
           "count": {
             "type": "integer",
             "description": "Количество активных каналов"
+          },
+          "code": {
+            "const": "ok",
+            "description": "Код успешного ответа."
           }
         },
         "required": [
           "channels",
-          "count"
+          "count",
+          "code"
         ]
       },
       "PartnerChannelAddRequest": {
@@ -578,11 +589,16 @@
           "total": {
             "type": "integer",
             "description": "Общее количество привязанных каналов"
+          },
+          "code": {
+            "const": "ok",
+            "description": "Код успешного ответа."
           }
         },
         "required": [
           "count",
-          "total"
+          "total",
+          "code"
         ]
       },
       "AutopostRequest": {
@@ -613,12 +629,17 @@
           "total": {
             "type": "integer",
             "description": "Общее количество активных каналов"
+          },
+          "code": {
+            "const": "ok",
+            "description": "Код успешного ответа."
           }
         },
         "required": [
           "sent",
           "failed",
-          "total"
+          "total",
+          "code"
         ]
       },
       "CoOwnerProfileResponse": {
@@ -655,6 +676,10 @@
           },
           "commission_percent": {
             "type": "integer"
+          },
+          "code": {
+            "const": "ok",
+            "description": "Код успешного ответа."
           }
         },
         "required": [
@@ -667,7 +692,8 @@
           "subscription_id",
           "vpn_url",
           "expiry",
-          "commission_percent"
+          "commission_percent",
+          "code"
         ]
       },
       "CoOwnerLinkResponse": {
@@ -683,12 +709,17 @@
           },
           "web_link": {
             "type": "string"
+          },
+          "code": {
+            "const": "ok",
+            "description": "Код успешного ответа."
           }
         },
         "required": [
           "ref_code",
           "telegram_link",
-          "web_link"
+          "web_link",
+          "code"
         ]
       },
       "CoOwnerCsvImportRequest": {
@@ -854,70 +885,16 @@
           },
           "total": {
             "type": "integer"
+          },
+          "code": {
+            "const": "ok",
+            "description": "Код успешного ответа."
           }
         },
         "required": [
           "users",
-          "total"
-        ]
-      },
-      "CoOwnerPaymentItem": {
-        "type": "object",
-        "properties": {
-          "payment_id": {
-            "type": "string"
-          },
-          "uid": {
-            "type": "integer"
-          },
-          "amount": {
-            "type": "number"
-          },
-          "status": {
-            "type": "string"
-          },
-          "method": {
-            "type": "string"
-          },
-          "timestamp": {
-            "type": "string"
-          },
-          "commission": {
-            "type": "number",
-            "description": "Расчётная комиссия приведена только для информации; она не зачисляется на баланс."
-          }
-        },
-        "required": [
-          "payment_id",
-          "uid",
-          "amount",
-          "status",
-          "method",
-          "timestamp",
-          "commission"
-        ]
-      },
-      "CoOwnerPaymentsResponse": {
-        "type": "object",
-        "properties": {
-          "payments": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/CoOwnerPaymentItem"
-            }
-          },
-          "total": {
-            "type": "number"
-          },
-          "commission": {
-            "type": "number",
-            "description": "Расчётная комиссия приведена только для информации; она не зачисляется на баланс."
-          }
-        },
-        "required": [
-          "payments",
           "total",
-          "commission"
+          "code"
         ]
       },
       "CoOwnerStatsResponse": {
@@ -951,6 +928,10 @@
           },
           "newest_join_date": {
             "type": "string"
+          },
+          "code": {
+            "const": "ok",
+            "description": "Код успешного ответа."
           }
         },
         "required": [
@@ -962,7 +943,8 @@
           "commission_percent",
           "max_depth",
           "traffic_gb",
-          "newest_join_date"
+          "newest_join_date",
+          "code"
         ]
       },
       "CoOwnerCsvImportItem": {
@@ -1254,6 +1236,10 @@
             "type": "string",
             "format": "date-time",
             "description": "Время истечения токена в ISO 8601."
+          },
+          "code": {
+            "const": "ok",
+            "description": "Код успешного ответа."
           }
         },
         "required": [
@@ -1261,9 +1247,144 @@
           "web_id",
           "session_token",
           "token",
-          "expires_at"
+          "expires_at",
+          "code"
         ],
         "additionalProperties": false
+      },
+      "PaymentCardItem": {
+        "type": "object",
+        "description": "Краткая карточка оплаты для дашбордов партнёров и администраторов.",
+        "properties": {
+          "payment_id": {
+            "type": "string"
+          },
+          "uid": {
+            "type": "integer"
+          },
+          "amount": {
+            "type": "number"
+          },
+          "timestamp": {
+            "type": "string"
+          },
+          "plan_name": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "ui_status": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "payment_id",
+          "uid",
+          "amount",
+          "timestamp",
+          "plan_name",
+          "status",
+          "ui_status"
+        ]
+      },
+      "PaymentCardsResponse": {
+        "type": "object",
+        "properties": {
+          "payments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PaymentCardItem"
+            }
+          },
+          "total": {
+            "type": "integer"
+          },
+          "code": {
+            "const": "ok",
+            "description": "Код успешного ответа."
+          }
+        },
+        "required": [
+          "payments",
+          "total",
+          "code"
+        ]
+      },
+      "UserBanRequest": {
+        "description": "Тело запроса операции блокировки пользователя.",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "description": "Причина"
+          },
+          "notify": {
+            "type": "boolean",
+            "default": true,
+            "description": "Уведомлять"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "UserUnbanRequest": {
+        "description": "Тело запроса операции разблокировки пользователя.",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "description": "Причина"
+          },
+          "notify": {
+            "type": "boolean",
+            "default": true,
+            "description": "Уведомлять"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "UserAddTrafficRequest": {
+        "description": "Тело запроса операции добавления трафика.",
+        "properties": {
+          "gb": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "ГБ для добавления"
+          }
+        },
+        "required": [
+          "gb"
+        ],
+        "type": "object"
+      },
+      "UserMessageRequest": {
+        "description": "Тело запроса операции отправки сообщения пользователю.",
+        "properties": {
+          "text": {
+            "type": "string",
+            "description": "Текст сообщения"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "type": "object"
+      },
+      "UserIpLimitRequest": {
+        "description": "Тело запроса операции изменения IP-лимита.",
+        "properties": {
+          "ip_limit": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Абсолютный IP-лимит; если указан, игнорируется delta"
+          },
+          "delta": {
+            "type": "integer",
+            "description": "Относительное изменение: положительное прибавляет, отрицательное вычитает"
+          }
+        },
+        "required": [],
+        "type": "object"
       }
     },
     "responses": {
@@ -1415,11 +1536,16 @@
                     "version": {
                       "type": "string",
                       "description": "Версия API"
+                    },
+                    "code": {
+                      "const": "ok",
+                      "description": "Код успешного ответа."
                     }
                   },
                   "required": [
                     "status",
-                    "version"
+                    "version",
+                    "code"
                   ]
                 },
                 "example": {
@@ -2422,10 +2548,15 @@
                     "status": {
                       "type": "string",
                       "const": "ok"
+                    },
+                    "code": {
+                      "const": "ok",
+                      "description": "Код успешного ответа."
                     }
                   },
                   "required": [
-                    "status"
+                    "status",
+                    "code"
                   ]
                 }
               }
@@ -2813,22 +2944,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "type": "object",
-                "properties": {
-                  "user_id": {
-                    "type": "integer",
-                    "description": "Внутренний UID пользователя."
-                  },
-                  "gb": {
-                    "type": "integer",
-                    "minimum": 1,
-                    "description": "ГБ для добавления"
-                  }
-                },
-                "required": [
-                  "user_id",
-                  "gb"
-                ]
+                "$ref": "#/components/schemas/UserAddTrafficRequest"
               }
             }
           }
@@ -3448,100 +3564,6 @@
         }
       }
     },
-    "/api/v1/users": {
-      "get": {
-        "tags": [
-          "Admin"
-        ],
-        "summary": "Список пользователей",
-        "description": "Список всех пользователей с разбивкой на страницы. Требуются права администратора.",
-        "operationId": "get_admin_users",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "page",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "default": 1,
-              "minimum": 1,
-              "maximum": 10000
-            }
-          },
-          {
-            "name": "limit",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "default": 50,
-              "minimum": 1,
-              "maximum": 200
-            }
-          },
-          {
-            "name": "search",
-            "in": "query",
-            "required": false,
-            "description": "Необязательный числовой UID или TID. Нечисловые значения не дают результатов.",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "co_owner",
-            "in": "query",
-            "required": false,
-            "description": "Если true, вернуть только аккаунты со-владельцев.",
-            "schema": {
-              "type": "boolean",
-              "default": false
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Ответ со списком пользователей",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/UserListResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Не авторизован"
-          },
-          "403": {
-            "description": "Доступ запрещён"
-          },
-          "500": {
-            "description": "Внутренняя ошибка сервера"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
-          },
-          "405": {
-            "$ref": "#/components/responses/MethodNotAllowed"
-          },
-          "422": {
-            "$ref": "#/components/responses/ValidationError"
-          },
-          "429": {
-            "$ref": "#/components/responses/TooManyRequests"
-          },
-          "503": {
-            "$ref": "#/components/responses/ServiceUnavailable"
-          }
-        }
-      }
-    },
     "/api/v1/partner/stats": {
       "get": {
         "tags": [
@@ -3906,16 +3928,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "type": "object",
-                "properties": {
-                  "text": {
-                    "type": "string",
-                    "description": "Текст сообщения"
-                  }
-                },
-                "required": [
-                  "text"
-                ]
+                "$ref": "#/components/schemas/UserMessageRequest"
               }
             }
           }
@@ -3990,18 +4003,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "type": "object",
-                "properties": {
-                  "delta": {
-                    "type": "integer",
-                    "description": "Относительное изменение: положительное значение добавляет IP, отрицательное удаляет"
-                  },
-                  "ip_limit": {
-                    "type": "integer",
-                    "minimum": 1,
-                    "description": "Абсолютный IP-лимит; имеет приоритет над delta"
-                  }
-                }
+                "$ref": "#/components/schemas/UserIpLimitRequest"
               }
             }
           }
@@ -4508,9 +4510,9 @@
         "tags": [
           "Co-Owners"
         ],
-        "summary": "Список принятых платежей в дереве со-владельца",
-        "description": "Список принятых платежей в дереве со-владельца. Значения комиссии указаны только ориентировочно и не зачисляются на баланс.",
-        "operationId": "get_co_owner_payments",
+        "summary": "Платежи со-владельца",
+        "description": "Краткие карточки всех оплат пользователей из дерева со-владельцев.",
+        "operationId": "co_owner_payments",
         "security": [
           {
             "bearerAuth": []
@@ -4522,7 +4524,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CoOwnerPaymentsResponse"
+                  "$ref": "#/components/schemas/PaymentCardsResponse"
                 }
               }
             }
@@ -4535,21 +4537,6 @@
           },
           "500": {
             "description": "Внутренняя ошибка сервера"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
-          },
-          "405": {
-            "$ref": "#/components/responses/MethodNotAllowed"
-          },
-          "422": {
-            "$ref": "#/components/responses/ValidationError"
-          },
-          "429": {
-            "$ref": "#/components/responses/TooManyRequests"
-          },
-          "503": {
-            "$ref": "#/components/responses/ServiceUnavailable"
           }
         }
       }
@@ -4844,12 +4831,17 @@
                     },
                     "commission_percent": {
                       "type": "integer"
+                    },
+                    "code": {
+                      "const": "ok",
+                      "description": "Код успешного ответа."
                     }
                   },
                   "required": [
                     "configured",
                     "active",
-                    "commission_percent"
+                    "commission_percent",
+                    "code"
                   ]
                 }
               }
@@ -5041,16 +5033,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "type": "object",
-                "properties": {
-                  "reason": {
-                    "type": "string"
-                  },
-                  "notify": {
-                    "type": "boolean",
-                    "default": true
-                  }
-                }
+                "$ref": "#/components/schemas/UserBanRequest"
               }
             }
           }
@@ -5125,16 +5108,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "type": "object",
-                "properties": {
-                  "reason": {
-                    "type": "string"
-                  },
-                  "notify": {
-                    "type": "boolean",
-                    "default": true
-                  }
-                }
+                "$ref": "#/components/schemas/UserUnbanRequest"
               }
             }
           }
@@ -5339,16 +5313,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "type": "object",
-                "properties": {
-                  "gb": {
-                    "type": "integer",
-                    "minimum": 1
-                  }
-                },
-                "required": [
-                  "gb"
-                ]
+                "$ref": "#/components/schemas/UserAddTrafficRequest"
               }
             }
           }
@@ -5627,15 +5592,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "type": "object",
-                "properties": {
-                  "text": {
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "text"
-                ]
+                "$ref": "#/components/schemas/UserMessageRequest"
               }
             }
           }
@@ -5710,18 +5667,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "type": "object",
-                "properties": {
-                  "ip_limit": {
-                    "type": "integer",
-                    "minimum": 1,
-                    "description": "Абсолютный IP-лимит; имеет приоритет над delta"
-                  },
-                  "delta": {
-                    "type": "integer",
-                    "description": "Относительное изменение: положительное значение добавляет IP, отрицательное удаляет"
-                  }
-                }
+                "$ref": "#/components/schemas/UserIpLimitRequest"
               }
             }
           }
@@ -5799,16 +5745,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "type": "object",
-                "properties": {
-                  "reason": {
-                    "type": "string"
-                  },
-                  "notify": {
-                    "type": "boolean",
-                    "default": true
-                  }
-                }
+                "$ref": "#/components/schemas/UserBanRequest"
               }
             }
           }
@@ -5883,16 +5820,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "type": "object",
-                "properties": {
-                  "reason": {
-                    "type": "string"
-                  },
-                  "notify": {
-                    "type": "boolean",
-                    "default": true
-                  }
-                }
+                "$ref": "#/components/schemas/UserUnbanRequest"
               }
             }
           }
@@ -6097,16 +6025,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "type": "object",
-                "properties": {
-                  "gb": {
-                    "type": "integer",
-                    "minimum": 1
-                  }
-                },
-                "required": [
-                  "gb"
-                ]
+                "$ref": "#/components/schemas/UserAddTrafficRequest"
               }
             }
           }
@@ -6485,6 +6404,457 @@
           }
         }
       }
+    },
+    "/api/v1/partner/payments": {
+      "get": {
+        "tags": [
+          "Partners"
+        ],
+        "summary": "Платежи партнёра",
+        "description": "Краткие карточки всех оплат пользователей из дерева рефералов партнёра.",
+        "operationId": "get_partner_payments",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Успешный ответ",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentCardsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Не авторизован"
+          },
+          "403": {
+            "description": "Доступ запрещён"
+          },
+          "500": {
+            "description": "Внутренняя ошибка сервера"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/payments": {
+      "get": {
+        "tags": [
+          "Admin"
+        ],
+        "summary": "Все оплаты",
+        "description": "Краткие карточки всех записей оплат из файла await_payments.json.",
+        "operationId": "get_admin_payments",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Успешный ответ",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentCardsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Не авторизован"
+          },
+          "403": {
+            "description": "Доступ запрещён"
+          },
+          "500": {
+            "description": "Внутренняя ошибка сервера"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/users": {
+      "get": {
+        "tags": [
+          "Admin"
+        ],
+        "summary": "Список пользователей",
+        "description": "Список всех пользователей с разбивкой на страницы. Требуются права администратора.",
+        "operationId": "get_admin_users",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 1,
+              "minimum": 1,
+              "maximum": 10000
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 50,
+              "minimum": 1,
+              "maximum": 200
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "description": "Необязательный числовой UID или TID. Нечисловые значения не дают результатов.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "co_owner",
+            "in": "query",
+            "required": false,
+            "description": "Если true, вернуть только аккаунты со-владельцев.",
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Ответ со списком пользователей",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Не авторизован"
+          },
+          "403": {
+            "description": "Доступ запрещён"
+          },
+          "500": {
+            "description": "Внутренняя ошибка сервера"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
+    "/api/health": {
+      "get": {
+        "tags": [
+          "System"
+        ],
+        "summary": "Публичная проверка состояния",
+        "description": "Эндпоинт веб-прокси для проверки состояния Next.js. Аутентификация не требуется.",
+        "operationId": "get_web_health",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Статус и uptime",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "example": "ok"
+                    },
+                    "uptime_sec": {
+                      "type": "integer",
+                      "description": "Uptime в секундах"
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "uptime_sec"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/sbp/banks": {
+      "post": {
+        "tags": [
+          "System"
+        ],
+        "summary": "Банки СБП для платёжа",
+        "description": "Эндпоинт веб-прокси для получения списка банков СБП для платёжа. Требует JSON-тело: paymentUrl, platform.",
+        "operationId": "post_sbp_banks",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "paymentUrl": {
+                    "type": "string"
+                  },
+                  "platform": {
+                    "type": "string",
+                    "enum": [
+                      "android",
+                      "ios",
+                      "desktop"
+                    ]
+                  }
+                },
+                "required": [
+                  "paymentUrl",
+                  "platform"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Список банков",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "banks": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      }
+                    }
+                  },
+                  "required": [
+                    "banks"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Неверный paymentUrl или platform",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin не совпадает с текущим",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code"
+                  ]
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Не указан content-type application/json",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code"
+                  ]
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Тело запроса слишком большое",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code"
+                  ]
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Не удалось получить банки у провайдера",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/session/expired": {
+      "get": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Страница устаревшего сессионного токена",
+        "description": "Веб-прокси эндпоинт, который завершает устаревший сессионный токен и перенаправляет на страницу входа.",
+        "operationId": "get_session_expired",
+        "security": [],
+        "responses": {
+          "302": {
+            "description": "Перенаправление на страницу входа",
+            "headers": {
+              "Location": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/manifest.json": {
+      "get": {
+        "tags": [
+          "Web"
+        ],
+        "summary": "Web-манифест",
+        "description": "Эндпоинт веб-прокси для отдачи web-манифеста приложения.",
+        "operationId": "get_manifest",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Манифест приложения",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "short_name": {
+                      "type": "string"
+                    },
+                    "description": {
+                      "type": "string"
+                    },
+                    "start_url": {
+                      "type": "string"
+                    },
+                    "display": {
+                      "type": "string"
+                    },
+                    "background_color": {
+                      "type": "string"
+                    },
+                    "theme_color": {
+                      "type": "string"
+                    },
+                    "icons": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "src": {
+                            "type": "string"
+                          },
+                          "sizes": {
+                            "type": "string"
+                          },
+                          "type": {
+                            "type": "string"
+                          },
+                          "purpose": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "short_name",
+                    "description",
+                    "start_url",
+                    "display",
+                    "background_color",
+                    "theme_color",
+                    "icons"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "security": [
@@ -6565,6 +6935,10 @@
     {
       "name": "WebSocket",
       "description": "WebSocket-соединения в реальном времени"
+    },
+    {
+      "name": "Web",
+      "description": "Веб-прокси эндпоинты Next.js"
     }
   ]
 }

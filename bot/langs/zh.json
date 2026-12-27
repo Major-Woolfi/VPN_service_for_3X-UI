@@ -6,8 +6,6 @@
   "buttons": {
     "abuse_user": "🚨 {user} - {abuse_status}",
     "abuse_users": "有 ABUSE 的用户",
-    "account_menu": "账户",
-    "active_subscribers": "活跃订阅者",
     "add_traffic": "添加流量",
     "back": "返回",
     "back_to_list": "返回列表",
@@ -15,7 +13,6 @@
     "ban_user": "封禁用户",
     "become_partner": "成为合作伙伴",
     "broadcast": "发送通知",
-    "broadcast_all_users": "所有用户",
     "broadcast_confirm": "确认发送",
     "buy": "购买订阅",
     "buy_choose_fixed": "固定套餐",
@@ -35,7 +32,6 @@
     "csv_db_download": "下载数据库为 CSV",
     "csv_editor": "数据库编辑器 (CSV)",
     "custom_location_option": "{mark} {label} +{price} ₽/天",
-    "custom_tariff": "自定义套餐",
     "debug_tools": "调试工具",
     "delete_account": "删除账户",
     "delete_subscription": "删除订阅",
@@ -54,22 +50,16 @@
     "no": "否",
     "normalize_subscriptions": "规范化订阅",
     "partner_accept_btn": "接受",
-    "partner_bonus_days": "奖励天数",
-    "partner_bonus_trust": "信任点",
     "partner_channel_add": "添加 Telegram 频道",
     "partner_channel_remove": "删除 {channel}",
     "partner_channel_verify_all": "验证所有频道",
-    "partner_menu": "合作伙伴",
     "partner_operations": "申请",
     "partner_renew": "续签合作",
-    "partner_withdraw_accept_btn": "支付",
     "payment_check_test": "测试支付",
-    "payment_method_test": "测试支付",
     "pay_now": "立即支付",
     "platega_sbp": "支付 (SBP/QR)",
     "privacy_policy": "隐私政策",
     "public_offer": "公开要约",
-    "qna": "Q&A",
     "referral_system": "推荐系统",
     "reject_payment": "拒绝",
     "remove_partner": "撤销合作",
@@ -84,9 +74,7 @@
     "search_user": "查找用户",
     "site": "我们的网站",
     "skip": "跳过",
-    "subscription_menu": "订阅",
     "subtract_days": "减少天数",
-    "support": "支持",
     "terms_of_service": "使用条款",
     "test_plan": "测试 {plan_name}",
     "trust_add": "增加信任",
@@ -99,7 +87,55 @@
     "payment_method_p2p": "P2P 银行卡转账",
     "payment_method_yoomoney": "YooMoney",
     "regen_sub_link": "新链接",
-    "lava": "Lava (SBP)"
+    "lava": "Lava (SBP)",
+    "account": "个人资料",
+    "activate_trial": "激活试用",
+    "back_to_top": "回到顶部",
+    "calculate_price": "计算价格",
+    "client": "客户端",
+    "contact_support": "客服支持",
+    "copied": "已复制",
+    "copy": "复制",
+    "copy_payment_link": "复制支付链接",
+    "csv_clear_all": "全部取消",
+    "csv_import_busy": "正在导入...",
+    "csv_import_choose": "选择 CSV 文件",
+    "csv_select_all": "全部选择",
+    "dark_theme": "深色主题",
+    "download_app": "下载 INCY",
+    "download_csv": "下载 CSV",
+    "forward": "前进",
+    "light_theme": "浅色主题",
+    "link_telegram": "绑定 Telegram",
+    "login": "登录",
+    "logout": "退出登录",
+    "open_bot": "打开机器人",
+    "open_payment": "打开付款页面",
+    "partner_apply_submit": "提交申请",
+    "password_login": "账号密码登录",
+    "referral_copy": "复制链接",
+    "register": "注册",
+    "retry": "重试",
+    "rotating_link": "正在更换...",
+    "select_custom_tariff": "选择",
+    "skip_to_content": "跳转到内容",
+    "telegram_chat": "Telegram 群聊",
+    "telegram_login": "通过 Telegram 登录",
+    "tiktok": "TikTok",
+    "waiting": "等待中...",
+    "youtube": "YouTube",
+    "account_menu": "账户",
+    "active_subscribers": "给活跃订阅者",
+    "broadcast_all_users": "发送给所有用户",
+    "custom_tariff": "自定义套餐",
+    "partner_bonus_days": "奖励天数",
+    "partner_bonus_trust": "信任积分",
+    "partner_menu": "合作伙伴",
+    "partner_withdraw_accept_btn": "支付",
+    "payment_method_test": "支付测试",
+    "qna": "Q&A",
+    "subscription_menu": "订阅",
+    "support": "支持"
   },
   "texts": {
     "abuse_admin_clear_fail": "❌ 未能清除 <b>{user}</b> 的 ABUSE。",
@@ -229,7 +265,6 @@
     "csv_error_rows_limit": "❌ 行数过多（最大 {limit}）。",
     "csv_error_subscription_extra": "has_subscription=0，但 subscription_id、vpn_url 或 expiry_sub_datatime 已填写。",
     "csv_error_subscription_missing": "has_subscription=1，但缺少 subscription_id、vpn_url 或 expiry_sub_datatime。",
-    "csv_error_uid_deleted": "{user} 未找到。已删除的 UID 不能编辑；新用户请将 UID 留空或指定 new。",
     "csv_error_uid_invalid": "UID 无效：{value}。",
     "csv_error_web_file_size": "文件必须非空且不超过 1 MiB。",
     "csv_error_web_header_uid": "表头需要无重复的 user_id。",
@@ -270,7 +305,6 @@
     "custom_tariff_step_ip": "⚙️ <b>自定义套餐</b>\n\n步骤 2/4：输入 IP 地址限制。\n范围：<b>{min_ip}-{max_ip}</b>。",
     "custom_tariff_summary": "⚙️ <b>自定义套餐</b>\n\n参数：\n• 流量：<b>{traffic_gb} GB</b>\n• 设备：<b>{ip_limit}</b>\n• 期限：<b>{duration}</b>\n• 位置：<b>{servers}</b>（+{location_daily_total} ₽/天）\n\n公式：<code>{formula}</code>\n基础费用：<b>{base_total} ₽</b>\n{price_line}{next_step_text}",
     "custom_tariff_summary_discount": "⭐ 信任点折扣：<b>-{discount_percent}%</b>\n总计：<b>{final_price} ₽</b>\n",
-    "custom_tariff_title": "自定义套餐",
     "custom_tariff_unavailable": "⛔ 自定义套餐暂时不可用。",
     "custom_tariff_unknown_command": "❌ 未知的自定义套餐命令。",
     "custom_tariff_use_buttons_or_cancel": "使用下方按钮或取消操作。",
@@ -293,9 +327,7 @@
     "delete_subscription_fail": "❌ 未能删除用户 {user} 的订阅（可能不存在）。",
     "delete_subscription_success": "✅ 用户 {user} 的订阅已删除。",
     "duration_days": "{days} 天",
-    "duration_year_few": "{years} 年",
     "duration_year_many": "{years} 年",
-    "duration_year_one": "{years} 年",
     "error_generic": "错误。",
     "error_system_notification": "🚨 <b>机器人系统错误</b>\n\n类型：<code>{error_type}</code>\n上下文：<code>{context}</code>\n详情：<code>{details}</code>",
     "error_unexpected_notification": "🚨 <b>机器人意外错误</b>\n\n类型：<code>{error_type}</code>\n上下文：<code>{context}</code>\n详情：<code>{details}</code>",
@@ -307,7 +339,6 @@
     "full_reset_prompt": "🆔 请输入要完全重置数据的用户的 UID 或 TID：",
     "full_reset_success": "✅ <b>{user}</b> 的数据已完全重置。\n已解除推荐：{refs_count}",
     "guide": "请从官方来源下载适用于您平台的 INCY（推荐）或 Happ。\n\n打开客户端，粘贴订阅链接并点击\"应用\"，VPN 即可开始工作。如有需要，可在客户端设置中配置应用分流。\n\n基于 XRay 的 v2RayTun 和 v2RayNG 同样可以使用该订阅。如果应用商店不可用，请使用项目 GitHub 页面上的官方安装包。如需设置方面的帮助，请联系支持。",
-    "guide_title": "下载方式与客户端",
     "init_error": "初始化时发生错误。请稍后再试。",
     "invalid_id": "ID 无效。",
     "invalid_payment_user_error": "❌ 确认支付时 UID 无效。",
@@ -384,7 +415,6 @@
     "partner_bonus_label_days": "奖励：{value} 天",
     "partner_bonus_label_discount": "奖励：{percent}% 折扣",
     "partner_bonus_no_plan_admin": "⚠️ 合作伙伴 {user} 没有可用套餐。奖励已添加到待处理。",
-    "partner_bonus_trust_label": "信任点",
     "partner_bonus_trust_out_of_range": "❌ 信任点数为 {min_points} 至 {max_points}。",
     "partner_cancelled": "❌ 申请已取消。",
     "partner_channel_add_failed": "❌ 未能关联频道 <b>{channel}</b>：{error}\n请确保机器人是频道管理员并拥有发布消息权限。",
@@ -420,9 +450,8 @@
     "partner_operations_empty": "📋 没有待审核申请。",
     "partner_operations_title": "🕒 等待申请确认的用户：",
     "partner_period_out_of_range": "❌ 合作期限：{min_months}-{max_months} 个月。",
-    "partner_plan_name": "合作伙伴",
     "partner_ref_bonus_days_added": "🤝 合作伙伴计划：为邀请用户添加了 {bonus_days}。",
-    "partner_ref_bonus_plan_suffix": "（合作伙伴奖励）",
+    "partner_ref_bonus_plan_suffix": " （合作伙伴奖励）",
     "partner_ref_bonus_subscription_created": "🎁 邀请用户的合作伙伴奖励：{bonus_days}。\n\n{subscription_links}\n\n{subscription_setup_required}",
     "partner_ref_info": "💼 <b>合作伙伴计划</b>\n\n您的链接（{nickname}）：\n<code>{link}</code>\n\n总邀请：<b>{total_refs}</b>\n已付费邀请：<b>{paid_refs}</b>\n被邀请者奖励：<b>{bonus}</b>\n\n被邀请者首次支付后立即获得奖励。每位付费者都将根据合作伙伴计划条款为您带来报酬。",
     "partner_rejected": "❌ 申请被拒绝。",
@@ -481,7 +510,7 @@
     "payment_email_request": "输入通过 payment service 支付的 email。它不会保存在资料中。",
     "payment_created": "✅ 支付已创建。正在发送二维码。",
     "payment_created_error": "❌ 未能创建支付。请重试。",
-    "payment_details": "🧾 <b>套餐：</b>{plan_name}\n💰 <b>金额：</b>{amount} ₽\n扫描二维码或点击\"支付\"。\n<code>{payment_url}</code>",
+    "payment_details": "🧾 <b>套餐：</b>{plan_name}\n💰 <b>金额：</b>{amount} ₽\n扫描二维码或点击\"支付\"。",
     "price_fixed_days": "{price} ₽ / {duration} 天",
     "price_free_for_days": "🎁 {days} 免费",
     "price_free_plain": "🎁 免费",
@@ -500,7 +529,7 @@
     "referral_bonus_days_added": "🎁 推荐计划：为邀请用户添加了 {bonus_days}。",
     "referral_bonus_extend_failed_admin": "⚠️ 未能为用户 {user} 续订订阅。奖励 {bonus_days} 已添加到待处理。",
     "referral_bonus_no_plan_admin": "⚠️ 用户 {user} 没有可用套餐。奖励已添加到待处理。",
-    "referral_bonus_plan_suffix": "（推荐奖励）",
+    "referral_bonus_plan_suffix": " （推荐奖励）",
     "referral_bonus_subscription_created": "🎁 邀请用户的推荐奖励：{bonus_days}。\n\n{subscription_links}\n\n{subscription_setup_required}",
     "referral_info": "🤝 <b>推荐系统</b>\n\n您的链接：\n<code>{link}</code>\n\n总邀请：<b>{total_refs}</b>\n已付费邀请：<b>{paid_refs}</b>\n付费好友奖励：<b>+{bonus_days} 天</b>",
     "remove_partner_confirm": "⚠️ 删除用户 {user} 的合作关系？确认操作：",
@@ -579,9 +608,7 @@
     "telegram_login_failed": "❌ 通过 Telegram 登录失败。",
     "telegram_login_not_linked": "❌ 此 Telegram 未关联到网页账户。\n\n请先在网站注册，然后在个人资料设置中关联 Telegram。",
     "telegram_login_success": "✅ <b>登录成功！</b>\n\n您可以返回网站：{return_link}",
-    "test_plan_suffix": "（测试）",
     "test_subscription_created": "🧪 <b>测试订阅已创建。</b>\n\n套餐：<b>{plan_name}</b>\nIP 地址：<b>最多 {ip_limit}</b>\n流量：<b>{traffic}</b>\n位置：<b>{servers}</b>\n期限：<b>{duration}</b>\n\n{subscription_links}\n\n{subscription_setup_required}",
-    "test_subscription_failed": "❌ 未能创建测试订阅。",
     "text_required": "❌ 请输入群发文本。",
     "traffic_gb": "{value} GB",
     "traffic_gb_per_month": "{value} GB/月",
@@ -591,7 +618,7 @@
     "trial_already_used_or_has_subscription": "⚠️ 试用套餐已使用或您已有订阅。",
     "trial_note": "ℹ️ 试用套餐单独下单。",
     "trial_plan_not_found": "❌ 试用套餐未找到或不可用。",
-    "trial_plan_suffix": "（试用）",
+    "trial_plan_suffix": " （试用）",
     "trial_subscription_created": "🎉 <b>试用订阅已创建。</b>\n\n套餐：<b>{plan_name}</b>\nIP 地址：<b>最多 {ip_limit}</b>\n流量：<b>{traffic}</b>\n位置：<b>{servers}</b>\n期限：<b>{duration}</b>\n\n{subscription_links}\n\n{subscription_setup_required}",
     "trials_reset_result": "✅ <b>试用重置完成</b>\n\n成功：{success_count}\n错误：{error_count}",
     "trust_action_add": "增加",
@@ -622,18 +649,16 @@
     "unexpected_error": "发生意外错误，请稍后再试。",
     "unknown_plan": "未知",
     "unlimited": "不限量",
-    "user_ban_error": "❌ 未能封禁用户 {user}。",
     "user_ban_notification": "⛔ <b>账户已被封禁。</b>\n\n原因：{reason}\n\n如果您认为这是错误，请联系支持。",
     "user_banned": "⛔ 用户 {user} 已被封禁。\n原因：{reason}",
     "user_not_found": "❌ 用户未找到。",
     "user_not_found_alert": "用户未找到。",
-    "user_unban_error": "❌ 未能解封用户 {user}。",
     "user_unban_notification": "✅ 账户已解封。\n\n原因：{reason}",
     "user_unbanned": "✅ 用户 {user} 已解封。\n原因：{reason}",
     "vpn_subscription_create_failed": "❌ 未能创建 VPN 订阅。",
     "welcome": "👋 <b>欢迎来到 {vpn_name}！</b>\n\n用户：<b>{total_users}</b>\n活跃 VPN：<b>{active_vpns}</b>",
     "wrong_user_error": "❌ 用户错误。",
-    "yoomoney_payment_details": "💳 <b>通过 YooMoney 付款</b>\n\n套餐：<b>{plan_name}</b>\n金额：<b>{amount} ₽</b>\n\n按下方按钮或打开<a href='{checkout_url}'>付款链接</a>。\n\n💡 付款将人工审核。付款后请返回机器人并点击“确认”。",
+    "yoomoney_payment_details": "💳 <b>通过 YooMoney 付款</b>\n\n套餐：<b>{plan_name}</b>\n金额：<b>{amount} ₽</b>\n\n按下方按钮。\n\n💡 付款将人工审核。付款后请返回机器人并点击“确认”。",
     "payment_request_received": "已创建付款请求。管理员审核后您将获得订阅。",
     "payment_request_already_exists": "⏳ 您已有有效申请。请等待管理员审核。",
     "choose_payment_method": "💳 <b>请选择方便的付款方式：</b>",
@@ -648,7 +673,6 @@
     "payment_reject_alert": "❌ 付款 {payment_id} 已拒绝！",
     "payment_rejected_notification": "❌ <b>付款已拒绝。</b>\n\n请检查：\n1. 金额是否正确。\n2. 银行卡信息是否最新。\n3. 银行应用中的转账是否成功。\n\n{trust_change_line}\n\n如果您确信一切正确，请联系支持。",
     "invalid_payment_user_alert": "❌ 付款中的用户无效。",
-    "plan_not_found": "❌ 套餐未找到或不可用。",
     "plan_not_found_alert": "❌ {error}。",
     "payment_vpn_create_error": "❌ 为付款 {payment_id} 创建 VPN 时出错。",
     "regen_sub_prompt": "🆔 请输入要重新生成链接的用户 UID 或 TID：",
@@ -656,7 +680,7 @@
     "regen_sub_fail": "❌ 无法为 <b>{user}</b> 重新生成链接。",
     "regen_sub_success": "✅ <b>{user}</b> 的新链接：\n<code>{vpn_url}</code>",
     "regen_sub_notification": "♻️ 管理员已重新生成您的订阅。\n新代码：<code>{vpn_url}</code>",
-    "lava_checkout_link": "通过安全支付页面付款。\n\n打开下方链接，输入邮箱并点击 \"继续\" - 支付创建后将显示二维码和支付链接。支付服务 API 所需的最新信息在支付页面上。链接为一次性使用，并与您的订单绑定。\n\n{checkout_url}",
+    "lava_checkout_link": "通过安全支付页面付款。\n\n输入邮箱并点击 \"继续\" - 支付创建后将显示二维码和支付链接。支付服务 API 所需的最新信息在支付页面上。链接为一次性使用，并与您的订单绑定。",
     "lava_payment_failed": "无法创建 Lava 付款。请稍后重试或选择其他付款方式。",
     "lava_session_failed": "无法创建安全的付款链接，请稍后重试。",
     "lava_session_not_found": "未找到付款链接或链接已过期。",
@@ -664,6 +688,987 @@
     "lava_session_expired": "此付款链接已过期，请创建新的付款。",
     "lava_fingerprint_failed": "无法准备付款。请刷新页面后重试。",
     "purchase_restricted_role": "管理员、共同所有者和合作伙伴无法购买订阅。",
-    "purchase_restricted_view_only": "此账户类别仅可查看套餐，无法购买订阅。"
-  }
+    "purchase_restricted_view_only": "此账户类别仅可查看套餐，无法购买订阅。",
+    "3x_ui": "3X-UI",
+    "about": "关于 {vpnName}",
+    "about_text": "{vpnName} 是一款基于 XRay 26.11.9 内核（3X-UI 3.12.0 面板）并采用 XHTTP 传输的 VPN 服务。使用采用 ML-KEM-768（random）后量子加密的 VLESS 协议。支持两种连接方式：8443 端口的 POST + REALITY，以及 443 端口通过 CDN 的 GET + TLS。配备 xPadding 混淆、会话 ID 和 xMUX 多路复用。服务器的入口 IP 与出口 IP 不同，但两者位于同一台服务器上：入口 IP 仅接收流量，出口 IP 仅发送流量，在零额外开销下提升安全性。速率最高可达 1 Gbps。严格执行无日志政策：不保留任何日志，绝对不记录用户数据。中心服务器位于瑞士，出口节点分布在瑞士、冰岛、芬兰、荷兰和波兰、意大利和美国。",
+    "about_text_2": "本项目由一位爱好者创立并维护。我们欢迎反馈意见，并持续改进服务。",
+    "abuse": "滥用（ABUSE）",
+    "abuse_status_unknown": "未知状态",
+    "abuse_status_warning_daily": "超出每日流量上限",
+    "account": "账户",
+    "account_banned_title": "账户已封禁",
+    "actions": "操作",
+    "active_subs": "有效订阅",
+    "admin_panel": "管理面板",
+    "admin_plan": "管理员",
+    "admin_test_mode_hint": "管理员专用 — 无需付款的测试订单。",
+    "all_users": "用户总数",
+    "alt_client": "Happ",
+    "alt_client_text": "备用客户端。适合日常使用，但更新较少，XRay 内核功能受限。",
+    "amount": "金额",
+    "api_abuse_admin_cleared": "已解除用户 {user} 的 ABUSE 状态，订阅已恢复正常。",
+    "api_account_already_linked_to_different_telegram": "此网页账户已绑定其他 Telegram 账户。",
+    "api_active_subscription_exists": "您已有有效订阅。",
+    "api_add_traffic_failed": "无法添加流量。",
+    "api_added_gb": "已添加 {gb} GB 流量。",
+    "api_admin_only_feature": "仅限管理员使用。",
+    "api_admin_required": "需要管理员权限。",
+    "api_admins_cannot_apply": "管理员无法提交申请。",
+    "api_admins_cannot_purchase": "管理员无法购买订阅。",
+    "api_amount_must_be_positive": "金额必须大于零。",
+    "api_application_submitted": "申请已提交。",
+    "api_bad_request": "请求无效。",
+    "api_ban_failed": "无法封禁用户。",
+    "api_bank_required": "请填写银行名称。",
+    "api_bot_response_invalid": "收到来自服务器的无效响应。",
+    "api_bot_response_too_large": "服务器响应过大。",
+    "api_cannot_message_admin_user": "无法向管理员发送消息。",
+    "api_cannot_modify_admin": "无法修改管理员账户。",
+    "api_cannot_renew_with_trial_plan": "试用套餐无法续费，请选择其他套餐。",
+    "api_channel_id_required": "请提供有效的频道 ID。",
+    "api_channel_not_found": "未找到频道。",
+    "api_co_owners_cannot_purchase": "共同所有者无法购买普通订阅。",
+    "api_co_owners_config_invalid": "联合所有者配置无效，请联系管理员。",
+    "api_csv_error_empty": "文件为空或缺少表头。",
+    "api_csv_error_encoding": "无法读取文件，请使用 UTF-8 编码。",
+    "api_csv_error_rows_limit": "行数过多（最多 {limit} 行）。",
+    "api_csv_error_uid_deleted": "未找到 {user}。已删除的 UID 无法编辑；请留空 UID 或为新用户填写 new。",
+    "api_csv_import_completed": "导入完成。",
+    "api_csv_import_failed": "导入错误数：{count}。",
+    "api_csv_import_item": "{user}：{url}",
+    "api_custom_tariffs_disabled": "定制套餐已暂时停用。",
+    "api_delete_failed": "无法删除用户。",
+    "api_delete_subscription_failed": "无法删除订阅。",
+    "api_disabled": "API 已禁用。",
+    "api_duplicate_payment": "该ID的支付已存在。",
+    "api_empty_message": "消息内容不能为空。",
+    "api_failed_to_add_channel": "添加频道失败。",
+    "api_failed_to_create_account": "创建账户失败。",
+    "api_failed_to_create_trial_subscription": "创建试用订阅失败。",
+    "api_failed_to_create_withdrawal": "创建提现申请失败。",
+    "api_failed_to_remove_channel": "移除频道失败。",
+    "api_failed_to_submit_application": "提交申请失败。",
+    "api_failed_to_update_language": "更新语言失败。",
+    "api_fio_required": "请填写收款人全名。",
+    "api_forbidden": "拒绝访问。",
+    "api_gb_must_be_positive": "流量大小必须大于零。",
+    "api_internal_server_error": "服务器内部错误。",
+    "api_invalid_credentials": "登录凭证无效。",
+    "api_invalid_custom_tariff_limits": "定制套餐限制参数无效。",
+    "api_invalid_ip_limit": "IP 限制无效。",
+    "api_invalid_json": "JSON 格式无效。",
+    "api_invalid_server_locations": "节点位置列表无效。",
+    "api_invalid_session": "会话无效。",
+    "api_invalid_tariff_price": "套餐价格无效。",
+    "api_invalid_user_identifier": "UID 或 TID 无效。",
+    "api_language_not_supported": "不支持此语言。",
+    "api_language_updated": "语言已更新。",
+    "api_lava_fingerprint_failed": "无法准备付款数据。原因：{reason}。",
+    "api_lava_payment_failed": "无法创建付款。",
+    "api_lava_session_expired": "付款会话已过期。",
+    "api_lava_session_failed": "无法获取付款会话。",
+    "api_lava_session_not_found": "未找到付款会话。",
+    "api_link_telegram_for_partner_channels": "请绑定您的 Telegram 账户以管理频道。",
+    "api_link_telegram_for_renewal": "请先绑定 Telegram 再续费订阅。",
+    "api_link_telegram_for_trial": "请先绑定 Telegram 再获取试用套餐。",
+    "api_logged_out": "会话已结束。",
+    "api_message_failed": "发送消息失败。",
+    "api_message_sent": "消息已发送。",
+    "api_method_not_allowed": "请求方法不被允许。",
+    "api_nickname_english_letters_digits": "昵称只能包含英文字母、数字和下划线（_）。",
+    "api_no_active_subscription": "没有有效订阅。",
+    "api_no_payment_methods": "payment service 支付暂时不可用。",
+    "api_no_telegram_id": "该用户没有 Telegram 账号。",
+    "api_not_found": "未找到。",
+    "api_offline": "API 离线",
+    "api_ok": "正常",
+    "api_old_password_incorrect": "原密码错误。",
+    "api_online": "API 在线",
+    "api_panel_unavailable": "控制面板不可用。",
+    "api_panel_update_failed": "无法在控制面板中应用更改。",
+    "api_partner_already": "您已经是合作伙伴。",
+    "api_partner_auto_mode_disabled": "通过 Telegram 频道的新合作伙伴模式已停用。",
+    "api_partner_channel_added": "已将频道 {channel} 绑定至合作伙伴计划。",
+    "api_partner_channel_removed": "已解除频道 {channel} 的绑定。",
+    "api_partner_disabled": "合作伙伴计划暂时不可用。",
+    "api_partner_insufficient_balance": "余额不足。",
+    "api_partner_period_out_of_range": "合作期限：{min_months}-{max_months} 个月。",
+    "api_partner_renew_already_requested": "续签申请已提交，正在等待审核。",
+    "api_partner_renew_request_submitted": "已提交免费续签 {months} 个月的申请，正在等待审核。",
+    "api_partners_cannot_purchase": "合作伙伴无法购买普通订阅。",
+    "api_password_changed": "密码已修改。",
+    "api_password_incorrect": "密码错误。",
+    "api_payment_amount_exceeds_limit": "支付金额不得超过 {max_amount} ₽。",
+    "api_payment_create_failed": "创建付款失败，请重试。",
+    "api_payment_method_unavailable": "暂不可用该支付方式。",
+    "api_payment_not_found": "未找到支付记录。",
+    "api_payment_pending_block": "您已有正在处理的支付，请等待支付确认。",
+    "api_phone_required": "请提供用于提现的手机号。",
+    "api_rate_limited": "请求过于频繁，请稍后再试。",
+    "api_referral_reset": "推荐关系已重置。",
+    "api_renew_plan_not_supported": "此订阅类型不支持续费。",
+    "api_request_body_read_failed": "读取文件失败。",
+    "api_request_body_too_large": "文件过大。",
+    "api_reset_referral_failed": "无法重置推荐关系。",
+    "api_reset_trial_failed": "无法重置试用套餐。",
+    "api_social_links_and_nickname_required": "必须填写社交媒体链接和昵称。",
+    "api_state_error": "状态错误，请重新开始。",
+    "api_subscription_deleted": "订阅已删除。",
+    "api_tariff_not_found": "未找到套餐。",
+    "api_tariff_not_found_or_inactive": "未找到套餐或套餐未启用。",
+    "api_tech_work": "正在进行维护，请稍后再试。",
+    "api_telegram_already_linked": "此 Telegram 账户已绑定其他用户。",
+    "api_telegram_auth_not_configured": "尚未配置 Telegram 身份验证。",
+    "api_telegram_linked": "Telegram 已绑定。",
+    "api_test_subscription_created_short": "已创建测试订阅\"{plan_name}\"。",
+    "api_text_required": "请输入群发文本内容。",
+    "api_timeout": "服务器响应超时，请重试。",
+    "api_too_many_attempts": "尝试次数过多，请在 {lockout} 秒后再试。",
+    "api_too_many_registrations_from_ip": "该 IP 的注册次数过多。",
+    "api_traffic_added": "流量已添加。",
+    "api_traffic_suspended_guard": "因超出流量上限，订阅已暂停；流量重置后将恢复访问。",
+    "api_trial_already_used_or_has_subscription": "试用套餐已使用，或您已有订阅。",
+    "api_trial_for_admins_via_telegram_bot": "管理员试用套餐需通过机器人发放。",
+    "api_trial_note": "试用套餐需单独订购。",
+    "api_trial_plan_not_found": "未找到试用套餐或不可用。",
+    "api_trial_reset": "试用套餐已重置。",
+    "api_trial_subscription_created": "已创建试用订阅。套餐：{plan_name}。IP 地址：最多 {ip_limit} 个。流量：{traffic}。节点：{servers}。时长：{duration}。",
+    "api_unauthorized": "未授权。",
+    "api_unavailable": "服务暂时不可用，请几秒后再试。",
+    "api_unban_failed": "无法解封用户。",
+    "api_unexpected_error": "服务器错误（HTTP {status}）。",
+    "api_update_failed": "更新失败。",
+    "api_use_checkout_endpoint": "此接口已弃用，仅支持通过 payment service 支付。",
+    "api_use_trial_endpoint_for_trial_plans": "请使用试用套餐专用链接。",
+    "api_user_banned": "用户已封禁。",
+    "api_user_deleted": "用户已删除。",
+    "api_user_id_required": "请提供有效的用户 UID。",
+    "api_user_unbanned": "用户已解封。",
+    "api_validation_error": "请求无效，错误数：{count}。",
+    "api_web_login_already_registered": "该用户名已被占用。",
+    "api_web_login_and_password_required": "用户名和密码为必填项。",
+    "api_withdrawal_request_submitted": "提现申请已提交！",
+    "auth_error": "身份验证错误",
+    "authenticating": "正在验证...",
+    "authorized_section": "已登录",
+    "available_locations": "可用节点：{locations}",
+    "banned": "已封禁",
+    "bonus_days": "奖励天数",
+    "checkout_expired": "付款未按时完成，或操作令牌无效。请重试。",
+    "checkout_payment_failed": "无法创建付款，请稍后重试或选择其他方式。",
+    "checkout_session_not_active": "付款会话未激活。",
+    "checkout_subtitle": "款项到账后付款将自动确认。",
+    "checkout_time_left": "剩余时间",
+    "checkout_title": "订阅付款",
+    "client_setup": "客户端设置",
+    "client_setup_text": "请严格按照您客户端的说明执行步骤",
+    "client_v2rayng": "v2RayNG",
+    "client_v2rayng_text": "流行的 Android 客户端。内核保持最新时兼容订阅，建议手动设置路由。",
+    "client_v2raytun": "v2RayTun",
+    "client_v2raytun_text": "基于 XRay 的替代客户端。可使用订阅，但需要恢复设置并手动配置路由。",
+    "co_owner_commission": "佣金",
+    "co_owner_commission_percent": "佣金比例",
+    "co_owner_date": "日期",
+    "co_owner_expiry": "订阅有效期至",
+    "co_owner_invited": "已邀请",
+    "co_owner_join_date": "注册日期",
+    "co_owner_link_rotate_confirm": "旧链接将立即失效，确定要更换链接吗？",
+    "co_owner_max_depth": "层级深度",
+    "co_owner_method": "方式",
+    "co_owner_newest_join": "最新注册",
+    "co_owner_nickname": "昵称",
+    "co_owner_paid_users": "付费用户",
+    "co_owner_parent": "上级",
+    "co_owner_ref_by": "推荐人（ID）",
+    "co_owner_ref_code": "邀请码",
+    "co_owner_revenue": "营收",
+    "co_owner_stats_activity": "活跃度与流量",
+    "co_owner_stats_explanation": "指标按您关系树中的所有用户计算。佣金仅供参考，不会计入余额。",
+    "co_owner_stats_money": "收益与佣金",
+    "co_owner_stats_subtitle": "邀请树、订阅与支付全景概览",
+    "co_owner_stats_tree": "邀请树",
+    "co_owner_subscription_id": "订阅 ID",
+    "co_owner_subtitle": "用户列表与 CSV 导出",
+    "co_owner_telegram_id": "Telegram ID",
+    "co_owner_telegram_link": "Telegram 链接",
+    "co_owner_users": "受邀用户",
+    "co_owner_vpn_url": "VPN 链接",
+    "co_owner_web_link": "网页链接",
+    "co_owners_title": "联合所有者",
+    "compatibility_note": "订阅可用于基于 XRay 的主流 VPN 客户端。完整功能在 INCY 中可用，其他客户端可能需要手动设置部分选项。",
+    "confirm_new_password": "确认新密码",
+    "confirm_password": "重复输入密码",
+    "contact_section": "联系方式",
+    "conversion_rate": "转化率",
+    "copy_failed": "复制链接失败，请手动选中并复制。",
+    "csv_export_hint": "勾选所需字段，仅导出包含这些字段的 CSV 文件。",
+    "csv_export_title": "导出",
+    "csv_fields": "导出字段",
+    "csv_import_active": "拖放文件以导入",
+    "csv_import_hint": "将 CSV 文件拖放到此处或手动选择。最大 1 MiB，最多 500 行。",
+    "csv_import_invalid_type": "需要 .csv 文件。",
+    "csv_import_panel_title": "将 CSV 导入数据库",
+    "csv_import_rows": "条记录",
+    "csv_import_selected": "文件：",
+    "csv_import_success": "导入完成：已更新 {updated} 条，已创建 {created} 条。",
+    "csv_import_title": "CSV 导出与导入",
+    "currency_rub": "₽",
+    "custom_tariff": "定制套餐",
+    "custom_tariff_description": "自定义您的套餐：{min_gb}-{max_gb} GB 流量，{min_ip}-{max_ip} 台设备，{min_days}-{max_days} 天。系统自动计算价格。",
+    "custom_tariff_error": "价格计算错误",
+    "custom_tariff_formula": "公式：<strong>total = base + GB × gb_coef + IP × D × ip_day_coef + ΣLOC × D</strong>",
+    "custom_tariff_formula_params": "公式参数：",
+    "custom_tariff_param_days": "• <strong>D</strong> — 订阅时长（天数，1-365）",
+    "custom_tariff_param_gb": "• <strong>GB</strong> — 流量大小（1-36500）",
+    "custom_tariff_param_ip": "• <strong>IP</strong> — 设备数量上限（1-30）",
+    "custom_tariff_param_locations": "• <strong>LOC</strong> — 已选节点位置：",
+    "days": "天",
+    "discount": "折扣",
+    "effective_date": "生效日期：{date}",
+    "error": "错误",
+    "failed_to_load_features": "加载功能列表失败",
+    "feature_1": "高达 1 Gbps 的高速连接",
+    "feature_10": "出口节点位于瑞士、冰岛、芬兰、荷兰和波兰、意大利和美国",
+    "feature_11": "应用分流绕过（Anti-Fraud 2.0）",
+    "feature_12": "全平台提供 INCY 下载",
+    "feature_13": "赠送奖励天数的推荐计划",
+    "feature_14": "附带折扣的信任积分体系",
+    "feature_15": "新用户试用期",
+    "feature_16": "参数灵活可调的定制套餐",
+    "feature_17": "通过 payment service 支付",
+    "feature_18": "通过 Telegram 提供支持",
+    "feature_19": "开源代码（MIT 许可）",
+    "feature_20": "Telegram 24/7 全天候支持",
+    "feature_3": "采用 ML-KEM-768 加密的 VLESS 协议",
+    "feature_4": "XHTTP 传输：POST + REALITY 及通过 CDN 的 GET + TLS",
+    "feature_5": "后量子加密 ML-KEM-768（random）",
+    "feature_6": "Cookie 中的 xPadding 与会话 ID 参数",
+    "feature_7": "xMUX 多路复用",
+    "feature_8": "无日志政策 — 绝对不记录用户数据",
+    "feature_9": "瑞士中心服务器",
+    "features": "{vpnName} 能为您提供什么？",
+    "guide_happ_step_1": "下载适用于您操作系统的 Happ。",
+    "guide_happ_step_2": "打开 Happ。",
+    "guide_happ_step_4": "配置路由和应用代理。",
+    "guide_incy_step_1": "下载适用于您操作系统的 INCY。",
+    "guide_incy_step_2": "打开 INCY。",
+    "guide_incy_step_3": "将订阅链接粘贴到客户端。",
+    "guide_incy_step_4": "点击“应用”以激活。",
+    "guide_incy_step_5": "可选：配置应用代理。",
+    "guide_incy_step_6": "完成 - VPN 已可用。",
+    "guide_intro": "快捷方式：将订阅链接粘贴到客户端，VPN 即可使用。只有当您想配置额外的路由和应用代理时，才需要下面的详细指南。",
+    "guide_support_hint": "如需其他客户端的帮助，或关于 INCY、Happ、v2RayTun 和 v2RayNG 的额外帮助，请联系支持。",
+    "guide_v2raytun": "v2RayTun（旧内核，可能有问题）",
+    "guide_v2raytun_step_1": "下载 v2RayTun 文件。",
+    "guide_v2raytun_step_2": "打开 v2RayTun。",
+    "guide_v2raytun_step_4": "可选：设置 → 应用设置 → 恢复设置。",
+    "guide_v2raytun_step_5": "可选：设置 → 路由，选择无法与 VPN 一起使用的亲俄应用。",
+    "have_account": "已有账户？",
+    "how_it_works": "运作方式",
+    "how_it_works_text": "使用您的推荐链接邀请好友，每有一位好友完成付费，您即可获得 +{days} 天订阅时长。",
+    "important": "重要提示",
+    "important_text": "我们使用的是配备 XHTTP 传输的 XRay 26.11.9（3X-UI 3.12.0）：8443 端口的 POST + REALITY，以及 443 端口通过 CDN 的 GET + TLS。入口 IP 与出口 IP 不同，但位于同一台服务器上：入口 IP 仅接收流量，出口 IP 仅发送流量。稳定运行需要使用支持定期更新（包括 XRay 内核更新）的客户端。",
+    "ip_label": "IP",
+    "ips": "IP 地址",
+    "language": "界面语言",
+    "language_changed": "语言已更改为 {name}",
+    "legal_contacts_fallback": "网站的\"联系方式\"栏目",
+    "loading": "加载中...",
+    "loading_nodes": "正在加载节点...",
+    "locations": "节点位置",
+    "login_error": "登录错误",
+    "login_required_partner": "请先登录或注册以申请成为合作伙伴",
+    "login_subtitle": "通过 Telegram 或账号密码登录",
+    "login_timeout": "登录超时，请重试。",
+    "login_title": "账户登录",
+    "main_client": "INCY（推荐）",
+    "main_client_text": "轻量现代客户端。通过订阅即可完整支持我们的协议和应用分流。",
+    "main_server": "主服务器",
+    "menu_login_label": "登录或打开菜单",
+    "menu_profile_label": "个人资料 {username}",
+    "nav_close_menu": "关闭菜单",
+    "nav_main_navigation": "主导航",
+    "nav_open_menu": "打开菜单",
+    "need_help": "需要帮助？",
+    "need_help_text": "如需 INCY、Happ、v2RayTun、v2RayNG 或其他客户端的帮助，请联系客服支持。",
+    "new_password": "新密码",
+    "no_account": "还没有账户？",
+    "no_data": "暂无数据",
+    "no_subscription": "您当前没有有效订阅",
+    "no_subscription_text": "直接在网站上购买订阅 — 只需几分钟。",
+    "no_tariffs_available": "暂无可用套餐。",
+    "node_status_failed": "加载节点状态失败",
+    "nodes": "节点",
+    "nodes_empty": "暂无可用节点",
+    "not_found": "页面未找到",
+    "not_found_text": "您请求的页面不存在或已被移动。",
+    "offer_text_1": "本条款是 {vpnName} 订立服务协议的正式要约。",
+    "offer_text_3": "若服务未提供或未使用，将由管理员决定是否退款。",
+    "old_password": "原密码",
+    "open_node_panel": "打开节点面板",
+    "opens_in_new_tab": "在新标签页中打开",
+    "p2p": "银行卡转账（P2P）",
+    "p2p_text": "银行转账。手动确认——通常需要几分钟。",
+    "page_error_text": "加载页面失败，请重试。",
+    "page_error_title": "加载错误",
+    "page_of": "第 {page} 页 / 共 {total} 页",
+    "paid_refs": "已付费",
+    "partner_apply_socials_placeholder": "Telegram, YouTube, TikTok",
+    "partner_apply_success": "申请已提交！请等待审核。",
+    "partner_apply_text": "请填写下方表单，我们将审核您的申请。",
+    "partner_bonus_days": "奖励",
+    "partner_commission": "佣金：每位推荐用户支付金额的 {commission_percent}%。佣金在支付确认后立即入账，并可按申请提现。",
+    "partner_dashboard": "您的控制台",
+    "partner_dashboard_subtitle": "合作伙伴面板",
+    "partner_followers": "粉丝数",
+    "partner_ops": "合作伙伴操作",
+    "partner_period_label": "期限（{min}-{max} 个月）",
+    "partner_program": "合作伙伴计划",
+    "partner_program_text": "与 {vpnName} 携手创收",
+    "partner_renew_free_info": "续签合作免费。管理员审核申请后将为您续签合作关系并延长 VPN 订阅。",
+    "partner_renew_success": "已创建续签 {months} 个月合作的申请，经管理员确认后生效。",
+    "partner_req_followers": "社交媒体粉丝数至少 {count} 人",
+    "partner_requirements": "合作伙伴要求",
+    "partner_requires_telegram": "请绑定您的 Telegram 账户以参与合作伙伴计划。",
+    "partner_subscription": "合作伙伴订阅",
+    "partner_trust_placeholder": "数值（{min}-{max}）",
+    "partner_trust_points": "信任积分：{min} 至 {max}。系统将根据您的信任积分自动计算折扣。",
+    "partner_withdraw_bank": "银行",
+    "partner_withdraw_fio": "收款人全名",
+    "partner_withdraw_phone": "提现手机号",
+    "partners": "合作伙伴",
+    "password": "密码",
+    "password_changed_success": "密码修改成功",
+    "password_too_short": "密码长度至少为 10 个字符",
+    "passwords_mismatch": "两次输入的密码不一致",
+    "payment_auto_confirm_note": "付款后订阅将自动生效。",
+    "payment_canceled": "付款已取消",
+    "payment_confirmed": "付款已确认",
+    "payment_data_notice": "支付数据仅用于向支付服务创建付款。",
+    "payment_datetime": "日期和时间",
+    "payment_email_label": "付款邮箱",
+    "payment_email_placeholder": "name@mail.ru",
+    "payment_email_required": "请输入付款邮箱",
+    "payment_id_label": "支付 ID",
+    "payment_methods": "付款方式",
+    "payment_qr_caption": "支付二维码",
+    "payment_qr_hint": "请在银行应用中扫描二维码",
+    "payment_status_rejected": "已拒绝",
+    "payment_subtitle": "可用的订阅付款方式",
+    "payment_title": "支付",
+    "payment_waiting_data": "正在等待支付信息。",
+    "payment_waiting_provider": "正在等待付款确认",
+    "payments": "支付记录",
+    "pending": "处理中",
+    "per_day_short": "/天",
+    "platform_android": "INCY 或 Happ 或 v2RayTun 或 v2RayNG",
+    "platform_android_tv": "INCY 或 v2RayTun",
+    "platform_ios": "INCY",
+    "platform_linux": "INCY 或 Happ",
+    "platform_name_android": "Android",
+    "platform_name_android_tv": "Android TV",
+    "platform_name_ios": "iOS",
+    "platform_name_linux": "Linux",
+    "platform_name_macos": "macOS",
+    "platform_name_windows": "Windows",
+    "platform_router": "理论上可行，请联系客服支持",
+    "platform_router_name": "路由器",
+    "platforms": "支持平台",
+    "popup_blocked": "浏览器拦截了弹窗，请允许弹窗后重试。",
+    "public_section": "公开信息",
+    "purchase_blocked_wait_admin": "您已有一笔等待确认的付款，暂时无法重复购买。",
+    "qa": "问答",
+    "qa_faq_title": "常见问题",
+    "qa_no_results": "未找到与您查询相关的内容，请尝试其他关键词或联系客服支持。",
+    "qa_search_placeholder": "搜索问题...",
+    "qa_show_count": "显示 {count} / 共 {total} 条",
+    "qa_subtitle": "常见问题的解答",
+    "quote": "帝国越是濒临崩溃，其法律就越是荒谬。",
+    "recommended_apps": "兼容的 VPN 客户端",
+    "redirecting_to_profile": "正在跳转到个人资料...",
+    "referral_link": "推荐链接",
+    "referral_link_unavailable": "推荐链接不可用",
+    "referral_program": "推荐计划",
+    "referral_program_text": "邀请好友并赢取奖励天数",
+    "referral_share_hint": "将链接分享给好友 — 受邀用户为套餐付款后，奖励将自动发放。",
+    "refund": "退款",
+    "register_subtitle": "创建账户以使用本服务",
+    "renew_check_status": "检查状态",
+    "renew_request_sent": "续期请求已创建。",
+    "renew_unavailable_for_plan": "此套餐无法在网页端续费。请使用机器人或选择其他套餐。",
+    "renew_wait_admin": "管理员确认付款后将续期订阅。信任分仅在确认后计入。",
+    "sbp_banks_empty": "未找到银行",
+    "sbp_banks_hint": "如果银行应用未打开，请扫描支付页面上的二维码或打开通用链接。",
+    "sbp_banks_invalid": "支付链接无效。请返回支付页面。",
+    "sbp_banks_open_fallback": "打开通用SBP付款页面",
+    "sbp_banks_search": "搜索银行",
+    "sbp_banks_subtitle": "打开您要用于付款的银行应用",
+    "sbp_banks_title": "请选择银行",
+    "sbp_banks_unavailable": "无法加载银行列表。请打开通用 SBP 付款页面。",
+    "search_no_results": "无匹配结果",
+    "search_placeholder": "输入 UID 或 TID",
+    "session_expired": "会话已过期，请重新登录。",
+    "settings_subtitle": "语言、主题、Telegram 绑定",
+    "settings_title": "设置",
+    "setup_client": "设置客户端",
+    "siteDescription": "{vpnName} 是一款基于 XRay 的 VPN 服务，支持 VLESS、REALITY、XHTTP 及 ML-KEM-768 后量子防护。严格执行无日志政策 — 绝对不记录用户数据。",
+    "siteTitle": "{vpnName} — XRay VPN 服务",
+    "stats": "统计数据",
+    "status": "状态",
+    "status_active": "有效",
+    "step_1": "在订阅页面选择套餐。",
+    "step_2": "使用所选方式付款。",
+    "step_4": "打开「客户端」部分以设置连接。",
+    "steps": "设置说明",
+    "subscription": "订阅",
+    "subscription_link": "订阅链接",
+    "subscription_link_error": "加载订阅链接失败，请刷新页面或稍后再试。",
+    "subscription_status": "订阅状态",
+    "support_not_configured": "尚未配置客服支持",
+    "support_unavailable": "尚未配置客服支持链接",
+    "system_health": "系统状态与统计",
+    "tariff_confirmation": "确认套餐",
+    "tariffs": "套餐",
+    "tech_mode": "维护模式",
+    "tech_work": "系统维护中",
+    "telegram_id_label": "TID",
+    "telegram_link_hint": "请打开 Telegram 机器人并确认绑定账户，确认后刷新页面。",
+    "telegram_linked_note": "Telegram 已绑定至您的账户。",
+    "telegram_linked_permanent": "Telegram 已绑定（TID：{id}）",
+    "telegram_linked_success": "Telegram 绑定成功！",
+    "telegram_login_hint": "点击按钮打开 Telegram 机器人，登录后将自动进入账户。",
+    "telegram_unlinked": "未绑定 Telegram",
+    "telegram_username_label": "用户名",
+    "telegram_waiting": "正在等待 Telegram 确认...",
+    "test_subscription": "测试订阅",
+    "test_subscription_awaiting_admin": "管理员确认后将发放订阅。链接将显示在「账户」部分。",
+    "theme": "主题",
+    "total_earned": "累计收益",
+    "total_refs": "累计邀请",
+    "traffic": "流量",
+    "traffic_progress": "流量使用进度",
+    "traffic_used": "已使用 {total} GB 可用流量的 {percent}%",
+    "trial_activated": "试用期已激活！您的订阅将显示在个人资料中。",
+    "trial_available": "新用户可享受免费试用期。",
+    "trial_description": "获取免费试用期来测试服务。新用户（已绑定 Telegram）限使用一次。",
+    "trial_free": "免费",
+    "trial_requires_telegram": "请在设置中绑定 Telegram 以激活免费试用期。",
+    "trial_tariff": "试用套餐",
+    "trust_score": "信任积分",
+    "twitterDescription": "基于 XRay 的高速私密 VPN：REALITY、XHTTP、ML-KEM-768。",
+    "unpaid_refs": "尚未付费",
+    "uptime": "运行时间",
+    "uptime_hours": "{hours} 小时",
+    "user_id": "UID",
+    "users_count": "全部用户列表",
+    "users_list": "用户",
+    "vpn_service": "VPN 服务",
+    "waiting": "等待时间已过",
+    "web_login": "登录名",
+    "web_login_invalid_chars": "登录名包含非法字符：尖括号、引号和与号（&）。请使用字母、数字、连字符和下划线。",
+    "web_login_too_short": "登录名至少需要 3 个字符",
+    "working_normally": "运行正常",
+    "xray_label": "XRay 版本",
+    "yoomoney_text": "通过 YooMoney 安全支付。手动确认——通常需要几分钟。",
+    "your_ref_link": "您的推荐链接",
+    "api_request_failed": "请求失败。",
+    "api_network": "网络错误。",
+    "api_bot_api_unavailable": "机器人 API 不可用。",
+    "api_bot_api_timeout": "机器人 API：超时。",
+    "api_invalid_query_param": "无效的查询参数。",
+    "api_aborted": "请求已中止。",
+    "abuse_status_blocked": "已阻止",
+    "csv_error_uid_deleted": "{user} 未找到。已删除的 UID 不可编辑；对于新用户，请留空 UID 或指定 new。",
+    "custom_tariff_title": "自定义套餐",
+    "duration_year_few": "{years} 年",
+    "duration_year_one": "{years} 年",
+    "guide_title": "下载方式与客户端",
+    "partner_bonus_trust_label": "信任积分",
+    "partner_plan_name": "合作伙伴",
+    "test_plan_suffix": " (测试)",
+    "test_subscription_failed": "❌ 创建测试订阅失败。",
+    "user_ban_error": "❌ 无法阻止用户 {user}。",
+    "user_unban_error": "❌ 无法解禁用户 {user}。",
+    "plan_not_found": "❌ 未找到套餐或不可用。"
+  },
+  "legal": {
+    "offer": {
+      "effectiveDate": "16.12.2026",
+      "sections": [
+        {
+          "content": "本公开服务条款规定了 {vpnName} 提供 VPN 服务的条件。使用本服务即表示您同意《服务条款》并接受本条款。",
+          "title": "VPN 服务公开服务条款"
+        },
+        {
+          "content": "1.1. 服务提供方（{vpnName}）根据所选套餐提供 VPN 网络访问权限。\n1.2. 用户按时支付费用并遵守服务规则。\n1.3. 服务内容包括：\n- 提供用于获取连接配置文件的订阅 URL\n- 访问所选节点位置\n- 技术支持\n- 必要时更新配置",
+          "title": "1. 条款标的"
+        },
+        {
+          "content": "2.1. 接受本条款即视为订立合同：\n- 在 Telegram 机器人或网站上选择套餐\n- 输入用于通过 payment service 支付的电子邮箱\n- 通过二维码或链接完成付款\n\n2.2. 用户执行支付操作即视为接受本条款。\n2.3. 自 the payment service 确认收款之时起，合同视为生效。",
+          "title": "2. 合同订立程序"
+        },
+        {
+          "content": "3.1. 服务价格与时长在 Telegram 机器人及网站选择套餐时标明。\n3.2. 付款通过 payment service 以二维码或链接方式进行。买家的电子邮箱仅用于创建 the payment service 支付订单，不会保存在服务器上。\n3.3. the payment service 确认收款后，订阅将自动开通。",
+          "title": "3. 价格与支付"
+        },
+        {
+          "content": "4.1. 合同在已付费期限内有效。\n4.2. 用户可通过购买新套餐或延长现有套餐来续签合同。\n4.3. 合同可在以下情况下终止：\n- 由用户主动发起\n- 用户违反条款时由服务提供方发起（不予退款）\n- 双方协商一致",
+          "title": "4. 合同期限"
+        },
+        {
+          "content": "5.1. 服务提供方有权：\n- 在违反条款时暂停访问\n- 变更服务的技术参数\n- 开展维护工作\n- 在存在滥用行为时拒绝提供服务\n\n5.2. 服务提供方承诺：\n- 保证每个自然月 98% 的服务可用性，超出停机部分通过延长订阅时长予以补偿\n- 提供技术支持\n- 依照《隐私政策》处理数据\n- 通过客服支持处理咨询\n- 由项目团队作出最终决定，其中所有者的意见始终具有最高效力",
+          "title": "5. 服务提供方的权利与义务"
+        },
+        {
+          "content": "6.1. 用户有权：\n- 依照套餐约定使用服务\n- 获得技术支持\n- 续费订阅\n- 查询自身数据处理信息\n\n6.2. 用户承诺：\n- 不向第三方共享访问权限\n- 不违反《服务条款》\n- 按时支付服务费用",
+          "title": "6. 用户的权利与义务"
+        },
+        {
+          "content": "7.1. 服务提供方不对以下情况承担责任：\n- 超出 98% 保证可用性之外因技术原因导致的临时不可用\n- 第三方（运营商、监管机构）的行为\n- 用户的间接损失\n\n7.2. 在以下情况下，服务提供方有权暂停访问：\n- 违反《服务条款》\n- 滥用套餐\n- 尝试未经授权的访问\n- 违反服务使用条件",
+          "title": "7. 限制与责任"
+        },
+        {
+          "content": "8.1. 退款将结合实际服务提供情况、条款约定及适用法律逐案审核。\n8.2. 以下情况不予退款：\n- 用户违反服务条款\n- 订阅期已届满\n- 自愿放弃服务\n\n8.3. 退款申请请发送至 [Telegram 客服支持]({support_url})。\n8.4. 决定将根据实际服务提供情况作出。",
+          "title": "8. 退款"
+        },
+        {
+          "content": "9.1. 发生不可抗力事件时，双方免除相应责任：\n- 自然灾害\n- 军事行动\n- 政府机构决定\n- 大规模技术故障\n- 第三方行为（攻击等）\n\n9.2. 履行义务的期限在不可抗力持续期间相应顺延。",
+          "title": "9. 不可抗力"
+        },
+        {
+          "content": "10.1. {vpnName} 保留单方面修改本条款的权利。\n10.2. 新版本自网站或 Telegram 机器人发布之日起生效。\n10.3. 变更后继续使用服务即视为接受新版本。",
+          "title": "10. 条款变更"
+        },
+        {
+          "content": "11.1. 在诉诸法院前，双方须通过 [Telegram 客服支持]({support_url})进行协商解决争议。\n11.2. 若未能达成一致，申请将由服务管理方审核。诉前争议解决程序为强制性程序。\n11.3. 仅在履行强制性诉前程序并收到服务管理方答复后，方可向法院提起诉讼。",
+          "title": "11. 争议解决"
+        },
+        {
+          "content": "12.1. 若本条款中任何一项规定被认定无效，不影响其余规定的效力。\n12.2. {vpnName} 对个别地区无法访问本服务不承担责任。\n12.3. 章节标题仅为便于阅读而设，不影响条款解释。",
+          "title": "12. 附则"
+        },
+        {
+          "content": "13.1. 所有咨询请通过[机器人]({bot_url})或服务网站联系 [Telegram 客服支持]({support_url})。\n13.2. 咨询联系方式：{contact_links}。\n13.3. 具体回复时间不作保证，视[客服]({support_url})工作负荷而定。",
+          "title": "13. 联系方式"
+        }
+      ],
+      "subtitle": "{vpnName} — 服务提供条件",
+      "title": "公开服务条款"
+    },
+    "privacy": {
+      "sections": [
+        {
+          "content": "本政策说明 {vpnName} 在运行网站、机器人及 VPN 服务期间处理哪些技术数据。使用本服务即表示您同意本政策。",
+          "title": "{vpnName} VPN 隐私政策"
+        },
+        {
+          "content": "1.1. {vpnName} 尊重用户隐私并保障个人数据安全。\n1.2. 本政策依据数据最小化原则制定。\n1.3. 我们仅收集服务正常运行所必需的数据。",
+          "title": "1. 总则"
+        },
+        {
+          "content": "2.1. 为保障服务运行，可能处理以下数据：\n- 用户的 Telegram ID 与用户名\n- 所选套餐详情及订阅技术状态\n- 支付记账所需的付款与状态数据；银行卡数据由支付服务商处理\n- 技术连接信息\n\n2.2. 我们不收集：\n- 护照或身份证件数据\n- 手机号、银行账户信息及全名 — 仅在处理合作伙伴计划提现时使用\n- 电子邮箱 — 仅在创建支付订单时传给支付服务商\n- 第 2.1 条未列明的其他信息",
+          "title": "2. 处理哪些数据"
+        },
+        {
+          "content": "3.1. {vpnName} 严格执行无日志政策：绝对不记录用户数据。不收集或分析互联网流量内容，也不保存详细浏览记录：\n- 不分析互联网流量内容\n- 不存储详细连接日志\n- 不追踪用户在线活动\n- 在任何情况下均不记录用户数据\n\n3.2. 订阅运行仅处理汇总指标：\n- 已使用的总流量\n- 订阅有效期\n- 连接状态（启用/停用）",
+          "title": "3. 无日志政策"
+        },
+        {
+          "content": "4.1. 所收集的数据仅用于以下目的：\n- 用户注册与身份验证\n- 发放与管理 VPN 订阅\n- 为用户提供技术支持\n- 防范滥用与欺诈\n- 处理支付交易\n- 通知维护与服务变更",
+          "title": "4. 数据处理目的"
+        },
+        {
+          "content": "5.1. 数据仅在服务运行所需的有限期限内保存：\n- 有效订阅：整个有效期内\n- 过期订阅：到期后最多 3 天\n- 支付数据：按支付记账所需范围保存；银行卡数据由支付服务商处理\n\n5.2. 保存期届满后，数据将在定期清理中删除或匿名化。",
+          "title": "5. 数据保存"
+        },
+        {
+          "content": "6.1. {vpnName} 采取技术和组织安全措施：\n- 传输过程加密（TLS/SSL）\n- 数据库受保护存储\n- 数据访问限制\n- 定期备份\n\n6.2. 仅授权的项目团队成员可访问数据。",
+          "title": "6. 数据安全"
+        },
+        {
+          "content": "7.1. 除以下情形外，我们不会向第三方提供个人数据：\n- 支付系统（仅提供处理付款所必需的数据）\n- 适用法律明确规定的情形\n\n7.2. 我们不会出于营销或其他目的出售或转移数据。",
+          "title": "7. 向第三方提供数据"
+        },
+        {
+          "content": "8.1. 用户有权：\n- 获取关于自身数据处理的信息\n- 更正不准确的数据\n- 请求删除自身数据\n- 撤回数据处理同意\n- 以机器可读格式获取自身数据副本\n\n8.2. 如需行使上述权利，请联系 [Telegram 客服支持]({support_url})。",
+          "title": "8. 用户权利"
+        },
+        {
+          "content": "9.1. 网页界面可能使用 Cookie 用于：\n- 用户身份验证\n- 保存主题设置\n\n9.2. 用户可在浏览器设置中禁用 Cookie。",
+          "title": "9. Cookie 及同类技术"
+        },
+        {
+          "content": "10.1. {vpnName} 保留修改《隐私政策》的权利。\n10.2. 新版本自网站发布之日起生效。\n10.3. 如发生重大变更，可能会向用户发出个人通知。",
+          "title": "10. 政策变更"
+        },
+        {
+          "content": "11.1. 如对个人数据处理有疑问，请通过[机器人]({bot_url})联系 [Telegram 客服支持]({support_url})。\n11.2. 回复将通过 [Telegram 客服支持]({support_url})按顺序发送，具体时间不作保证。\n11.3. 其他官方联系方式：{contact_links}。",
+          "title": "11. 联系方式"
+        }
+      ],
+      "subtitle": "{vpnName} — 用户数据处理",
+      "title": "隐私政策",
+      "effectiveDate": "16.12.2026"
+    },
+    "tos": {
+      "sections": [
+        {
+          "title": "{vpnName} VPN 服务条款",
+          "content": "本《服务条款》（以下简称\"条款\"）规定了访问和使用 {vpnName} 服务的规则。本条款不替代单独发布的《公开服务条款》和《隐私政策》。使用本服务即表示您确认已阅读并接受本条款。如不同意本条款，请停止使用本服务。"
+        },
+        {
+          "title": "1. 总则",
+          "content": "1.1. 通过 [Telegram 机器人]({bot_url})、网站及客户端应用程序提供服务访问。\n1.2. 项目源代码（机器人、网站、配置、脚本及其他资料）依据 MIT 许可分发。本条款规范托管服务的使用，不限制 MIT 许可明确授予的权利。完整源代码包可向[客服支持]({support_url})申请获取。\n1.3. 协议、加密、路由及硬件配置由管理方确定，可不经另行通知而调整。除第 10 条规定的可用性保证外，具体技术参数不构成承诺或保证。\n1.4. 本条款适用于访问服务的所有方式，包括 API 和客户端应用程序。\n1.5. 本服务通过所选协议提供对 VPN 基础设施的技术访问，不保证匿名性、用户设备安全或对全部互联网资源的访问。\n1.6. 服务的运行取决于设备、通信线路、互联网服务提供商及监管机构的决定。个别网站、应用程序和资源可能因管理方无法控制的原因而不可用。\n1.7. 本服务并非电信运营商，也不能替代互联网服务提供商。服务具有技术性质，并在所选套餐范围内提供。\n1.8. 管理方不保证本服务在所有国家和情况下均被允许使用，也不鼓励用户违反适用法律。"
+        },
+        {
+          "title": "2. 账户与访问",
+          "content": "2.1. 账户与您的 Telegram ID 绑定。请提供真实信息并妥善保管访问凭证。\n2.2. 不得向第三方共享访问凭证、订阅链接或配置文件，也不得公开发布。\n2.3. 禁止创建多个账户，以及滥用试用期、推荐计划或合作伙伴计划。\n2.4. 发现欺诈迹象或违反本条款的行为时，管理方有权封禁账户。"
+        },
+        {
+          "title": "3. 允许的使用方式",
+          "content": "3.1. 本服务供合法个人使用。您应对自身行为及其后果承担责任。\n3.2. 禁止将本服务用于违法行为、攻击、扫描、发送垃圾信息或传播恶意软件。\n3.3. 禁止未经授权访问基础设施、账户或其他用户数据，亦不得违反服务的技术或管理规则。\n3.4. 未经管理方许可，禁止通过机器人或脚本与机器人、网站或 API 交互；未经书面同意，禁止进行压力测试。\n3.5. MIT 许可适用于项目源代码，不适用于托管服务、其基础设施、账户或已发放的访问权限。服务使用受本条款、《公开服务条款》及《隐私政策》约束。源代码可向[客服]({support_url})申请提供。\n3.6. 使用的合法性：用户应自行确保遵守适用于其的法律，并对使用本服务的目的和方式负责。本服务不得用于实施违法犯罪、攻击或其他非法行为。"
+        },
+        {
+          "title": "4. 合理使用与流量消耗",
+          "content": "4.1. 大流量或不限量套餐供正常个人使用。\n4.2. 若出现异常、自动化或明显超出正常范围的资源消耗，导致基础设施负载过高或影响其他用户的服务质量，管理方有权临时限速、暂停订阅或通过[客服]({support_url})要求说明。最终决定按第 12 条作出。\n4.3. 具体阈值不预先固定，评估将综合考虑套餐、负载模式及网络技术状况。\n4.4. 依据本条暂停服务不构成违规指控。访问将在审核后、计费周期结束时或按套餐重置流量后恢复。\n4.5. 流量消耗按汇总方式统计。绝对不记录用户数据；数据处理程序见《隐私政策》。"
+        },
+        {
+          "title": "5. 保护项目团队",
+          "content": "5.1. 禁止收集和传播项目团队成员（包括版主、客服及所有者）的个人数据、人肉搜索（doxxing）、公开住址、联系方式或照片，以及威胁、敲诈、骚扰、跟踪或对团队施加任何其他形式的压力。\n5.2. 禁止对项目团队、客服、版主或所有者进行侮辱、贬损、粗鲁或负面言论，亦禁止散布明知虚假的信息。绝不允许对我们说一句坏话。\n5.3. 任何针对项目团队并被团队认定为施压的作为或不作为，均赋予团队立即采取反制措施的权利，包括在适用法律允许的范围内封禁账户及聊天与服务访问权限，且不予退款。\n5.4. 针对我们的所有行为仅由项目团队自行评估，决定亦由团队作出，项目所有者的意见始终具有最高效力且为最终决定。\n5.5. 项目团队保留匿名和隐私权利，无义务披露成员构成。"
+        },
+        {
+          "title": "6. 保护项目用户",
+          "content": "6.1. 项目保护其用户。针对用户的任何不当行为 — 侮辱、威胁、骚扰、歧视、公开个人数据、欺诈和挑衅 — 均将受到团队严厉制止。\n6.2. 用户之间的冲突由项目团队解决。若各方未能达成和解或在警告后继续冲突，无论由谁挑起，所有冲突参与者都将被封禁。\n6.3. 用户保护遵循与团队保护相同的程序：由项目团队作出决定，所有者的意见始终具有最高效力（第 12 条）。\n6.4. 用户可向[客服]({support_url})投诉其他用户。审核与处置措施由项目团队确定。"
+        },
+        {
+          "title": "7. 服务标识与资料",
+          "content": "7.1. {vpnName} 名称、标识、域名及品牌形象均属服务标识。仅在获得管理方书面同意后，方可使用可能让人产生官方代表印象的标识。\n7.2. 服务发放的订阅链接和配置文件仅供个人使用，不得公开发布或转售。\n7.3. 源代码依据 MIT 许可开放，允许在该许可范围内复制和使用。本条款不对开源代码施加额外限制，亦不适用于托管服务。"
+        },
+        {
+          "title": "8. 聊天与社区规则",
+          "content": "8.1. 在客服群聊、频道及其他服务社区中，禁止以下行为：\n- 垃圾信息、刷屏、群发、广告，以及未经协商强行推销自身服务的行为；\n- 争吵、挑衅、粗俗无礼、侮辱、威胁、骚扰、歧视以及公开他人个人数据；\n- 扰乱正常沟通的不当行为和言论，以及无法正常进行的对话；\n- 违法内容、恶意文件及滥用或攻击指南；\n- 冒充管理方或其他用户；\n- 发布他人订阅链接、令牌、二维码或支付信息。\n\n8.2. 违反聊天规则的参与者（包括挑起争吵、刷屏、行为不当或无法沟通者）将在群聊中被封禁，无需提前警告：决定由项目团队作出（第 12 条），所有者的意见始终具有最高效力。\n8.3. 管理团队有权删除消息、发出警告、实施临时或永久禁言，并在滥用咨询时限制客服支持。最终审核决定由项目团队作出，而非个别版主。\n8.4. 本服务客服并非紧急救援机构。群聊中的严重违规将招致本条款规定的处置，包括封禁账户和服务访问权限。"
+        },
+        {
+          "title": "9. 隐私保护",
+          "content": "9.1. 严格执行无日志政策：绝对不记录用户数据。不收集互联网流量内容，不保留详细浏览记录，不存储详细连接日志。\n9.2. 服务运行仅处理汇总的账户数据与技术数据。其范围、目的、保存期限及您的权利见 {vpnName}《隐私政策》。"
+        },
+        {
+          "title": "10. 可用性与责任",
+          "content": "10.1. 我们保证每个自然月 98% 的服务可用性。若实际可用性低于 98%，我们将按比例延长订阅时长以补偿停机时间。补偿程序与停机计算通过[客服]({support_url})确认。\n10.2. 除第 10.1 条的保证外，服务按\"现状\"（as is）提供。除非套餐条款另有明确规定，不保证速度、连续性以及个别节点或资源的可用性。\n10.3. 管理方不对网络、设备或运营商故障、监管机构或第三方行为以及间接损失承担责任。\n10.4. 除第 10.1 条的可用性保证外，管理方责任在适用法律允许的范围内受限。\n10.5. 您对使用服务的合法性及自身行为后果承担全部责任。"
+        },
+        {
+          "title": "11. 暂停与终止访问",
+          "content": "11.1. 存在违反条款、欺诈迹象、滥用资源，或出于技术原因及安全威胁时，管理方有权不经事先通知暂停或终止访问。\n11.2. 终止访问时的退款按《公开服务条款》执行。在法律允许的范围内，违反条款时可能不予退款。\n11.3. 如对决定有异议，可通过服务界面注明的[客服]({support_url})申诉。决定由项目团队按第 12 条作出，项目所有者的意见始终具有最高效力。"
+        },
+        {
+          "title": "12. 决策程序",
+          "content": "12.1. 关于服务、规则、套餐、定价、审核、封禁及争议的最终决定，70% 取决于项目所有者的决定，仅 10% 取决于客服与版主，其余 20% 由技术和经济因素决定。\n12.2. 项目所有者的意见始终具有最高效力且为最终决定。由客服或版主拟定的决定须经所有者确认或按所有者规定的程序生效。\n12.3. 客服与版主负责执行团队决定，不得自行更改服务规则。\n12.4. 所有申请、投诉和争议均由项目团队审核。团队决定为最终决定，不受第三方审查。"
+        },
+        {
+          "title": "13. 适用文件与变更",
+          "content": "13.1. 服务提供程序、付款、期限及退款适用 {vpnName}《公开服务条款》；数据处理适用《隐私政策》；具体套餐条款发布在服务界面中。\n13.2. 管理方有权单方面修改本条款，新版本自网站或机器人发布之日起生效。\n13.3. 变更发布后继续使用服务即视为接受新版本。\n13.4. 若本条款某项规定无效，其余规定仍有效。章节标题仅为便于阅读，不影响解释。"
+        },
+        {
+          "title": "14. 联系方式",
+          "content": "14.1. 如有任何问题，请联系客服支持或其他官方联系方式：{contact_links}。\n14.2. 联系方式也可在网站的\"联系方式\"栏目及服务界面中查看。\n14.3. 具体回复时间不作保证，视客服工作负荷而定。"
+        }
+      ],
+      "subtitle": "{vpnName} — 服务使用规则",
+      "title": "服务条款",
+      "effectiveDate": "16.12.2026"
+    }
+  },
+  "qa": {
+    "category": {
+      "bot_site_support_trust": {
+        "content": {
+          "44": {
+            "answer": "会的，发生故障时我们会尽力通过 Telegram 机器人和频道及时通知用户。故障排除后，我们也会通知用户服务已恢复，并说明原因及采取的措施。此外，我们还会为所有有效订阅用户按停机时长赠送订阅天数作为补偿。",
+            "question": "出现故障时会有通知吗？恢复后如何处理？"
+          },
+          "45": {
+            "answer": "几乎没有任何限制。我们需要的已有掌握，还需要向您了解的内容我们会主动询问。实际上您可以分享任何信息，这些内容不会流出客服范围，客服也不会拿它来针对您。",
+            "question": "向客服发送哪些日志或诊断信息不会危及隐私？"
+          },
+          "46": {
+            "answer": "客服通过 Telegram 按排队顺序回复。我们会尽量尽快回复，但不保证具体回复时长。无需升级处理：客服、开发者、项目所有者和运营管理方都是同一个人。服务的最终决定 70% 取决于项目所有者，仅 10% 取决于客服与版主，所有者的意见始终具有最高效力。",
+            "question": "客服回复有多快？是否有升级至工程师的机制？"
+          },
+          "47": {
+            "answer": "网站首页即作为内部基础设施的状态页。所有动态（包括变更和故障信息）均发布在 Telegram 频道中。",
+            "question": "是否有状态页、故障频道或公开更新日志？"
+          },
+          "48": {
+            "answer": "本项目由一位独立爱好者发起并采用开源代码开发。所有源文件（机器人、网站、配置和脚本）均按 MIT 许可分发，任何人只要向客服申请发送，即可查阅代码、配置和脚本。托管服务的使用规则另行载于《服务条款》，不改变 MIT 许可。",
+            "question": "项目背后是谁在运营？"
+          },
+          "49": {
+            "answer": "大公司和大多数其他服务在 99.99% 的情况下都试图从用户身上榨取最大利润；而我们做服务是为了人，而不是为了钱。对我们而言质量高于利润，因此即便服务处于亏损状态，所有者也愿意持续投入。",
+            "question": "为什么应该信任个人开发的项目，而不是大公司？"
+          },
+          "50": {
+            "answer": "无需多费口舌解释，想了解详情可以直接联系客服，那里会告诉您一切。",
+            "question": "为什么说你们是业内最好的？"
+          },
+          "51": {
+            "answer": "是的。如需获取源代码、配置、脚本及其他内容，请联系客服。",
+            "question": "源代码、配置或脚本是公开的吗？可以查看吗？"
+          },
+          "52": {
+            "answer": "当然是联系客服。请详细说明情况，我们会为您提供帮助。",
+            "question": "怀疑账户被盗、订阅泄露或遭遇欺诈时，应该联系哪里？"
+          }
+        },
+        "title": "机器人、网站、客服与信任"
+      },
+      "clients_and_devices": {
+        "content": {
+          "10": {
+            "answer": "这可能与 DNS 设置或流量路由有关。请确保使用了正确的 DNS 服务器，并根据需要将客户端设为全局隧道或分流隧道（而非\"Proxy\"模式）。如问题仍存，请描述情况并联系客服。",
+            "question": "为什么开启 VPN 后部分网站打不开？"
+          },
+          "11": {
+            "answer": "可在客户端设置中开启终止开关。要验证它是否真正阻止泄露，可以关闭 VPN 后尝试访问网络资源；若访问被阻止，说明终止开关工作正常。",
+            "question": "如何开启终止开关（Kill Switch）并验证它是否真的能阻止泄露？"
+          },
+          "12": {
+            "answer": "当然可以！我们的配置通用性强，适用于办公、流媒体、BT 和游戏，日常各类任务都可以使用同一份配置。",
+            "question": "我可以保留多个配置文件吗：办公、流媒体、BT、游戏？"
+          },
+          "13": {
+            "answer": "对于新手或普通用户来说，这可能不太容易判断。建议您联系客服说明问题，并附上所使用的客户端、操作系统、网络、运营商和所在地区。我们将协助定位原因并提供解决方案。如果您出于某种原因不想提供诊断数据，也请告知客服 — 我们仍会尽力协助，但可能需要更长时间。",
+            "question": "如何判断问题是出在客户端、操作系统、运营商还是服务器上？"
+          },
+          "7": {
+            "answer": "官方推荐的客户端是 INCY，备用客户端为 Happ。INCY 轻量、易用，并支持我们服务所需的所有功能。若 INCY 因故不适用或出现临时问题/更新 Bug，可将 Happ 用作备用客户端，但因其更新较少且使用了\"精简版（trimmed）\"XRay 内核，不建议作为主力客户端。我们正在持续优化配置并开发自己的 VPN 客户端，未来还计划推出基于 3X-UI 的自研面板和基于 XRay 的自研内核。 订阅也兼容 v2RayTun 和 v2RayNG，但部分设置需要手动完成。",
+            "question": "官方推荐哪些客户端？原因是什么？"
+          },
+          "8": {
+            "answer": "首先要明确区分：sing-box 和 clash 是独立内核，虽然在技术上向后兼容 XRay，但并不支持我们使用的全部功能和插件。v2rayN 和 Shadowrocket 是使用 XRay 内核的客户端，但由于在功能和便利性上不如 INCY，因此不推荐。而 INCY 完整支持我们的各项技术，能带来最佳使用体验。 v2RayTun 和 v2RayNG 同样使用 XRay 内核并兼容订阅，但便利性不如 INCY。",
+            "question": "INCY 与 v2rayN、v2RayNG、NekoBox、Shadowrocket、Clash 和 sing-box 有什么区别？"
+          },
+          "9": {
+            "answer": "与许多其他服务不同，我们的服务早已将按应用路由直接集成在订阅中（少数需要直连的应用会直接连接）。无需额外设置（除非在不使用 VPN 时某些游戏延迟更低，可单独设置路由）。如果访问特定应用或服务遇到问题，请联系客服并说明详情。",
+            "question": "如何设置按应用路由，让银行、政务及本地服务正常工作？"
+          }
+        },
+        "title": "客户端与设备"
+      },
+      "getting_started": {
+        "content": {
+          "1": {
+            "answer": "支付服务商确认收款后，订阅会自动生效。若付款已确认但订阅仍未显示，请联系客服支持。",
+            "question": "付款后订阅没有到账怎么办？"
+          },
+          "2": {
+            "answer": "请根据您的需求选择套餐。如果您打算在多台设备上同时使用 VPN，请注意同时连接数（IP）上限。若重度使用且流量较大，请选择大流量或不限量套餐。此类套餐供正常个人使用：若出现异常消耗，项目团队可决定实施合理使用（fair use）限制，所有者的意见始终具有最高效力。",
+            "question": "如何判断哪个套餐符合我的流量和同时连接数需求？"
+          }
+        },
+        "title": "快速入门"
+      },
+      "privacy_logs_infrastructure": {
+        "content": {
+          "19": {
+            "answer": "是的，我们确实不保存日志：严格执行无日志政策，绝对不记录用户数据。不收集流量内容，也不保存浏览记录。仅处理《隐私政策》中列明的有限账户数据与技术数据。",
+            "question": "你们真的不保存日志吗？"
+          },
+          "20": {
+            "answer": "3X-UI 仅存储服务运行所需的汇总订阅与流量数据。机器人和网站存储用户数据、订阅信息及付款记录（仅用于确认付款）。服务器上不存储连接日志或浏览记录 — 绝对不记录用户数据。",
+            "question": "3X-UI、机器人、网站和服务器上存储哪些数据？"
+          },
+          "21": {
+            "answer": "不记录。我们不保留连接日志，不保存浏览记录，也不追踪用户在线活动。严格执行无日志政策，绝对不记录用户数据。我们仅为服务正常运行收集汇总的流量指标与订阅状态。",
+            "question": "是否记录 IP 地址、连接时间、DNS、访问过的网站或按域名统计的流量？"
+          },
+          "22": {
+            "answer": "流量根据客户端与服务器之间汇总的数据传输指标进行统计。我们不存储详细日志，绝对不记录用户数据，因此精准的流量统计依靠不包含个人信息的指标完成。",
+            "question": "在不存储详细日志的情况下，流量是如何统计的？"
+          },
+          "23": {
+            "answer": "我们无法获取流量内容：我们不分析流量内容，也不保存浏览记录。严格执行无日志政策，绝对不记录用户数据。有限的技术数据按《隐私政策》所述进行处理。",
+            "question": "面板管理员或服务器运营方能看到我的真实 IP 和流量内容吗？"
+          },
+          "24": {
+            "answer": "主面板、数据库、网站和机器人位于瑞士的主服务器上。各节点及其面板分布在不同国家 — 瑞士、冰岛、芬兰、荷兰和波兰、意大利和美国（具体国家请查看套餐说明）。主面板同时充当节点。路由按应用、网站和 IP 工作：俄罗斯资源直连，境外资源走 VPN。服务器上已封禁对俄罗斯网站和 IP 的出站访问。广告与遥测也会被拦截，但效果有限。",
+            "question": "面板、数据库、服务器和出口节点位于哪里？"
+          },
+          "25": {
+            "answer": "我们不保存浏览记录和详细连接日志，因此无法提供此类数据 — 它们根本不存在。我们严格执行无日志政策，有权机关的请求将依法并依据《隐私政策》处理。",
+            "question": "如果有人向服务索要用户数据会怎样？"
+          },
+          "26": {
+            "answer": "请在 Telegram 中联系客服提出删除账户申请，我们将与您确认账户删除事宜并清除与您相关的所有数据。",
+            "question": "如何删除我的账户？"
+          }
+        },
+        "title": "隐私、日志与基础设施"
+      },
+      "protocols_and_dpi": {
+        "content": {
+          "14": {
+            "answer": "采用 3X-UI 3.12.0 控制面板、XRay 26.11.9 内核以及采用 ML-KEM-768（random）加密的 VLESS 协议。XHTTP 传输运行在两种模式下：8443 端口的 POST + REALITY，以及 443 端口通过 CDN 的 GET + TLS。此外还配置了 xPadding、会话 ID、xMUX、嗅探（http/tls/quic/fakedns）、带 BBR 的 sockopt 以及自建 DNS 代理。服务器入口 IP 与出口 IP 不同，但位于同一台服务器上：入口 IP 仅接收流量，出口 IP 仅发送流量。",
+            "question": "你们使用的 VPN 技术栈是什么？"
+          },
+          "15": {
+            "answer": "VLESS 采用 ML-KEM-768（random）后量子加密，同时还使用了通过 CDN 的 TLS。不使用 Shadowsocks 协议。",
+            "question": "你们使用什么加密方式？"
+          },
+          "16": {
+            "answer": "REALITY 插件使用第三方资源（SNI 中指定）的证书连接 Target Host 指定的 HTTPS 站点。内置代理会拒绝发往 Target Host 的未授权连接，从而提升连接抗干扰能力，同时还配合使用 Self-SNI。REALITY 提供 TLS 并伪造握手过程。",
+            "question": "REALITY 插件有什么作用？"
+          },
+          "17": {
+            "answer": "XHTTP 传输将 VPN 流量封装在 HTTP/HTTPS 中并通过 CDN 运行。它将上传和下载拆分为独立通道，同时借助 xPadding、会话 ID 和 xmux 协助均衡负载。",
+            "question": "什么是 XHTTP？为什么传输中需要它？"
+          }
+        },
+        "title": "协议与加密"
+      },
+      "speed_and_use_cases": {
+        "content": {
+          "38": {
+            "answer": "不会，在您的套餐范围内我们不会人为限速。若出现对基础设施造成负载的异常流量消耗，可能会依据《服务条款》中的合理使用规则临时限速。最终决定由项目团队作出，所有者的意见始终具有最高效力。",
+            "question": "是否存在人为限速或合理使用（fair use）限制？"
+          },
+          "39": {
+            "answer": "适合，本服务可用于这些平台。我们提供稳定的连接和尽可能低的延迟，项目所有者本人也经常看 YouTube 和 Twitch。",
+            "question": "本服务适合观看 Netflix、YouTube、Twitch 和 4K 吗？"
+          },
+          "40": {
+            "answer": "适合。该服务可用于大文件传输和高负载数据任务。所有者本人也会在日常场景中使用。",
+            "question": "该服务适合大文件传输和高负载数据任务吗？"
+          },
+          "41": {
+            "answer": "完全可以进行联机游戏，但取决于服务器的地理位置。部分反作弊和反机器人系统可能对 IP 变更、IP 国家/地区变更反应敏感，甚至会检测 ASN。此类风险存在于所有服务中，包括游戏。建议测试目标服务或游戏与特定节点及 VPN 的兼容性。其他 VPN 同样存在此类问题，只是他们谎称自己最适合玩游戏，而我们实话实说。",
+            "question": "可以畅玩联机游戏而没有严重卡顿吗？VPN 会影响反作弊系统吗？"
+          },
+          "42": {
+            "answer": "安全。我们的 VPN 可用于银行、加密货币交易所和 2FA。如果某个服务限制 VPN 连接，请使用应用内的路由设置或联系客服。",
+            "question": "在银行、加密货币交易所和两步验证（2FA）中使用 VPN 安全吗？"
+          }
+        },
+        "title": "速度与使用场景"
+      },
+      "subscription_and_configs": {
+        "content": {
+          "3": {
+            "answer": "请尝试点击客户端内对应的按钮更新订阅。若问题依旧，请确认使用的是当前有效的订阅链接且网络连接正常。若仍未解决，请描述问题并联系客服支持。",
+            "question": "为什么客户端没有拉取到新的节点、端口、密钥或 SNI？"
+          },
+          "4": {
+            "answer": "可以，一个订阅链接可在多台设备上使用，但请注意套餐中规定的同时连接数（IP）上限。若超出上限，新连接将开始挤掉旧连接（服务器会重置旧连接的流量）。",
+            "question": "一个订阅链接可以在多台设备上使用吗？"
+          },
+          "5": {
+            "answer": "如果订阅链接发生泄露或受损，请立即联系客服获取新链接。我们可以吊销旧链接并签发新链接，以保障您的连接安全。",
+            "question": "订阅链接泄露了怎么办？"
+          },
+          "6": {
+            "answer": "可以，您可以吊销旧订阅并重新签发新订阅。请联系客服获取协助。",
+            "question": "我可以吊销旧订阅并重新签发新订阅吗？"
+          }
+        },
+        "title": "订阅与配置"
+      },
+      "tariffs_and_payment": {
+        "content": {
+          "27": {
+            "answer": "按 HWID 限制需要存储曾连接过订阅的唯一设备标识符，这与隐私原则及无日志政策相违背。按 IP 连接数限制可在不存储或分析任何标识符的情况下当场检查并执行上限；同时无需解绑设备，用户体验更好，整体限制也更公平。",
+            "question": "为什么按 IP 连接数限制，而不是像通常那样按 HWID 限制？"
+          },
+          "28": {
+            "answer": "意思是当达到最大同时连接数上限时，新连接会替换较旧的连接以腾出名额。例如，若您的上限为 3 个连接，当第 4 台设备连接时，最早建立的连接将被断开，以便新连接建立。",
+            "question": "超出上限时\"新连接挤掉旧连接\"是什么意思？"
+          },
+          "29": {
+            "answer": "流量用尽后，您的订阅将被删除，并扣除部分信任积分，届时需要重新购买订阅。此外，如果您提前联系我们，在个别情况下我们也愿意酌情通融，在订阅到期前破例增加流量；但请注意客服并无此义务，请提前规划以避免不便。",
+            "question": "流量用尽后会怎样：封禁、暂停还是限速？"
+          },
+          "30": {
+            "answer": "会的。信任积分会在结账时自动折算为折扣，无需额外输入任何内容。",
+            "question": "折扣、优惠码和信任积分会自动应用吗？"
+          },
+          "31": {
+            "answer": "信任积分体系相当于面向老用户的累积折扣，详情可向客服咨询。",
+            "question": "信任积分体系是如何运作的？"
+          },
+          "32": {
+            "answer": "通过 支付服务商 (SBP) 使用二维码或链接付款。电子邮箱仅用于创建支付订单，不会保存在服务器上。支付服务商确认收款后，订阅将自动生效。",
+            "question": "支持哪些支付方式？"
+          },
+          "33": {
+            "answer": "可以。退款将结合实际服务提供情况、条款约定及适用法律逐案审核。若存在违规行为，在法律允许范围内可能拒绝退款。申请时请联系客服并说明原因。最终决定由项目团队作出，所有者的意见始终具有最高效力。",
+            "question": "我可以取消订阅并退款吗？"
+          }
+        },
+        "title": "套餐与支付"
+      }
+    }
+  },
+  "seo": {
+    "client": {
+      "description": "在 Windows、macOS、Linux、iOS、Android 和路由器上下载 INCY。粘贴订阅链接，VPN 即可就绪。",
+      "title": "下载方式与客户端"
+    },
+    "coOwners": {
+      "description": "联合所有者专区：受邀用户列表及 CSV 数据导出。",
+      "title": "联合所有者"
+    },
+    "login": {
+      "description": "使用账号密码或通过 Telegram 登录，进入您的 VPN 个人中心。",
+      "title": "账户登录"
+    },
+    "offer": {
+      "description": "VPN 服务公开服务条款全文：条件、付款、期限、责任与退款。",
+      "title": "公开服务条款"
+    },
+    "partner": {
+      "description": "成为服务合作伙伴：推荐奖励、佣金、统计数据与专属控制台。",
+      "title": "合作伙伴计划"
+    },
+    "payment": {
+      "description": "可用的订阅支付方式、付款流程及退款条件。",
+      "title": "选择套餐与支付"
+    },
+    "privacy": {
+      "description": "服务收集哪些数据、如何使用、无日志政策、数据安全及用户权利。",
+      "title": "隐私政策"
+    },
+    "profile": {
+      "description": "个人中心：订阅状态、流量统计、订阅链接与续费。",
+      "title": "我的个人资料"
+    },
+    "referral": {
+      "description": "邀请好友获取额外订阅天数。推荐链接、邀请统计与已获奖励。",
+      "title": "推荐计划"
+    },
+    "register": {
+      "description": "创建账号密码以使用 VPN、推荐计划及合作伙伴计划。",
+      "title": "注册"
+    },
+    "settings": {
+      "description": "账户设置：语言、主题、Telegram 绑定、密码与安全。",
+      "title": "设置"
+    },
+    "subscription": {
+      "description": "管理 VPN 订阅：状态、流量、到期时间、续费与更换套餐。",
+      "title": "我的订阅"
+    },
+    "tos": {
+      "description": "服务使用规则、各方权利与义务、责任、付款及退款。",
+      "title": "服务条款"
+    }
+  },
+  "texts.about_text": "{vpnName} 是一款基于 XRay 26.11.9 内核（3X-UI 3.12.0 面板）并采用 XHTTP 传输的 VPN 服务。使用采用 ML-KEM-768（random）后量子加密的 VLESS 协议。支持两种连接方式：8443 端口的 POST + REALITY，以及 443 端口通过 CDN 的 GET + TLS。配备 xPadding 混淆、会话 ID 和 xMUX 多路复用。服务器的入口 IP 与出口 IP 不同，但两者位于同一台服务器上：入口 IP 仅接收流量，出口 IP 仅发送流量，在零额外开销下提升安全性。速率最高可达 1 Gbps。严格执行无日志政策：不保留任何日志，绝对不记录用户数据。中心服务器位于瑞士，出口节点分布在瑞士、冰岛、芬兰、荷兰和波兰、意大利和美国。",
+  "texts.feature_10": "出口节点位于瑞士、冰岛、芬兰、荷兰和波兰、意大利和美国",
+  "qa.category.privacy_logs_infrastructure.content.24.answer": "主面板、数据库、网站和机器人位于瑞士的主服务器上。各节点及其面板分布在不同国家 — 瑞士、冰岛、芬兰、荷兰和波兰、意大利和美国（具体国家请查看套餐说明）。主面板同时充当节点。路由按应用、网站和 IP 工作：俄罗斯资源直连，境外资源走 VPN。服务器上已封禁对俄罗斯网站和 IP 的出站访问。广告与遥测也会被拦截，但效果有限。",
+  "texts.api_request_failed": "请求失败。",
+  "texts.api_network": "网络错误。",
+  "texts.api_bot_api_unavailable": "机器人 API 不可用。",
+  "texts.api_bot_api_timeout": "机器人 API：超时。",
+  "texts.api_invalid_query_param": "无效的查询参数。",
+  "texts.api_aborted": "请求已中止。",
+  "texts.abuse_status_blocked": "已阻止"
 }

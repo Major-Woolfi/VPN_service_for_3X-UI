@@ -9,18 +9,8 @@ import {
   getAdminPanelStatus,
 } from "@/lib/api";
 import { NodeGrid, type NodeData } from "@/components/NodeGrid";
-import { safeExternalUrl } from "@/lib/safe-next";
 import { getNodePanelUrl } from "@/lib/node-panel-url";
-
-interface NodeStatusData {
-  panel: {
-    panel_version: string;
-    xray_version: string;
-    url?: string;
-  };
-  server_status: Record<string, unknown>;
-  nodes: Record<string, unknown>[];
-}
+import type { AdminPanelStatusResponse } from "@/lib/types";
 
 function isOnlineFromState(ss: Record<string, unknown>): boolean {
   const xray = ss.xray as Record<string, unknown> | undefined;
@@ -28,12 +18,13 @@ function isOnlineFromState(ss: Record<string, unknown>): boolean {
 }
 
 export default function NodeStatus({ admin }: { admin?: boolean } = {}) {
-  const [data, setData] = useState<NodeStatusData | null>(null);
+  const [data, setData] = useState<AdminPanelStatusResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
   const { t } = useLanguage();
   const requestIdRef = useRef(0);
   const inFlightRef = useRef(false);
+  const hasDataRef = useRef(false);
 
   useEffect(() => {
     let mounted = true;
@@ -46,25 +37,23 @@ export default function NodeStatus({ admin }: { admin?: boolean } = {}) {
       const requestId = ++requestIdRef.current;
 
       try {
-        let json: NodeStatusData;
+        let json: AdminPanelStatusResponse;
         if (admin) {
           json = await getAdminPanelStatus();
         } else {
-          json = await fetchJson<NodeStatusData>(`${API_BASE_URL}/stats/panel-status`, {
+          json = await fetchJson<AdminPanelStatusResponse>(`${API_BASE_URL}/stats/panel-status`, {
             signal: abortController.signal,
           });
         }
         if (mounted && requestId === requestIdRef.current) {
           setData(json);
+          hasDataRef.current = true;
           setError(false);
           setLoading(false);
         }
       } catch {
         if (mounted && requestId === requestIdRef.current) {
-          setData((prev) => {
-            if (!prev) setError(true);
-            return prev;
-          });
+          if (!hasDataRef.current) setError(true);
           setLoading(false);
         }
       } finally {
@@ -99,30 +88,6 @@ export default function NodeStatus({ admin }: { admin?: boolean } = {}) {
     };
   }, [admin]);
 
-  const hasData = data !== null;
-  useEffect(() => {
-    if (!hasData) return;
-    const id = window.setInterval(() => {
-      setData((prev) => {
-        if (!prev) return prev;
-        const ss = (prev.server_status || {}) as Record<string, unknown>;
-        const nextSs = { ...ss };
-        if (typeof nextSs.uptime === "number" && isOnlineFromState(nextSs)) {
-          nextSs.uptime = (nextSs.uptime as number) + 1;
-        }
-        const nextNodes = (Array.isArray(prev.nodes) ? prev.nodes : []).map((node) => {
-          const n = { ...(node as Record<string, unknown>) };
-          if (typeof n.uptime === "number" && String(n.status || "") === "online") {
-            n.uptime = (n.uptime as number) + 1;
-          }
-          return n;
-        });
-        return { ...prev, server_status: nextSs, nodes: nextNodes };
-      });
-    }, 1000);
-    return () => window.clearInterval(id);
-  }, [hasData]);
-
   if (loading) {
     return (
       <p style={{ color: "var(--text-secondary)", fontSize: "14px" }}>{t("texts.loading_nodes")}</p>
@@ -153,11 +118,11 @@ export default function NodeStatus({ admin }: { admin?: boolean } = {}) {
     panel_version: data.panel?.panel_version || "-",
     xray_version: data.panel?.xray_version || "-",
     uptime: typeof ss?.uptime === "number" ? ss.uptime : undefined,
-    panel_url: admin ? safeExternalUrl(data.panel?.url) : undefined,
+    panel_url: admin ? getNodePanelUrl({ url: String(data.panel?.url || "") }) : undefined,
   };
 
   const otherNodes: NodeData[] = nodes.map((node, idx) => {
-    const name = String(node.name || node.node_name || `${t("texts.node_fallback")} ${idx + 1}`);
+    const name = String(node.name || node.node_name || `${t("texts.nodes")} ${idx + 1}`);
     const statusRaw = String(node.status || "offline");
     const status: "online" | "offline" = statusRaw === "online" ? "online" : "offline";
     const uptime =

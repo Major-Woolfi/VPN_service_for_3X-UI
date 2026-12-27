@@ -145,7 +145,7 @@ export default function AdminHealthPage() {
                     color: "var(--warning)",
                   },
                   {
-                    label: t("texts.processing"),
+                    label: t("texts.pending"),
                     value: health?.payments?.processing || 0,
                     color: "var(--accent)",
                   },

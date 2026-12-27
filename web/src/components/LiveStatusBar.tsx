@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type CSSProperties } from "react";
 import { useLanguage } from "@/contexts/LanguageContext";
-import { ApiError, HEALTH_POLL_INTERVAL_MS, getHealth } from "@/lib/api";
+import { HEALTH_POLL_INTERVAL_MS, getHealth } from "@/lib/api";
 
 type Health = { status: string; version: string } | null;
 
@@ -46,9 +46,8 @@ export default function LiveStatusBar() {
           setOnline(true);
           setLastUpdate(new Date());
         }
-      } catch (err) {
+      } catch {
         if (cancelled) return;
-        if (err instanceof ApiError && err.status === 429) return;
         setOnline((prev) => (prev === true ? prev : false));
       }
     };

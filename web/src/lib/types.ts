@@ -1,7 +1,7 @@
 export type CheckoutMethod = "platega_sbp" | "p2p" | "yoomoney" | "lava";
 
 export interface UserSubscription {
-  status: string;
+  status: "active" | "expired" | "none" | "no_user" | "no_subscription";
   plan_id?: string;
   plan_text?: string;
   traffic_gb?: number;
@@ -27,7 +27,6 @@ export interface SanitizedUser {
   user_id: number;
   telegram_id: number;
   web_id?: number | null;
-  id?: number;
   login?: string | null;
   username?: string | null;
   language?: string;
@@ -567,14 +566,21 @@ export interface CoOwnerUserListItem {
   ref_by: number;
 }
 
-export interface CoOwnerPaymentItem {
+export type PaymentUiStatus = "pending" | "rejected" | "accepted";
+
+export interface PaymentCardItem {
   payment_id: string;
   uid: number;
   amount: number;
-  status: string;
-  method: string;
   timestamp: string;
-  commission: number;
+  plan_name: string;
+  status: string;
+  ui_status: PaymentUiStatus;
+}
+
+export interface PaymentCardsResponse {
+  payments: PaymentCardItem[];
+  total: number;
 }
 
 export interface CoOwnerStatsResponse {
@@ -592,12 +598,6 @@ export interface CoOwnerStatsResponse {
 export interface CoOwnerUsersResponse {
   users: CoOwnerUserListItem[];
   total: number;
-}
-
-export interface CoOwnerPaymentsResponse {
-  payments: CoOwnerPaymentItem[];
-  total: number;
-  commission: number;
 }
 
 export interface CoOwnerLinkResponse {

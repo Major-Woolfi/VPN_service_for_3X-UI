@@ -189,7 +189,7 @@ export default function ProfilePage() {
                   borderBottom: "1px solid var(--border-color)",
                 }}
               >
-                <span style={{ color: "var(--text-secondary)" }}>{t("texts.plan")}</span>
+                <span style={{ color: "var(--text-secondary)" }}>{t("texts.tariffs")}</span>
                 <span>{planText}</span>
               </div>
               <div
@@ -201,7 +201,7 @@ export default function ProfilePage() {
                   borderBottom: "1px solid var(--border-color)",
                 }}
               >
-                <span style={{ color: "var(--text-secondary)" }}>{t("texts.expires")}</span>
+                <span style={{ color: "var(--text-secondary)" }}>{t("texts.co_owner_expiry")}</span>
                 <span>{formattedExpiry}</span>
               </div>
               <div
@@ -241,7 +241,7 @@ export default function ProfilePage() {
 
           {!isSubscribed && !hasAdminSub ? (
             <div className="pinned-section fade-in">
-              <h2>{t("texts.buy_title")}</h2>
+              <h2>{t("buttons.buy")}</h2>
               <div className="pinned-content">
                 <p style={{ marginTop: "16px", color: "var(--text-secondary)" }}>
                   {t("texts.no_subscription_text")}

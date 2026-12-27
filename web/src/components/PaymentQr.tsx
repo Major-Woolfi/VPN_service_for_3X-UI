@@ -64,7 +64,7 @@ export default function PaymentQr({
                 className="button payment-qr__link"
                 onClick={() => setShowBanks(true)}
               >
-                {t("buttons.pay")}
+                {t("buttons.pay_now")}
               </button>
             ) : (
               <a href={href} className="button payment-qr__link">

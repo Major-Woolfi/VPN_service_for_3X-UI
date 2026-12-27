@@ -21,9 +21,10 @@ export default function BackToTop() {
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
+  if (!visible) return null;
   return (
     <button
-      className={`back-to-top ${visible ? "visible" : ""}`}
+      className="back-to-top visible"
       aria-label={t("buttons.back_to_top")}
       onClick={scrollToTop}
     >

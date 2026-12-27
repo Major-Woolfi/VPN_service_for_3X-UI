@@ -13,6 +13,14 @@ interface SbpBankPickerProps {
 
 type SbpPlatform = "android" | "ios" | "desktop";
 
+const EMPTY_BANKS: SbpBank[] = [];
+
+type BankListState = {
+  payment: string;
+  banks: SbpBank[];
+  failed: boolean;
+};
+
 function getPlatform(): SbpPlatform {
   const userAgent = navigator.userAgent;
   const isIPad = navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1;
@@ -25,25 +33,28 @@ function getPlatform(): SbpPlatform {
 function isSbpBank(value: unknown): value is SbpBank {
   if (typeof value !== "object" || value === null) return false;
   const bank = value as Record<string, unknown>;
-  return (
-    typeof bank.name === "string" && typeof bank.logo === "string" && typeof bank.url === "string"
-  );
+  if (typeof bank.name !== "string" || !bank.name.trim()) return false;
+  if (typeof bank.logo !== "string" || typeof bank.url !== "string") return false;
+  if (!/^https:\/\//i.test(bank.url) && !/^bank\d{12}:/i.test(bank.url)) return false;
+  return true;
 }
 
 export default function SbpBankPicker({ paymentUrl, onBack }: SbpBankPickerProps) {
   const { t } = useLanguage();
   const [query, setQuery] = useState("");
-  const [banks, setBanks] = useState<SbpBank[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [failed, setFailed] = useState(false);
+  const [loaded, setLoaded] = useState<BankListState | null>(null);
   const safePayment = safePaymentUrl(paymentUrl);
   const normalizedQuery = query.trim().toLocaleLowerCase();
+  const current = loaded !== null && loaded.payment === safePayment ? loaded : null;
+  const loading = current === null;
+  const failed = current !== null && current.failed;
+  const sourceBanks: SbpBank[] = current !== null ? current.banks : EMPTY_BANKS;
   const filteredBanks = useMemo(
     () =>
       normalizedQuery
-        ? banks.filter((bank) => bank.name.toLocaleLowerCase().includes(normalizedQuery))
-        : banks,
-    [banks, normalizedQuery],
+        ? sourceBanks.filter((bank) => bank.name.toLocaleLowerCase().includes(normalizedQuery))
+        : sourceBanks,
+    [sourceBanks, normalizedQuery],
   );
 
   useEffect(() => {
@@ -66,17 +77,12 @@ export default function SbpBankPicker({ paymentUrl, onBack }: SbpBankPickerProps
         }
         const values = (result as Record<string, unknown>).banks;
         if (!Array.isArray(values)) throw new Error("Invalid SBP bank list");
-        const loaded = values.filter(isSbpBank);
-        if (!loaded.length) throw new Error("SBP bank list is empty");
-        setBanks(loaded);
+        const loadedBanks = values.filter(isSbpBank);
+        setLoaded({ payment: safePayment, banks: loadedBanks, failed: false });
       })
       .catch((error: unknown) => {
-        if (error instanceof Error && error.name === "AbortError") return;
-        setFailed(true);
-        setBanks([]);
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setLoading(false);
+        if ((error as { name?: unknown })?.name === "AbortError") return;
+        setLoaded({ payment: safePayment, banks: [], failed: true });
       });
 
     return () => controller.abort();

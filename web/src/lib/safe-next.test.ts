@@ -46,12 +46,18 @@ test("safeNextPath rejects empty and oversized values", () => {
 });
 
 test("safePaymentUrl accepts decimal SBP amounts", () => {
-  const valid = "https://qr.nspk.ru/AB?type=1&sum=100.50&cur=RUB&crc=F3D0";
+  const valid = "https://qr.nspk.ru/AB?type=1&bank=x&sum=100.50&cur=RUB&crc=F3D0";
   assert.equal(safePaymentUrl(valid), valid);
 });
 
+test("safePaymentUrl requires all SBP payment query params", () => {
+  assert.equal(safePaymentUrl("https://qr.nspk.ru/AB?type=1"), "#");
+  assert.equal(safePaymentUrl("https://qr.nspk.ru/AB"), "#");
+  assert.equal(safePaymentUrl("https://qr.nspk.ru/AB?type=1&bank=x&sum=1&cur=RUB"), "#");
+});
+
 test("safePaymentUrl rejects explicit default port on the payment host", () => {
-  const valid = "https://qr.nspk.ru/AB?type=1";
+  const valid = "https://qr.nspk.ru/AB?type=1&bank=x&sum=100.50&cur=RUB&crc=F3D0";
   assert.equal(safePaymentUrl(valid), valid);
   assert.equal(safePaymentUrl("https://qr.nspk.ru:443/AB?type=1"), "#");
 });
@@ -67,7 +73,7 @@ test("safeExternalUrl allows generic HTTPS payment links", () => {
 });
 
 test("safePaymentLink accepts provider links but rejects internal self links", () => {
-  const sbp = "https://qr.nspk.ru/AB?type=1";
+  const sbp = "https://qr.nspk.ru/AB?type=1&bank=x&sum=100.50&cur=RUB&crc=F3D0";
   const provider = "https://checkout.example.com/pay/123";
   assert.equal(safePaymentLink(sbp), sbp);
   assert.equal(safePaymentLink(provider), provider);

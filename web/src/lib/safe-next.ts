@@ -4,12 +4,15 @@ const SAFE_NEXT_BASE = Constants.SAFE_NEXT_BASE;
 const SBP_PAYMENT_HOST = Constants.SBP_PAYMENT_HOST;
 const SBP_PAYMENT_QUERY_KEYS = new Set<string>(Constants.SBP_PAYMENT_QUERY_KEYS);
 const SBP_PAYMENT_QUERY_VALUE = Constants.SBP_PAYMENT_QUERY_VALUE;
+const MAX_RAW_INPUT_LENGTH = 2048;
+
+function isUnsafeRawInput(value: string): boolean {
+  return value.includes("\\") || /%5c/i.test(value) || /[\u0000-\u001f\u007f]/.test(value);
+}
 
 export function safeHref(value: string | null | undefined, fallback = "#"): string {
-  if (!value || value.length > 2048) return fallback;
-  if (value.includes("\\") || /%5c/i.test(value) || /[\u0000-\u001f\u007f]/.test(value)) {
-    return fallback;
-  }
+  if (!value || value.length > MAX_RAW_INPUT_LENGTH) return fallback;
+  if (isUnsafeRawInput(value)) return fallback;
   if (value.startsWith("/")) return value.startsWith("//") ? fallback : value;
 
   try {
@@ -22,10 +25,8 @@ export function safeHref(value: string | null | undefined, fallback = "#"): stri
 }
 
 export function safePaymentUrl(value: string | null | undefined): string {
-  if (!value || value.length > 2048) return "#";
-  if (value.includes("\\") || /%5c/i.test(value) || /[\u0000-\u001f\u007f]/.test(value)) {
-    return "#";
-  }
+  if (!value || value.length > MAX_RAW_INPUT_LENGTH) return "#";
+  if (isUnsafeRawInput(value)) return "#";
 
   let url: URL;
   try {
@@ -44,14 +45,15 @@ export function safePaymentUrl(value: string | null | undefined): string {
       return "#";
     }
   }
+  for (const key of SBP_PAYMENT_QUERY_KEYS) {
+    if (!url.searchParams.has(key)) return "#";
+  }
   return value;
 }
 
 export function safeExternalUrl(value: string | null | undefined): string {
-  if (!value || value.length > 2048) return "";
-  if (value.includes("\\") || /%5c/i.test(value) || /[\u0000-\u001f\u007f]/.test(value)) {
-    return "";
-  }
+  if (!value || value.length > MAX_RAW_INPUT_LENGTH) return "";
+  if (isUnsafeRawInput(value)) return "";
   try {
     const url = new URL(value);
     if (url.protocol !== "https:" || url.username || url.password) return "";
@@ -67,10 +69,8 @@ export function safePaymentLink(value: string | null | undefined): string {
 }
 
 export function safeNextPath(value: string | null, fallback: string): string {
-  if (!value || value.length > 2048) return fallback;
-  if (value.includes("\\") || /%5c/i.test(value) || /[\u0000-\u001f\u007f]/.test(value)) {
-    return fallback;
-  }
+  if (!value || value.length > MAX_RAW_INPUT_LENGTH) return fallback;
+  if (isUnsafeRawInput(value)) return fallback;
   if (!value.startsWith("/") || value.startsWith("//")) return fallback;
 
   try {
